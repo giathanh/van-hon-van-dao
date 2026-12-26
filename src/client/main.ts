@@ -30,7 +30,7 @@ import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { SCENERY } from '../server/scenery';
-import { FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightMs, hitFx, standFrame } from './fx';
+import { FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, hitFx, standFrame } from './fx';
 import { lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
 import { linesFor, sceneOf, type Line } from './story-lines';
@@ -67,7 +67,7 @@ const CHAPTER_OBJECTIVES = [
   'Đạt 100 chiến công (PvP / boss)',
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
-const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'tree-autumn']);
+const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
 // shortcut: FIT leaves bars on windows narrower than 16:10 or wider than 2:1 (the map is 1600 px wide), enlarge the maps to go wider
 const MAX_VIEW_W = 1600;
 const viewWidth = () => Math.round(Phaser.Math.Clamp(800 * window.innerWidth / window.innerHeight, 1280, MAX_VIEW_W));
@@ -1112,8 +1112,7 @@ class WorldScene extends Phaser.Scene {
     // đạn bay tới mục tiêu; viên đầu tiên chạm thì mới nổ và hiện sát thương
     this.skillFx.phantoms(cast, plan);
     const n = plan.trail && (ult || v.skill === 'w') ? 3 : 1, flight = flightMs(v.tx - v.x, v.ty - v.y);
-    const fxKey = v.weapon === 'Đao' || v.weapon === 'Quyền' ? 'fx-fireball'
-      : v.weapon === 'Trượng' || v.weapon === 'Quạt' ? 'fx-ice' : 'fx-sword';
+    const fxKey = flightArt(v.weapon);
     for (let i = 0; i < n; i++) {
       const spread = (i - (n - 1) / 2) * 26, tx = v.tx + spread * 0.3, ty = v.ty - 16 + spread * 0.2;
       const proj = this.lazyImg(v.x, v.y - 20, fxKey).setDepth(15).setScale(0.3 + plan.tier * 0.05).setAngle(flightAngle(fxKey, tx - v.x, ty - v.y + 20));

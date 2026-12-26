@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { baseMap } from '../server/farm-rules';
+import { ELEMENTS, elementOf } from './skill-tiers';
 
 // Pixel-art textures drawn from pixel maps + detailed procedural tiles/decor.
 // Warm late-afternoon xianxia palette, Stardew-like readability, original art.
@@ -272,6 +273,28 @@ export function makeTextures(scene: Phaser.Scene) {
   g.clear(); g.fillStyle(0xbff3ff, 0.4).fillCircle(18, 18, 17);
   g.fillStyle(0x7be7ff).fillTriangle(18, 2, 26, 20, 18, 34); g.fillStyle(0xeafffa).fillTriangle(18, 6, 10, 20, 18, 30);
   g.generateTexture('fx-ice', 36, 36);
+  // Arrow, spear head and ink stroke: tip to the right, about as long as the art of fx-sword, in the colours of the weapon's element.
+  // 256 x 64 because only sides that are powers of two get mipmaps, and these are drawn at a third of their size.
+  const poly = (c: number, a: number, ...at: number[]) => g.fillStyle(c, a).fillPoints(at.flatMap((x, i) => i % 2 ? [] : [new Phaser.Math.Vector2(x, at[i + 1])]), true);
+  const bow = ELEMENTS[elementOf('Cung')], spear = ELEMENTS[elementOf('Thương')], brush = ELEMENTS[elementOf('Bút')];
+  g.clear(); g.translateCanvas(18, 0); poly(bow.main, 0.4, 0, 32, 160, 6, 220, 32, 160, 58);
+  px(24, 24, 140, 16, 0x3a2a18); px(24, 27, 140, 7, 0xf0d29a);
+  for (const x of [0, 22, 44]) for (const up of [-1, 1]) poly(x === 22 ? bow.main : bow.pale, 1, x + 20, 32, x + 38, 32, x + 18, 32 + up * 26, x, 32 + up * 26);
+  poly(shade(bow.main, 0.35), 1, 220, 32, 140, 2, 158, 32, 140, 62); poly(bow.pale, 1, 206, 31, 152, 11, 166, 31); poly(bow.main, 1, 206, 33, 152, 53, 166, 33);
+  g.generateTexture('fx-arrow', 256, 64);
+  g.clear(); g.translateCanvas(18, 0); poly(spear.main, 0.35, 0, 32, 150, 4, 220, 32, 150, 60);
+  for (const [w, c] of [[13, shade(spear.main, 0.45)], [8, spear.main], [3, spear.pale]]) // a bolt of lightning in place of the shaft
+    g.lineStyle(w, c, 1).strokePoints([[4, 40], [44, 16], [50, 42], [92, 18], [98, 40], [130, 32]].map(([x, y]) => new Phaser.Math.Vector2(x, y)));
+  poly(shade(spear.main, 0.45), 1, 220, 32, 150, 6, 108, 32, 150, 58); poly(spear.pale, 1, 210, 32, 151, 12, 120, 32); poly(spear.main, 1, 210, 32, 151, 52, 120, 32);
+  g.generateTexture('fx-spear', 256, 64);
+  g.clear(); g.translateCanvas(18, 0); // wet head, then the bristles run dry; the light rim keeps the ink readable at night
+  for (const [grow, c] of [[6, brush.main], [2, brush.pale], [0, 0x1d1730]]) {
+    g.fillStyle(c, 1).fillEllipse(176, 32, 72 + grow * 2, 34 + grow * 2);
+    for (const [x, y, h] of [[4, 32, 12], [34, 20, 9], [22, 44, 9]]) poly(c, 1, x - grow, y, 176, y - h - grow, 176, y + h + grow);
+    for (const [x, y, r] of [[52, 8, 4], [88, 56, 5], [14, 54, 3]]) g.fillCircle(x, y, r + grow / 3);
+  }
+  g.fillStyle(brush.pale, 0.8).fillEllipse(188, 24, 26, 6);
+  g.generateTexture('fx-ink', 256, 64);
 
   // liễu rủ bên hồ (willow) + lá sen + hoa sen
   g.clear(); g.fillStyle(0x000000,0.25).fillEllipse(50,104,70,10);

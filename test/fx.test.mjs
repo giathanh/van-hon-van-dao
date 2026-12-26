@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HIT_FX, flightAngle, flightMs, hitFx, standFrame } from '../src/client/fx.ts';
+import { HIT_FX, flightAngle, flightArt, flightMs, hitFx, standFrame } from '../src/client/fx.ts';
 import { SKILLS } from '../dist-server/rules.js';
 
 test('every weapon has fixed hit art for each attacking skill', () => {
@@ -19,6 +19,19 @@ test('a flying sword leads with its tip', () => {
   };
   assert.deepEqual(tip(200, 0), [100, 0]);
   assert.deepEqual(tip(0, 300), [0, 100]);
+});
+
+test('each weapon family throws its own art, and only the sword throws a sword', () => {
+  assert.deepEqual(Object.fromEntries(Object.keys(SKILLS).map((weapon) => [weapon, flightArt(weapon)])), {
+    'Kiếm': 'fx-sword', 'Đao': 'fx-fireball', 'Trượng': 'fx-ice', 'Quyền': 'fx-fireball',
+    'Cung': 'fx-arrow', 'Quạt': 'fx-ice', 'Thương': 'fx-spear', 'Bút': 'fx-ink',
+  });
+  assert.equal(flightArt('constructor'), 'fx-sword');
+});
+
+test('arrow, spear and ink are drawn tip to the right, so the flight angle is the direction itself', () => {
+  for (const key of ['fx-arrow', 'fx-spear', 'fx-ink'])
+    assert.deepEqual([[200, 0], [-200, 0], [0, -200], [0, 200]].map(([dx, dy]) => flightAngle(key, dx, dy)), [0, 180, -90, 90]);
 });
 
 test('projectiles land within 160 ms', () => {
