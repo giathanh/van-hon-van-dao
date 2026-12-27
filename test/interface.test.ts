@@ -25,6 +25,13 @@ test('hot keys open panels that exist', () => {
   for (const tab of opened) assert.ok(source('panel.ts').includes(`'${tab}': async`), tab);
 });
 
+test('the pill tooltip names the panel that brews pills', () => {
+  const tab = source('hud.ts').match(/'Luyện ở', '(.+?)'/)![1], panels = source('panel.ts');
+  const start = panels.indexOf(`\n  '${tab}': async`);
+  assert.ok(start >= 0, tab);
+  assert.ok(panels.slice(start, panels.indexOf('\n  },', start)).includes('/life/alchemy/craft'), tab);
+});
+
 test('touch screens have no stick: the map itself takes the finger', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html + source('hud.css') + source('main.ts'), /joy|#stick/);
