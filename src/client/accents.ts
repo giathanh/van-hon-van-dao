@@ -66,11 +66,7 @@ export function addAccents(scene: Phaser.Scene & { ambient: Ambient<object, Phas
   };
 
   if (theme === 'village') {
-    ripples([[1180, 900], [1310, 935], [1240, 860], [1390, 900], [960, 955], [730, 1010]]);
-    for (let i = 0; i < 7; i++) { // spray at the foot of the waterfall (village.json: thac-nuoc)
-      const s = scene.add.rectangle(1474 + i * 5, 846, 4, 4, 0xf4ffff, 0.95).setDepth(5.9); out.push(s);
-      scene.ambient.add({ targets: s, x: s.x + (i - 3) * 6, y: 826 - (i % 3) * 7, alpha: 0, duration: 700 + i * 90, repeat: -1, delay: i * 130, ease: 'Quad.Out' });
-    }
+    ripples([[2460, 1940], [2690, 2070], [2840, 1900], [3030, 1950], [1900, 1920], [2310, 1950]]);
   } else if (theme === 'sect') ripples(pick(wetSpots(theme), 8));
   else if (theme === 'sea') { surf(0xffb8a0, 64, 40, 0.95); ripples(pick(wetSpots(theme), 8), 0xffa090); }
   else if (theme === 'chutuoc') {

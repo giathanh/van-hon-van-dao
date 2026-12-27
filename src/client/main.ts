@@ -30,6 +30,7 @@ import { FarmView, type FarmAction } from './farm';
 import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
+import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, hitFx, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
@@ -69,8 +70,9 @@ const CHAPTER_OBJECTIVES = [
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
-// shortcut: FIT leaves bars on windows narrower than 16:10 or wider than 2:1 (the map is 1600 px wide), enlarge the maps to go wider
+// Keep the viewport within the narrowest maps.
 const MAX_VIEW_W = 1600;
+const VILLAGE_GROUND = ['village/ground', 'village/ground-east'];
 const viewWidth = () => Math.round(Phaser.Math.Clamp(800 * window.innerWidth / window.innerHeight, 1280, MAX_VIEW_W));
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
 const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 'Thất Thải Tiên Dực': 0xffb0f0 }; // the flying sword of the others keeps its own blue
@@ -192,6 +194,9 @@ class WorldScene extends Phaser.Scene {
       this.load.image(texKey, artUrl(key));
       this.load.once(`filecomplete-image-${texKey}`, () => {
         this.inflightTex.delete(texKey); this.resolvedTex.set(key, texKey);
+        if (VILLAGE_GROUND.includes(key) && this.atlases.map !== 'village') {
+          this.releaseGround(key); return; // the transfer finished after a map change
+        }
         (this.lazyCbs.get(key) || []).forEach(cb => cb(texKey)); this.lazyCbs.delete(key);
       });
       added = true;
@@ -205,9 +210,18 @@ class WorldScene extends Phaser.Scene {
       (this.lazyCbs.get(key) || []).forEach(cb => cb(texKey)); this.lazyCbs.delete(key);
     }
   }
+  /** The two large village backgrounds are standalone textures, outside the sprite atlas. */
+  private releaseGround(key: string) {
+    const texKey = this.resolvedTex.get(key);
+    this.lazyCbs.delete(key);
+    if (texKey) { this.resolvedTex.delete(key); this.textures.remove(texKey); }
+  }
   /** Frees the art of the map we just left. Runs after its objects are gone and before the new ones ask for theirs. */
   switchAtlas(map: string) {
+    const { width, height } = mapSize(map);
+    this.cameras.main.setBounds(0, 0, width, height);
     const next = atlasOfMap(map); if (next === this.atlases.map) return;
+    if (this.atlases.map === 'village') for (const key of VILLAGE_GROUND) this.releaseGround(key);
     for (const key of [...this.lazyCbs.keys()]) if (this.atlases.groupOf(key) === this.atlases.map) this.lazyCbs.delete(key); // only objects of the old map waited for these
     this.atlases.map = next;
     for (const v of this.monsterViews.values()) { v.img.setTexture('__clear'); v.mobKey = ''; } // syncMonster() dresses those who live here
@@ -264,7 +278,7 @@ class WorldScene extends Phaser.Scene {
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
     this.load.on('complete', () => this.flushLazy()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
     this.ensureTexture('fx-slash'); // the effects atlas, before the first fight
-    this.cameras.main.setBackgroundColor('#183826'); this.cameras.main.setBounds(0,0,1600,1100); this.cameras.main.setZoom(1);
+    this.cameras.main.setBackgroundColor('#183826').setZoom(1);
     this.heldKeys.listen(window, document);
     // On the canvas itself, so a click that lands on the HUD, a panel or the chat never gets here.
     const { canvas } = this.game;
@@ -306,7 +320,7 @@ class WorldScene extends Phaser.Scene {
     const at = pageToMap(page, this.game.canvas.getBoundingClientRect(), this.cameras.main.worldView);
     const spot = nearestGround(me.map, { x: at.x, y: at.y - FOOT }); // a click on a lake or a house ends beside it
     if (steering && Math.hypot(spot.x - this.pos.x, spot.y - this.pos.y) < 16) return; // the hero is under the finger: stand still, not tremble
-    const goal = this.walk.set(spot);
+    const goal = this.walk.set(spot, walkArea(me.map));
     if (this.walkMark) { this.walkMark.setPosition(goal.x, goal.y + FOOT); return; }
     this.walkMark = this.add.ellipse(goal.x, goal.y + FOOT, 34, 17, 0xffe9a8, 0.22).setStrokeStyle(2.5, 0xffe9a8, 0.95).setDepth(1); // on the ground, under everyone
     this.ambient.add({ targets: this.walkMark, scale: 0.65, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
@@ -461,22 +475,23 @@ class WorldScene extends Phaser.Scene {
       this.worldObjects.push(img); this.bodies.set(who.id, { img });
     }
     // Gentle drifting mist clouds and rising spirit-qi motes for a xianxia feel.
+    const { x: cx, y: cy } = VILLAGE_SPAWN;
     for (let i = 0; i < 4; i++) {
-      const y = 110 + i * 240 + (i % 2) * 40;
-      const cloud = this.add.image(0, y, 'acc-cloud').setDepth(6.2).setScale(1.4 + (i % 2) * 0.45).setAlpha(0.16);
+      const y = cy - 400 + i * 240 + (i % 2) * 40;
+      const cloud = this.add.image(cx, y, 'acc-cloud').setDepth(6.2).setScale(1.4 + (i % 2) * 0.45).setAlpha(0.16);
       this.worldObjects.push(cloud);
-      this.ambient.add({ targets: cloud, x: { from: -340, to: 1940 }, duration: 36000 + i * 9000, repeat: -1 }).seek(i * 9000);
+      this.ambient.add({ targets: cloud, x: { from: cx - 1140, to: cx + 1140 }, duration: 36000 + i * 9000, repeat: -1 }).seek(i * 9000);
       this.ambient.add({ targets: cloud, y: y + 16, duration: 4800 + i * 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     }
     for (let i = 0; i < 20; i++) {
-      const x = 120 + (i * 197) % 1360, y = 160 + (i * 263) % 820;
+      const x = cx - 680 + (i * 197) % 1360, y = cy - 410 + (i * 263) % 820;
       const mote = this.add.circle(x, y, 2 + (i % 3) * 0.8, i % 3 ? 0xffe9a8 : 0x9be7ff, 0.55).setDepth(6.4);
       this.worldObjects.push(mote);
       this.ambient.add({ targets: mote, y: y - 70 - (i % 4) * 18, x: x + (i % 2 ? 26 : -26), alpha: 0.08, duration: 4200 + (i % 5) * 900, repeat: -1, yoyo: true, ease: 'Sine.InOut', delay: i * 220 });
     }
     this.life.enter(this.bodies, village.pond as Pond, true);
-    this.lighting.enter(now, village.pond as Pond);
-    this.cameras.main.setZoom(1.12).centerOn(860, 580);
+    this.lighting.enter('village', now, village.pond as Pond);
+    this.cameras.main.setZoom(1.12).centerOn(cx, cy);
     this.tickClock();
   }
   exitLoginBg() {
@@ -494,21 +509,24 @@ class WorldScene extends Phaser.Scene {
     if (map === 'village') this.renderVillage(); else if (baseMap(map) === FARM_MAP) void this.farm.enter(); else this.renderScatter(map);
     this.renderInhabitants(baseMap(map));
     if (map === 'village') this.life.enter(this.bodies, village.pond as Pond);
-    this.lighting.enter(this.clock.now(), map === 'village' ? village.pond as Pond : undefined);
+    this.lighting.enter(map, this.clock.now(), map === 'village' ? village.pond as Pond : undefined);
     this.tickClock(); // the new map shows its own weather at once
   }
   // Hand-placed scene: layout in village.json, art built by design/dung-son-thon.py from the same file.
-  // All houses are drawn facing down-left; a fifth value `true` mirrors one, so both sides of the road face each other.
+  // A fifth value of true mirrors the sprite.
   renderVillage() {
-    this.worldObjects.push(this.lazyImg(0, 0, 'village/ground').setOrigin(0).setDepth(-3), ...addAccents(this, 'village'));
+    const { width, height } = mapSize('village');
+    this.worldObjects.push(...VILLAGE_GROUND.map((key, i) => this.lazyImg(i * width / VILLAGE_GROUND.length, 0, key).setOrigin(0).setDepth(-3)), ...addAccents(this, 'village'));
     for (const [key, x, footY, scale, flip = false] of village.scenery as [string, number, number, number, boolean?][])
       this.worldObjects.push(this.lazyImg(x, footY, `village/${key}`).setOrigin(0.5, 1).setScale(scale).setFlipX(flip).setDepth(depthAt(footY - FOOT)).setData('cover', true).setData('flat', FLAT.has(key)));
     const season = seasonAt(this.clock.now()), snow = season === 'Đông';
-    for (let i = 0; i < (snow ? 40 : 16); i++) { // blossoms from the two cherry trees, or whatever the season lets fall
-      const [x, y] = snow ? [(i * 397) % 1600, (i * 211) % 960] : i % 2 ? [1380 + (i * 37) % 110, 130 + (i * 23) % 60] : [270 + (i * 37) % 100, 215 + (i * 23) % 60];
+    const trees = village.scenery.filter(([key]) => key === 'tree3-3');
+    for (let i = 0; i < (snow ? 90 : trees.length); i++) {
+      const x = snow ? (i * 397) % width : Number(trees[i][1]) + (i * 37) % 100 - 30;
+      const y = snow ? (i * 211) % height : Number(trees[i][2]) - 100 + (i * 23) % 45;
       const petal = this.add.ellipse(x, y, snow ? 4 : 6, 4, SEASON_DRIFT[season], 0.9).setDepth(6.5);
       this.worldObjects.push(petal);
-      this.ambient.add({ targets: petal, x: petal.x - 90, y: petal.y + 130, angle: 260, alpha: 0, duration: 5200 + i * 410, repeat: -1, delay: i * 640 });
+      this.ambient.add({ targets: petal, x: petal.x - 90, y: petal.y + 130, angle: 260, alpha: 0, duration: 5200 + i % 16 * 410, repeat: -1, delay: i * 640 % 8000 });
     }
   }
   // Fade what stands in front of our own character; only the base of things stops people (terrain.ts), so they still walk behind roofs and crowns.
@@ -1082,10 +1100,10 @@ class WorldScene extends Phaser.Scene {
     let boss: any, near = 760;
     st.monsters.forEach((m: any) => { const d = m.boss && m.alive && m.map === me.map ? Math.hypot(m.x - me.x, m.y - me.y) : near; if (d < near) { near = d; boss = m; } });
     this.hud.boss(boss);
-    const painted = me.map === 'village' ? 'village/ground' : `nen/${themeOf(me.map)}`; // the map shows the ground we walk on, once it is loaded
-    const image = baseMap(me.map) === FARM_MAP ? this.farm.ground : this.textures.exists(painted) ? this.textures.get(painted).getSourceImage() as HTMLImageElement : undefined;
+    const painted = me.map === 'village' ? VILLAGE_GROUND : [`nen/${themeOf(me.map)}`];
+    const images = baseMap(me.map) === FARM_MAP ? [this.farm.ground] : painted.map(key => this.textures.exists(key) ? this.textures.get(key).getSourceImage() as HTMLImageElement : undefined);
     const things = (this.worldObjects as any[]).filter(o => o.getData?.('art')).map((o): Thing => ({ art: o.getData('art').replace(/^\w+\//, ''), x: o.x, y: o.y }));
-    this.hud.minimap(me, st, `${me.map} ${things.length} ${!!image}`, (w, h) => sketch(w, h, groundColour(me.map), things, image));
+    this.hud.minimap(me, st, `${me.map} ${things.length} ${images.map(Boolean)}`, (w, h) => sketch(w, h, mapSize(me.map), groundColour(me.map), things, images));
   }
   toggleMusic() {
     if (this.musicOn) { this.musicOn = false; clearInterval(this.musicTimer); this.audioCtx?.close(); this.audioCtx = undefined; return; }
@@ -1400,11 +1418,11 @@ class WorldScene extends Phaser.Scene {
       if (!calm || !this.loginAt.ms) this.loginAt = { ms: this.clock.now(), now };
       this.life.update(this.loginAt.ms, this.loginAt.now, dt, '');
       this.sky.update(now, calm ? 0 : dt);
-      if (!document.body.classList.contains('login-ready') && ['village/ground', 'village/building3-1'].every(key => this.resolvedTex.has(key))) document.body.classList.add('login-ready'); // the ground and the atlas are here: hud.css fades the plain colour out
+      if (!document.body.classList.contains('login-ready') && [...VILLAGE_GROUND, 'village/building3-1'].every(key => this.resolvedTex.has(key))) document.body.classList.add('login-ready'); // both ground tiles and the atlas are here: hud.css fades the plain colour out
       const actors = new Map<object, Actor>();
       this.life.addActors(actors);
       this.lighting.follow(actors);
-      if (!calm) this.cameras.main.centerOn(860 + Math.sin(now / 14000) * 140, 580 + Math.cos(now / 18000) * 85);
+      if (!calm) this.cameras.main.centerOn(VILLAGE_SPAWN.x + Math.sin(now / 14000) * 140, VILLAGE_SPAWN.y + Math.cos(now / 18000) * 85);
       return;
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);

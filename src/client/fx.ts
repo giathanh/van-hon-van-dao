@@ -6,7 +6,8 @@ export const WALK_CANVAS_H = 246; // walk frames share this canvas height, feet 
 /** Vertical origin of a figure frame. Đạo Ảnh cast frames sit on taller canvases than walk frames, so the origin
  *  moves to keep their feet exactly where the walk frames' feet are (WALK_CANVAS_H / 2 below the centre). */
 export const figureOriginY = (key: string, canvasH: number) => key.startsWith('cast-') && canvasH > 0 ? 1 - WALK_CANVAS_H / 2 / canvasH : 0.5;
-export const depthAt = (y: number) => 5 + y / 1000;
+/** Keep even the southern bank of the tallest map below airborne effects (6.2 and up). */
+export const depthAt = (y: number) => 5 + y / 2500;
 /** Draw order of a monster whose centre is at `y`: the same Y scale as props, NPCs and players on every map. */
 export const monsterDepth = (y: number) => depthAt(y);
 /** Farm speech bubbles sit above the light layer (8) and the weather (8.2), just under names (8.4), so they read at night. */

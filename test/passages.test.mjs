@@ -13,8 +13,8 @@ test('every ground belongs to a portal, whose mark on the map lies inside it', (
 
 test('the farm is reached from the whole field, and only from the field', () => {
   assert.equal(hasGate(field), false);
-  for (const [x, y] of [[245, 770], [480, 755], [470, 880], [225, 895], [350, 825], [498, 830]]) assert.ok(canTake(field, feetAt(x, y)), `on the field at ${x},${y}`);
-  for (const [x, y] of [[350, 725], [350, 920], [195, 830], [510, 830]]) assert.ok(!canTake(field, feetAt(x, y)), `beside the field at ${x},${y}`);
+  for (const [x, y] of [[1570, 2150], [1960, 2130], [1950, 2330], [1560, 2340], [1750, 2230], [1975, 2230]]) assert.ok(canTake(field, feetAt(x, y)), `on the field at ${x},${y}`);
+  for (const [x, y] of [[1750, 2100], [1750, 2370], [1530, 2230], [1990, 2230], [350, 825]]) assert.ok(!canTake(field, feetAt(x, y)), `beside the field at ${x},${y}`);
 });
 
 test('coming back from the farm does not land on the field again', () => {

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-const root = new URL('../', import.meta.url), at = (p) => new URL(p, root).pathname;
+const root = new URL('../', import.meta.url), at = (p) => new URL(p, root);
 const text = (p) => fs.readFileSync(at(p), 'utf8');
 const lock = Object.fromEntries(text('scripts/assets.lock').split('\n').filter((l) => /^[A-Z0-9_]+=/.test(l)).map((l) => l.split('=')));
 

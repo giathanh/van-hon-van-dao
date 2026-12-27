@@ -3,7 +3,8 @@
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, realmProgress } from '../server/rules';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { baseMap } from '../server/farm-rules';
-import { LEGEND, MAP_H, MAP_W, mark, type Mark } from './map-sketch';
+import { mapSize } from '../server/map-size';
+import { LEGEND, mapTransform, mark, type Mark } from './map-sketch';
 import { paintIcon } from './skill-icons';
 import { byDevice, onDevice } from './keys';
 import { Cooldown } from './motion';
@@ -284,7 +285,11 @@ export function mountHud(run: (action: string) => void) {
     toggleMap(open = bigMap.hidden) { bigMap.hidden = !open; tip.hidden = true; },
     /** `key` names the look of the map: a new one draws the paper again. The round map follows the player, the large one shows all. */
     minimap(me: any, state: any, key: string, paper: (w: number, h: number) => HTMLCanvasElement) {
-      if (key !== paperKey) { paperKey = key; ground = paper(1200, 825); }
+      const map = mapSize(me.map);
+      if (key !== paperKey) {
+        paperKey = key; ground = paper(1200, Math.round(1200 * map.height / map.width));
+        $('lon').style.aspectRatio = `${map.width} / ${map.height}`;
+      }
       const here = (o: any) => o.map === me.map || o.map === baseMap(me.map); // portals and people of the farm carry its bare name
       const all: [Mark, any][] = [];
       const add = (list: any, kind: (o: any) => Mark | undefined) => list.forEach((o: any) => { const k = here(o) && kind(o); if (k) all.push([k, o]); });
@@ -293,14 +298,16 @@ export function mountHud(run: (action: string) => void) {
       const draw = (canvas: HTMLCanvasElement, wide: boolean) => {
         const w = Math.round(canvas.clientWidth * devicePixelRatio), h = Math.round(canvas.clientHeight * devicePixelRatio); if (!w || !h) return;
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-        const g = canvas.getContext('2d')!, k = wide ? w / MAP_W : w / 860, ox = wide ? 0 : w / 2 - me.x * k, oy = wide ? 0 : h / 2 - me.y * k, size = (wide ? 6 : 4) * devicePixelRatio;
-        g.fillStyle = '#2b2018'; g.fillRect(0, 0, w, h); g.drawImage(ground!, ox, oy, MAP_W * k, MAP_H * k);
+        const g = canvas.getContext('2d')!, { k, ox, oy } = mapTransform(w, h, map, wide ? undefined : me), size = (wide ? 6 : 4) * devicePixelRatio;
+        g.fillStyle = '#2b2018'; g.fillRect(0, 0, w, h); g.drawImage(ground!, ox, oy, map.width * k, map.height * k);
         for (const [kind, o] of all) mark(g, kind, ox + o.x * k, oy + o.y * k, kind === 'me' ? size * 1.15 : size);
         if (!wide) return;
         g.font = `700 ${15 * devicePixelRatio}px "Alegreya Sans"`; g.textAlign = 'center'; g.lineWidth = 4 * devicePixelRatio; g.lineJoin = 'round';
         for (const [kind, o] of all) {
           const text = kind === 'gate' ? o.label : kind === 'npc' || kind === 'boss' ? o.name : ''; if (!text) continue;
-          const half = g.measureText(text).width / 2 + 6, x = Math.max(half, Math.min(w - half, o.x * k)), y = o.y * k + (kind === 'gate' || o.y > MAP_H - 80 ? -14 : 24) * devicePixelRatio;
+          const half = g.measureText(text).width / 2 + 6, x = Math.max(half, Math.min(w - half, ox + o.x * k));
+          const at = oy + o.y * k, above = (kind === 'gate' || at > h - 32 * devicePixelRatio) && at > 32 * devicePixelRatio;
+          const y = at + (above ? -14 : 24) * devicePixelRatio;
           g.strokeStyle = '#f3e6c4'; g.strokeText(text, x, y); g.fillStyle = kind === 'boss' ? '#8e1f16' : '#2a1a10'; g.fillText(text, x, y);
         }
       };

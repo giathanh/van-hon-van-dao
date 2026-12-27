@@ -14,7 +14,6 @@ const SOLID = [
   [/^(village\/)?(tree4-7|tree3-11|prop3-15)$|^(boat|bridge|flowers|herbs|npc|donghua|char|beast)/, []], // afloat, flat on the ground, or alive
   [/^(gate|building4-14)$/, [[-0.33, 0.12, 0.2, 0], [0.33, 0.12, 0.2, 0]]], // people pass between the pillars
   [/building|^house$|pavilion/, [[0, 0.47, 0.42, 0]]],
-  [/thac-nuoc/, [[0, 0.42, 0.3, 0]]],
   [/den-long/, [[-0.29, 0.08, 0.12, 0]]], // the post stands at the left, the lantern hangs at the right
   [/prop3-11$/, [[-0.38, 0.1, 0.2, 0.32], [-0.13, 0.1, 0.2, 0.22], [0.13, 0.1, 0.2, 0.11], [0.38, 0.1, 0.2, 0]]], // the bamboo fence runs down to the right
   [/prop(2-10|3-1|3-7|3-10|4-10)$/, [[0, 0.09, 0.12, 0]]], // signpost, banners, scarecrow
