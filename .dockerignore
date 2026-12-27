@@ -5,6 +5,7 @@ dist-server
 .github
 .env
 .env.*
+backup.env
 test
 *.md
 # Source artwork: 40 MB that no code imports
