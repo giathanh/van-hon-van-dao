@@ -173,6 +173,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private revive(sessionId: string, p: Player) {
     if (p.map.startsWith('bicanh:')) this.clearDungeon(sessionId, p.map);
+    p.pvp = false;
     p.hp = 1; p.lastCombatAt = Date.now(); p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
   }
   private clearDungeon(sessionId: string, map: string) {
@@ -721,6 +722,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       onlineCharacters.set(characterId!, {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
+        canHeal: () => !!this.clients.getById(sessionId) && !this.disconnectedAt.has(sessionId) && !this.isDown(p),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
       });
       });

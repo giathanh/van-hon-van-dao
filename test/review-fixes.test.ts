@@ -126,8 +126,24 @@ test('review round 2', async (t) => {
     await two.room.leave();
   });
 
+  await t.test('logout during the inventory reload refunds the unused healing pill', async () => {
+    const { onlineCharacters } = await import('../dist-server/character.js');
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 } });
+    const one = await enter(a.token);
+    one.room.send('skill', 'e');
+    await waitFor(() => one.self().mp < one.self().maxMp, 'spent MP');
+    const id = (await a.me()).id;
+    const session = onlineCharacters.get(id)!;
+    session.reload = async () => {
+      await one.room.leave();
+      await waitFor(() => !onlineCharacters.has(id), 'logout before the pill takes effect');
+    };
+    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 400);
+    assert.equal((await a.me()).state.inventory['Hồi Xuân Đan'], 1);
+  });
+
   await t.test('leaving the room and rejoining from the database preserves wounds and spent MP', async () => {
-    const a = await player({ map: 'battlefield', x: 800, y: 700 });
+    const a = await player({ map: 'battlefield', x: 800, y: 700 }, { inventory: { 'Hồi Xuân Đan': 1 } });
     const b = await player({ map: 'battlefield', x: 830, y: 700 });
     const one = await enter(a.token), two = await enter(b.token);
     one.room.send('skill', 'r');
@@ -137,6 +153,8 @@ test('review round 2', async (t) => {
     await one.room.leave();
     // Wait for server-side removal so the next join cannot take over the live session.
     await waitFor(() => !two.room.state.players.has(one.room.sessionId), 'old session removed');
+    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 400);
+    assert.equal((await a.me()).state.inventory['Hồi Xuân Đan'], 1, 'offline use preserves the pill');
     const again = await enter(a.token);
     assert.equal(again.self().hp, hp);
     assert.ok([mp, mp + 2].includes(again.self().mp), 'only a normal MP tick can restore MP');
@@ -159,8 +177,9 @@ test('review round 2', async (t) => {
     const [a, b] = [await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 }), await player({ map: 'battlefield', x: 830, y: 700 })];
     const [one, two] = [await enter(a.token), await enter(b.token)];
     const strike = async (who: { self: () => any }) => waitFor(() => { one.room.send('skill', 'normal'); return who.self().hp <= 0; }, 'the fall');
+    two.room.send('pvp');
     two.room.send('skill', 'r');
-    await waitFor(() => two.self().mp < two.self().maxMp, 'spent MP before defeat');
+    await waitFor(() => two.self().pvp && two.self().mp < two.self().maxMp, 'enabled PvP and spent MP before defeat');
     await strike(two);
     assert.deepEqual([two.self().hp, two.self().map], [0, 'battlefield'], 'still on the battlefield');
     two.room.send('move', { x: 900, y: 700 }); two.room.send('artifact'); // walking away or healing would cancel the defeat
@@ -169,14 +188,18 @@ test('review round 2', async (t) => {
     await waitFor(() => two.self().map === 'village', 'revived in the village');
     const revivedAt = Date.now();
     assert.equal(two.self().hp, 1);
+    assert.equal(two.self().pvp, false, 'revival disables PvP at the village spawn');
     assert.ok(two.self().mp < two.self().maxMp, 'death does not refill MP');
 
     // Logging in again while down moves the player to a new session, which has to get up as well.
     const c = await player({ map: 'battlefield', x: 830, y: 700 }), three = await enter(c.token);
+    three.room.send('pvp');
+    await waitFor(() => three.self().pvp, 'enabled PvP before takeover');
     await strike(three);
     const again = await enter(c.token);
     await waitFor(() => again.self().map === 'village', 'the new session revived');
     assert.equal(again.self().hp, 1);
+    assert.equal(again.self().pvp, false, 'revival after takeover also disables PvP');
 
     await waitFor(() => two.self().hp > 1, 'resting in the village heals a new player', 6500);
     assert.ok(Date.now() - revivedAt >= 3800, 'no healing during the four-second delay, allowing for network patches');

@@ -30,6 +30,7 @@ export const onlineCharacters = new Map<string, {
   chatClient(): Client | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;
+  canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
 }>();

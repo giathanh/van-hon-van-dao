@@ -82,11 +82,23 @@ lifeRouter.post('/alchemy/use', async (req, res) => {
   const recipe = pick(RECIPES, req.body?.pill, 'Đan dược');
   const healFull = req.body.pill === 'Hồi Xuân Đan';
   const { id, ...out } = await withMyCharacter(req, (c) => {
-    if (healFull && onlineCharacters.get(c.id)?.isFull()) throw new GameError('Khí huyết và linh lực đang đầy, chưa cần dùng đan');
+    if (healFull) {
+      const player = onlineCharacters.get(c.id);
+      if (!player?.canHeal()) throw new GameError('Cần vào game và còn sống để dùng Hồi Xuân Đan');
+      if (player.isFull()) throw new GameError('Khí huyết và linh lực đang đầy, chưa cần dùng đan');
+    }
     takeItem(c, req.body.pill);
     c.cultivation += recipe.cultivation;
     return { id: c.id, used: req.body.pill, cultivation: c.cultivation, healFull };
   });
-  if (out.healFull) onlineCharacters.get(id)?.heal();
+  if (out.healFull) {
+    // Logout or defeat can finish while the inventory transaction commits and reloads.
+    const player = onlineCharacters.get(id);
+    if (!player?.canHeal()) {
+      await withMyCharacter(req, c => giveItem(c, out.used));
+      throw new GameError('Chưa thể hồi phục, đã hoàn lại Hồi Xuân Đan');
+    }
+    player.heal();
+  }
   res.json(out);
 });
