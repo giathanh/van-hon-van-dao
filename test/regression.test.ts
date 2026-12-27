@@ -50,14 +50,21 @@ test('review findings', async (t) => {
 
   await t.test('5. a daily quest can be claimed once its progress is reached', async () => {
     const a = await player();
-    assert.equal((await a.post('/api/extras/quests/claim', { kind: 'daily' })).status, 400);
-    await a.get('/api/extras/quests'); // the first look of the day fixes the starting point
-    const { state } = await a.me();
-    state.stats = { kills: 500, herbs: 500 };
+    const { data: { daily, stamp } } = await a.get('/api/extras/quests');
+    const claim = (id: string, day = stamp) => a.post('/api/extras/quests/claim', { kind: 'daily', id, stamp: day, done: 99, reward: 999 });
+    assert.equal((await claim(daily[0].id)).status, 400);
+    const { state, spirit_stones, cultivation } = await a.me();
+    for (const task of state.quests.daily.tasks) task.done = task.goal;
     await pool.query('update characters set state=$1 where name=$2', [JSON.stringify(state), a.name]);
-    const claimed = await a.post('/api/extras/quests/claim', { kind: 'daily' });
-    assert.equal(claimed.status, 200, JSON.stringify(claimed.data));
-    assert.notEqual((await a.post('/api/extras/quests/claim', { kind: 'daily' })).status, 200);
+    assert.equal((await claim('constructor')).status, 400);
+    assert.equal((await claim(daily[0].id, '2000-01-01')).status, 400);
+    for (const task of daily) {
+      const results = await Promise.all([claim(task.id), claim(task.id)]);
+      assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+    }
+    const after = await a.me();
+    assert.equal(after.spirit_stones - spirit_stones, 100);
+    assert.equal(after.cultivation - cultivation, 100);
   });
 
   await t.test('6. a breakthrough while online survives the room save', async () => {

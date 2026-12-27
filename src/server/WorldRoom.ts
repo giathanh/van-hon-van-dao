@@ -1,3 +1,4 @@
+import { advanceDaily } from './daily-quests.js';
 import { leaveParty } from './party.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -11,7 +12,7 @@ import { DUNGEON, MAPS, PORTALS, NPCS, MONSTERS } from './world.js';
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { assertNotBanned, verifyToken } from './auth.js';
-import { ACCOUNT_DELETED, lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withDefaults } from './character.js';
+import { ACCOUNT_DELETED, periodStamps, lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withDefaults } from './character.js';
 import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
@@ -76,6 +77,7 @@ export class Player extends Schema {
   friends: string[] = [];
   blocked = new Set<string>(); blockedNames: string[] = []; mutedUntil = 0;
   guildLevel = 0;
+  pendingDaily: { stamp: string; id: 'hunt' | 'dungeon'; map?: string }[] = [];
   pendingItems: Record<string, number> = {}; // vật phẩm nhặt trong room, chưa ghi xuống DB
 }
 export class Npc extends Schema {
@@ -370,6 +372,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, target: target.name, dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) {
         target.alive = false; p.kills += 1;
+        if (this.characterIds.has(client.sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'hunt', map: target.map });
         let partySameMap = 0;
         if (p.partyId) {
           this.state.players.forEach((pl, sid) => {
@@ -534,6 +537,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.clearDungeon(client.sessionId, 'bicanh:' + key);
         this.dungeonReadyAt.set(key, Date.now() + DUNGEON_COOLDOWN_MS);
         this.dungeonReturn.set(client.sessionId, { map: p.map, x: p.x, y: p.y });
+        if (this.characterIds.has(client.sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
         p.map = 'bicanh:' + key; Object.assign(p, DUNGEON.arrival);
         DUNGEON.monsters.forEach((d, i) => {
           const mob = new Monster();
@@ -713,6 +717,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const base = this.savedBase.get(sessionId) ?? { spiritStones: p.spiritStones, cultivation: p.cultivation };
     const deltaStones = p.spiritStones - base.spiritStones;
     const deltaCultivation = p.cultivation - base.cultivation;
+    const events = p.pendingDaily.slice();
     const items = { ...p.pendingItems };
     const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
     const dungeonExit = this.dungeonReturn.get(sessionId);
@@ -720,6 +725,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const write = () => tx(async (client) => {
       const c = (await lockCharacters(client, [characterId])).get(characterId)!;
       this.adoptRealm(p, c);
+      for (const event of events) {
+        if (event.stamp === c.state.quests.daily.stamp) advanceDaily(c, event.id, 1, event.map);
+      }
       c.state.stats.kills = Math.max(c.state.stats.kills, kills);
       c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
       // A lost COMMIT acknowledgement leaves the outcome unknown until this locked read.
@@ -754,6 +762,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
       return;
     }
+    p.pendingDaily.splice(0, events.length);
     p.appliedPill = undefined;
     if (p.hitId === savedHit) p.hitId = undefined;
     // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
@@ -825,8 +834,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         for (const id of oldPlayer.visitedMaps) p.visitedMaps.add(id);
         p.hitId = oldPlayer.hitId;
         p.appliedPill = oldPlayer.appliedPill;
-        const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems } = oldPlayer;
-        Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems });
+        const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingDaily, pendingItems } = oldPlayer;
+        Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingDaily, pendingItems });
         this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
         p.pendingPill = oldPlayer.pendingPill;
         p.defeats = oldPlayer.defeats;
