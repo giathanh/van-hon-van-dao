@@ -33,6 +33,8 @@ export interface Talk { name: string; role: string; realm: string; line: string;
 export function mountHud(run: (action: string) => void) {
   const hud = $('hud'), sheetBox = $('to'), talk = $('thoai'), prompt = $('goi');
   const choiceBox = $('chon'), bossBar = $('boss'), bigMap = $('ban-lon'), tip = $('giai');
+  const destination = $('destination') as HTMLSelectElement, teleport = $('teleport') as HTMLButtonElement;
+  teleport.onclick = () => run('teleport');
   let onPick: (index: number) => void = () => {}, choiceKey = '';
   let weapon = '', beads = -1, ground: HTMLCanvasElement | undefined, paperKey = '', now: any;
 
@@ -275,7 +277,16 @@ export function mountHud(run: (action: string) => void) {
       put($('bossten'), m.name); put($('bosscanh'), `${realmOfLevel(m.level)}, cấp ${m.level}`); put($('bosshp'), `${Math.max(0, Math.ceil(m.hp)).toLocaleString('vi')} / ${m.maxHp.toLocaleString('vi')}`);
       $('bossmau').style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / m.maxHp))})`;
     },
-    toggleMap(open = bigMap.hidden) { bigMap.hidden = !open; tip.hidden = true; },
+    toggleMap(open = bigMap.hidden) {
+      bigMap.hidden = !open; tip.hidden = true;
+      if (open) { destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
+    },
+    destinations(maps: { id: string; name: string }[]) {
+      destination.replaceChildren(...maps.map(({ id, name }) => new Option(name, id)));
+      if (!maps.length) destination.add(new Option('Chưa có điểm đến', ''));
+      teleport.disabled = destination.disabled = !maps.length;
+    },
+    destination: () => destination.value,
     /** `key` names the look of the map: a new one draws the paper again. The round map follows the player, the large one shows all. */
     minimap(me: any, state: any, key: string, paper: (w: number, h: number) => HTMLCanvasElement) {
       const map = mapSize(me.map);

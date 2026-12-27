@@ -164,8 +164,12 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .ban-lon{position:fixed;inset:0;z-index:4;margin:auto;width:min(1080px,calc(100vw - 60px),calc((100vh - 150px) * 1.75));height:max-content;padding:14px 20px 18px}
 .ban-lon header{display:flex;align-items:center;margin-bottom:8px}.ban-lon h2{flex:1;font-size:var(--co-28)}
 .ban-lon>div{display:flex;gap:18px}
-#lon{flex:1;min-width:0;aspect-ratio:1600/1100;border-radius:3px;box-shadow:0 0 0 2px var(--kim),0 0 0 4px var(--go)}
-#chu-giai{flex:0 0 190px;margin:0;padding:0;list-style:none;font-size:var(--co-16)}
+.map-tools{flex:0 0 190px;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:var(--co-16);overflow:auto;touch-action:pan-y}
+.map-tools :is(button,select){min-height:38px;flex:none}
+#teleport{background:#1d4a44;color:#fff;border-radius:4px}
+#teleport:disabled{opacity:.6;cursor:default}
+#lon{cursor:crosshair;touch-action:manipulation;flex:1;min-width:0;aspect-ratio:1600/1100;border-radius:3px;box-shadow:0 0 0 2px var(--kim),0 0 0 4px var(--go)}
+#chu-giai{margin:0;padding:0;list-style:none;font-size:var(--co-16)}
 #chu-giai li{display:flex;align-items:center;gap:8px;padding:4px 0}#chu-giai canvas{width:22px;height:22px;flex:none}
 /* carved cloud corners on the large surfaces */
 :is(#system,.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;box-shadow:0 8px 26px #0b1f1c99}
@@ -516,7 +520,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
-  .ban-lon{padding:8px 12px 12px;width:min(calc(100vw - 24px),calc((100vh - 80px) * 1.9))}#chu-giai{flex-basis:150px;font-size:var(--co-14)}
+  .ban-lon{padding:8px 12px 12px;width:min(calc(100vw - 24px),calc((100vh - 80px) * 1.9))}.map-tools{flex-basis:156px;font-size:var(--co-14)}
   .muc .them{display:none}
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}
@@ -737,4 +741,11 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
   #chat.go:has(#chat-recipient:not([hidden])) #chatlog{max-height:32px}
+}
+
+@media(max-height:560px){
+  .ban-lon{width:min(calc(100vw - 24px),calc((100dvh - 86px) * 1.45 + 208px))}
+  .ban-lon>div{height:calc(100dvh - 86px);gap:12px}
+  .ban-lon h2{font-size:var(--co-18)}
+  #lon{height:100%}
 }

@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapTransform, sketch } from '../src/client/map-sketch.ts';
+import { mapPoint, mapTransform, sketch } from '../src/client/map-sketch.ts';
 import { mapSize } from '../src/server/map-size.ts';
 
 test('the large map fits both axes and centres the town on screens with a different aspect ratio', () => {
   const town = mapSize('village');
   const { k, ox, oy } = mapTransform(880, 540, town);
+  assert.deepEqual(mapPoint(880, 540, town, 440, 270), { x: 2200, y: 1250 });
+  assert.equal(mapPoint(880, 540, town, 440, 19), undefined);
+  assert.deepEqual(mapPoint(1000, 550, mapSize('sect'), 150, 400), { x: 100, y: 800 });
+  assert.equal(mapPoint(1000, 550, mapSize('sect'), 950, 400), undefined);
   assert.equal(ox, 0);
   assert.equal(oy, 20);
   assert.equal(ox + town.width * k, 880);
