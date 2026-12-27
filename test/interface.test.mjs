@@ -100,3 +100,11 @@ test('every enabled button dips on a press, the skill bar like the rest', () => 
   assert.match(html, /'pointerdown',e=>\{const b=e\.button===0&&e\.target\.closest\('button:not\(:disabled,\.tin\)'\)/);
   assert.match(css, /\.nhun\{translate:0;/); // translate:none would spread the clear layer over the whole panel
 });
+
+test('the frame around the portrait tells the Linh Thạch, written like the bag and the character sheet', () => {
+  const css = source('hud.css'), hud = source('hud.ts'), html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /<p class="thach"><svg [^>]*role="img" aria-label="Linh Thạch">.*<span id="hudstones"><\/span><\/p>/);
+  assert.equal(hud.split("me.spiritStones.toLocaleString('vi')").length, 3); // frame and sheet
+  assert.match(hud, /twice = \[[^\]]*'Linh Thạch'\]/); // phones do not repeat it in the sheet
+  assert.match(css, /\.minh\.gon :is\([^)]*\.than p[^)]*\)[^{]*\{display:none\}/); // folded away with the realm
+});
