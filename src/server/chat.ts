@@ -44,7 +44,16 @@ export async function routeChat(client: Client, id: string | undefined, from: st
     const guildId = rows[0]?.guild;
     if (!guildId) return client.send('toast', 'Hãy gia nhập bang hội trước khi nhắn tin');
     if (request.guildId !== guildId) return client.send('toast', 'Bang hội đã thay đổi, tin chưa được gửi');
-    for (const member of rows) onlineCharacters.get(member.id)?.chatClient()?.send('chat', { ...message, guildId });
+    // Membership can commit before the REST handler reloads the room. In that
+    // gap, queue a refresh behind any in-flight reload so contacts arrive first.
+    await Promise.all(rows.map(async member => {
+      const recipient = onlineCharacters.get(member.id);
+      if (!recipient) return;
+      if (recipient.contacts.guildId !== guildId) await recipient.reload();
+      if (current() && onlineCharacters.get(member.id) === recipient && recipient.contacts.guildId === guildId) {
+        recipient.chatClient()?.send('chat', message);
+      }
+    }));
     return;
   }
 
@@ -55,8 +64,17 @@ export async function routeChat(client: Client, id: string | undefined, from: st
     [id, request.to]);
   if (!current()) return;
   if (!rows.length) return client.send('toast', 'Cả hai cần thêm nhau vào danh sách bạn bè để nhắn riêng');
-  const friend = onlineCharacters.get(rows[0].id)?.chatClient();
+  const sender = onlineCharacters.get(id)!;
+  const recipient = onlineCharacters.get(rows[0].id);
+  if (!recipient) return client.send('toast', 'Bạn đang ngoại tuyến, chưa gửi được tin. Hãy dùng Thư');
+  if (!sender.contacts.friends.includes(request.to)) await sender.reload();
+  if (!recipient.contacts.friends.includes(from)) await recipient.reload();
+  if (!current()) return;
+  const friend = onlineCharacters.get(rows[0].id) === recipient && recipient.chatClient();
   if (!friend) return client.send('toast', 'Bạn đang ngoại tuyến, chưa gửi được tin. Hãy dùng Thư');
+  if (!sender.contacts.friends.includes(request.to) || !recipient.contacts.friends.includes(from)) {
+    return client.send('toast', 'Chưa đồng bộ được bạn bè, hãy thử lại');
+  }
   friend.send('chat', message);
   client.send('chat', message);
 }

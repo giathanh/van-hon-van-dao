@@ -204,7 +204,7 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
 <button id="chattoggle" class="men" type="button" aria-controls="chat" aria-expanded="true" aria-label="Khung chat" title="Ẩn/mở khung chat"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 5h18a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H13l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><i id="chatdot" hidden></i></button>
 <div id="chat" class="men"><div class="chat-target">
 <select id="chat-channel" aria-label="Kênh chat"><option value="world">Thế giới</option><option value="guild">Bang hội</option><option value="friend">Bạn bè</option></select>
-<select id="chat-friend" aria-label="Người nhận" hidden></select>
+<div id="chat-recipient" hidden><span id="chat-name" aria-hidden="true"></span><select id="chat-friend" aria-label="Người nhận"></select></div>
 </div><div id="chatlog" tabindex="0" aria-label="Tin nhắn"></div><div id="chatrow"><input id="chatinput" placeholder="Nhắn cả thế giới" aria-label="Tin nhắn" maxlength="200"><button id="chatemo" type="button" popovertarget="emo" title="Biểu cảm" aria-label="Chèn biểu cảm">😊</button><button id="chatsend" class="lam" type="button">Gửi</button></div>
 <div id="emo" class="men" popover role="group" aria-label="Chọn biểu cảm"></div></div>
 </div>

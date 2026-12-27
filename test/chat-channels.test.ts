@@ -100,3 +100,56 @@ test('a queued message cannot follow its sender to another guild', async () => {
   assert.deepEqual(peer.texts(), []);
   await peer.room.leave();
 });
+
+test('guild and private contacts precede the first message even when the REST reload is delayed', async () => {
+  const { onlineCharacters } = await import('../dist-server/character.js');
+  const a = await player(), b = await player();
+  const { data: { guild } } = await a.post('/api/social/guild/create', { name: 'Bang Mây' });
+  await a.post('/api/extras/friends/add', { name: b.name });
+  const alice = listen(await new Client(ws).create('world', { token: a.token }));
+  const bob = await new Client(ws).create('world', { token: b.token });
+  let contacts: { guildId?: string; friends: string[] } | undefined;
+  const deliveries: (typeof contacts)[] = [];
+  bob.onMessage('*', () => {});
+  bob.onMessage('chatContacts', snapshot => { contacts = snapshot; });
+  bob.onMessage('chat', () => { deliveries.push(contacts); });
+  await waitFor(() => contacts, 'initial contacts');
+
+  const session = onlineCharacters.get((await b.me()).id)!;
+  const reload = session.reload;
+  async function duringReload(change: () => Promise<{ status: number }>, payload: Omit<Message, 'from'>, sender = alice.room) {
+    const ready = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+    session.reload = async () => {
+      session.reload = reload;
+      ready.resolve();
+      await resume.promise;
+      await reload();
+    };
+    const pending = change();
+    try {
+      await Promise.race([ready.promise, pending.then(() => assert.fail('missing REST reload'))]);
+      const count = deliveries.length;
+      sender.send('chat', payload);
+      await waitFor(() => deliveries.length > count, 'message during reload');
+      return deliveries[count];
+    } finally {
+      resume.resolve();
+      assert.equal((await pending).status, 200);
+    }
+  }
+  const joined = await duringReload(() => b.post('/api/social/guild/join', { id: guild.id }),
+    { channel: 'guild', guildId: guild.id, text: 'welcome' });
+  assert.equal(joined?.guildId, guild.id);
+  const added = await duringReload(() => b.post('/api/extras/friends/add', { name: a.name }),
+    { channel: 'friend', to: b.name, text: 'hello friend' });
+  assert.deepEqual(added?.friends, [a.name]);
+  const c = await player();
+  await c.post('/api/extras/friends/add', { name: b.name });
+  const carol = listen(await new Client(ws).create('world', { token: c.token }));
+  const echoed = await duringReload(() => b.post('/api/extras/friends/add', { name: c.name }),
+    { channel: 'friend', to: c.name, text: 'first outgoing' }, bob);
+  await carol.receive('first outgoing');
+  assert.deepEqual(echoed?.friends, [a.name, c.name]);
+  assert.equal(deliveries.length, 3);
+  await Promise.all([alice.room.leave(), bob.leave(), carol.room.leave()]);
+});

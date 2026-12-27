@@ -123,19 +123,23 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // savePlayer chỉ cộng phần chênh (delta) phía room vào DB nên API tiêu/nhận
   // Linh Thạch ngoài room không bị room ghi đè, và ngược lại.
   private savedBase = new Map<string, { spiritStones: number; cultivation: number }>();
-  private characterLocks = new Map<string, Promise<void>>(); // tuần tự hóa save/syncState theo nhân vật
+  // The lock must span all rooms, just like onlineCharacters. Two joins can race across rooms.
+  private static readonly characterLocks = new Map<string, Promise<void>>();
   private withCharacterLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.characterLocks.get(characterId) ?? Promise.resolve();
+    const prev = WorldRoom.characterLocks.get(characterId) ?? Promise.resolve();
     const run = prev.then(fn, fn);
     const stored = run.then(() => undefined, () => undefined);
-    this.characterLocks.set(characterId, stored);
+    WorldRoom.characterLocks.set(characterId, stored);
     void stored.then(() => {
-      if (this.characterLocks.get(characterId) === stored) this.characterLocks.delete(characterId);
+      if (WorldRoom.characterLocks.get(characterId) === stored) WorldRoom.characterLocks.delete(characterId);
     });
     return run;
   }
   // Một message hỏng không được làm sập room của cả server.
-  onUncaughtException(err: Error, method: string) { console.error('[room]', method, err); }
+  onUncaughtException(err: Error, method: string) {
+    // Colyseus wraps join failures with the client's token and connection details.
+    console.error('[room]', method, method === 'onJoin' ? err.message : err);
+  }
   private vfx(map: string, payload: Record<string, unknown>) {
     for (const c of this.clients) if (this.state.players.get(c.sessionId)?.map === map) c.send('vfx', { ...payload, map });
   }
@@ -629,6 +633,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (characterId) {
       // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
       await this.withCharacterLock(characterId, async () => {
+      if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
+        throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
+      }
       const c = withDefaults((await pool.query('select * from characters where id=$1', [characterId])).rows[0]);
       Object.assign(p, {
         friends: c.state.friends, guildId: c.state.guildId ?? null,
@@ -694,7 +701,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (this.isDown(p)) this.defeat(client.sessionId, p); // hẹn giờ hồi sinh của phiên cũ không còn tác dụng
       const sessionId = client.sessionId;
       onlineCharacters.set(characterId!, {
-        sessionId, chatClient: () => this.clients.getById(sessionId),
+        sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
       });

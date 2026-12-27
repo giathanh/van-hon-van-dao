@@ -25,6 +25,7 @@ export interface Character {
  */
 export const onlineCharacters = new Map<string, {
   sessionId: string;
+  readonly contacts: { friends: string[]; guildId: string | null };
   chatClient(): Client | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;

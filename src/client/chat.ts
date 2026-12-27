@@ -8,6 +8,7 @@ export function mountChat() {
   const element = (id: string) => document.getElementById(id)!;
   const channel = element('chat-channel') as HTMLSelectElement;
   const friend = element('chat-friend') as HTMLSelectElement;
+  const recipient = element('chat-recipient');
   const input = element('chatinput') as HTMLInputElement;
   const log = element('chatlog');
   const button = element('chattoggle');
@@ -47,8 +48,9 @@ export function mountChat() {
   }).observe(log);
 
   function select() {
-    friend.hidden = channel.value !== 'friend';
-    const current = friend.hidden ? channel.value : 'friend:' + friend.value;
+    recipient.hidden = channel.value !== 'friend';
+    element('chat-name').textContent = recipient.hidden ? '' : friend.value || 'Chọn bạn';
+    const current = recipient.hidden ? channel.value : 'friend:' + friend.value;
     const reason = current === 'guild' && !contacts.guildId ? 'Hãy vào bang để trò chuyện'
       : current === 'friend:' ? (contacts.friends.length ? 'Chọn người nhận' : 'Hãy thêm bạn trước') : '';
     input.disabled = (element('chatsend') as HTMLButtonElement).disabled =
@@ -77,7 +79,7 @@ export function mountChat() {
     if (!text || input.disabled) return;
     const emoji = element('emo');
     if (emoji.matches(':popover-open')) emoji.hidePopover();
-    const detail = { channel: channel.value, text, ...(channel.value === 'guild' ? { guildId: contacts.guildId } : friend.hidden ? {} : { to: friend.value }) };
+    const detail = { channel: channel.value, text, ...(channel.value === 'guild' ? { guildId: contacts.guildId } : recipient.hidden ? {} : { to: friend.value }) };
     window.dispatchEvent(new CustomEvent('cuutieu-chat', { detail }));
     input.value = '';
   }
