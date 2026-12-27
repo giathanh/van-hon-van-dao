@@ -32,7 +32,7 @@ app.get('/health', async (_req, res) => {
   catch (e) { console.error('[health]', e); res.status(503).json({ ok: false, db: false }); }
 });
 const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-app.use(express.static(distDir));
+app.use(express.static(distDir, { extensions: ['html'] })); // /gioi-thieu serves gioi-thieu.html
 app.get(/^(?!\/api|\/health).*/, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
 // Express 5 forwards rejected async handlers here, so the routers need no try/catch.
 const onError: ErrorRequestHandler = (err, _req, res, next) => {

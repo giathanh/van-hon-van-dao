@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vạn Hồn Vấn Đạo – Game tu tiên 2D trên trình duyệt</title>
+<meta name="description" content="Vạn Hồn Vấn Đạo là game nhập vai tu tiên 2D nhiều người chơi, mở trình duyệt là chơi: 11 vùng đất, 8 binh khí, 9 tông môn, 12 Đạo Ảnh và một nông trại của riêng bạn.">
+<meta name="theme-color" content="#1d4a44">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="vi_VN">
+<meta property="og:title" content="Vạn Hồn Vấn Đạo">
+<meta property="og:description" content="Game nhập vai tu tiên 2D nhiều người chơi, mở trình duyệt là chơi.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/src/landing/landing.css">
+</head>
+<body>
+<a class="skip" href="#noi-dung">Tới nội dung chính</a>
+<header class="top">
+  <a class="brand" href="#dau-trang"><img src="/logo.webp" alt="" width="40" height="40"><span>Vạn Hồn Vấn Đạo</span></a>
+  <nav aria-label="Các phần của trang">
+    <a href="#the-gioi">Thế giới</a><a href="#binh-khi">Binh khí</a><a href="#dao-anh">Đạo Ảnh</a><a href="#cach-choi">Cách chơi</a>
+  </nav>
+  <a class="play small" href="/">Vào chơi</a>
+</header>
+
+<main id="noi-dung">
+<section class="hero" id="dau-trang">
+  <div class="scenes" id="scenes">
+    <picture data-time="sang"><source media="(max-width:700px)" srcset="/src/landing/img/lang-sang-doc.webp"><img src="/src/landing/img/lang-sang.webp" alt="Làng Sương Khẩu trong game: quảng trường lát đá, cây đa, lò rèn, ruộng và hồ sen" width="1600" height="900" fetchpriority="high"></picture>
+  </div>
+  <div class="intro framed">
+    <h1>Vạn Hồn Vấn Đạo</h1>
+    <p>Game nhập vai tu tiên 2D nhiều người chơi. Bắt đầu ở làng Sương Khẩu với một món binh khí, đi tới tận Vực Khởi Nguyên.</p>
+    <a class="play" href="/">Vào chơi</a>
+    <p class="note">Mở trình duyệt là chơi, không cần tải. Có thể vào bằng tài khoản khách.</p>
+  </div>
+  <div class="time framed" id="time" role="group" aria-label="Xem làng Sương Khẩu theo giờ">
+    <button type="button" data-time="sang" aria-pressed="true">Sáng</button><button type="button" data-time="chieu" aria-pressed="false">Chiều</button><button type="button" data-time="dem" aria-pressed="false">Đêm</button>
+  </div>
+</section>
+
+<section class="band story">
+  <div class="wrap">
+    <img class="hero-figure" src="/src/landing/img/dao-anh-tan-mac.webp" alt="Tần Mặc, thợ săn làng Sương Khẩu" width="198" height="251" loading="lazy">
+    <div>
+      <h2>Mỗi người ở Huyền Châu sinh ra đều có một võ hồn</h2>
+      <p>Mười hai thần binh giữ yên đại lục, chín tông môn chia nhau canh giữ chúng. Rồi một đêm, hồn thú tràn xuống làng Sương Khẩu, đúng lúc miếu cổ sau thôn phát sáng. Sáng hôm sau, chiếc Cổ Hoàn trong miếu nằm trong tay bạn.</p>
+      <blockquote><p>“Đi săn thì phải nghe trước khi nhìn. Dưới kia có tiếng gì đó, ngươi nghe thấy không?”</p><footer>Tần Mặc, thợ săn Sương Khẩu</footer></blockquote>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="the-gioi">
+  <div class="wrap">
+    <h2>Mười một vùng đất nối liền nhau</h2>
+    <p class="lead">Cổng dịch chuyển dẫn từ vùng này sang vùng kế tiếp, càng đi xa hồn thú càng mạnh. Ngày đêm và thời tiết chạy theo giờ Việt Nam, giống nhau với mọi người chơi.</p>
+    <div class="world">
+      <figure class="framed"><img id="mapimage" src="/src/landing/img/map-village.webp" alt="" width="1200" height="675" loading="lazy"><figcaption aria-live="polite"><h3 id="mapname"></h3><p id="maptext"></p><p id="mapfoes"></p></figcaption></figure>
+      <div class="route" id="route" role="group" aria-label="Chọn vùng đất"></div>
+    </div>
+  </div>
+</section>
+
+<section class="band wood" id="binh-khi">
+  <div class="wrap">
+    <h2>Tám binh khí, tám bộ chiêu</h2>
+    <p class="lead">Bạn chọn binh khí khi tạo nhân vật. Mỗi loại có đòn đánh thường và bốn chiêu riêng, chọn thử để xem.</p>
+    <div class="arms" id="arms" role="group" aria-label="Chọn binh khí"></div>
+    <div class="moves framed" aria-live="polite"><h3 id="armname"></h3><p id="armnote"></p><dl id="moves"></dl></div>
+  </div>
+</section>
+
+<section class="band night" id="dao-anh">
+  <div class="wrap">
+    <h2>Mười hai Đạo Ảnh để khoác lên mình</h2>
+    <p class="lead">Đạo Ảnh cho nhân vật mang dáng hình của một cường giả Huyền Châu. Có người đi cùng bạn từ đầu, có người phải qua cốt truyện mới gặp, số còn lại mở bằng Linh Thạch kiếm được trong game.</p>
+    <ul class="figures" id="figures"></ul>
+  </div>
+</section>
+
+<section class="band boss">
+  <div class="wrap">
+    <figure class="framed"><img src="/src/landing/img/danh-boss.webp" alt="Đánh Sa Hạt ở Xích Sa Mạc: vùng tròn đỏ báo trước tuyệt kỹ của boss và đang đếm ngược" width="1600" height="900" loading="lazy"></figure>
+    <div>
+      <h2>Thấy vùng đỏ thì chạy</h2>
+      <p>Trước khi tung tuyệt kỹ, boss luôn báo trước bằng một vùng đỏ và đếm ngược. Ra khỏi vùng đó kịp lúc, rồi quay lại đánh tiếp.</p>
+      <p>Cổ Lôi Giao là boss thế giới ở Huyết Nham Hiệp. Người chơi triệu hồi nó, cùng nhau hạ, rồi chia thưởng theo sát thương mỗi người gây ra.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Không đánh nhau thì làm gì?</h2>
+    <ul class="life">
+      <li><img src="/src/client/menu/nong-trai.webp" alt="" width="54" height="54" loading="lazy"><div><h3>Chăm nông trại</h3><p>Mỗi người có một nông trại riêng để trồng rau, lúa, bắp và nuôi gà, heo, dê, bò. Trời mưa thì ruộng tự có nước.</p></div></li>
+      <li><img src="/src/client/menu/tong-bang.webp" alt="" width="54" height="54" loading="lazy"><div><h3>Vào tông môn, lập bang</h3><p>Chọn một trong chín tông môn, lập bang hội, hoặc rủ bạn vào tổ đội tối đa năm người.</p></div></li>
+      <li><img src="/src/client/menu/cho.webp" alt="" width="54" height="54" loading="lazy"><div><h3>Buôn bán với người chơi khác</h3><p>Đăng bán ở chợ, đấu giá món hiếm hoặc giao dịch trực tiếp.</p></div></li>
+      <li><img src="/src/client/menu/dong-phu.webp" alt="" width="54" height="54" loading="lazy"><div><h3>Luyện đan, câu cá</h3><p>Trồng linh thảo ở động phủ, luyện đan, câu cá và nuôi linh thú.</p></div></li>
+      <li><img src="/src/client/menu/thoi-trang.webp" alt="" width="54" height="54" loading="lazy"><div><h3>Phối thời trang</h3><p>Đổi tóc, y phục, cánh, hào quang. Thời trang chỉ để đẹp, không cộng chỉ số.</p></div></li>
+      <li><img src="/src/client/menu/treo-may.webp" alt="" width="54" height="54" loading="lazy"><div><h3>Treo máy khi bận</h3><p>Nhân vật tự đánh quái và hồi máu theo cài đặt của bạn, bạn chỉ cần để game mở.</p></div></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band how" id="cach-choi">
+  <div class="wrap">
+    <div>
+      <h2>Chơi trên máy tính</h2>
+      <dl class="keys">
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Di chuyển, hoặc bấm chuột vào chỗ muốn tới</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Đánh thường</dd></div>
+        <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Bốn chiêu của binh khí</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>Nói chuyện, qua cổng</dd></div>
+        <div><dt><kbd>T</kbd></dt><dd>Bật, tắt treo máy</dd></div>
+        <div><dt><kbd>Z</kbd></dt><dd>Mở bản đồ lớn</dd></div>
+      </dl>
+    </div>
+    <div>
+      <h2>Chơi trên điện thoại</h2>
+      <p>Mở trang bằng trình duyệt của máy rồi xoay ngang. Chạm vào bản đồ để đi, giữ và rê ngón tay để nhân vật đi theo. Các nút chiêu nằm sẵn trên màn hình.</p>
+      <h3>Giữ nhân vật của bạn</h3>
+      <p>Nhân vật khách chỉ nằm trên trình duyệt đang dùng. Gắn email trong mục Tài khoản để chơi tiếp trên máy khác.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band last">
+  <div class="wrap">
+    <h2>Làng Sương Khẩu đang chờ bạn</h2>
+    <p>Hiện có sáu chương cốt truyện chơi được, game vẫn đang được phát triển.</p>
+    <a class="play" href="/">Vào chơi</a>
+  </div>
+</section>
+</main>
+<footer class="foot"><p>Vạn Hồn Vấn Đạo. Mọi hình cảnh vật trên trang đều chụp trong game.</p></footer>
+<script type="module" src="/src/landing/landing.ts"></script>
+</body>
+</html>

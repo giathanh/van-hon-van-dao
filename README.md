@@ -126,6 +126,7 @@ Test dùng PostgreSQL thật vì khóa hàng và transaction là phần dễ sai
 | `db/schema.sql` | Bảng và ràng buộc, chạy lại nhiều lần được |
 | `design/dong-atlas.py`, `design/catalog.py` | Đóng sprite thành atlas theo bản đồ, dựng lại catalog |
 | `scripts/assets.lock`, `scripts/fetch-assets.sh`, `scripts/rebuild-art.sh` | Bản phát hành ảnh nguồn đã ghim (tag và SHA-256), script tải có kiểm tra, quy trình tạo lại ảnh một lệnh |
+| `gioi-thieu.html`, `src/landing/` | Trang giới thiệu cho người chơi, mở tại `/gioi-thieu` |
 | `portal/` | Trang giới thiệu tĩnh kèm catalog sprite, mở `portal/index.html` |
 | `assets-unused/` | Ảnh không còn dùng, không vào bản build |
 

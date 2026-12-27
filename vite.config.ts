@@ -17,6 +17,8 @@ const dropUnusedSprites = (): Plugin => ({
 const target = 'http://localhost:2567';
 export default defineConfig({
   plugins: [dropUnusedSprites()],
+  // index.html is the game, gioi-thieu.html the landing page (served at /gioi-thieu).
+  build: { rolldownOptions: { input: ['index.html', 'gioi-thieu.html'] } },
   server: {
     proxy: {
       '/matchmake': target, '/api': target, '/health': target,

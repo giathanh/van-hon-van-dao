@@ -49,6 +49,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
 | `src/client/main.ts` | Phaser scene, bản đồ, VFX, điều khiển |
 | `src/client/panel.ts` | Bảng của từng mục (16 mục: 3 trên thanh dưới, 13 trong lưới "Nhiều hơn") gọi REST API và gửi room message |
+| `gioi-thieu.html`, `src/landing/` | Trang giới thiệu game ở `/gioi-thieu`. Tên vùng đất, quái, chiêu, Đạo Ảnh lấy thẳng từ `src/server`; thêm bản đồ hoặc Đạo Ảnh mà quên viết lời giới thiệu trong `data.ts` thì typecheck báo lỗi. Ảnh trong `img/` chụp từ game |
 | `src/client/hud.ts`, `hud.css`, `index.html` | HUD bằng HTML/CSS đặt trên canvas |
 | `src/client/giao-dien/`, `skill-icons.ts` | Khung gỗ, khung boss và 42 icon chiêu, sinh bằng `design/giao-dien.py` |
 | `src/client/hud-fold.ts` | Trạng thái thu nhỏ của avatar, bảng nhiệm vụ, nhóm nút chiêu: đọc, lưu trên máy người chơi (luật thuần, `test/hud-fold.test.mjs`) |
