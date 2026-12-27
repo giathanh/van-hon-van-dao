@@ -4,6 +4,7 @@ import { Character, GameError, pick, spendStones, withMyCharacter } from './char
 import { REALMS } from './stats.js';
 import { daoAnhName } from './dao-anh.js';
 import { TOP_LAYER, tribulationNeed } from './rules.js';
+import { NPCS } from './world.js';
 
 export const progressionRouter: Router = Router();
 progressionRouter.use(authMiddleware);
@@ -22,10 +23,11 @@ export const DAO_ANH: Record<string, { daoThong: string; outfit: string; price: 
   'Cự Nham': { daoThong: 'Cổ Thần', outfit: 'Cổ Thần Chiến Giáp', price: 300 },
   'Kim Giáp Hầu': { daoThong: 'Chiến Ý', outfit: 'Kim Giáp Chiến Hầu', price: 340 },
 };
+const VILLAGERS = NPCS.filter(n => n.map === 'village').map(n => n.id);
 const atLeast = (have: number, need: number, unit: string) => (have >= need ? '' : `Còn thiếu ${need - have} ${unit}`);
 /** `lack` says what is still missing, or '' when the reward may be claimed. */
 const CHAPTERS: { name: string; objective: string; lack: (c: Character) => string; reward: number; unlock: string | null }[] = [
-  { name: 'Sương Khẩu Thức Tỉnh', objective: 'Gặp người trong thôn', lack: () => '', reward: 50, unlock: null },
+  { name: 'Sương Khẩu Thức Tỉnh', objective: 'Gặp người trong thôn', lack: (c) => (VILLAGERS.some(id => c.state.npcTalked?.includes(id)) ? '' : 'Chưa nói chuyện với ai trong thôn'), reward: 50, unlock: null },
   { name: 'Lên Thiên Phong Sơn', objective: 'Bái nhập một tông môn ở mục Tông & bang', lack: (c) => (c.state.sect ? '' : 'Chưa bái nhập tông môn'), reward: 80, unlock: 'Nam Cung Liệt' },
   { name: 'Gió Cát Xích Sa', objective: 'Hạ 5 quái', lack: (c) => atLeast(c.state.stats.kills, 5, 'quái'), reward: 120, unlock: 'Thanh Lôi' },
   { name: 'Huyết Nham Luyện Thể', objective: 'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
