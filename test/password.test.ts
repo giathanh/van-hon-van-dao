@@ -11,9 +11,11 @@ after(close);
 
 // Stands in for Brevo: the server runs in this process.
 const mails: { to: string; text: string }[] = [];
+let brevoDown = false;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   if (!String(input).startsWith('https://api.brevo.com/')) return realFetch(input, init);
+  if (brevoDown) return new Response('{}', { status: 500 });
   const body = JSON.parse(String(init!.body));
   mails.push({ to: body.to[0].email, text: body.textContent });
   return new Response('{}', { status: 201 });
@@ -109,8 +111,19 @@ test('a reset link is stored hashed, works once and ends every login', async () 
 
 test('a newer link retires the older one, and an expired link is refused', async () => {
   const me = await account();
+  const rows = async () => (await pool.query('select p.token_hash from password_resets p join users u on u.id=p.user_id where u.email=$1', [me.email])).rows;
   const first = await askLink(me.email);
+  // A mail that never left must not take the delivered link with it.
+  const delivered = await rows();
+  brevoDown = true;
+  const logged: string[] = [], log = console.error;
+  console.error = (...args) => { logged.push(args.join(' ')); };
+  await post('/api/auth/forgot', undefined, { email: me.email });
+  await waitFor(() => logged.some((line) => line.includes('reset mail failed')), 'the failure');
+  console.error = log; brevoDown = false;
+  assert.deepEqual(await rows(), delivered);
   const second = await askLink(me.email);
+  await waitFor(async () => (await rows()).length === 1, 'the older link is retired');
   const use = (token: string) => post('/api/auth/reset', undefined, { token, password: 'reset password' });
   assert.equal((await use(first)).status, 400);
   await pool.query(`update password_resets set expires_at=now() - interval '1 second'`);

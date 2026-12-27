@@ -155,6 +155,9 @@ async function forgotPassword(){
 async function resetPassword(){
  const password=$('password').value;if(!password)need('password','Nhập mật khẩu mới');
  const {message}=await api('POST','/reset',{token:resetToken,password});
+ // A saved login of this account is dead now. Ask before forgetting it: it may be a guest character instead.
+ const held=localStorage.getItem(KEY);
+ if(held)await api('GET','/character',null,held).catch(e=>{if(e.status===401){localStorage.removeItem(KEY);keep()}});
  resetToken=undefined;$('password').value='';setMode('login');msg(message,false);
 }
 // The token is kept in a variable only: out of the address bar and the history.

@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import type { PoolClient } from 'pg';
 import { APPEARANCE, PARTS, appearanceOf, isChoice, type Part } from './appearance.js';
 import { pool } from './db.js';
 import { GameError, onlineCharacters, text, tx, withCharacterLock } from './character.js';
@@ -55,10 +56,17 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
   next();
 }
 
+/** Writes the new password and returns what ending the older logins needs, so nothing after the commit can fail on the database. */
+async function replacePassword(client: PoolClient, userId: string, hash: string) {
+  const version: number = (await client.query('update users set password_hash=$1,token_version=token_version+1 where id=$2 returning token_version', [hash, userId])).rows[0].token_version;
+  await client.query('delete from password_resets where user_id=$1', [userId]);
+  const characterIds: string[] = (await client.query('select id from characters where user_id=$1', [userId])).rows.map((r) => r.id);
+  return { version, characterIds };
+}
+
 /** Throws the account's character out of the world, unless it is the session the player is changing the password from. */
-async function endSessions(userId: string, keepSessionId?: unknown) {
-  const { rows } = await pool.query('select id from characters where user_id=$1', [userId]);
-  for (const { id } of rows) {
+async function endSessions(characterIds: string[], keepSessionId?: unknown) {
+  for (const id of characterIds) {
     // Behind the same lock as joining, so a join that checked the old token has registered by now.
     await withCharacterLock(id, async () => {
       const online = onlineCharacters.get(id);
@@ -133,14 +141,12 @@ authRouter.post('/password', authMiddleware, async (req, res) => {
   // Not 401: the client takes that as a dead login.
   if (!await verifyPassword(String(req.body?.oldPassword ?? '').slice(0, 128), old)) throw new GameError('Mật khẩu cũ không đúng', 403);
   const hash = await hashPassword(password);
-  const version = await tx(async (client) => {
-    const r = await client.query('update users set password_hash=$1,token_version=token_version+1 where id=$2 and password_hash=$3 returning token_version',
-      [hash, userId, old]);
+  const { version, characterIds } = await tx(async (client) => {
+    const r = await client.query('select id from users where id=$1 and password_hash=$2 for update', [userId, old]);
     if (!r.rows[0]) throw new GameError('Mật khẩu vừa được đổi ở nơi khác', 409);
-    await client.query('delete from password_resets where user_id=$1', [userId]);
-    return r.rows[0].token_version;
+    return replacePassword(client, userId, hash);
   });
-  await endSessions(userId, req.body?.sessionId);
+  await endSessions(characterIds, req.body?.sessionId);
   res.json({ token: signToken(userId, version), message: 'Đã đổi mật khẩu. Nơi khác đang đăng nhập đã bị thoát.' });
 });
 
@@ -150,12 +156,17 @@ async function mailResetLink(email: string) {
   const user = (await pool.query('select id from users where email=$1 and password_hash is not null', [email])).rows[0];
   if (!user) return;
   const token = crypto.randomBytes(32).toString('base64url');
-  // One row per account, so asking again retires the previous link.
-  await pool.query(
-    `insert into password_resets(user_id,token_hash,expires_at) values($1,$2,now() + make_interval(mins => $3))
-     on conflict (user_id) do update set token_hash=excluded.token_hash, expires_at=excluded.expires_at`,
-    [user.id, hashResetToken(token), RESET_MINUTES]);
-  await sendResetMail(email, token);
+  const hash = hashResetToken(token);
+  await pool.query('insert into password_resets(token_hash,user_id,expires_at) values($1,$2,now() + make_interval(mins => $3))',
+    [hash, user.id, RESET_MINUTES]);
+  try { await sendResetMail(email, token); } catch (e) {
+    // Nobody got this link; the one from an earlier mail keeps working.
+    await pool.query('delete from password_resets where token_hash=$1', [hash]);
+    throw e;
+  }
+  // Only now retire older links. "Older" so that two requests at once cannot delete each other's.
+  await pool.query('delete from password_resets where user_id=$1 and expires_at < (select expires_at from password_resets where token_hash=$2)',
+    [user.id, hash]);
 }
 authRouter.post('/forgot', (req, res) => {
   const email = emailOf(req.body);
@@ -170,15 +181,14 @@ authRouter.post('/forgot', (req, res) => {
 authRouter.post('/reset', async (req, res) => {
   limit(`reset|${req.ip}`, 20, WINDOW);
   const hash = await hashPassword(newPassword(req.body?.password));
-  const userId = await tx(async (client) => {
+  const { characterIds } = await tx(async (client) => {
     // Deleting is what makes the link single-use, also for two requests at once.
     const { rows } = await client.query('delete from password_resets where token_hash=$1 and expires_at>now() returning user_id',
       [hashResetToken(String(req.body?.token ?? ''))]);
     if (!rows[0]) throw new GameError('Liên kết đã dùng hoặc đã hết hạn, hãy yêu cầu lại');
-    await client.query('update users set password_hash=$1,token_version=token_version+1 where id=$2', [hash, rows[0].user_id]);
-    return rows[0].user_id;
+    return replacePassword(client, rows[0].user_id, hash);
   });
-  await endSessions(userId);
+  await endSessions(characterIds);
   res.json({ message: 'Đã đặt mật khẩu mới, hãy đăng nhập.' });
 });
 

@@ -86,9 +86,10 @@ create index if not exists idx_friendships_receiver on friendships(receiver_id);
 
 -- Raised on every password change; a login token signed with an older number is refused.
 alter table users add column if not exists token_version int not null default 0;
--- At most one live reset link per account, and only the hash of its token.
+-- Password reset links, only the hash of each token. A delivered mail retires the account's older links.
 create table if not exists password_resets (
-  user_id uuid primary key references users(id) on delete cascade,
-  token_hash text not null unique,
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
   expires_at timestamptz not null
 );
+create index if not exists idx_password_resets_user on password_resets(user_id);
