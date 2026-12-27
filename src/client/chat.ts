@@ -1,7 +1,7 @@
 import { Conversations } from './chat-state';
 
 type Channel = 'world' | 'guild' | 'friend';
-type Contacts = { name: string; friends: string[]; guildId?: string | null };
+type Contacts = { name: string; friends: string[]; guildId?: string | null; blocked?: string[] };
 type Message = { channel: Channel; from: string; to?: string; text: string; guildId?: string };
 
 export function mountChat() {
@@ -62,8 +62,16 @@ export function mountChat() {
   }
   channel.onchange = friend.onchange = select;
 
-  function append(key: string, label: string, text: string) {
-    const row = document.createElement('div'), name = document.createElement('b');
+  function append(key: string, label: string, text: string, sender?: string) {
+    // Another player's name is a button: it takes the player to blocking and reporting with that name filled in.
+    const row = document.createElement('div'), name = document.createElement(sender ? 'button' : 'b');
+    if (sender) {
+      row.dataset.from = sender;
+      name.className = 'ten-chat';
+      name.title = 'Chặn hoặc báo cáo ' + sender;
+      (name as HTMLButtonElement).type = 'button';
+      name.onclick = () => window.dispatchEvent(new CustomEvent('cuutieu-player', { detail: sender }));
+    }
     row.dataset.order = String(++sequence);
     if (key === 'system') row.className = 'tin-he';
     name.textContent = label;
@@ -96,6 +104,10 @@ export function mountChat() {
         if (state.current === 'guild') input.value = '';
       }
       contacts = next;
+      // A block also takes back what was already on screen, and a lost friend takes the private conversation along.
+      const gone = (key: string) => key.startsWith('friend:') && !next.friends.includes(key.slice(7));
+      if (gone(state.current)) input.value = '';
+      state.prune(key => !gone(key), row => !next.blocked?.includes(row.dataset.from ?? ''));
       const previous = friend.value;
       friend.replaceChildren(new Option('Chọn bạn', ''), ...next.friends.map(name => new Option(name, name)));
       friend.value = next.friends.includes(previous) ? previous : '';
@@ -106,7 +118,7 @@ export function mountChat() {
       if (channel === 'guild' && (!contacts.guildId || contacts.guildId !== message.guildId)) return;
       const peer = from === contacts.name ? to : from;
       if (channel === 'friend' && (!peer || !contacts.friends.includes(peer))) return;
-      append(channel === 'friend' ? 'friend:' + peer : channel, from + ':', text);
+      append(channel === 'friend' ? 'friend:' + peer : channel, from + ':', text, from === contacts.name ? undefined : from);
     },
     reset() {
       state.reset();

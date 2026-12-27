@@ -15,7 +15,7 @@ function listen(room: Room) {
 
 test('concurrent joins in different rooms keep one chat owner, including after same-room takeover', async () => {
   const { token } = await player();
-  const peer = await new Client(ws).create('world');
+  const peer = await new Client(ws).create('world', { token: (await player()).token });
   const peerReceived = listen(peer);
   const attempts = await Promise.allSettled([
     new Client(ws).create('world', { token }),
