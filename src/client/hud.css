@@ -310,6 +310,10 @@ h1{margin:0;text-align:center;font-size:var(--co-28);line-height:1.15}
 .sub{text-align:center;margin:2px 0 6px}
 #preview{display:block;width:72px;height:72px;margin:0 auto}
 .hero-title{margin:4px 0 2px;text-align:center;font-size:var(--co-22);line-height:1.15}
+.hero-fields>div:first-child{flex:1.7}
+.name-row{display:flex;gap:6px;margin-top:3px}
+.name-row input{flex:1;min-width:0;height:40px;margin-top:0}
+.btn2.name-suggest{width:auto;flex:none;margin-top:0;padding:0 10px;height:40px;white-space:nowrap}
 .hero-actions .btn,.hero-actions .btn2{margin-top:12px}
 label{display:block;margin:8px 0 0}
 .card label+input,.card label+select{margin-top:3px;height:40px}
@@ -336,6 +340,7 @@ label{display:block;margin:8px 0 0}
   .hero-title{margin:2px 0 1px;font-size:var(--co-18)}
   .card label{margin-top:4px}
   .card label+input,.card label+select{height:34px;padding:4px 8px}
+  .name-row input,.btn2.name-suggest{height:34px}
   .che-do{margin-top:6px}.che-do button{padding:5px 4px 6px}
   .btn,.btn2{margin-top:8px;padding:6px 10px 7px}
   .hero-actions .btn,.hero-actions .btn2{margin-top:8px}
