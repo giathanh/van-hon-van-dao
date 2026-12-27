@@ -32,7 +32,7 @@ import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, hitFx, standFrame } from './fx';
-import { lookOfSpeaker, npcArt } from './looks';
+import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
 import { linesFor, sceneOf, type Line } from './story-lines';
 import { warmPortraits } from './portraits';
@@ -73,7 +73,6 @@ const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arro
 const MAX_VIEW_W = 1600;
 const viewWidth = () => Math.round(Phaser.Math.Clamp(800 * window.innerWidth / window.innerHeight, 1280, MAX_VIEW_W));
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
-const MOUNT_ART: Record<string, string> = { 'Tiên Hạc': 'mount-crane', 'Cửu Vĩ Hồ Cưỡi': 'mount-fox', 'Hỏa Phượng Linh Cưỡi': 'mount-phoenix', 'Thái Cổ Lôi Long Cưỡi': 'mount-dragon' };
 const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 'Thất Thải Tiên Dực': 0xffb0f0 }; // the flying sword of the others keeps its own blue
 const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/plant|\/farm\/(water|fertilize)/, 'plant'], [/\/gather\/herb|\/(cave|farm)\/harvest|\/animal\/collect/, 'pick'], [/\/alchemy\/craft/, 'brew']];
 const CHORE_MS: Record<Chore, number> = { fish: 2600, plant: 1100, pick: 950, brew: 1700 };

@@ -10,6 +10,9 @@ import { SKILLS } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
+import { MOUNT_ART, WING_ICONS, daoAnhFace } from './looks';
+import { portraitUrl } from './portraits';
+import { artUrl } from './repo-art';
 import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_REWARD, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost, todayKey, type Farm } from '../server/farm-rules';
 
 /** `act` sends a room message instead of calling the API. `quiet` is a secondary button, `on` marks the choice already taken,
@@ -19,8 +22,8 @@ type Action = { label: string; body?: Record<string, unknown>; quiet?: boolean; 
   & ({ path: string; act?: undefined; run?: undefined } | { path?: undefined; act: [string, string?]; run?: undefined } | { path?: undefined; act?: undefined; run: (press: (action: string) => void) => boolean | void });
 type Field = { name: string; label: string; type?: 'number' | 'email' | 'password'; options?: string[]; optional?: boolean };
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; actions?: Action[] };
-/** One thing in the panel. `half` cards sit two to a line; `chips` are the choices under the text. */
-type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
+/** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text. */
+type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
 type Row =
   | { bag: Record<string, Item[]> }
   | { keys: KeyRow[] }
@@ -224,7 +227,7 @@ const TABS: Record<string, () => Promise<Row[]>> = {
     const s = await get('/progression/story');
     return Object.entries<any>(s.catalog).map(([name, x]): Row => {
       const owned = s.daoAnh.includes(name), active = s.activeDaoAnh === name;
-      return { half: true, title: daoAnhName(name), text: x.daoThong, on: active,
+      return { half: true, show: true, title: daoAnhName(name), icon: portraitUrl(daoAnhFace(name), 'lanh'), text: x.daoThong, on: active,
         tag: active ? 'Đang dùng' : owned ? 'Đã có' : x.price === null ? 'Chính tuyến' : `${x.price} LT`,
         actions: active ? [] : owned ? [{ label: 'Dùng', path: '/progression/daoanh/activate', body: { name } }]
           : x.price === null ? [] : [{ label: 'Mở', path: '/progression/daoanh/unlock', body: { name }, quiet: true }] };
@@ -236,14 +239,14 @@ const TABS: Record<string, () => Promise<Row[]>> = {
   },
   'Thú cưỡi': async () => {
     const [m, c] = await Promise.all([get('/extras/mounts'), me()]);
-    const rows = (list: Record<string, number>, owned: string[], active: string | null): Row[] =>
+    const rows = (list: Record<string, number>, owned: string[], active: string | null, icon: (name: string) => string): Row[] =>
       Object.entries(list).map(([name, price]) => {
         const using = active === name, has = owned.includes(name);
-        return { half: true, title: name, on: using, tag: using ? 'Đang dùng' : has ? 'Đã có' : `${price} LT`,
+        return { half: true, show: true, title: name, icon: icon(name), on: using, tag: using ? 'Đang dùng' : has ? 'Đã có' : `${price} LT`,
           actions: [{ label: using ? 'Cất' : has ? 'Dùng' : 'Mua', path: '/extras/mounts/buy', body: { name }, quiet: using || !has }] };
       });
-    return [{ head: 'Thú cưỡi', note: 'tốc độ +50%' }, ...rows(m.mounts, c.state.mounts ?? [], c.state.activeMount),
-      { head: 'Cánh', note: 'tốc độ +15%' }, ...rows(m.wings, c.state.wings ?? [], c.state.activeWing)];
+    return [{ head: 'Thú cưỡi', note: 'tốc độ +50%' }, ...rows(m.mounts, c.state.mounts ?? [], c.state.activeMount, name => artUrl(MOUNT_ART[name])),
+      { head: 'Cánh', note: 'tốc độ +15%' }, ...rows(m.wings, c.state.wings ?? [], c.state.activeWing, name => WING_ICONS[name])];
   },
   'Chợ': async () => {
     const [m, a, t, c] = await Promise.all([get('/economy/market'), get('/economy/auctions'), get('/economy/trades'), me()]);
@@ -498,7 +501,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return bar;
   };
   const renderCard = (card: Card): Node => {
-    const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
+    const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
     if (card.icon) box.append(picture(card.icon));
     if (card.tag) name.append(el('em', card.tag));
     words.append(name);
