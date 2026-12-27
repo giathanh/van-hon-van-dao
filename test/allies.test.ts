@@ -41,6 +41,7 @@ test('strangers on a PvP map still hit each other first', async () => {
 test('a party member next to the boss is spared, and the client knows it', async () => {
   const [a, b] = await pair();
   const { data: { party } } = await a.post('/api/social/party/create');
+  assert.equal((await a.post('/api/social/party/invite', { name: b.name })).status, 200);
   assert.equal((await b.post('/api/social/party/join', { id: party.id })).status, 200);
   const { target, strikes } = await firstHit(a, b);
   assert.notEqual(target, b.name);
@@ -51,6 +52,7 @@ test('a guild member next to the boss is spared, and the client knows it', async
   const [a, b] = await pair();
   const { data: { guild } } = await a.post('/api/social/guild/create', { name: 'Bang Săn Boss' });
   assert.equal((await b.post('/api/social/guild/join', { id: guild.id })).status, 200);
+  assert.equal((await a.post('/api/social/guild/approve', { id: guild.id, name: b.name })).status, 200);
   const { target, strikes } = await firstHit(a, b);
   assert.notEqual(target, b.name);
   assert.equal(strikes, false);

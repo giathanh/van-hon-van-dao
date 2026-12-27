@@ -42,6 +42,10 @@ moderationRouter.post('/block', async (req, res) => {
     const { rows } = await client.query('select count(*) from blocks where blocker_id=$1 and blocked_id<>$2', [me, other.id]);
     if (Number(rows[0].count) >= BLOCK_LIMIT) throw new GameError(`Chỉ chặn được tối đa ${BLOCK_LIMIT} người`, 409);
     await client.query('insert into blocks(blocker_id,blocked_id) values($1,$2) on conflict do nothing', [me, other.id]);
+    await client.query(`delete from party_invites i using parties p where i.party_id=p.id and
+      ((p.leader_character_id=$1 and i.invitee_id=$2) or (p.leader_character_id=$2 and i.invitee_id=$1))`, [me, other.id]);
+    await client.query(`delete from guild_applications a using guilds g where a.guild_id=g.id and
+      ((g.leader_character_id=$1 and a.applicant_id=$2) or (g.leader_character_id=$2 and a.applicant_id=$1))`, [me, other.id]);
     await client.query('delete from friendships where (sender_id=$1 and receiver_id=$2) or (sender_id=$2 and receiver_id=$1)', [me, other.id]);
   });
   // The character rows did not change, so the rooms have to be told to read the lists again.

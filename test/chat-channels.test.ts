@@ -34,6 +34,7 @@ test('chat routes across rooms, follows live membership and never broadcasts rej
 
   const { data: { guild } } = await a.post('/api/social/guild/create', { name: 'Bang Thử' });
   assert.equal((await b.post('/api/social/guild/join', { id: guild.id })).status, 200);
+  assert.equal((await a.post('/api/social/guild/approve', { id: guild.id, name: b.name })).status, 200);
   for (const [sender, target] of [[a, b], [b, a], [c, a]]) {
     assert.equal((await sender.post('/api/extras/friends/add', { name: target.name })).status, 200);
   }
@@ -54,6 +55,7 @@ test('chat routes across rooms, follows live membership and never broadcasts rej
   await carol.reject({ channel: 'unknown', text: 'invalid' });
   await carol.reject({ channel: 'guild', guildId: guild.id, text: 'forged' });
   assert.equal((await c.post('/api/social/guild/join', { id: guild.id })).status, 200);
+  assert.equal((await a.post('/api/social/guild/approve', { id: guild.id, name: c.name })).status, 200);
   alice.room.send('chat', { channel: 'friend', to: b.name, text: 'private two' });
   await bob.receive('private two');
   alice.room.send('chat', { channel: 'guild', guildId: guild.id, text: 'guild two' });
@@ -61,6 +63,9 @@ test('chat routes across rooms, follows live membership and never broadcasts rej
   assert.match(await alice.reject({ channel: 'world', text: 'sixth' }), /quá nhanh/i);
 
   assert.equal((await b.post('/api/social/guild/leave')).status, 200);
+  assert.equal((await b.post('/api/social/guild/join', { id: guild.id })).status, 200);
+  assert.equal((await a.post('/api/social/guild/approve', { id: guild.id, name: b.name })).status, 200);
+  assert.equal((await a.post('/api/social/guild/kick', { id: guild.id, name: b.name })).status, 200);
   carol.room.send('chat', { channel: 'guild', guildId: guild.id, text: 'after leave' });
   await alice.receive('after leave');
   // A world message acts as a delivery barrier on every socket before checking for leaks.
@@ -97,6 +102,7 @@ test('a queued message cannot follow its sender to another guild', async () => {
   const other = await player();
   const next = await other.post('/api/social/guild/create', { name: 'Bang Mới' });
   assert.equal((await a.post('/api/social/guild/join', { id: next.data.guild.id })).status, 200);
+  assert.equal((await other.post('/api/social/guild/approve', { id: next.data.guild.id, name: a.name })).status, 200);
   assert.match(await peer.reject({ channel: 'guild', guildId: guild.id, text: 'old' }), /thay đổi/);
   assert.deepEqual(peer.texts(), []);
   await peer.room.leave();
@@ -138,7 +144,8 @@ test('guild and private contacts precede the first message even when the REST re
       assert.equal((await pending).status, 200);
     }
   }
-  const joined = await duringReload(() => b.post('/api/social/guild/join', { id: guild.id }),
+  await b.post('/api/social/guild/join', { id: guild.id });
+  const joined = await duringReload(() => a.post('/api/social/guild/approve', { id: guild.id, name: b.name }),
     { channel: 'guild', guildId: guild.id, text: 'welcome' });
   assert.equal(joined?.guildId, guild.id);
   const added = await duringReload(() => b.post('/api/extras/friends/accept', { name: a.name }),

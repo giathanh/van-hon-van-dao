@@ -86,12 +86,14 @@ test('features', async (t) => {
     const { guild } = await ok(a.post('/api/social/guild/create', { name: 'Bang Thử' }));
     await refused(a.post('/api/social/guild/create', { name: 'Bang Hai' }));
     await ok(b.post('/api/social/guild/join', { id: guild.id }));
+    assert.equal((await a.post('/api/social/guild/approve', { id: guild.id, name: b.name })).status, 200);
     await ok(b.post('/api/social/guild/contribute'));
     assert.equal(Number((await pool.query('select fund from guilds where id=$1', [guild.id])).rows[0].fund), 20);
     assert.equal((await b.me()).spirit_stones, 80);
     await ok(b.post('/api/social/guild/leave'));
     const { party } = await ok(a.post('/api/social/party/create'));
     const others = await Promise.all([1, 2, 3, 4, 5, 6].map(() => player()));
+    for (const p of others) await ok(a.post('/api/social/party/invite', { name: p.name }));
     const joins = await Promise.all(others.map((p) => p.post('/api/social/party/join', { id: party.id })));
     assert.equal(joins.filter((r) => r.status === 200).length, 4, 'a party holds 5 including its leader');
   });

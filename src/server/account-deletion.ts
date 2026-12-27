@@ -22,6 +22,7 @@ async function involved(id: string, name: string): Promise<string[]> {
     union select seller_character_id from trades where buyer_name = $2 and status = 'pending'
     union select s.id from mails m join characters s on s.name = m.from_name where m.to_name = $2 and m.claimed_at is null and m.spirit_stones > 0
     union select c.id from characters c join guilds g on c.state->>'guildId' = g.id::text where g.leader_character_id = $1
+    union select m.character_id from parties p join party_members m on m.party_id=p.id where p.leader_character_id=$1
     union select id from characters where state->'friends' ? $2`, [id, name]);
   return [id, ...rows.map(r => r.id).filter(Boolean)];
 }
@@ -91,13 +92,16 @@ async function settle(c: Character, chars: Map<string, Character>, client: PoolC
     else await client.query('delete from guilds where id=$1', [id]);
   }
 
+  // Applications and invitations for the deleted character cascade. A successor starts with no outgoing invitations.
   const parties = await client.query(
-    `select id from parties where leader_character_id=$1 or id in (select party_id from party_members where character_id=$1)
+    `select id,leader_character_id from parties where leader_character_id=$1 or id in (select party_id from party_members where character_id=$1)
      order by id for update`, [c.id]);
   await client.query('delete from party_members where character_id=$1', [c.id]);
-  for (const { id } of parties.rows) {
-    const next = (await client.query('select character_id from party_members where party_id=$1 limit 1', [id])).rows[0];
-    if (next) await client.query('update parties set leader_character_id=$2 where id=$1 and leader_character_id=$3', [id, next.character_id, c.id]);
+  for (const { id, leader_character_id } of parties.rows) {
+    if (leader_character_id !== c.id) continue;
+    await client.query('delete from party_invites where party_id=$1', [id]);
+    const next = (await client.query('select character_id from party_members where party_id=$1 order by character_id limit 1', [id])).rows[0];
+    if (next) await client.query('update parties set leader_character_id=$2 where id=$1', [id, other(next.character_id).id]);
     else await client.query('delete from parties where id=$1', [id]);
   }
 
