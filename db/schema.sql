@@ -84,6 +84,34 @@ create unique index if not exists idx_friendships_pair
 create index if not exists idx_friendships_sender on friendships(sender_id);
 create index if not exists idx_friendships_receiver on friendships(receiver_id);
 
+-- Moderation. Admins are appointed by the operator: update users set is_admin=true where email='...';
+alter table users add column if not exists is_admin boolean not null default false;
+alter table users add column if not exists banned_at timestamptz;
+alter table users add column if not exists muted_until timestamptz;
+create table if not exists blocks (
+  blocker_id uuid not null references characters(id) on delete cascade,
+  blocked_id uuid not null references characters(id) on delete cascade,
+  primary key (blocker_id, blocked_id),
+  check (blocker_id <> blocked_id)
+);
+create index if not exists idx_blocks_blocked on blocks(blocked_id);
+-- Names are copied so reports and the log stay readable after a character is gone.
+create table if not exists reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter_id uuid references characters(id) on delete set null, target_id uuid references characters(id) on delete set null,
+  reporter_name text not null, target_name text not null, reason text not null, detail text not null default '',
+  chat jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(), resolved_at timestamptz
+);
+create index if not exists idx_reports_reporter on reports(reporter_id, created_at);
+create index if not exists idx_reports_open on reports(created_at) where resolved_at is null;
+create table if not exists moderation_log (
+  id bigint generated always as identity primary key,
+  admin_user_id uuid references users(id) on delete set null, action text not null,
+  target_character_id uuid references characters(id) on delete set null, target_name text not null,
+  note text not null default '', until_at timestamptz, created_at timestamptz not null default now()
+);
+
 -- Server metrics (issue #239): one row per day, and the Linh Thạch each transaction created (+) or destroyed (-).
 create table if not exists server_days (
   day date primary key,

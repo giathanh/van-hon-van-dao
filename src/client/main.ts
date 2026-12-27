@@ -32,7 +32,7 @@ import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
 import { SCENERY } from '../server/scenery';
-import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, hitFx, standFrame } from './fx';
+import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
 import { linesFor, sceneOf, type Line } from './story-lines';
@@ -97,7 +97,7 @@ class WorldScene extends Phaser.Scene {
   lazyCbs = new Map<string, ((texKey: string) => void)[]>(); inflightTex = new Map<string, string>();
   atlases = new Atlases(this); loadingPages = new Set<string>(); brokenAtlases = new Set<string>(); // atlases that failed to load: their sprites come one by one
   outfitStep = 0; outfit: { kind: 'default' | 'daoanh' | 'donghua'; daoIdx: number; donghuaKey: string } = { kind: 'default', daoIdx: 0, donghuaKey: '' };
-  castUntil = 0; lastCastAt = 0; castId = 0; myName = '';
+  castUntil = 0; lastCastAt = 0; castId = 0; castWay = 1; myName = '';
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>(); sessionKills = 0;
   countedKillIds = new Set<string>(); // quái đã tính kill cho mình, xóa khi quái sống lại (chống đếm trùng vfx/state)
@@ -677,8 +677,13 @@ class WorldScene extends Phaser.Scene {
   }
   /** `toX`: where the target stands, once the server has named it. */
   castAttack(pose: 'attack' | 'cast', toX?: number) {
-    if (this.outfit.kind === 'daoanh') { this.castPose(pose, [0, 1, 2, 3], 95, 1); return; }
     const c: any = this.room && this.sprites.get(this.room.sessionId);
+    if (this.outfit.kind === 'daoanh') {
+      this.castWay = toX === undefined ? (c?.figure?.dir === 'left' ? -1 : 1) : toX < c?.x ? -1 : 1;
+      this.castPose(pose, [0, 1, 2, 3], 95, 1);
+      if (this.time.now < this.castUntil) this.myBody()?.setFlipX(this.castWay < 0);
+      return;
+    }
     if (c && this.time.now >= this.rageUntil) this.pose(c, pose, toX === undefined ? undefined : toX < c.x ? -1 : 1);
   }
   /** Plays a pose once on a player or monster view; the same pose already running only turns around. */
@@ -692,7 +697,7 @@ class WorldScene extends Phaser.Scene {
     const c: any = this.room && this.sprites.get(this.room.sessionId); if (!c || c.deadAt) return;
     this.stopMeditate(false); this.lastMoveAt = this.time.now;
     const ms = CHORE_MS[chore], way = c.figure.dir === 'left' ? -1 : 1, drawn = this.outfit.kind === 'daoanh';
-    if (drawn && chore === 'brew') this.castPose('cast', [0, 1, 2, 3], 210, 2);
+    if (drawn && chore === 'brew') { this.castWay = 1; this.castPose('cast', [0, 1, 2, 3], 210, 2); }
     else if (drawn) this.castPose('life', chore === 'fish' ? [0, 1] : [2, 3], 320, chore === 'fish' ? 4 : 2);
     else this.pose(c, chore === 'fish' ? 'sit' : chore === 'brew' ? 'cast' : 'bend', way, ms, true);
     if (chore === 'pick') this.animator.motes(c.x + 30 * way, c.y + FOOT, 8, { colours: GOLD, spread: 12, delay: 350, to: () => c });
@@ -706,7 +711,7 @@ class WorldScene extends Phaser.Scene {
     this.lastCastAt = this.time.now; this.castUntil = this.time.now + total * frameMs + 30;
     const form = DAO_ANH_FORMS[this.outfit.daoIdx], castId = ++this.castId, castedAs = this.outfitKey();
     for (let i = 0; i < total; i++)
-      this.time.delayedCall(i * frameMs, () => { if (body.active && castFrameAllowed({ now: this.time.now, castUntil: this.castUntil, rageUntil: this.rageUntil, meditating: this.meditating, castId, liveId: this.castId, castedAs, wearing: this.outfitKey() })) this.applyTexture(body, `cast-${form.cast}-${pose}-${frames[i % frames.length]}`, FIGURE_SCALE); });
+      this.time.delayedCall(i * frameMs, () => { if (body.active && castFrameAllowed({ now: this.time.now, castUntil: this.castUntil, rageUntil: this.rageUntil, meditating: this.meditating, castId, liveId: this.castId, castedAs, wearing: this.outfitKey() })) this.applyTexture(body.setFlipX(pose !== 'life' && this.castWay < 0), `cast-${form.cast}-${pose}-${frames[i % frames.length]}`, FIGURE_SCALE); }); // drawn facing right
   }
   // ---- thiền định: phím X bật/tắt, hoặc tự vào khi đứng yên lâu (xem update) ----
   /** Returns what happened, for whoever asked. */
@@ -1146,8 +1151,9 @@ class WorldScene extends Phaser.Scene {
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
       if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
-    if (v.dmg > 0 && !v.pvp && v.target) this.recordMonsterHit(v);
     if (v.from !== this.myName) this.poseCaster(v);
+    const wait = this.releaseIn(v);
+    if (v.dmg > 0 && !v.pvp && v.target) this.recordMonsterHit(v, wait);
     if (v.skill === 'telegraph') {
       const duration = Math.max(500, Number(v.warningMs) || 2500), boss = this.monsterAt(v.from, v.x, v.y);
       this.skillFx.warn(v.x, v.y, v.radius, duration, v.skillName, () => !boss?.dyingAt, this.reducedMotion.matches, this.warnRoom);
@@ -1163,7 +1169,7 @@ class WorldScene extends Phaser.Scene {
     const plan = planFor(v.skill, v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
     this.skillFx.around(cast, plan);
-    if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.skillFx.slash(cast, plan.scale);
+    if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.time.delayedCall(wait, () => this.skillFx.slash(cast, plan.scale));
     if (v.skill === 'e' || v.skill === 'artifact') { // heal / artifact glow column
       this.skillFx.heal(cast);
       this.shockwave(v.tx, v.ty + 18, color, 84);
@@ -1174,17 +1180,24 @@ class WorldScene extends Phaser.Scene {
     // đạn bay tới mục tiêu; viên đầu tiên chạm thì mới nổ và hiện sát thương
     this.skillFx.phantoms(cast, plan);
     const n = plan.trail && (ult || v.skill === 'w') ? 3 : 1, flight = flightMs(v.tx - v.x, v.ty - v.y);
-    const fxKey = flightArt(v.weapon);
-    for (let i = 0; i < n; i++) {
+    const fxKey = flightArt(v.weapon), hand = handAt(v.x, v.y, v.tx, v.ty), size = 0.3 + plan.tier * 0.05;
+    this.time.delayedCall(wait, () => { for (let i = 0; i < n; i++) {
       const spread = (i - (n - 1) / 2) * 26, tx = v.tx + spread * 0.3, ty = v.ty - 16 + spread * 0.2;
-      const proj = this.lazyImg(v.x, v.y - 20, fxKey).setDepth(15).setScale(0.3 + plan.tier * 0.05).setAngle(flightAngle(fxKey, tx - v.x, ty - v.y + 20));
+      const proj = this.lazyImg(hand.x, hand.y, fxKey).setDepth(15).setScale(size * 0.4).setAngle(flightAngle(fxKey, tx - hand.x, ty - hand.y));
       const trail = plan.trail && this.time.addEvent({ delay: 28, repeat: 9, callback: () => {
         const ghost = this.add.circle(proj.x, proj.y, 5, color, 0.55).setDepth(14);
         this.tweens.add({ targets: ghost, alpha: 0, scale: 0.2, duration: 260, onComplete: () => ghost.destroy() }); } });
       if (trail) proj.once('destroy', () => trail.destroy());
-      this.tweens.add({ targets: proj, x: tx, y: ty, duration: flight + i * 45, ease: 'Quad.In',
+      this.tweens.add({ targets: proj, x: tx, y: ty, scale: size, duration: flight + i * 45,
         onComplete: () => { proj.destroy(); if (i === 0) this.impact(v, color, plan.scale); else this.burst(v.tx, v.ty - 14, color, 6); } });
-    }
+    } });
+  }
+  /** Ms until the blow leaves the hand. Our own body started to move at the key press, before the server answered. Monsters strike at once. */
+  releaseIn(v: any): number {
+    if (this.monsterAt(v.from, v.x, v.y)) return 0;
+    if (v.from !== this.myName) return RELEASE_MS;
+    const act: Act | undefined = (this.sprites.get(this.room!.sessionId) as any)?.act, began = this.outfit.kind === 'daoanh' ? this.lastCastAt : act?.pose === 'attack' ? act.start : this.time.now;
+    return Math.max(0, RELEASE_MS - (this.time.now - began));
   }
   /** The monster or the other player behind a vfx message moves with it. */
   poseCaster(v: any) {
@@ -1214,10 +1227,16 @@ class WorldScene extends Phaser.Scene {
     const byMob = !ult && !v.pvp && !!this.room && [...(this.room.state as any).monsters].some((m: any) => m.name === v.from);
     const light = v.skill === 'normal' && !v.pvp; // small and short as well, so the target is seen flinching or falling
     const bigFx = this.lazyImg(v.tx, v.ty - (byMob ? 4 : light ? 14 : 60), v.radius ? BOSS_FX : hitFx(v.weapon, v.skill)).setDepth(15).setScale(byMob ? 0.14 : (ult ? 0.95 : light ? 0.32 : 0.6) * scale).setAlpha(0.96);
+    const stand = (art: Phaser.GameObjects.Image) => { // behind the target, which stays in view; a boss is large enough to hide it
+      art.setOrigin(0.5, 1).setY(v.ty + 26);
+      if (!((this.monsterAt(v.target, v.tx, v.ty)?.barW ?? 0) > 100)) art.setDepth(depthAt(v.ty) - 0.0003);
+    };
+    if (!byMob && !v.radius && fromGround(hitFx(v.weapon, v.skill))) stand(bigFx);
     this.tweens.add({ targets: bigFx, alpha: 0, scale: bigFx.scale * 1.22, angle: v.weapon === 'Quạt' && !ult ? 120 : 0, duration: byMob ? 300 : light ? 380 : 720, onComplete: () => bigFx.destroy() });
     // mỗi vũ khí chỉ thêm một điểm nhấn, để còn thấy mục tiêu
     if (v.weapon === 'Đao' && v.skill === 'w') {
       const pillar = this.lazyImg(v.tx, v.ty - 70, 'fx-pillar').setDepth(15).setScale(0.6).setAlpha(0.95);
+      stand(pillar);
       this.tweens.add({ targets: pillar, alpha: 0, scaleY: pillar.scaleY * 1.18, duration: 620, onComplete: () => pillar.destroy() });
     }
     if (ult && v.weapon === 'Thương') {
@@ -1257,7 +1276,7 @@ class WorldScene extends Phaser.Scene {
   // vfx không có cờ killed. Tin nhắn vfx tới trước patch state (cùng socket, patch theo nhịp)
   // nên HP quái lúc nhận vfx là HP trước đòn: dmg >= HP nghĩa là đòn kết liễu của người ra đòn.
   // Ghi lại đòn gần nhất cho từng quái để syncMonster bù khi quái chết mà HP client chưa kịp trừ đòn trước.
-  recordMonsterHit(v: any) {
+  recordMonsterHit(v: any, wait: number) {
     if (!this.room) return;
     const me: any = this.room.state.players.get(this.room.sessionId); if (!me) return;
     let target: any = null, best = 1e9;
@@ -1269,7 +1288,7 @@ class WorldScene extends Phaser.Scene {
     if (!target || best > 80) return;
     const fromMe = !!v.from && v.from === this.myName;
     const now = this.time.now, pending = this.lastHitByMonster.get(target.id)?.landAt ?? 0;
-    this.lastHitByMonster.set(target.id, { fromMe, at: now, landAt: pending > now ? pending : now + flightMs(v.tx - v.x, v.ty - v.y) });
+    this.lastHitByMonster.set(target.id, { fromMe, at: now, landAt: pending > now ? pending : now + wait + flightMs(v.tx - v.x, v.ty - v.y) });
     if (fromMe && (!target.alive || target.hp <= 0 || v.dmg >= target.hp)) this.creditOwnKill(target.id);
   }
   creditOwnKill(monsterId: string) { // chỉ quái do chính mình hạ, mỗi lần chết tính 1

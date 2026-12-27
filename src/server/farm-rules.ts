@@ -24,7 +24,8 @@ export const FERTILIZE_SPEEDUP = 0.75; // remaining time × 0.75 (-25%)
 export const FERTILIZE_BONUS = 1;      // +1 yield when harvested
 export const MILK_TASK_GOAL = 3;       // milk cows 3 times/day
 export const MILK_TASK_REWARD = 30;    // Linh Thạch reward
-export const todayKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+/** The day in Vietnam time, like periodStamps() in character.ts, which the client cannot import. */
+export const todayKey = (now = Date.now()) => new Date(now + 7 * 3600_000).toISOString().slice(0, 10);
 
 export const CROPS: Record<string, Crop> = {
   'Rau Cải': { seed: 5, ms: 2 * MINUTE, yield: 3, art: 'rau' },
