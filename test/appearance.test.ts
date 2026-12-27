@@ -2,20 +2,20 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@colyseus/sdk';
-import { boot, waitFor } from './helpers.mjs';
+import { boot, waitFor } from './helpers.ts';
 import { APPEARANCE, appearanceOf } from '../dist-server/appearance.js';
 
 const DEFAULT = { hair: 'toc-1', face: 'mat-1', robe: 'goc' }, CHOSEN = { hair: 'toc-2', face: 'mat-2', robe: 'cham' };
-let app, n = 0;
+let app: any, n = 0;
 before(async () => { app = await boot(); });
 after(async () => { await app.close(); });
 
-const make = async (extra = {}, token) => {
+const make = async (extra: Record<string, unknown> = {}, token?: string) => {
   token ??= (await app.post('/api/auth/guest')).data.token;
   const name = `Dung Mao ${++n}`;
   return { token, name, made: await app.post('/api/auth/character', token, { name, gender: 'nữ', weapon: 'Cung', ...extra }) };
 };
-const read = async (token) => (await app.get('/api/auth/character', token)).data.character;
+const read = async (token?: string) => (await app.get('/api/auth/character', token)).data.character;
 
 test('the default is the first choice, and junk in a save falls back to it', () => {
   assert.deepEqual(Object.values(APPEARANCE).map(choices => choices.length), [2, 2, 3]);
@@ -41,7 +41,8 @@ test('missing choices take the default', async () => {
 });
 
 test('an unknown choice is refused and makes no character', async () => {
-  for (const [bad, says] of [[{ hair: 'toc-9' }, /Kiểu tóc/], [{ face: 1 }, /Khuôn mặt/], [{ robe: null }, /Màu áo/], [{ robe: ['cham'] }, /Màu áo/], [{ hair: 'constructor' }, /Kiểu tóc/]]) {
+  const refusals: [Record<string, unknown>, RegExp][] = [[{ hair: 'toc-9' }, /Kiểu tóc/], [{ face: 1 }, /Khuôn mặt/], [{ robe: null }, /Màu áo/], [{ robe: ['cham'] }, /Màu áo/], [{ hair: 'constructor' }, /Kiểu tóc/]];
+  for (const [bad, says] of refusals) {
     const { token, made } = await make(bad);
     assert.equal(made.status, 400, JSON.stringify(bad));
     assert.match(made.data.error, says);
@@ -70,11 +71,11 @@ test('others on the map see the choices, also after a reconnection, and the stat
   const [plain, chosen] = await Promise.all([make(), make(CHOSEN)]);
   const [ra, rb] = [await new Client(app.ws).joinOrCreate('world', { token: chosen.token }), await new Client(app.ws).joinOrCreate('world', { token: plain.token })];
   for (const r of [ra, rb]) r.onMessage('*', () => {});
-  const seen = (id) => rb.state.players?.get(id), looks = (p) => ({ hair: p.hair, face: p.face, robe: p.robe });
+  const seen = (id: string) => rb.state.players?.get(id), looks = (p: any) => ({ hair: p.hair, face: p.face, robe: p.robe });
   await waitFor(() => seen(ra.sessionId) && seen(rb.sessionId), 'both on the map');
   assert.deepEqual(looks(seen(ra.sessionId)), CHOSEN);
   assert.deepEqual(looks(seen(rb.sessionId)), DEFAULT);
-  const stats = (p) => [p.maxHp, p.maxMp, p.speed, p.bonus, p.power, p.weapon, p.look];
+  const stats = (p: any) => [p.maxHp, p.maxMp, p.speed, p.bonus, p.power, p.weapon, p.look];
   assert.deepEqual(stats(seen(ra.sessionId)), stats(seen(rb.sessionId)));
 
   const rejoined = await new Client(app.ws).joinOrCreate('world', { token: chosen.token }); // takes the old session over

@@ -88,7 +88,7 @@ test('on a phone held sideways the chat is left, the skills are in the middle an
 
 test('the four panels open and close alike, and only by opacity and translate', () => {
   const css = source('hud.css'), four = ':is(#system,.to,.thoai,.ban-lon)';
-  const rule = (selector) => css.slice(css.indexOf(`\n${selector}{`)).match(/\{([^}]*)\}/)[1];
+  const rule = (selector: string) => css.slice(css.indexOf(`\n${selector}{`)).match(/\{([^}]*)\}/)![1];
   assert.equal(rule(four), 'transition:opacity .18s ease-out,translate .18s ease-out,display .18s allow-discrete');
   assert.match(rule(`${four}[hidden]`), /pointer-events:none;transition-duration:\.12s/); // a closing panel lets the press through to the map
   assert.ok(css.includes(`@starting-style{${four}:not([hidden]){`));

@@ -5,8 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { DAO_ANH_NAMES } from '../dist-server/dao-anh.js';
 import { LOOKS, MOUNT_ART, WING_ICONS, daoAnhFace } from '../src/client/looks.ts';
 
-const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
-const has = (path) => existsSync(new URL(`../src/client/${path}`, import.meta.url));
+const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+const has = (path: string) => existsSync(new URL(`../src/client/${path}`, import.meta.url));
 
 test('all 12 Đạo Ảnh have the portrait of the same person', () => {
   const ids = Object.keys(DAO_ANH_NAMES);
@@ -22,7 +22,7 @@ test('all 12 Đạo Ảnh have the portrait of the same person', () => {
 
 test('every mount and pair of wings on sale has a picture', () => {
   const extras = read('server/extras.ts');
-  const sold = (table) => [...extras.match(new RegExp(`const ${table}: [^{]*\\{([^}]*)\\}`))[1].matchAll(/'([^']+)':/g)].map(m => m[1]);
+  const sold = (table: string) => [...extras.match(new RegExp(`const ${table}: [^{]*\\{([^}]*)\\}`))![1].matchAll(/'([^']+)':/g)].map(m => m[1]);
   assert.deepEqual(sold('MOUNTS'), Object.keys(MOUNT_ART));
   assert.deepEqual(sold('WINGS'), Object.keys(WING_ICONS));
   for (const art of Object.values(MOUNT_ART)) assert.ok(has(`quai/${art}.png`), art);
