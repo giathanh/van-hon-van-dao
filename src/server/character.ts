@@ -1,4 +1,5 @@
 import { seasonAt } from './rules.js';
+import type { Client } from '@colyseus/core';
 import type { Request } from 'express';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
@@ -22,7 +23,14 @@ export interface Character {
  * gains before reading the row and make the room reload it afterwards, so neither overwrites the other.
  * shortcut: works for one server process, move to Redis pub/sub when running more than one.
  */
-export const onlineCharacters = new Map<string, { flush(): Promise<void>; reload(): Promise<void>; heal(): void; isFull(): boolean }>();
+export const onlineCharacters = new Map<string, {
+  sessionId: string;
+  chatClient(): Client | undefined;
+  flush(): Promise<void>;
+  reload(): Promise<void>;
+  heal(): void;
+  isFull(): boolean;
+}>();
 
 export async function tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();

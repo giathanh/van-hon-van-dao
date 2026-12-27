@@ -512,7 +512,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}
   #more{inset:auto auto 80px 10px;width:min(332px,calc(100vw - 20px));max-height:calc(100vh - 90px)}
-  #chattoggle{left:312px;top:8px;bottom:auto}#chat{left:362px;right:172px;top:8px;bottom:auto;width:auto;padding:6px 8px}#chatlog{height:44px;font-size:var(--co-16)}
+  #chattoggle{left:312px;top:8px;bottom:auto}#chat{left:362px;right:172px;top:8px;bottom:auto;width:auto;padding:6px 8px}#chatlog{height:22px;font-size:var(--co-14)}
+  .chat-target select[id]{height:22px}
+  #chatrow{margin-top:2px}#chatrow>*{min-height:0;height:28px}
   .goi{bottom:118px}.chon{bottom:160px}
   .thoai{bottom:116px;width:min(600px,calc(100vw - 20px));max-height:calc(100vh - 116px)}
   .to{left:10px;top:8px;max-height:calc(100vh - 100px);width:min(300px,calc(100vw - 20px))}
@@ -704,3 +706,8 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #system.tui #sysrows>div{display:grid;grid-template-columns:minmax(256px,1fr) 100px;gap:0 10px;align-items:start}#system.tui .the{grid-column:1/-1}
   .ta{align-content:start;margin:0;padding:2px 0 0 10px;border:0;border-left:1px solid var(--ke)}
 }
+
+.chat-target{display:flex;gap:4px;margin-bottom:3px}
+.chat-target select{min-width:0;flex:1;height:28px;padding:0 3px;border:1px solid #927445;border-radius:5px;background:#fff4d7;color:var(--chu-ngoc);font:700 var(--co-14) "Alegreya Sans",sans-serif}
+#chat-channel:has(+ select:not([hidden])){flex:0 0 42%}
+@media(max-width:1060px){.chat-target select{font-size:var(--co-12)}}

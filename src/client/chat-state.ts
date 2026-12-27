@@ -15,3 +15,43 @@ export function loadChatOpen(store: Store | undefined): boolean {
 export function saveChatOpen(store: Store | undefined, open: boolean) {
   try { store?.setItem(CHAT_KEY, open ? '1' : '0'); } catch { /* the choice just lasts until the page closes */ }
 }
+
+/** State belongs to one character and is never persisted. */
+export class Conversations<T> {
+  current = 'world';
+  drafts = new Map<string, string>();
+  unread = new Set<string>();
+  lines = new Map<string, T[]>();
+
+  select(key: string, draft: string) {
+    this.drafts.set(this.current, draft);
+    this.current = key;
+    return this.drafts.get(key) ?? '';
+  }
+
+  append(key: string, row: T, visible: boolean) {
+    const history = this.lines.get(key) ?? [];
+    history.push(row);
+    if (history.length > 60) history.shift();
+    this.lines.set(key, history);
+    if (!visible || (key !== this.current && key !== 'system')) this.unread.add(key);
+  }
+
+  read() {
+    this.unread.delete(this.current);
+    this.unread.delete('system');
+  }
+
+  clearGuild() {
+    this.lines.delete('guild');
+    this.unread.delete('guild');
+    this.drafts.delete('guild');
+  }
+
+  reset() {
+    this.lines.clear();
+    this.unread.clear();
+    this.drafts.clear();
+    this.current = 'world';
+  }
+}

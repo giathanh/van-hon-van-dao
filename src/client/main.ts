@@ -1303,7 +1303,8 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
     room.onMessage('toast', (m: any) => (window as any).__sysLog?.(String(m)));
     room.onMessage('result', (m: any) => this.onResult(m));
-    room.onMessage('chat', (m: any) => (window as any).__chatLog?.(m.from, m.text));
+    room.onMessage('chatContacts', this.hud.channels.contacts);
+    room.onMessage('chat', this.hud.channels.receive);
     room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => this.showToast('Đã kết nối lại'));
     room.onLeave((_code: number, reason?: string) => {
