@@ -105,7 +105,7 @@ class WorldScene extends Phaser.Scene {
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
-  farm = new FarmView(this); farmBusy = false; loginBg = false;
+  farm = new FarmView(this); farmBusy = false; loginBg = false; loginAt = { ms: 0, now: 0 }; // loginAt: the moment the login backdrop shows, held with reduced motion
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
   preload() {
@@ -445,8 +445,9 @@ class WorldScene extends Phaser.Scene {
   }
   /** Live xianxia village backdrop shown behind #login before joining a room. */
   enterLoginBg() {
-    this.loginBg = true;
+    this.loginBg = true; this.loginAt = { ms: 0, now: 0 };
     document.body.classList.add('login-bg');
+    document.body.classList.remove('login-ready'); // after a logout elsewhere the art of the village is gone
     this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
     this.switchAtlas('village');
     this.farm.leave(); this.life.leave(); this.bodies.clear();
@@ -1395,12 +1396,15 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) {
       if (!this.loginBg) return;
       this.animator.tick(now);
-      this.life.update(this.clock.now(), now, dt, '');
-      this.sky.update(now, dt);
+      const calm = this.reducedMotion.matches;
+      if (!calm || !this.loginAt.ms) this.loginAt = { ms: this.clock.now(), now };
+      this.life.update(this.loginAt.ms, this.loginAt.now, dt, '');
+      this.sky.update(now, calm ? 0 : dt);
+      if (!document.body.classList.contains('login-ready') && ['village/ground', 'village/building3-1'].every(key => this.resolvedTex.has(key))) document.body.classList.add('login-ready'); // the ground and the atlas are here: hud.css fades the plain colour out
       const actors = new Map<object, Actor>();
       this.life.addActors(actors);
       this.lighting.follow(actors);
-      if (!this.reducedMotion.matches) this.cameras.main.centerOn(860 + Math.sin(now / 14000) * 140, 580 + Math.cos(now / 18000) * 85);
+      if (!calm) this.cameras.main.centerOn(860 + Math.sin(now / 14000) * 140, 580 + Math.cos(now / 18000) * 85);
       return;
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
