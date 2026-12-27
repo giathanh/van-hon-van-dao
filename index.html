@@ -30,6 +30,7 @@
 </form></div>
 <script>
 const WEAPONS=['Kiếm','Đao','Thương','Trượng','Quyền','Cung','Quạt','Bút'];
+const WEAPON_ICONS={Kiếm:'weapon4-0',Đao:'weapon4-1',Thương:'weapon4-2',Trượng:'weapon4-3',Quyền:'icon-quyen',Cung:'weapon4-4',Quạt:'weapon4-5',Bút:'weapon4-6'};
 const PORTRAITS={male:'portrait4-0',female:'portrait4-1'};
 const SURNAMES=['Lâm','Trần','Vũ','Tạ','Diệp','Lạc','Mộc','Hàn','Phong','Tiêu','Kỳ','Lục','Ngô','Thẩm','Phạm','Bùi'];
 const GIVEN_NAMES={
@@ -44,8 +45,13 @@ const suggestName=gender=>{
  return next};
 let weapon='Kiếm';
 const wbox=$('weapons');
-WEAPONS.forEach(w=>{const b=document.createElement('button');b.type='button';b.textContent=w;b.setAttribute('aria-pressed',w===weapon);
- b.onclick=()=>{weapon=w;[...wbox.children].forEach(x=>x.setAttribute('aria-pressed',x.textContent===w))};wbox.appendChild(b)});
+WEAPONS.forEach(w=>{
+ const b=document.createElement('button'),img=document.createElement('img'),label=document.createElement('span');
+ b.type='button';b.dataset.weapon=w;b.setAttribute('aria-pressed',w===weapon);
+ img.src=`assets/hud/${WEAPON_ICONS[w]}.webp`;img.alt='';img.width=32;img.height=32;img.decoding='async';
+ label.textContent=w;b.append(img,label);
+ b.onclick=()=>{weapon=w;[...wbox.children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.weapon===w))};
+ wbox.appendChild(b)});
 $('suggest').onclick=()=>{
  $('name').value=suggestName($('gender').value);msg('');
  const svg=$('suggest').querySelector('svg');
