@@ -1,4 +1,4 @@
-import { maskBannedWords } from './text-filter.js';
+import { containsBannedWord, maskBannedWords } from './text-filter.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
@@ -602,7 +602,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
     const p = new Player();
     // Khách không có token chơi thử được nhưng không lưu; tiền tố chặn mạo danh nhân vật thật.
-    p.name = 'Khách ' + String(options.name || 'Đạo hữu').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
+    const guestName = String(options.name || 'Đạo hữu').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
+    // Checked after stripping and truncating, since either step can expose a banned word.
+    p.name = 'Khách ' + (containsBannedWord(guestName) ? 'Đạo hữu' : guestName);
     if (options.weapon && Object.hasOwn(SKILLS, options.weapon)) p.weapon = options.weapon;
     let characterId: string | undefined;
     if (options.token) {
