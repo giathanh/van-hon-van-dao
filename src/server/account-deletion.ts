@@ -10,6 +10,10 @@ const SWEEP_MS = 10 * 60_000;
 
 const DUE = 'select id from users where id=$1 and delete_after <= now() for update';
 
+/** Who a guild ($1) passes to when member $2 goes: the longest standing one, those about to delete their account last. */
+export const GUILD_HEIR = `select m.id from characters m join users u on u.id = m.user_id where m.state->>'guildId' = $1 and m.id <> $2
+  order by u.delete_after is not null, m.created_at, m.id limit 1`;
+
 /** Everyone whose row has to change, or has to stand still, while the character goes away. */
 async function involved(id: string, name: string): Promise<string[]> {
   const { rows } = await pool.query<{ id: string }>(`
@@ -81,9 +85,7 @@ async function settle(c: Character, chars: Map<string, Character>, client: PoolC
   // A guild passes to its longest standing member, and closes when there is none.
   const guilds = await client.query('select id from guilds where leader_character_id=$1 order by id for update', [c.id]);
   for (const { id } of guilds.rows) {
-    const heir = (await client.query(
-      `select m.id from characters m join users u on u.id = m.user_id where m.state->>'guildId' = $1 and m.id <> $2
-       order by u.delete_after is not null, m.created_at, m.id limit 1`, [id, c.id])).rows[0];
+    const heir = (await client.query(GUILD_HEIR, [id, c.id])).rows[0];
     // other(): one who joined after the rows were locked could be halfway out of the guild again.
     if (heir) await client.query('update guilds set leader_character_id=$2 where id=$1', [id, other(heir.id).id]);
     else await client.query('delete from guilds where id=$1', [id]);

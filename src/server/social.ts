@@ -2,7 +2,8 @@ import { containsBannedWord } from './text-filter.js';
 import { Router } from 'express';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
-import { GameError, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, tx, uuid, withMyCharacter } from './character.js';
+import { GUILD_HEIR } from './account-deletion.js';
+import { GameError, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, tx, uuid, withCharacters, withMyCharacter } from './character.js';
 import { SECTS } from './sects.js';
 
 export const socialRouter: Router = Router();
@@ -62,21 +63,40 @@ socialRouter.post('/guild/join', async (req, res) => {
   }));
 });
 socialRouter.post('/guild/contribute', async (req, res) => {
-  const out = await withMyCharacter(req, async (c, client) => {
+  const guild = await withMyCharacter(req, async (c, client) => {
     if (!c.state.guildId) throw new GameError('Chưa vào bang');
     spendStones(c, 20);
     const guild = (await client.query('update guilds set fund=fund+20, level=1+((fund+20)/200) where id=$1 returning *', [c.state.guildId])).rows[0];
     if (!guild) throw new GameError('Không tìm thấy bang', 404);
-    return { guild, charId: c.id };
+    return guild;
   });
-  await onlineCharacters.get(out.charId)?.reload();
-  res.json({ guild: out.guild });
+  // A new level raises the bonus of every member, not only of the one who paid for it.
+  if (guild.fund % 200 < 20) {
+    await Promise.all([...onlineCharacters.values()].filter(p => p.contacts.guildId === guild.id).map(p => p.reload()));
+  }
+  res.json({ guild });
 });
 socialRouter.post('/guild/leave', async (req, res) => {
-  await withMyCharacter(req, async (c, client) => {
-    await client.query('update guilds set leader_character_id=null where id=$1 and leader_character_id=$2', [c.state.guildId, c.id]);
-    c.state.guildId = null;
-  });
+  const me = await myCharacterId((req as any).userId);
+  // Naming a leader waits for that character's row, so the heir is locked along with the one leaving, before the guild.
+  // The members may change until then: go again when somebody else turns out to be next.
+  const leave = async () => {
+    const led = (await pool.query('select id from guilds where leader_character_id=$1', [me])).rows[0];
+    const heir = led && (await pool.query(GUILD_HEIR, [led.id, me])).rows[0];
+    return withCharacters(heir ? [me, heir.id] : [me], async (chars, client) => {
+      const c = chars.get(me)!, id = c.state.guildId;
+      const guild = id && (await client.query('select leader_character_id from guilds where id=$1 for update', [id])).rows[0];
+      if (guild?.leader_character_id === me) {
+        const next = (await client.query(GUILD_HEIR, [id, me])).rows[0];
+        if (next && !chars.has(next.id)) return false;
+        if (next) await client.query('update guilds set leader_character_id=$2 where id=$1', [id, next.id]);
+        else await client.query('delete from guilds where id=$1', [id]);
+      }
+      c.state.guildId = null;
+      return true;
+    });
+  };
+  while (!(await leave()));
   res.json({ ok: true });
 });
 

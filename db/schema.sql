@@ -185,3 +185,10 @@ create table if not exists damage_checkpoints (
   mp integer not null check (mp >= 0),
   last_combat_at bigint not null
 );
+
+-- Leaders used to leave without a successor: hand those guilds on, and close the ones nobody is in.
+update guilds g set leader_character_id = (
+  select m.id from characters m join users u on u.id = m.user_id where m.state->>'guildId' = g.id::text
+  order by u.delete_after is not null, m.created_at, m.id limit 1
+) where g.leader_character_id is null;
+delete from guilds where leader_character_id is null;
