@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import { usedSprites } from './design/sprite-dung.ts';
 
@@ -14,9 +15,21 @@ const dropUnusedSprites = (): Plugin => ({
   },
 });
 
+/** Leaves a .gz next to each script and stylesheet, so the server spends no CPU on compression (src/server/index.ts sends it). */
+const gzipBuilt = (): Plugin => ({
+  name: 'gzip-built', apply: 'build',
+  closeBundle() {
+    const dir = path.resolve('dist/build');
+    for (const f of fs.readdirSync(dir))
+      if (/\.(js|css|json)$/.test(f)) fs.writeFileSync(path.join(dir, f + '.gz'), gzipSync(fs.readFileSync(path.join(dir, f)), { level: 9 }));
+  },
+});
+
 const target = 'http://localhost:2567';
 export default defineConfig({
-  plugins: [dropUnusedSprites()],
+  plugins: [dropUnusedSprites(), gzipBuilt()],
+  // Hashed files get a folder of their own: public/assets is copied to dist/assets, and those names never change.
+  build: { assetsDir: 'build' },
   server: {
     proxy: {
       '/matchmake': target, '/api': target, '/health': target,

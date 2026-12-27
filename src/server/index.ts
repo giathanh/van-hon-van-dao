@@ -20,6 +20,7 @@ import { moderationRouter } from './moderation.js';
 import { flushMetrics, metricsHandler, startMetrics, timeApi } from './metrics.js';
 
 const app = express();
+app.disable('x-powered-by');
 // Number of reverse proxies in front (Render/Caddy: 1). Wrong values make every player share one login limit.
 app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
 app.use('/api', timeApi);
@@ -41,6 +42,19 @@ app.get('/health', async (_req, res) => {
 });
 app.get('/metrics', metricsHandler);
 const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+// Names in /build carry a content hash, so browsers may keep them for good; index.html is still checked on every visit.
+app.use('/build', (req, res, next) => {
+  if (/\.(js|css|json)$/.test(req.path)) {
+    res.vary('Accept-Encoding');
+    if (req.acceptsEncodings('gzip')) req.url = req.path + '.gz'; // written by vite.config.ts
+  }
+  next();
+}, express.static(path.join(distDir, 'build'), {
+  maxAge: '1y', immutable: true, fallthrough: false, // a missing file is a 404, never index.html
+  setHeaders: (res, file) => {
+    if (file.endsWith('.gz')) res.type(path.extname(file.slice(0, -3))).set('Content-Encoding', 'gzip');
+  },
+}));
 app.use(express.static(distDir));
 app.get(/^(?!\/api|\/health|\/metrics).*/, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
 // Express 5 forwards rejected async handlers here, so the routers need no try/catch.
