@@ -8,7 +8,7 @@ after(close);
 test('character creation rejects banned words repeatedly but accepts substrings', async () => {
   const { data: { token } } = await post('/api/auth/guest');
   const create = (name: string) => post('/api/auth/character', token, { name, gender: 'nam', weapon: 'Kiếm' });
-  for (const name of ['ĐỊT', 'đ ị t']) {
+  for (const name of ['ĐỊT', 'đ ị t', 'Địt_Mẹ', '_địt_', 'Chó_Đẻ']) {
     const result = await create(name);
     assert.equal(result.status, 400);
     assert.match(result.data.error, /từ cấm/);
@@ -20,7 +20,7 @@ test('character creation rejects banned words repeatedly but accepts substrings'
 
 test('guild creation rejects banned words without charging the player and accepts substrings', async () => {
   const leader = await player({ spirit_stones: 50 });
-  for (const name of ['Bang DM', 'Bang d.m']) {
+  for (const name of ['Bang DM', 'Bang d.m', 'Bang_DM']) {
     const result = await leader.post('/api/social/guild/create', { name });
     assert.equal(result.status, 400);
     assert.match(result.data.error, /từ cấm/);
@@ -34,8 +34,8 @@ test('guild creation rejects banned words without charging the player and accept
 test('mail masks whole banned words in the send response and recipient inbox', async () => {
   const sender = await player();
   const recipient = await player();
-  const body = 'Account, đ ị t! D.M và chó đẻ.';
-  const expected = 'Account, ***! *** và ***.';
+  const body = 'Account, my_account, đ ị t! D.M, _địt_ và chó đẻ.';
+  const expected = 'Account, my_account, ***! ***, _***_ và ***.';
   const sent = await sender.post('/api/extras/mail/send', { to: recipient.name, body });
   assert.equal(sent.status, 201);
   assert.equal(sent.data.mail.body, expected);
