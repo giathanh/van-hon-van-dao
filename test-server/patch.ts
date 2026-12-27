@@ -7,7 +7,7 @@ const root = process.argv[2];
 if (!root || path.resolve(root) === path.resolve(import.meta.dirname, '../src/server') && !fs.existsSync(path.join(root, 'dev.ts'))) {
   throw new Error('Give a copy of src/server that already holds dev.ts');
 }
-function sub(file: string, ...pairs: any) {
+function sub(file: string, ...pairs: [old: string, now: string][]) {
   const at = path.join(root, file);
   let s = fs.readFileSync(at, 'utf8');
   for (const [old, now] of pairs) {

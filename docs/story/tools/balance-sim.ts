@@ -707,7 +707,7 @@ function axesOnlyComposite(w: any, P: any, ids: any, mean: any) {
 // chuẩn hóa (mặc định cả nhóm; khi kiểm Ngụy Thần, mốc là 12 Nguyên Cốt để ứng viên không kéo trung bình).
 export function runAll(weapons = loadWeapons(), kits: any = null, opt: { tier?: string; refIds?: string[] } = {}) {
   const tier = TIERS[opt.tier || 'than'];
-  const kitOf = (id: string): string => (kits && kits[id]) || weapons[id].kit || NULL_KIT;
+  const kitOf = (id: string) => (kits && kits[id]) || weapons[id].kit || NULL_KIT;
   const ids = Object.keys(weapons).sort();
   const refIds = opt.refIds || ids;
   const P = Object.fromEntries(ids.map(id => [id, profile(weapons[id], kitOf(id))]));

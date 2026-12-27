@@ -23,7 +23,7 @@ pnpm run dev:client     # :5173 (vite.config.ts proxy REST + Colyseus WS sang :2
 pnpm run typecheck      # client, server (build ra dist-server/), rồi test và script .ts (tsconfig.tools.json)
 pnpm run build          # vite build && pnpm run build:server
 pnpm test               # build server rồi chạy test/*.test.ts trên PostgreSQL thật
-node test/load.ts      # load test 20 client (LOAD_CLIENTS=N để đổi số lượng)
+node test/load.ts       # load test 20 client (LOAD_CLIENTS=N để đổi số lượng)
 
 # Khôi phục public/assets (bị gitignore, phân phối qua GitHub Release ghim trong scripts/assets.lock, có kiểm tra SHA-256)
 FETCH_ONLY=public/assets sh scripts/fetch-assets.sh

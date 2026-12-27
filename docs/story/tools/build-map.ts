@@ -40,9 +40,9 @@ const GENERATED = new Set([
 
 // ---------------------------------------------------------------- helpers
 const arr = (v: any) => (v == null ? [] : Array.isArray(v) ? v : [v]);
-const isId = (s: string) => typeof s === 'string' && /^(CHR-\d{3}|SEC-\d{2}|FAC-\d{2}|WPN-D\d{2}|WPN-S\d{2}-[LBT]|EVT-\d{3}|WE-\d{2}|LOC-\d{2}|CH-\d{2}|MS-\d{2}|MS-G\d{2})$/.test(s);
-const realm = (s: string) => { const m = typeof s === 'string' && s.match(/^R(\d+)-T(\d+)$/); return m ? { r: +m[1], t: +m[2], lv: (+m[1] - 1) * 9 + +m[2] } : null; };
-const ym = (s: string) => { if (typeof s === 'number') return s; const m = typeof s === 'string' && s.match(/^(-?\d+)-(\d{2})$/); return m ? +m[1] + (+m[2] - 1) / 12 : null; };
+const isId = (s: unknown): s is string => typeof s === 'string' && /^(CHR-\d{3}|SEC-\d{2}|FAC-\d{2}|WPN-D\d{2}|WPN-S\d{2}-[LBT]|EVT-\d{3}|WE-\d{2}|LOC-\d{2}|CH-\d{2}|MS-\d{2}|MS-G\d{2})$/.test(s);
+const realm = (s: unknown) => { const m = typeof s === 'string' && s.match(/^R(\d+)-T(\d+)$/); return m ? { r: +m[1], t: +m[2], lv: (+m[1] - 1) * 9 + +m[2] } : null; };
+const ym = (s: unknown) => { if (typeof s === 'number') return s; const m = typeof s === 'string' && s.match(/^(-?\d+)-(\d{2})$/); return m ? +m[1] + (+m[2] - 1) / 12 : null; };
 const evTime = (e: any) => e.year + ((e.month || 1) - 1) / 12;
 
 // Đọc văn bản đã bỏ BOM và đổi CRLF → LF.
