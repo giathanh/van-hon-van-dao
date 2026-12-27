@@ -34,7 +34,7 @@ Xem lại giới hạn của gói miễn phí (server ngủ, database có hạn 
 
 Chỉ dùng cho production. `docker compose up` bình thường không chạy service này.
 
-Mỗi ngày lúc 3 giờ sáng (giờ Việt Nam) service `backup` chạy `pg_dump`, giữ 14 bản mới nhất trong volume `backups` và trên nơi cất ngoài máy chủ. Nếu lúc khởi động đã quá hạn thì sao lưu ngay. Lỗi thì gửi tin vào webhook và thử lại sau 1 giờ.
+Mỗi ngày lúc 3 giờ sáng (giờ Việt Nam) service `backup` chạy `pg_dump`, giữ 14 bản mới nhất trong volume `backups` và trên nơi cất ngoài máy chủ. Nếu lúc khởi động đã quá hạn thì sao lưu ngay. Lỗi thì gửi tin vào webhook và thử lại sau 1 giờ. Nếu chỉ lỗi ở bước tải lên, lần thử sau gửi lại đúng bản đã có, nên nơi cất hỏng nhiều ngày thì trên máy vẫn là mỗi ngày một bản. Một lệnh chạy quá 30 phút cũng tính là lỗi.
 
 ### Cài đặt
 
@@ -61,7 +61,7 @@ RCLONE_CONFIG_CRYPT_REMOTE=r2:ten-bucket/cuutieu
 RCLONE_CONFIG_CRYPT_PASSWORD=...
 ```
 
-Tuỳ chọn thêm: `BACKUP_KEEP` (số bản giữ lại, mặc định 14), `BACKUP_HOUR` (giờ Việt Nam, mặc định 3). Đổi mật khẩu PostgreSQL thì sửa cả `DATABASE_URL` của service `backup`.
+Tuỳ chọn thêm: `BACKUP_KEEP` (số bản giữ lại, mặc định 14), `BACKUP_HOUR` (giờ Việt Nam, mặc định 3), `BACKUP_TIMEOUT_MINUTES` (mặc định 30). Đổi mật khẩu PostgreSQL thì sửa cả `DATABASE_URL` của service `backup`.
 
 ```sh
 docker compose --profile backup up -d --build
@@ -85,7 +85,7 @@ Lệnh `restore` luôn tạo database mới và từ chối tên đã có, nên 
    docker compose stop server
    docker compose exec postgres psql -U cuutieu -d postgres -c 'alter database cuutieu rename to cuutieu_old'
    docker compose exec postgres psql -U cuutieu -d postgres -c 'alter database cuutieu_restore rename to cuutieu'
-   docker compose start server
+   docker compose up -d server
    ```
 
 ### Lần khôi phục đã thử (27/12/2026)
@@ -99,7 +99,7 @@ Thử trên máy phát triển bằng Apple container, không phải Docker Comp
 | `restore` lần nữa vào cùng tên | Bị từ chối: `already exists` |
 | Sao lưu với sai mật khẩu database | Báo `Sao lưu thất bại`, mã thoát 1 |
 
-Chưa thử: build image và chạy service bằng Docker Compose, nơi cất thật trên cloud, webhook Discord/Slack thật. Thử lại các bước trên khi đưa lên production.
+CI build image này và chạy một lần sao lưu thật với database của CI. Chưa thử: chạy service bằng Docker Compose, nơi cất thật trên cloud, webhook Discord/Slack thật. Thử lại các bước trên khi đưa lên production.
 
 Máy chủ mới tinh: chạy `docker compose up -d postgres`, tạo lại `backup.env`, rồi làm từ bước 1.
 

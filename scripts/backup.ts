@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const HOUR = 3600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const DUMP = /^cuutieu-\d{8}T\d{6}Z\.dump$/;
 
 export interface Config {
@@ -24,6 +25,8 @@ export interface Config {
   keep: number;
   /** Hour of the day in Vietnam time. */
   hour: number;
+  /** Milliseconds a tool may run before it is killed and the backup counts as failed. */
+  timeout: number;
 }
 
 export function config(env: NodeJS.ProcessEnv = process.env): Config {
@@ -39,7 +42,18 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     webhook: env.BACKUP_ALERT_WEBHOOK || '',
     keep: whole(env.BACKUP_KEEP, 14, 1, 1000),
     hour: whole(env.BACKUP_HOUR, 3, 0, 23),
+    timeout: whole(env.BACKUP_TIMEOUT_MINUTES, 30, 1, 1440) * MINUTE,
   };
+}
+
+/** Runs a tool with a time limit: a hung command has to end as a failed backup, not as silence. */
+async function tool(cfg: Config, command: string, args: string[]) {
+  try {
+    return await run(command, args, { timeout: cfg.timeout, killSignal: 'SIGKILL' });
+  } catch (e) {
+    if ((e as { killed?: boolean }).killed) throw new Error(`${command} did not finish within ${Math.ceil(cfg.timeout / 1000)} seconds`);
+    throw e;
+  }
 }
 
 /** Error text without the password of a connection string: it goes to the log and to the webhook. */
@@ -63,45 +77,87 @@ export async function alert(cfg: Config, message: string) {
 export const expired = (names: string[], keep: number) => names.filter((n) => DUMP.test(n)).sort().reverse().slice(keep);
 
 const localDumps = (cfg: Config) => fs.readdirSync(cfg.dir).filter((n) => DUMP.test(n)).sort();
-const remoteDumps = async (cfg: Config) => (await run('rclone', ['lsf', '--files-only', cfg.remote])).stdout.split('\n').filter((n) => DUMP.test(n)).sort();
-const remotePath = (cfg: Config, name: string) => cfg.remote.replace(/\/+$/, '') + '/' + name;
+const remoteDumps = async (cfg: Config) => (await tool(cfg, 'rclone', ['lsf', '--files-only', cfg.remote])).stdout.split('\n').filter((n) => DUMP.test(n)).sort();
+/** `box:` is the home folder of the remote and `box:/` its root, so no slash is added after a colon. */
+export const remotePath = (remote: string, name: string) => remote + (/[:/]$/.test(remote) ? '' : '/') + name;
 const stamp = (cfg: Config) => path.join(cfg.dir, 'last-success');
+/** Names the newest dump that has not reached the remote yet. */
+const marker = (cfg: Config) => path.join(cfg.dir, 'pending');
+const takenAt = (name: string) => Date.parse(name.replace(/^cuutieu-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z\.dump$/, '$1-$2-$3T$4:$5:$6Z'));
 
 export function lastSuccess(cfg: Config): number {
   try { return Date.parse(fs.readFileSync(stamp(cfg), 'utf8')) || 0; } catch { return 0; }
 }
 
-/** Due when there is no good backup since today's (or yesterday's) scheduled hour. */
-export function due(last: number, now: number, hour: number) {
-  const offset = 7 * HOUR; // Vietnam has no daylight saving
-  const day = 24 * HOUR;
-  let slot = Math.floor((now + offset) / day) * day + hour * HOUR - offset;
-  if (slot > now) slot -= day;
-  return last < slot;
+function pending(cfg: Config) {
+  try {
+    const name = fs.readFileSync(marker(cfg), 'utf8');
+    return DUMP.test(name) && fs.existsSync(path.join(cfg.dir, name)) ? name : '';
+  } catch { return ''; }
 }
 
-export async function backup(cfg: Config, now = new Date()) {
-  if (!cfg.databaseUrl) throw new Error('DATABASE_URL is not set');
-  fs.mkdirSync(cfg.dir, { recursive: true });
+/** The latest scheduled time at or before `now`. */
+function slot(now: number, hour: number) {
+  const offset = 7 * HOUR; // Vietnam has no daylight saving
+  const day = 24 * HOUR;
+  const today = Math.floor((now + offset) / day) * day + hour * HOUR - offset;
+  return today > now ? today - day : today;
+}
+
+/** Due when there is no good backup since today's (or yesterday's) scheduled hour. */
+export const due = (last: number, now: number, hour: number) => last < slot(now, hour);
+
+let partial = ''; // the file pg_dump is writing, removed if the process is stopped
+
+/** Left by a dump cut off without a chance to clean up. Younger ones may belong to a run that is still going. */
+function dropStaleParts(cfg: Config) {
+  for (const name of fs.readdirSync(cfg.dir)) {
+    if (!name.endsWith('.dump.part')) continue;
+    const file = path.join(cfg.dir, name);
+    const info = fs.statSync(file, { throwIfNoEntry: false });
+    if (info && Date.now() - info.mtimeMs > 2 * cfg.timeout) fs.rmSync(file, { force: true });
+  }
+}
+
+async function dump(cfg: Config, now: Date) {
   const name = `cuutieu-${now.toISOString().replace(/[-:]|\.\d+/g, '')}.dump`;
   const file = path.join(cfg.dir, name);
+  partial = file + '.part';
   try {
-    await run('pg_dump', ['--format=custom', '--file', file + '.part', cfg.databaseUrl]);
-    await run('pg_restore', ['--list', file + '.part']); // a truncated dump fails here
-    fs.renameSync(file + '.part', file);
-  } finally { fs.rmSync(file + '.part', { force: true }); }
+    await tool(cfg, 'pg_dump', ['--format=custom', '--file', partial, cfg.databaseUrl]);
+    await tool(cfg, 'pg_restore', ['--list', partial]); // a truncated dump fails here
+    fs.renameSync(partial, file);
+  } finally {
+    fs.rmSync(partial, { force: true });
+    partial = '';
+  }
+  fs.writeFileSync(marker(cfg), name);
+  return name;
+}
+
+/**
+ * A retry sends the dump that is still waiting instead of making another one: a new dump every hour would push
+ * the older days out of the kept ones while the remote is down.
+ */
+export async function backup(cfg: Config, now = new Date(), retry = false) {
+  if (!cfg.databaseUrl) throw new Error('DATABASE_URL is not set');
+  fs.mkdirSync(cfg.dir, { recursive: true });
+  dropStaleParts(cfg);
+  const waiting = retry ? pending(cfg) : '';
+  const name = waiting && takenAt(waiting) >= slot(now.getTime(), cfg.hour) ? waiting : await dump(cfg, now);
   for (const old of expired(localDumps(cfg), cfg.keep)) fs.rmSync(path.join(cfg.dir, old));
   if (!cfg.remote) throw new Error(`${name} is only on this server: BACKUP_REMOTE is not set`);
-  await run('rclone', ['copyto', file, remotePath(cfg, name)]);
-  for (const old of expired(await remoteDumps(cfg), cfg.keep)) await run('rclone', ['deletefile', remotePath(cfg, old)]);
-  fs.writeFileSync(stamp(cfg), now.toISOString());
+  await tool(cfg, 'rclone', ['copyto', path.join(cfg.dir, name), remotePath(cfg.remote, name)]);
+  for (const old of expired(await remoteDumps(cfg), cfg.keep)) await tool(cfg, 'rclone', ['deletefile', remotePath(cfg.remote, old)]);
+  fs.writeFileSync(stamp(cfg), new Date(takenAt(name)).toISOString());
+  fs.rmSync(marker(cfg), { force: true });
   return name;
 }
 
 /** One backup that never throws: a failure is reported to the webhook. */
-export async function attempt(cfg: Config) {
+export async function attempt(cfg: Config, retry = false) {
   try {
-    console.log('[backup] saved', await backup(cfg));
+    console.log('[backup] saved', await backup(cfg, new Date(), retry));
     return true;
   } catch (e) {
     await alert(cfg, redact(`Sao lưu thất bại: ${(e as { stderr?: string }).stderr?.trim() || (e as Error).message}`));
@@ -114,18 +170,25 @@ export async function restore(cfg: Config, name: string, database: string) {
   if (!DUMP.test(name)) throw new Error(`not a dump name: ${name}`);
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(database)) throw new Error('the database name may use a-z, 0-9 and _ only');
   const file = path.join(cfg.dir, name);
-  if (!fs.existsSync(file)) await run('rclone', ['copyto', remotePath(cfg, name), file]);
-  await run('psql', ['--dbname', cfg.databaseUrl, '--set=ON_ERROR_STOP=1', '--command', `create database ${database}`]);
+  if (!fs.existsSync(file)) await tool(cfg, 'rclone', ['copyto', remotePath(cfg.remote, name), file]);
+  await tool(cfg, 'psql', ['--dbname', cfg.databaseUrl, '--set=ON_ERROR_STOP=1', '--command', `create database ${database}`]);
   const target = new URL(cfg.databaseUrl);
   target.pathname = '/' + database;
-  await run('pg_restore', ['--exit-on-error', '--no-owner', '--dbname', target.href, file]);
-  const counts = await run('psql', ['--dbname', target.href, '--tuples-only', '--no-align', '--command',
+  await tool(cfg, 'pg_restore', ['--exit-on-error', '--no-owner', '--dbname', target.href, file]);
+  const counts = await tool(cfg, 'psql', ['--dbname', target.href, '--tuples-only', '--no-align', '--command',
     "select 'users=' || (select count(*) from users) || ' characters=' || (select count(*) from characters) || ' spirit_stones=' || (select coalesce(sum(spirit_stones), 0) from characters)"]);
   return counts.stdout.trim();
 }
 
 async function main([command = 'daemon', ...args]: string[]) {
   const cfg = config();
+  // Node as PID 1 of a container ignores these signals unless it handles them.
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.on(signal, () => {
+      if (partial) fs.rmSync(partial, { force: true });
+      process.exit(command === 'daemon' ? 0 : 1);
+    });
+  }
   if (command === 'health') {
     process.exitCode = Date.now() - lastSuccess(cfg) < 26 * HOUR ? 0 : 1;
   } else if (command === 'once') {
@@ -136,11 +199,10 @@ async function main([command = 'daemon', ...args]: string[]) {
   } else if (command === 'restore' && args.length === 2) {
     console.log('[backup] restored:', await restore(cfg, args[0], args[1]));
   } else if (command === 'daemon') {
-    process.on('SIGTERM', () => process.exit(0)); // Node as PID 1 ignores it otherwise
     console.log(`[backup] every day at ${cfg.hour}:00 (Vietnam), keeping ${cfg.keep}`);
     let retryAt = 0;
     const tick = async () => {
-      if (Date.now() >= retryAt && due(lastSuccess(cfg), Date.now(), cfg.hour) && !await attempt(cfg)) retryAt = Date.now() + HOUR;
+      if (Date.now() >= retryAt && due(lastSuccess(cfg), Date.now(), cfg.hour) && !await attempt(cfg, true)) retryAt = Date.now() + HOUR;
       setTimeout(tick, 60_000);
     };
     await tick();
