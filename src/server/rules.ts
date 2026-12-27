@@ -28,6 +28,12 @@ export function tribulationReady(realm: string, layer: number, cultivation: numb
 }
 /** On these maps anybody can be struck; elsewhere both sides must have PvP on. */
 export const PVP_MAPS = ['battlefield', 'sea'];
+type Fighter = { map: string; pvp: boolean; partyId?: string; guildId?: string | null };
+/** Whether a strike of `a` may land on `b` on the same map. The room picks its target by it, auto-farm keeps clear of whoever it names. */
+export function canStrike(a: Fighter, b: Fighter): boolean {
+  if ((a.partyId && a.partyId === b.partyId) || (a.guildId && a.guildId === b.guildId)) return false;
+  return PVP_MAPS.includes(a.map) || (a.pvp && b.pvp);
+}
 
 /** What the character is working towards: `beads` out of TOP_LAYER for the ring, `goal` in words. */
 export function realmProgress(realm: string, layer: number, cultivation: number): { beads: number; goal: string } {

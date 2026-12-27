@@ -18,7 +18,7 @@ import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stat
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { COOLDOWN_MS, LAYER_CULTIVATION, PVP_MAPS, SKILLS, SKILL_STATS, TOP_LAYER } from './rules.js';
+import { COOLDOWN_MS, LAYER_CULTIVATION, SKILLS, SKILL_STATS, TOP_LAYER, canStrike } from './rules.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
@@ -60,6 +60,7 @@ export class Player extends Schema {
   @type('string') hair: string = APPEARANCE.hair[0]; @type('string') face: string = APPEARANCE.face[0]; @type('string') robe: string = APPEARANCE.robe[0]; // chosen when the character was made
   @type('number') bonus = 0; @type('number') power = 2; // the skill tooltip adds them to the base damage
   @type('number') kills = 0; // the quest tracker shows it
+  @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client needs them for canStrike()
   // Không có @type nên chỉ tồn tại phía server
   lastCombatAt = 0;
   defeats = 0;
@@ -70,9 +71,9 @@ export class Player extends Schema {
   retryingHit = false;
   pendingPill?: { id: string; defeats: number };
   lastMove = 0; moveBudget = 0;
-  friends: string[] = []; guildId: string | null = null;
+  friends: string[] = [];
   blocked = new Set<string>(); blockedNames: string[] = []; mutedUntil = 0;
-  guildLevel = 0; partyId = '';
+  guildLevel = 0;
   pendingItems: Record<string, number> = {}; // vật phẩm nhặt trong room, chưa ghi xuống DB
 }
 export class Npc extends Schema {
@@ -304,11 +305,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (skill === 'e') { if (!payCost()) return; p.hp = Math.min(p.maxHp, p.hp + SKILL_STATS.e.heal!); this.reply(client, skill, true, skillName + `: hồi ${SKILL_STATS.e.heal} HP`); this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, dmg: -25, x: p.x, y: p.y, tx: p.x, ty: p.y }); return; }
       const range = SKILL_STATS[skill].range;
       const dmgBase = SKILL_STATS[skill].damage + p.power;
-      const pvpZone = PVP_MAPS.includes(p.map);
       let foe: Player | undefined; let foeId = ''; let foeDist = 1e9;
       this.state.players.forEach((other, id) => {
         if (id === client.sessionId || other.map !== p.map || this.isDown(other) || other.retryingHit || this.disconnectedAt.has(id)) return;
-        if (!pvpZone && !(p.pvp && other.pvp)) return;
+        if (!canStrike(p, other)) return;
         const d = Math.hypot(other.x-p.x, other.y-p.y);
         if (d < foeDist) { foeDist = d; foe = other; foeId = id; }
       });

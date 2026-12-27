@@ -192,3 +192,6 @@ update guilds g set leader_character_id = (
   order by u.delete_after is not null, m.created_at, m.id limit 1
 ) where g.leader_character_id is null;
 delete from guilds where leader_character_id is null;
+
+-- Both sending limits look up what a character sent lately.
+create index if not exists idx_mails_from on mails(from_name, created_at);

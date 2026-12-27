@@ -19,10 +19,13 @@ async function row(sql: string, id: string, missing: string, client: Pick<PoolCl
 
 // Market
 const LISTING = 'select * from market_listings where id=$1 and sold_at is null and cancelled_at is null';
-economyRouter.get('/market', async (_req, res) => {
+// Every list is cut to the newest offers of others, never to the player's own: those have to stay in reach to be taken back.
+economyRouter.get('/market', async (req, res) => {
   const r = await pool.query(`select l.id, l.item_name, l.price, l.seller_character_id, c.name as seller_name
     from market_listings l join characters c on c.id = l.seller_character_id
-    where l.sold_at is null and l.cancelled_at is null order by l.created_at desc limit 100`);
+    where l.sold_at is null and l.cancelled_at is null and (c.user_id = $1 or l.id in (
+      select id from market_listings where sold_at is null and cancelled_at is null order by created_at desc limit 100))
+    order by l.created_at desc`, [(req as any).userId]);
   res.json({ listings: r.rows });
 });
 economyRouter.post('/market/list', async (req, res) => {
@@ -77,7 +80,7 @@ async function settleAuction(id: string, onlyIfExpired: boolean, requesterId?: s
     await client.query('update auctions set closed_at=now() where id=$1', [id]);
   });
 }
-economyRouter.get('/auctions', async (_req, res) => {
+economyRouter.get('/auctions', async (req, res) => {
   // shortcut: expired auctions settle when someone opens the list, use a scheduled job if that is too late.
   const expired = await pool.query('select id from auctions where closed_at is null and ends_at <= now() limit 20');
   for (const { id } of expired.rows) {
@@ -85,7 +88,9 @@ economyRouter.get('/auctions', async (_req, res) => {
   }
   const r = await pool.query(`select a.id, a.item_name, a.current_bid, a.seller_character_id, a.highest_bidder_id, a.ends_at, c.name as seller_name
     from auctions a join characters c on c.id = a.seller_character_id
-    where a.closed_at is null order by a.ends_at limit 100`);
+    where a.closed_at is null and (c.user_id = $1 or a.highest_bidder_id in (select id from characters where user_id = $1)
+      or a.id in (select id from auctions where closed_at is null order by ends_at limit 100))
+    order by a.ends_at`, [(req as any).userId]);
   res.json({ auctions: r.rows });
 });
 economyRouter.post('/auction/create', async (req, res) => {
@@ -126,8 +131,9 @@ economyRouter.get('/trades', async (req, res) => {
   const me = await myCharacterId((req as any).userId);
   const r = await pool.query(`select t.id, t.item_name, t.price, t.buyer_name, t.seller_character_id, s.name as seller_name
     from trades t join characters s on s.id = t.seller_character_id join characters m on m.id = $1
-    where t.status='pending' and (t.seller_character_id = $1 or (t.buyer_name = m.name
-      and not exists(select 1 from blocks b where b.blocker_id = m.id and b.blocked_id = t.seller_character_id))) order by t.created_at desc limit 50`, [me]);
+    where t.status='pending' and (t.seller_character_id = $1 or t.id in (select o.id from trades o where o.status='pending' and o.buyer_name = m.name
+      and not exists(select 1 from blocks b where b.blocker_id = m.id and b.blocked_id = o.seller_character_id) order by o.created_at desc limit 50))
+    order by t.created_at desc`, [me]);
   res.json({ trades: r.rows });
 });
 economyRouter.post('/trade/offer', async (req, res) => {

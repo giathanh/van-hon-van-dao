@@ -39,14 +39,19 @@ export function signToken(userId: string, version = 0) {
   const payload = Buffer.from(JSON.stringify({ sub: userId, v: version, exp: Date.now() + 7 * 86400000 })).toString('base64url');
   return `${payload}.${sign(payload).toString('base64url')}`;
 }
-export async function verifyToken(token: string): Promise<string | null> {
+/** What a token says, if this server signed it and it has not expired. No database, so it cannot tell whether the login was ended since. */
+function readToken(token: string): { sub: string; v?: number } | null {
   const [payload, sig] = String(token || '').split('.');
   if (!payload || !sig) return null;
   const given = Buffer.from(sig, 'base64url');
   const expected = sign(payload);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
   const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
-  if (data.exp < Date.now()) return null;
+  return data.exp < Date.now() ? null : data;
+}
+export async function verifyToken(token: string): Promise<string | null> {
+  const data = readToken(token);
+  if (!data) return null;
   const user = (await pool.query('select token_version from users where id=$1', [data.sub])).rows[0];
   // Tokens signed before versions existed carry none and count as version 0.
   return user && user.token_version === (data.v ?? 0) ? data.sub : null;
@@ -57,8 +62,9 @@ export async function assertNotBanned(userId: string) {
   const { rows } = await pool.query('select 1 from users where id=$1 and banned_at is not null', [userId]);
   if (rows.length) throw new GameError(BANNED, 403);
 }
+const bearer = (req: Request) => String(req.headers.authorization || '').replace('Bearer ', '');
 export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
-  const userId = await verifyToken(String(req.headers.authorization || '').replace('Bearer ', ''));
+  const userId = await verifyToken(bearer(req));
   if (!userId) throw new GameError('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', 401);
   await assertNotBanned(userId);
   (req as any).userId = userId;
@@ -87,13 +93,22 @@ async function endSessions(characterIds: string[], keepSessionId?: unknown) {
 // shortcut: counters live in memory and use req.ip, use Redis when running more than one server process.
 const attempts = new Map<string, { count: number; resetAt: number }>();
 setInterval(() => { for (const [k, v] of attempts) if (v.resetAt < Date.now()) attempts.delete(k); }, 60_000).unref();
-function limit(key: string, max: number, windowMs: number) {
+function limit(key: string, max: number, windowMs: number, message = 'Thử quá nhiều lần, vui lòng đợi ít phút') {
   const now = Date.now();
   let entry = attempts.get(key);
   if (!entry || entry.resetAt < now) attempts.set(key, entry = { count: 0, resetAt: now + windowMs });
-  if (++entry.count > max) throw new GameError('Thử quá nhiều lần, vui lòng đợi ít phút', 429);
+  if (++entry.count > max) throw new GameError(message, 429);
 }
 const WINDOW = 15 * 60_000;
+// One press in the client costs up to 8 requests (the action, then the panel, story and bag again), so this is about 4 presses a second.
+const API_MAX = 300, API_WINDOW = 10_000;
+/** For every /api route: per account when signed in, so players behind one address do not share it, per address otherwise. */
+export function limitApi(req: Request, _res: Response, next: NextFunction) {
+  const token = readToken(bearer(req));
+  // The version keeps a login that was ended from using up the limit of the account it belonged to.
+  limit(token ? `api|${token.sub}|${token.v ?? 0}` : `api|${req.ip}`, API_MAX, API_WINDOW, 'Thao tác quá nhanh, vui lòng đợi vài giây');
+  next();
+}
 
 function emailOf(body: any) {
   const email = text(body?.email, 'Email', 254, 3).toLowerCase();
