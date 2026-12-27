@@ -49,6 +49,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
 | `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
+| `src/server/account-deletion.ts` | Xóa tài khoản sau 7 ngày chờ: trả lại những gì người khác đang gửi gắm (đấu giá, giao dịch, thư), chuyển chức bang và đội, rồi xóa hẳn |
 | `src/client/main.ts` | Phaser scene, bản đồ, VFX, điều khiển |
 | `src/client/panel.ts` | Bảng của từng mục (17 mục: 3 trên thanh dưới, 14 trong lưới "Nhiều hơn") gọi REST API và gửi room message |
 | `src/client/hud.ts`, `hud.css`, `index.html` | HUD bằng HTML/CSS đặt trên canvas |
@@ -113,6 +114,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - **Bí cảnh**: tính thời gian chờ (`DUNGEON_COOLDOWN_MS`) ngay khi vào (`dungeon enter`), không chờ tới lúc mở rương.
 - **PvP**: chỉ thưởng chiến công và Linh Thạch khi **cả hai** đều có `characterId` (không tính khách). Khóa hồi chiêu theo `winnerId|loserId`, không dùng tên nhân vật.
 - **Tương thích chỉ số khởi đầu**: `test/worldroom.test.ts` kiểm tra sát thương/bonus khởi đầu chính xác (chưa danh hiệu, chưa bang, chưa đội, linh thú cấp 1). `beastBonus` chỉ cộng khi `level > 1` hoặc đã tiến hóa.
+- **Xóa tài khoản**: thêm bảng hoặc cột trỏ tới nhân vật (theo id hay theo tên) thì phải xử lý trong `account-deletion.ts`. API ghi một dòng trỏ tới nhân vật khác phải khóa cả hàng người đó bằng `withCharacters`, để không ghi vào người đang bị xóa. Đặt lại mật khẩu qua email thì hủy lệnh xóa đang chờ; đổi mật khẩu trong game thì không. Báo cáo và nhật ký quản trị giữ tên kèm `(đã xóa)`, để nút xử phạt theo tên không trúng người mới đặt lại tên đó.
 - **Nông trại**: mỗi nhân vật một bản đồ riêng; so tên bản đồ của người chơi với cổng/NPC phải qua `baseMap()`. Tiến độ nằm ở `state.farm`, thời gian chín do server tính. Phím F không bao giờ mua vật nuôi.
 - **Cửa hàng**: mỗi ô trang bị giữ một món, mua hoặc rèn chỉ được lên bậc (`gearRefusal`), mua thì giữ cấp cường hóa, rèn thì về +0. Linh Thảo phải bán trên 12 Linh Thạch (nhiệm vụ tông môn trả 25 cho 2 cái). Không bán đan tăng tu vi. Đồ mua không tính vào `stats.herbs`.
 - **Đồng hồ thế giới**: người, ánh sáng, thời tiết theo `worldClock` (giờ Việt Nam). Cây trồng, thời gian chờ, giới hạn ngày vẫn theo `Date.now()`. Muốn xem trước một giờ khác thì đặt `WORLD_CLOCK=2026-12-24T18:30` và `WORLD_CLOCK_SPEED`; test chạy ở giờ trời quang (`test/helpers.ts`).

@@ -36,6 +36,8 @@ export const onlineCharacters = new Map<string, {
   canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
+  /** Drops the session without saving: the character no longer exists. */
+  remove(): void;
   /** Puts the player out of the world for good, also one who is only waiting to reconnect. */
   kick(reason: string): void;
 }>();
@@ -170,6 +172,12 @@ export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, C
   return out;
 }
 
+/** Why a session of a deleted character is closed; the client shows it as it is. */
+export const ACCOUNT_DELETED = 'Tài khoản đã được xóa';
+
+/** Seller receives 95%; the 5% tax leaves the economy. */
+export const afterTax = (price: number) => Math.floor(price * 0.95);
+
 export function amount(value: unknown, min = 1): number {
   if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > 1_000_000_000) {
     throw new GameError(`Số lượng phải là số nguyên từ ${min}`);
@@ -222,6 +230,8 @@ export function cooldown(c: Character, action: string, ms: number) {
 
 // Run before accepting connections. Legacy receipts already include a committed heal.
 export async function recoverReservedPills() {
+  // Finish cleanup if the process stopped between account deletion and session removal.
+  await pool.query('delete from damage_checkpoints d where not exists (select 1 from characters c where c.id=d.character_id)');
   const { rows } = await pool.query("select id from characters where state->'vitals'->>'pillReserved' = 'true'");
   for (const { id } of rows) await recoverReservedPill(id);
 }
