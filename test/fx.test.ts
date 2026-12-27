@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOSS_FX, HIT_FX, flightAngle, flightArt, flightMs, hitFx, standFrame } from '../src/client/fx.ts';
+import { BOSS_FX, HIT_FX, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, standFrame } from '../src/client/fx.ts';
+import { CLIPS } from '../src/client/poses.ts';
 import { SKILLS } from '../dist-server/rules.js';
 
 test('every weapon has fixed hit art for each attacking skill', () => {
@@ -82,4 +83,23 @@ test('players and spirit forms stand with their feet together, everyone else in 
   assert.equal(standFrame('charf-up-0'), 'charf-up-1');
   assert.equal(standFrame('ao|y:y-hong,binhkhi:Kiếm|char-down-0'), 'ao|y:y-hong,binhkhi:Kiếm|char-down-1');
   for (const look of ['char-female2-0', 'donghua3-hero-0', 'lop/char-down-0']) assert.equal(standFrame(look), look);
+});
+
+test('a blow leaves the hand after the body has drawn back, beside the face and never past the target', () => {
+  assert.equal(RELEASE_MS, CLIPS.attack.ms);
+  assert.deepEqual(handAt(100, 100, 300, 100), { x: 134, y: 96 });
+  assert.equal(Math.round(handAt(100, 100, -100, 100).x), 66);
+  assert.equal(handAt(100, 100, 120, 100).x, 110, 'halfway to a target that is closer than the arm is long');
+  assert.deepEqual(handAt(100, 100, 100, 100), { x: 100, y: 96 });
+});
+
+test('art that grows out of the ground is hit art of some skill, and flying art is not in the list', () => {
+  const used = Object.values(HIT_FX).flatMap(set => Object.values(set));
+  assert.deepEqual(used.filter(fromGround).sort(), ['fx-earthspike', 'fx3-fire-7', 'fxfire-1', 'fxfire-15', 'fxfire-7', 'fxwater-1', 'fxwater-14']);
+  assert.ok(!fromGround('fx-phoenix') && !fromGround(BOSS_FX));
+});
+
+test('Đạo Ảnh cast frames are drawn facing right, so a target on the left mirrors them', async () => {
+  const main = (await import('node:fs')).readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /setFlipX\(pose !== 'life' && this\.castWay < 0\), `cast-/);
 });
