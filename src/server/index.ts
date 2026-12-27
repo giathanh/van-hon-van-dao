@@ -8,7 +8,7 @@ import { WorldRoom } from './WorldRoom.js';
 import { GameError, recoverReservedPills } from './character.js';
 import { healthcheck, ensureSchema } from './db.js';
 import { startAccountSweep } from './account-deletion.js';
-import { authRouter } from './auth.js';
+import { authRouter, limitApi } from './auth.js';
 import { economyRouter } from './economy.js';
 import { socialRouter } from './social.js';
 import { progressionRouter } from './progression.js';
@@ -23,6 +23,7 @@ const app = express();
 // Number of reverse proxies in front (Render/Caddy: 1). Wrong values make every player share one login limit.
 app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
 app.use('/api', timeApi);
+app.use('/api', limitApi);
 app.use(express.json({ limit: '16kb' }));
 app.use('/api/auth', authRouter);
 app.use('/api/economy', economyRouter);

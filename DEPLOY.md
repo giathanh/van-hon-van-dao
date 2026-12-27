@@ -9,7 +9,7 @@ Chưa có bước nào ở đây được chạy thử. Bản này mới chạy 
 | `NODE_ENV` | `production`. Khi đó server từ chối khởi động nếu `AUTH_SECRET` thiếu hoặc yếu |
 | `AUTH_SECRET` | Chuỗi ngẫu nhiên từ 32 ký tự, ví dụ `openssl rand -hex 32`. Đổi giá trị này sẽ đăng xuất mọi người |
 | `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
-| `TRUST_PROXY` | Số proxy đứng trước server, thường là `1`. Thiếu biến này, giới hạn số lần đăng nhập sẽ tính chung cho mọi người chơi |
+| `TRUST_PROXY` | Số proxy đứng trước server, thường là `1`. Thiếu biến này, giới hạn số lần đăng nhập và giới hạn gọi API khi chưa đăng nhập sẽ tính chung cho mọi người chơi |
 | `PORT` | Mặc định 2567 |
 | `METRICS_TOKEN` | Mã để xem số liệu, từ 32 ký tự. Bỏ trống thì `/metrics` tắt. Xem [Số liệu](#số-liệu) |
 | `BREVO_API_KEY` | Khóa API của [Brevo](https://www.brevo.com), để gửi thư lấy lại mật khẩu |
