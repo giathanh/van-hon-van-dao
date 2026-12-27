@@ -1,4 +1,4 @@
-// No Phaser import here: test/fx.test.mjs loads this file directly.
+// No Phaser import here: test/fx.test.ts loads this file directly.
 
 export const FOOT = 42; // a character's feet are this far below its centre
 export const FIGURE_SCALE = 0.34; // every figure frame is drawn at this scale, whatever pose it shows

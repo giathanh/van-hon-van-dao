@@ -60,12 +60,12 @@ Thuộc SEC-02 từ HL 40. Khi lưu vong, đao là thứ duy nhất Đao Môn ma
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó. HT = 0: đao không hỗ trợ được ai.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: SS 136 (hạng 1/12). Trục thấp: KC 20 (hạng 12/12). Trục lớn nhất chiếm 25,9% ngân sách (trần 35%). Chi phí đặc năng 64 (hạng 12/12), hoàn trả nhược điểm 44.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Huyết Nguyệt Luân Hồi** (bị động): hút máu trên sát thương đao, từ 5% khi đầy máu tới 30% khi dưới 25% sinh lực.
 
 **Nhược điểm – Huyết Phệ:** mỗi lần dùng kỹ năng chủ động tốn 3% sinh lực; dưới 20% sinh lực có nguy cơ cuồng hóa 5 s (mất phân biệt bạn thù).
@@ -89,7 +89,7 @@ Không có hồi chiêu cho đặc năng; cái giá nằm ở Huyết Phệ. Kh�
 Tiến hóa Thần-2/3 chỉ ở chí cực Hồn Triều ([power-balance §6](../../systems/power-balance.md)). Hướng dự kiến: Huyết Phệ chuyển thành chia sẻ máu cho đồng đội, tức mở trục HT. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở đấu đơn (hạng 2, 108), thám hiểm (hạng 3, 123), truy kích/đào thoát (hạng 3, 127); **yếu** ở quần chiến (hạng 12, 64), công/thủ thành (hạng 12, 71), hỗ trợ đội (hạng 12, 78). Điểm tổng hợp 91,8 (trung bình nhóm 100). Đấu đơn thắng trung bình 53,8%; thuận lợi nhất trước D11 Diệt Hồn Liêm (61/39), bất lợi nhất trước D06 Huyền Quy Thuẫn (39/61).
 <!-- /sinh:xep-hang -->
 

@@ -1,4 +1,4 @@
-// Dresses the default figures: numbers and pixels only, no Phaser or DOM. test/fashion.test.mjs loads this file directly.
+// Dresses the default figures: numbers and pixels only, no Phaser or DOM. test/fashion.test.ts loads this file directly.
 import type { Items } from '../server/fashion-rules';
 
 /** Values of the layer maps made by design/tach-lop.py. */

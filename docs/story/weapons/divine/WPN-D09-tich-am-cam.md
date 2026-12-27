@@ -60,12 +60,12 @@ Dòng họ Tịch từ HL 0; SEC-09 từ HL 520. Đàn đặt ở **Tịch Âm �
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: KC 134 (hạng 2/12). Trục lớn nhất chiếm 23,9% ngân sách (trần 35%). Chi phí đặc năng 96 (hạng 5/12), hoàn trả nhược điểm 24.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Tịch Diệt Chi Âm** (hồi 45 s): một hợp âm câm lặng mọi hồn kỹ của tối đa 5 địch trong 15 trượng, 5 s (không ảnh hưởng đòn thường và chiến pháp).
 
 **Nhược điểm – Khúc Đoạn:** hiệu ứng duy trì cần tấu liên tục; bị choáng, đẩy lùi hoặc phải di chuyển nhanh thì mọi hiệu ứng duy trì biến mất.
@@ -89,7 +89,7 @@ Tịch Diệt Chi Âm không chạm tới đòn thường và chiến pháp, nê
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: người cầm có thể di chuyển chậm khi tấu mà không đứt khúc. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở quần chiến (hạng 1, 125), hỗ trợ đội (hạng 1, 124); **yếu** ở thám hiểm (hạng 10, 82). Điểm tổng hợp 100 (trung bình nhóm 100). Đấu đơn thắng trung bình 50,5%; thuận lợi nhất trước D04 Thiên Công Đỉnh (53/47), bất lợi nhất trước D11 Diệt Hồn Liêm (46/54).
 <!-- /sinh:xep-hang -->
 

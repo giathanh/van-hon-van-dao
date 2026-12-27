@@ -1,4 +1,4 @@
-// Keeps monster name tags apart when monsters crowd. No Phaser import: test/labels.test.mjs loads this file directly.
+// Keeps monster name tags apart when monsters crowd. No Phaser import: test/labels.test.ts loads this file directly.
 
 /** A tag at its natural place: `x` is its middle, `top` its upper edge, all in world pixels. */
 export type Tag = { id: string; x: number; top: number; w: number; h: number };

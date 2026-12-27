@@ -1,5 +1,5 @@
-// Which art each region shows. Plain data and rules, no Phaser import: design/liet-ke-sprite.mjs packs the atlases
-// from the same lists the scene draws from, and test/atlas.test.mjs loads this file directly.
+// Which art each region shows. Plain data and rules, no Phaser import: design/liet-ke-sprite.ts packs the atlases
+// from the same lists the scene draws from, and test/atlas.test.ts loads this file directly.
 
 type Region = {
   /** Art renderScatter() in main.ts places by itself: ground, backdrop, fixed buildings. */

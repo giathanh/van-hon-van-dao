@@ -65,12 +65,12 @@ FAC-01 từ HL 1010. Trước đó ấn thuộc dòng Minh Chủ họ Tiêu. Ấ
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: HT 117 (hạng 2/12). Trục lớn nhất chiếm 20,9% ngân sách (trần 35%). Chi phí đặc năng 80 (hạng 9/12), hoàn trả nhược điểm 33.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Thiên Mệnh Sở Quy** (hồi 90 s): vùng 30 trượng, 20 s: người cầm và đồng minh đã thề trung thành (tối đa 6 người được tính trọn) +15% sát thương và +15% phòng thủ; tối đa 3 kẻ địch từng mang thề ước với hoàng triều mà phản bội −15% mọi chỉ số.
 
 **Nhược điểm – Cô Vương:** đặc năng, *Kim Ô Hiệu Lệnh* và *Phong Tước* tỉ lệ với số người trung thành trong vùng: đủ hiệu lực khi ≥ 10 người, 40% khi một mình. Trong quần chiến, mỗi người trung thành gục trong vùng làm người cầm −3% UL trong 30 s (tối đa 5 tầng).
@@ -96,7 +96,7 @@ Trục nổi bật: HT 117 (hạng 2/12). Trục lớn nhất chiếm 20,9% ngâ
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: lời thề với Thập Nhị Hội cũng được tính, mở rộng Thiên Mệnh Sở Quy ra toàn liên minh. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở quần chiến (hạng 3, 121), đánh boss (hạng 2, 108); **yếu** ở truy kích/đào thoát (hạng 10, 78). Điểm tổng hợp 98,8 (trung bình nhóm 100). Đấu đơn thắng trung bình 50%; thuận lợi nhất trước D01 Thiên Phong Kiếm (56/44), bất lợi nhất trước D03 Phá Quân Kích (46/54).
 <!-- /sinh:xep-hang -->
 

@@ -80,7 +80,7 @@ Nâng cấp mạch bằng Linh Mạch Hạch và Triều Tinh ([sect-development
 | **Tôn chỉ** | Chọn 1 trong 8: Danh Dự, Sinh Tồn, Bảo Hộ, Tri Thức, Cộng Sinh, Thịnh Vượng, Tự Do, Chinh Phạt | Ảnh hưởng NPC đồng ý gia nhập và quan hệ khởi điểm (ví dụ Cộng Sinh +10 với SEC-05, FAC-03; Chinh Phạt −10 với mọi tông lân cận) |
 | **3 quy tắc tông** | Chọn từ danh sách quy tắc ([disciple-management §6](disciple-management.md)) | Thay đổi được sau này |
 | **Loại binh khí chủ đạo** | 1 loại trong [weapons §1](../systems/weapons.md), kể cả **Cung** (chưa tông NPC nào chuyên) | Chiến pháp bí truyền của tông sẽ gắn loại này |
-| **Profile binh khí (dòng SP)** | 7 trục, **tổng 100**, **mỗi trục ≤ 35**, số nguyên | Theo [power-balance §4](../systems/power-balance.md); phải đạt kiểm `node story/tools/balance-sim.mjs --candidate <file.json>` ở cả ba cấp Linh, Bảo, Thánh ([power-balance §3.8](../systems/power-balance.md)). Đổi được **1 lần** khi lên Đại Tông (phải rèn lại toàn bộ dòng binh khí của tông) |
+| **Profile binh khí (dòng SP)** | 7 trục, **tổng 100**, **mỗi trục ≤ 35**, số nguyên | Theo [power-balance §4](../systems/power-balance.md); phải đạt kiểm `node story/tools/balance-sim.ts --candidate <file.json>` ở cả ba cấp Linh, Bảo, Thánh ([power-balance §3.8](../systems/power-balance.md)). Đổi được **1 lần** khi lên Đại Tông (phải rèn lại toàn bộ dòng binh khí của tông) |
 
 **Ví dụ profile tự lập:** "Tiễn Tông" – ST 30 · PT 5 · TĐ 20 · KC 15 · SS 10 · HT 5 · TH 15 (= 100, trần 30 < 35). Qua kiểm cân bằng ở cả ba cấp (tệp mẫu `story/tools/examples/profile-tien-tong.json`): mạnh ở thám hiểm, truy/thoát, yếu ở quần chiến, công/thủ thành. Ở Thánh-2, chỉ số trục = (385 − chi phí đặc năng) × profile, như mọi dòng khác.
 

@@ -1,6 +1,6 @@
 # LỊCH SỬ SỞ HỮU THẦN BINH
 
-> **File sinh tự động** bởi `tools/build-map.mjs` từ frontmatter. Không chỉnh tay; sửa nguồn rồi chạy lại script.
+> **File sinh tự động** bởi `tools/build-map.ts` từ frontmatter. Không chỉnh tay; sửa nguồn rồi chạy lại script.
 
 Ràng buộc gốc: [weapon-holders-canon.md](weapon-holders-canon.md). Chỉ số: [divine-weapons.md](../systems/divine-weapons.md).
 

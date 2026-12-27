@@ -1,4 +1,4 @@
-// Which parts of the HUD the player has folded, kept on this device. No DOM at load time: test/hud-fold.test.mjs loads this file directly.
+// Which parts of the HUD the player has folded, kept on this device. No DOM at load time: test/hud-fold.test.ts loads this file directly.
 
 /** Element ids of the parts that fold: the character, the quest tracker and the skill bar. */
 export const PARTS = ['minh', 'viec', 'chieu'] as const;

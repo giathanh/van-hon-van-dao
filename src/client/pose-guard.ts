@@ -1,4 +1,4 @@
-// Which picture a player's body may show, and when a late cast frame must be dropped. No Phaser: test/pose-guard.test.mjs loads this file directly.
+// Which picture a player's body may show, and when a late cast frame must be dropped. No Phaser: test/pose-guard.test.ts loads this file directly.
 
 /** What the body shows: the dead pose, the Hắc Long Nộ shadow, a drawn cast/sit frame, or the living figure. */
 export type Shown = 'living' | 'death' | 'shadow' | 'cast';

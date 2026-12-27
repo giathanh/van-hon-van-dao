@@ -3,20 +3,20 @@
   // The tests import dist-server, so run `pnpm run build:server` first: it writes the declarations read here.
   // test-server/dev.ts is not here: it needs the patched server and is checked when that image is built.
   "compilerOptions": {
-    "target": "ES2023",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["node", "vite/client"],
-    // Lets a .ts file import the .mjs files that are not converted yet, without checking them.
-    "allowJs": true,
+    // test-server/start.ts runs one folder up, next to dist-server.
+    "rootDirs": [".", "test-server"],
     // Node needs the real file name in an import, and cannot run syntax that emits code (enum, parameter properties).
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["test/**/*.ts", "scripts/**/*.ts", "design/**/*.ts", "docs/**/*.ts"]
+  "include": ["vite.config.ts", "test-server/patch.ts", "test-server/start.ts", "test/**/*.ts", "scripts/**/*.ts", "design/**/*.ts", "docs/**/*.ts"]
 }

@@ -61,12 +61,12 @@ Thuộc SEC-01 từ HL 12. Kiếm được thờ ở **Vấn Kiếm Đài** khi 
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: ST 173 (hạng 1/12), TĐ 145 (hạng 2/12), TH 87 (hạng 2/12). Trục thấp: PT 27 (hạng 11/12), KC 46 (hạng 11/12), SS 15 (hạng 11/12). Trục lớn nhất chiếm 30,9% ngân sách (trần 35%). Chi phí đặc năng 83 (hạng 8/12), hoàn trả nhược điểm 16.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Đoạn Vực** (hồi 40 s): nhát chém 5 đòn chuẩn **xuyên qua Lĩnh Vực** (Lĩnh Vực của đối thủ không giảm, không chặn, không làm chậm được nhát này) và vô hiệu Lĩnh Vực trúng phải 4 s. **Không** phá khiên, trận pháp hay tường (phá trận pháp và tường là phần riêng của D03).
 
 **Nhược điểm – Kiếm Tâm Bất Loạn:** bị khống chế (choáng, trói, câm lặng) thì mất toàn bộ thưởng TĐ của kiếm trong 5 s.
@@ -91,7 +91,7 @@ Trục nổi bật: ST 173 (hạng 1/12), TĐ 145 (hạng 2/12), TH 87 (hạng 2
 Nguyên Cốt không cường hóa theo bậc thông thường. Tiến hóa **Thần-1 → Thần-2 → Thần-3** (ngân sách 560 → 680 → 820) chỉ xảy ra trong pha chí cực Hồn Triều khi có Thần Hoàn hoặc nghi thức Thập Nhị Cộng Minh ([power-balance §6](../../systems/power-balance.md)). Hướng dự kiến: Đoạn Vực mở rộng thành một đường chém dài và giảm hồi chiêu. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở thám hiểm (hạng 1, 140), truy kích/đào thoát (hạng 1, 159); **yếu** ở quần chiến (hạng 11, 72), đánh boss (hạng 11, 88), hỗ trợ đội (hạng 10, 79). Điểm tổng hợp 100,5 (trung bình nhóm 100). Đấu đơn thắng trung bình 50,7%; thuận lợi nhất trước D07 Thanh Mộc Châm (59/41), bất lợi nhất trước D06 Huyền Quy Thuẫn (41/59).
 <!-- /sinh:xep-hang -->
 

@@ -1,4 +1,4 @@
-// Keys, what they do and how the interface talks about them. No Phaser or DOM at load time: test/keys.test.mjs loads this file directly.
+// Keys, what they do and how the interface talks about them. No Phaser or DOM at load time: test/keys.test.ts loads this file directly.
 
 /** Phaser key name -> action. */
 export const KEY_ACTIONS: Record<string, string> = { SPACE: 'normal', ONE: 'q', TWO: 'w', THREE: 'e', FOUR: 'r', G: 'artifact', H: 'pill', F: 'interact', V: 'outfit', X: 'meditate',

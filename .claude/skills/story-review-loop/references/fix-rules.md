@@ -60,7 +60,7 @@ Sau đó là `docs/story/reviews/canon-decisions.md` §1: các sự thật đã 
 11. **Thần binh, hồn hoàn và quan hệ:**
     - D11 Đoạn Hoàn khóa **1 hồn kỹ trong 15 giây**, không khóa đặc năng thần binh.
     - Hồn Phệ gây −6% UL trong 90 giây, cộng dồn.
-    - Cân bằng 12 cốt theo `systems/power-balance.md` §5 và `tools/balance-sim.mjs` (tiêu chí a–g, budget, luật).
+    - Cân bằng 12 cốt theo `systems/power-balance.md` §5 và `tools/balance-sim.ts` (tiêu chí a–g, budget, luật).
     - Hồn hoàn hệ Vô: thành phần thuộc tính = 70 (soul-rings §4 là nguồn công thức).
     - Chiều `kind` của quan hệ: README §3.
 12. **Thang chức vụ** (disciple-management §6.1, cần đủ cảnh giới + cống hiến + điều kiện): Nội môn R3/500, Chân truyền R5/3 000, bậc Trưởng lão R7/10 000; bí truyền bậc 1/2/3 khi R4/R6/R8. **Thân truyền** là quan hệ thầy trò, không phải bậc; **chân truyền** là bậc cần R5.
@@ -106,14 +106,14 @@ Các vòng review v1–v3 cho thấy hồi quy chủ yếu đến từ việc s�
   - Chỉ dùng **Edit** (thay chuỗi chính xác). **Không** dùng Write hay script ghi đè cả file đã có.
   - Đọc lại đoạn cần sửa ngay trước khi Edit. Nếu Edit báo không khớp, đọc lại rồi sửa tiếp.
 - Những file **không được sửa**: `docs/story/CHANGELOG.md`, `docs/story/reviews/`, `docs/story/visualization/` (main tự build).
-- `docs/story/tools/*.mjs` và `docs/story/tools/story-map.template.html` chỉ do agent giai đoạn P8 sửa.
+- `docs/story/tools/*.ts` và `docs/story/tools/story-map.template.html` chỉ do agent giai đoạn P8 sửa.
 - Thấy sự thật thuộc cụm của agent khác: đừng sửa, ghi vào báo cáo.
 
 ## Dữ liệu có cấu trúc
 - Số liệu thần binh chỉ có **một nguồn** là frontmatter `kit` trong các file WPN-D. Sửa ở đó, rồi chạy:
-  1. `node docs/story/tools/balance-sim.mjs --write`
-  2. `node docs/story/tools/balance-sim.mjs`: phải đạt 12/12
-  3. `node docs/story/tools/balance-sim.mjs --check-docs`
+  1. `node docs/story/tools/balance-sim.ts --write`
+  2. `node docs/story/tools/balance-sim.ts`: phải đạt 12/12
+  3. `node docs/story/tools/balance-sim.ts --check-docs`
 - Kiểm tra đặc biệt: tuổi và năm sinh (`MIN_AGE` theo cảnh giới), cảnh giới theo năm, năm và tháng của sự kiện, `participants` của EVT ↔ ai hành động trong chương, quan hệ hai chiều (quy ước `kind` ở README §3).
 - **Không trùng lặp thông tin:** khi đã có nguồn chuẩn thì link tới đó, không chép lại. Nếu đang sửa một đoạn chép lại, cân nhắc thay bằng link – bớt một nơi phải giữ đồng bộ.
 - Giữ schema frontmatter (README §3). Chuỗi có dấu `:` hoặc `,` phải đặt trong ngoặc kép.

@@ -502,7 +502,7 @@ class WorldScene extends Phaser.Scene {
       this.worldObjects.push(isl);
       this.ambient.add({ targets: isl, y: isl.y + 14, duration: 2800 + i * 350, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     }
-    // The same list tells the server what blocks the way (design/vat-can.mjs), so what stands here is what stops people.
+    // The same list tells the server what blocks the way (design/vat-can.ts), so what stands here is what stops people.
     const alive = new Set([...REGIONS[theme].folk, ...REGIONS[theme].animals]);
     for (const [key, x, y, scale] of SCENERY[map.startsWith('bicanh:') ? 'bicanh' : theme]) {
       if (alive.has(key)) {

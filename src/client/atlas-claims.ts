@@ -1,4 +1,4 @@
-// Which atlas made the texture of each sprite key. Plain bookkeeping, no Phaser, so test/atlas.test.mjs can run it.
+// Which atlas made the texture of each sprite key. Plain bookkeeping, no Phaser, so test/atlas.test.ts can run it.
 // A key belongs to one atlas. A map atlas never takes a key a shared atlas holds, whichever page arrives first,
 // so leaving a map can never destroy (or hide) a texture that a shared atlas serves.
 export class Claims {

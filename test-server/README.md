@@ -75,4 +75,4 @@ Giờ và thời tiết chung cho cả server, nên khi nhiều agent chạy cù
 
 ## Khi sửa code game
 
-Giới hạn được gỡ lúc build image bằng `patch.mjs`, trong code game không có công tắc nào. Nếu `test/test-server.test.mjs` báo lỗi thì một dòng mà `patch.mjs` thay đã đổi: sửa lại dòng đó trong `patch.mjs`.
+Giới hạn được gỡ lúc build image bằng `patch.ts`, trong code game không có công tắc nào. Nếu `test/test-server.test.ts` báo lỗi thì một dòng mà `patch.ts` thay đã đổi: sửa lại dòng đó trong `patch.ts`.

@@ -40,7 +40,7 @@ Mỗi bậc tăng ~20%; mỗi cấp lớn tăng ~75–80% (so cùng bậc). B bi
 6. Một tông môn **không** được sở hữu quá 1 Nguyên Cốt trong trạng thái bình thường (Hội Thề Thập Nhị). Cướp đoạt trong cốt truyện là trạng thái bất thường, tạm thời.
 7. **Chi phí đặc năng = giá trị theo bảng §5.1, ở mọi cấp có đặc năng.** Bảo khí và Thánh khí có 1 đặc năng, không có kỹ năng chủ động: `chi phí = giá trị đặc năng` (khung 3–15%, sai số ±10%), không còn mức cố định 10%. **Kỹ năng chủ động của thần binh (Nguyên Cốt, Ngụy Thần Binh).** Mỗi thần binh có đúng 3 kỹ năng chủ động ở chế độ Chiến Đấu. Chúng là **biểu hiện của trục và đặc năng** (sát thương tính bằng "đòn chuẩn" tỉ lệ với ST, khống chế bằng giây, hồi phục bằng % sinh lực), không phải sức mạnh ngoài ngân sách. Giá trị của 3 kỹ năng chấm theo bảng §5.1 và **gộp vào chi phí đặc năng**: `chi phí đặc năng = giá trị đặc năng + giá trị 3 kỹ năng`, `hoàn trả = giá trị nhược điểm`, khớp ±10% (tiêu chí d, §5.4). Chức năng không chiến đấu (Cộng Minh, nghi thức, chế độ rèn) không tính.
 8. **Điều kiện đủ cho mọi thiết kế do người chơi tạo.** Quy tắc 1–7 chỉ là điều kiện cần: một phân bổ hợp lệ vẫn có thể dồn công thành binh khí vượt trội (ví dụ ST 196 / PT 95 / SS 196 với bộ kỹ năng D01 thắng trung bình 80% đấu đơn). Vì vậy:
-   - **Ngụy Thần Binh** mang bản mô phỏng bộ kỹ năng của Nguyên Cốt đã cộng minh khi rèn (danh mục 12 bộ kỹ năng có giá đã kiểm, cùng chi phí và hoàn trả của cốt đó; phép kiểm luôn lấy hai con số này từ cốt gốc). Người rèn được tự phân bổ trục (mỗi trục từ 0 tới trần 35%), nhưng bản thiết kế phải **đạt đủ tiêu chí cấp Thần ở §5.4** khi đấu với 12 Nguyên Cốt (hạng ở tiêu chí c tính so với 12 cốt: top 3 là không quá hai cốt mốc có điểm cao hơn, bottom 3 là không quá ba cốt mốc có điểm bằng hoặc thấp hơn). Kiểm bằng `node story/tools/balance-sim.mjs --candidate <file.json>` (ví dụ đạt: `story/tools/examples/nguy-than-hop-le.json`; ví dụ trượt: `nguy-than-don-cong.json`).
+   - **Ngụy Thần Binh** mang bản mô phỏng bộ kỹ năng của Nguyên Cốt đã cộng minh khi rèn (danh mục 12 bộ kỹ năng có giá đã kiểm, cùng chi phí và hoàn trả của cốt đó; phép kiểm luôn lấy hai con số này từ cốt gốc). Người rèn được tự phân bổ trục (mỗi trục từ 0 tới trần 35%), nhưng bản thiết kế phải **đạt đủ tiêu chí cấp Thần ở §5.4** khi đấu với 12 Nguyên Cốt (hạng ở tiêu chí c tính so với 12 cốt: top 3 là không quá hai cốt mốc có điểm cao hơn, bottom 3 là không quá ba cốt mốc có điểm bằng hoặc thấp hơn). Kiểm bằng `node story/tools/balance-sim.ts --candidate <file.json>` (ví dụ đạt: `story/tools/examples/nguy-than-hop-le.json`; ví dụ trượt: `nguy-than-don-cong.json`).
    - **Profile tông người chơi (dòng SP)** phải đạt tiêu chí cấp Linh, Bảo và Thánh ở §5.4 khi đấu với 11 dòng tông NPC, kiểm bằng cùng lệnh với trường `profile` (không ghi `tier` thì kiểm cả ba cấp; ví dụ `story/tools/examples/profile-tien-tong.json`).
    - Lý do trong thế giới: Luật Đồng Lượng ([world-rules §3.1](../world/world-rules.md)). Triều Tinh chỉ kết tinh khi binh khí cân với các binh khí cùng cấp; bản thiết kế lệch thì lò rèn thất bại và Triều Tinh tan, không mất nguyên liệu khác. Trong game, lò rèn chạy đúng phép kiểm này trước khi cho rèn.
 
@@ -69,9 +69,9 @@ Bảng profile đã được tinh chỉnh (mỗi trục lệch tối đa 5 đi�
 
 Ngân sách và quy tắc §2–§3 là điều kiện **cần**. Điều kiện **đủ** là mô phỏng: chỉ số cùng tổng chưa chắc cùng sức mạnh, vì giá trị của một trục phụ thuộc trục khác (sát thương vô dụng nếu bị khống chế suốt trận, hồi phục bão hòa khi đã nhiều). Phép kiểm cũ (trọng số 6 tình huống, "điểm tổng hợp ≈ 80") bị bỏ: trọng số mỗi trục cộng lại bằng nhau nên mọi binh khí có tổng 560 đều ra ≈ 80, bất kể phân bổ.
 
-Công cụ: [`tools/balance-sim.mjs`](../tools/balance-sim.mjs) (Node, không thư viện ngoài). Chạy từ thư mục gốc dự án: `node story/tools/balance-sim.mjs` (thêm `--matrix`, `--values`, `--json`; `--tier linh|bao|thanh` cho binh khí dòng tông; `--candidate <file.json>` cho một thiết kế mới, §3.8; `--write` để sinh lại các bảng kết quả trong tài liệu).
+Công cụ: [`tools/balance-sim.ts`](../tools/balance-sim.ts) (Node, không thư viện ngoài). Chạy từ thư mục gốc dự án: `node story/tools/balance-sim.ts` (thêm `--matrix`, `--values`, `--json`; `--tier linh|bao|thanh` cho binh khí dòng tông; `--candidate <file.json>` cho một thiết kế mới, §3.8; `--write` để sinh lại các bảng kết quả trong tài liệu).
 
-**Nguồn số liệu duy nhất:** trục, chi phí, hoàn trả và khối `kit` (thông số mô phỏng kèm câu mô tả của đặc năng, kỹ năng, nhược điểm) nằm ở frontmatter file thần binh; profile tông ở §4; đặc năng Bảo/Thánh ở frontmatter [weapons.md](weapons.md). Script không chứa bảng số nào của binh khí. Các bảng ở [divine-weapons §2–§4](divine-weapons.md), mục §5, §6, §9 của file thần binh, bảng [weapons §3.2, §3.4, §3.5](weapons.md) và bảng tiêu chí §5.4 dưới đây đều sinh bằng `--write`; `build-map.mjs --check` báo `DOCS_STALE` nếu chúng lệch nguồn. Kết quả hiện hành: [divine-weapons §3](divine-weapons.md).
+**Nguồn số liệu duy nhất:** trục, chi phí, hoàn trả và khối `kit` (thông số mô phỏng kèm câu mô tả của đặc năng, kỹ năng, nhược điểm) nằm ở frontmatter file thần binh; profile tông ở §4; đặc năng Bảo/Thánh ở frontmatter [weapons.md](weapons.md). Script không chứa bảng số nào của binh khí. Các bảng ở [divine-weapons §2–§4](divine-weapons.md), mục §5, §6, §9 của file thần binh, bảng [weapons §3.2, §3.4, §3.5](weapons.md) và bảng tiêu chí §5.4 dưới đây đều sinh bằng `--write`; `build-map.ts --check` báo `DOCS_STALE` nếu chúng lệch nguồn. Kết quả hiện hành: [divine-weapons §3](divine-weapons.md).
 
 ### 5.1. Bảng giá trị hiệu ứng (đơn vị: điểm ngân sách)
 
@@ -147,7 +147,7 @@ Giá trị của chính các nhược điểm này trong bảng §5.1 được c
 
 Bảng dưới sinh từ hằng `CRIT`/`TIERS` của script, là nguồn duy nhất của các ngưỡng. (e) và (f) giới hạn biên độ: không binh khí nào được gấp 3 lần binh khí khác ở cùng tình huống, và không binh khí nào mạnh hơn hẳn trên tổng thể dù vẫn thắng đấu đơn ở mức trung bình. (c) cũ "mạnh/yếu nhất nhì" không khả thi với 12 binh khí và 7 tình huống nên đổi thành top 3/bottom 3.
 
-<!-- sinh:tieu-chi · node story/tools/balance-sim.mjs --write -->
+<!-- sinh:tieu-chi · node story/tools/balance-sim.ts --write -->
 | Tiêu chí | Nội dung | Thần | Thánh, Bảo | Linh |
 |---|---|---|---|---|
 | (a) | tỉ lệ thắng trung bình đấu đơn trong khoảng ghi ở cột cấp | 45–55% | 40–60% | 40–60% |
@@ -185,7 +185,7 @@ Mọi binh khí mới (kể cả của tông người chơi) phải qua checklis
 - [ ] Đặc năng có chi phí khai báo trong khung của cấp (§2); đặc năng độc nhất của Thần khí trên 10% kèm nhược điểm hoặc điều kiện (§3 quy tắc 4).
 - [ ] Chi phí đặc năng và hoàn trả khớp bảng giá trị hiệu ứng (§5.1, §3.7), sai số ±10% ở từng vế (tiêu chí d).
 - [ ] Phá Áp chỉ từ cấp Thánh, hồi chiêu ≥ 60 giây; thần binh cấp Thần có đúng 3 kỹ năng chủ động và, khi chi phí đặc năng trên 10%, có nhược điểm hoặc điều kiện kích hoạt (tiêu chí (luật), §5.4).
-- [ ] Thần binh mới hoặc Ngụy Thần: `node story/tools/balance-sim.mjs --candidate <file.json>` đạt mọi tiêu chí cấp Thần ở §5.4 (mẫu: `story/tools/examples/`).
+- [ ] Thần binh mới hoặc Ngụy Thần: `node story/tools/balance-sim.ts --candidate <file.json>` đạt mọi tiêu chí cấp Thần ở §5.4 (mẫu: `story/tools/examples/`).
 - [ ] Binh khí dòng tông, profile tông người chơi: `--candidate` với trường `profile` (kiểm cả ba cấp), đạt mọi tiêu chí cấp dưới Thần ở §5.4, trong đó có (cw) "ít nhất một tình huống yếu".
-- [ ] Sau khi sửa số liệu: `node story/tools/balance-sim.mjs --write` (không còn mục trượt) rồi `node story/tools/build-map.mjs` không cờ (không còn `DOCS_STALE`, sơ đồ được sinh lại).
+- [ ] Sau khi sửa số liệu: `node story/tools/balance-sim.ts --write` (không còn mục trượt) rồi `node story/tools/build-map.ts` không cờ (không còn `DOCS_STALE`, sơ đồ được sinh lại).
 - [ ] Không trùng chức năng đặc năng với binh khí cùng cấp khác.

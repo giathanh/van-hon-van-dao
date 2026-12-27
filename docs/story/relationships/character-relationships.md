@@ -1,6 +1,6 @@
 # QUAN HỆ NHÂN VẬT
 
-> **File sinh tự động** bởi `tools/build-map.mjs` từ frontmatter. Không chỉnh tay; sửa nguồn rồi chạy lại script.
+> **File sinh tự động** bởi `tools/build-map.ts` từ frontmatter. Không chỉnh tay; sửa nguồn rồi chạy lại script.
 
 ## protagonist
 

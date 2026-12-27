@@ -9,7 +9,7 @@ const CELL = 10, COLS = 160, ROWS = 110;
 /** A figure is drawn 42 px above its feet, and it is the feet that get wet. */
 const FEET = 42;
 const AREA = { left: 40, right: 1560, top: 40, bottom: 1060 };
-const START: Point = { x: 800, y: 620 }; // free on every map (test/terrain.test.mjs)
+const START: Point = { x: 800, y: 620 }; // free on every map (test/terrain.test.ts)
 const STRIDE = 5; // shorter than a cell, so no step jumps over an obstacle
 /** Straight on, else along the edge. None of them leads backwards, so nobody trembles in a corner. */
 const TURNS = [0, Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3];

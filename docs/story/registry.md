@@ -1,6 +1,6 @@
 # REGISTRY – Sổ ID gốc
 
-Mọi ID dùng trong bộ tài liệu phải có ở đây. Bảng này chỉ là **chỉ mục + dữ kiện cứng** để chống trùng lặp. Nội dung chi tiết nằm trong file gốc. Script `tools/build-map.mjs` đối chiếu các cột *Tuổi / Sống / Võ hồn / Cảnh giới / Tông môn (Thế lực, Gắn với) / Kết* với frontmatter từng file và báo lệch.
+Mọi ID dùng trong bộ tài liệu phải có ở đây. Bảng này chỉ là **chỉ mục + dữ kiện cứng** để chống trùng lặp. Nội dung chi tiết nằm trong file gốc. Script `tools/build-map.ts` đối chiếu các cột *Tuổi / Sống / Võ hồn / Cảnh giới / Tông môn (Thế lực, Gắn với) / Kết* với frontmatter từng file và báo lệch.
 
 Tuổi = tuổi tại HL 1998. Cảnh giới: đầu (HL 1998) → cuối (HL 2001 hoặc lúc mất).
 

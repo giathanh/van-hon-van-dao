@@ -3,7 +3,7 @@ Run: pnpm run build:server && python design/dong-atlas.py [group ...]      (need
      python design/dong-atlas.py --check    scores the figures inside the atlases by the rubric of chuan-hoa-sprite.py,
                                            and wants each walk or pose set on one canvas with the feet on the bottom edge
 
-Which sprite goes where comes from liet-ke-sprite.mjs. On the way in, every sprite loses its purple key-colour fringe and stray crumbs;
+Which sprite goes where comes from liet-ke-sprite.ts. On the way in, every sprite loses its purple key-colour fringe and stray crumbs;
 figures also get one canvas height, feet on the bottom edge and one outline, so a change of pose or of art never jumps.
 Pages are powers of two: only then may WebGL 1 use mipmaps, which keep art drawn at a third of its size crisp."""
 import json, pathlib, re, subprocess, sys
@@ -187,7 +187,7 @@ def check():
 
 if __name__ == '__main__':
     if '--check' in sys.argv: sys.exit(check())
-    groups = json.loads(subprocess.run(['node', ROOT / 'design/liet-ke-sprite.mjs'], capture_output=True, text=True, check=True).stdout)
+    groups = json.loads(subprocess.run(['node', ROOT / 'design/liet-ke-sprite.ts'], capture_output=True, text=True, check=True).stdout)
     icons(); OUT.mkdir(exist_ok=True); file = OUT / 'atlas.json'; only = sys.argv[1:]
     index = json.loads(file.read_text()) if only else {}
     with ProcessPoolExecutor() as pool: index |= dict(pool.map(pack, [(k, v) for k, v in groups.items() if v and (not only or k in only)]))

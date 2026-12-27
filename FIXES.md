@@ -1,6 +1,6 @@
 # Kết quả sửa theo bản review
 
-Các tài liệu và file zip ở thư mục gốc không bị sửa. Cột # là số thứ tự của file này, không phải số trong bản review. Số 1–10 trùng với tên test trong `test/regression.test.mjs`, riêng số 7 nằm ở `test/features.test.mjs`.
+Các tài liệu và file zip ở thư mục gốc không bị sửa. Cột # là số thứ tự của file này, không phải số trong bản review. Số 1–10 trùng với tên test trong `test/regression.test.ts`, riêng số 7 nằm ở `test/features.test.ts`.
 
 ## Đã sửa
 
@@ -20,7 +20,7 @@ Các tài liệu và file zip ở thư mục gốc không bị sửa. Cột # l�
 | 11 | Bí cảnh, boss, PvP cày vô hạn | Chờ 10 phút cho bí cảnh và boss, PvP thưởng một lần mỗi đối thủ trong 10 phút | features: room (thời gian chờ của boss thế giới chưa có test) |
 | 12 | HP, sát thương không theo cảnh giới và trang bị | Gom công thức vào `stats.ts` | features: room |
 | 13 | Hủy đăng bán làm mất đồ, đấu giá treo mãi | Trả đồ khi hủy, đấu giá hết hạn tự chốt | features: market |
-| 14 | Test chạy trên pg-mem nên không thấy lỗi khóa hàng | Chuyển sang PostgreSQL thật, thêm test đồng thời và load test | `pnpm test`, `load.mjs` |
+| 14 | Test chạy trên pg-mem nên không thấy lỗi khóa hàng | Chuyển sang PostgreSQL thật, thêm test đồng thời và load test | `pnpm test`, `load.ts` |
 | 15 | Đăng nhập sai thì tự tạo tài khoản mới, lỗi bị giấu | Tách ba nút, hiện lỗi ngay trên thẻ, thêm "Tiếp tục" | trình duyệt |
 | 16 | Không gõ được W, A, S, D, F trong ô nhập | Chặn phím game khi đang nhập | trình duyệt |
 | 17 | Nhiều hệ chỉ có API, giao diện in JSON | Bảng Hệ thống 11 tab, kết quả bằng câu chữ | trình duyệt |
@@ -36,9 +36,9 @@ Các tài liệu và file zip ở thư mục gốc không bị sửa. Cột # l�
 | 27 | npm | Chuyển sang pnpm 12, khóa phiên bản trong `pnpm-lock.yaml` | typecheck, build, test, Docker |
 | 28 | HUD vẽ chữ trên canvas | Chuyển sang HTML/CSS đặt trên canvas: thẻ nhân vật có HP, MP và tiến độ cảnh giới, bản đồ nhỏ có đồng hồ, thẻ nhiệm vụ, ô chiêu có hồi chiêu và ô đan, danh mục, hội thoại, bảng nhân vật, danh sách phím, túi đồ dạng lưới icon | Chrome ở 1920, 1366, 1280 và 390 px: phím, bấm, chat, thoại, cổng, mọi tab |
 | 29 | Ban đêm không tối đi, màn nộ cũng không tối nền | Phaser nhân `fillAlpha` với `alpha` của đối tượng, nên lớp phủ tạo với `fillAlpha` 1 và ẩn bằng `setAlpha(0)` | RGB trung bình dải bên trái, rộng 1280: 10:00 (117,134,69); 22:00 trước khi sửa giống hệt, sau khi sửa (87,103,78) |
-| 30 | Dùng Hồi Xuân Đan lúc đầy máu vẫn mất đan | `/life/alchemy/use` từ chối khi HP và MP đều đầy, áp dụng cho cả phím H và nút trong túi | `worldroom.test.mjs` |
+| 30 | Dùng Hồi Xuân Đan lúc đầy máu vẫn mất đan | `/life/alchemy/use` từ chối khi HP và MP đều đầy, áp dụng cho cả phím H và nút trong túi | `worldroom.test.ts` |
 | 31 | Bấm 4 khi không có quái vẫn chiếu cảnh Hắc Long Nộ | Chỉ chiếu khi server báo chiêu đã trúng, và không chiếu lúc treo máy | Chrome: đánh trượt và đánh trúng |
-| 32 | Test ảnh quái không đọc được tên trong `world.ts` vì chỉ tìm nháy đơn | Đọc đúng tên từ `world.ts` và bí cảnh | `monster-tex.test.mjs` |
+| 32 | Test ảnh quái không đọc được tên trong `world.ts` vì chỉ tìm nháy đơn | Đọc đúng tên từ `world.ts` và bí cảnh | `monster-tex.test.ts` |
 
 "Trình duyệt" là kịch bản Chrome chạy tay, không nằm trong `pnpm test`.
 

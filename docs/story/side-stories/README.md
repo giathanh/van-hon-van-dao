@@ -6,7 +6,7 @@
 
 Tuyến truyện riêng của nhân vật nằm trong mục **"Tuyến truyện riêng"** của file nhân vật. Tuyến truyện riêng của tông môn nằm trong mục **"Tuyến truyện tông môn"** của file tông môn. Lý do:
 - **Một nguồn gốc duy nhất** ([README §1](../README.md)): quá khứ, động cơ, lựa chọn, kết cục của nhân vật đã có trong file nhân vật. Viết lại ở `side-stories/` sẽ tạo bản sao, dễ mâu thuẫn khi sửa một bên.
-- Script [build-map](../tools/build-map.mjs) đọc `events` và `chapters` trong frontmatter để vẽ tuyến theo dõi nhân vật/tông môn trên sơ đồ. Giữ tuyến ở file gốc giúp sơ đồ luôn khớp tài liệu.
+- Script [build-map](../tools/build-map.ts) đọc `events` và `chapters` trong frontmatter để vẽ tuyến theo dõi nhân vật/tông môn trên sơ đồ. Giữ tuyến ở file gốc giúp sơ đồ luôn khớp tài liệu.
 
 Thư mục `side-stories/` chỉ chứa:
 - File chỉ mục này (bản đồ giao điểm giữa các tuyến và cốt truyện chính).
@@ -14,7 +14,7 @@ Thư mục `side-stories/` chỉ chứa:
 
 ## 1. Tuyến truyện tông môn
 
-Nguồn: [story-overview §4, §11](../main-story/story-overview.md). Bảng này không chép danh sách chương và sự kiện. Chương giao và sự kiện của mỗi tông lấy từ frontmatter `chapters` và `events` của file tông, và [sơ đồ](../visualization/story-map.html) do [build-map](../tools/build-map.mjs) sinh tự động từ dữ liệu đó. Muốn biết tuyến của một tông giao với chương nào, xem file tông hoặc sơ đồ.
+Nguồn: [story-overview §4, §11](../main-story/story-overview.md). Bảng này không chép danh sách chương và sự kiện. Chương giao và sự kiện của mỗi tông lấy từ frontmatter `chapters` và `events` của file tông, và [sơ đồ](../visualization/story-map.html) do [build-map](../tools/build-map.ts) sinh tự động từ dữ liệu đó. Muốn biết tuyến của một tông giao với chương nào, xem file tông hoặc sơ đồ.
 
 | Tông môn | File (mục "Tuyến truyện tông môn") | Vết nứt / chủ đề tuyến | Cơ chế giao (§8.3) |
 |---|---|---|---|

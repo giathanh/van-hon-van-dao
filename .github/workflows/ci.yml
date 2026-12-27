@@ -72,7 +72,7 @@ jobs:
         run: pnpm test
 
       - name: Load test (20 client join/move/chat)
-        run: node test/load.mjs
+        run: node test/load.ts
 
       - name: Upload dialogue portrait artifacts
         uses: actions/upload-artifact@v4

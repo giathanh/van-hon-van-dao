@@ -10,7 +10,7 @@
     "start": "node dist-server/index.js",
     "typecheck": "tsc --noEmit && pnpm run build:server && tsc -p tsconfig.tools.json",
     "play": "pnpm run build && pnpm start",
-    "test": "pnpm run build:server && node --test --test-force-exit \"test/*.test.{mjs,ts}\"",
+    "test": "pnpm run build:server && node --test --test-force-exit \"test/*.test.ts\"",
     "build:server": "tsc -p tsconfig.server.json",
     "art": "sh scripts/rebuild-art.sh",
     "art:write": "sh scripts/rebuild-art.sh --write"

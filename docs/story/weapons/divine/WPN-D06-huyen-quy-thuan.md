@@ -61,12 +61,12 @@ SEC-06 từ HL 0, gián đoạn 1999.09 – 2001.03. Ở [CH-08](../../main-stor
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: PT 187 (hạng 1/12), SS 119 (hạng 2/12). Trục thấp: ST 29 (hạng 12/12), TĐ 33 (hạng 11/12). Trục lớn nhất chiếm 33,4% ngân sách (trần 35%). Chi phí đặc năng 84 (hạng 7/12), hoàn trả nhược điểm 24.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Huyền Quy Phản Trấn** (hồi 60 s): trong 8 s, phản 30% sát thương nhận vào và chuyển 20% thành khiên cho tối đa 4 đồng minh sau lưng (quạt 120°, 10 trượng).
 
 **Nhược điểm – Trọng Như Sơn:** tốc độ di chuyển −30%; không Hư Bộ quá 50 trượng.
@@ -90,7 +90,7 @@ Thuẫn là cốt rộng nhất và nặng chỉ sau Phá Quân Kích: Luật Đ
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: khiên lan rộng toàn đội, đổi một phần PT thành HT. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở công/thủ thành (hạng 1, 155); **yếu** ở truy kích/đào thoát (hạng 11, 68). Điểm tổng hợp 98 (trung bình nhóm 100). Đấu đơn thắng trung bình 50,7%; thuận lợi nhất trước D02 Huyết Nguyệt Đao (61/39), bất lợi nhất trước D04 Thiên Công Đỉnh (43/57).
 <!-- /sinh:xep-hang -->
 

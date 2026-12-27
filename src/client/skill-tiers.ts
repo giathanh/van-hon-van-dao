@@ -1,4 +1,4 @@
-// How a skill looks at each realm (issue #53). Numbers only, no Phaser import: test/skill-tiers.test.mjs loads this file directly.
+// How a skill looks at each realm (issue #53). Numbers only, no Phaser import: test/skill-tiers.test.ts loads this file directly.
 
 /** 0 Ngưng Khí, 1 Trúc Cơ, 2 Kết Đan, 3 Nguyên Anh, 4 Hóa Thần and every realm above. Monsters send no realm and stay at 0. */
 export type Tier = 0 | 1 | 2 | 3 | 4;

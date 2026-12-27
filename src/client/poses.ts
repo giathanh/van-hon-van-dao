@@ -1,4 +1,4 @@
-// Animation frames of every figure. No Phaser import here: test/poses.test.mjs loads this file directly.
+// Animation frames of every figure. No Phaser import here: test/poses.test.ts loads this file directly.
 //
 // A few figures have frames drawn by hand (DRAWN). All others get theirs by bending their one still image, so a new
 // monster is animated as soon as its file exists. Every frame keeps the feet on the same spot.
