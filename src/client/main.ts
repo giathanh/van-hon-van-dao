@@ -42,7 +42,7 @@ import { Ambient } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
 import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
-import { COOLDOWN_MS, PVP_MAPS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
+import { COOLDOWN_MS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { realmOfLevel } from '../server/stats';
 import { sketch, type Thing } from './map-sketch';
@@ -437,7 +437,7 @@ class WorldScene extends Phaser.Scene {
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any, foes: any[] = [];
-    state.players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && (PVP_MAPS.includes(p.map) || (self.pvp && p.pvp))) foes.push(p); });
+    state.players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && canStrike(self, p)) foes.push(p); });
     const step = run.step({ me: self, mobs: [...state.monsters], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
