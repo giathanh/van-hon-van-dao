@@ -26,12 +26,14 @@ export interface Character {
  */
 export const onlineCharacters = new Map<string, {
   sessionId: string;
-  readonly contacts: { friends: string[]; guildId: string | null };
+  readonly contacts: { friends: string[]; guildId: string | null; blocked: Set<string>; mutedUntil: number };
   chatClient(): Client | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;
   heal(): void;
   isFull(): boolean;
+  /** Puts the player out of the world for good, also one who is only waiting to reconnect. */
+  kick(reason: string): void;
 }>();
 
 export async function tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {

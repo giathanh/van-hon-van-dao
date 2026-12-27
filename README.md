@@ -87,6 +87,18 @@ node test/load.ts         # LOAD_CLIENTS=50 để đổi số người chơi gi�
 
 Test dùng PostgreSQL thật vì khóa hàng và transaction là phần dễ sai nhất. Đặt `TEST_DATABASE_URL` nếu PostgreSQL không ở địa chỉ mặc định.
 
+## Chặn, báo cáo và quản trị
+
+Trong mục **Thư & bạn → Bạn bè**, hoặc bấm vào tên người khác trong khung chat, người chơi chặn hoặc báo cáo được. Người bị chặn không còn gửi được chat, thư, lời mời kết bạn và đề nghị giao dịch cho người đã chặn.
+
+Quyền quản trị do người vận hành cấp thẳng trong cơ sở dữ liệu, cho một tài khoản đã gắn email:
+
+```sql
+update users set is_admin = true where email = 'quan-tri@example.com';
+```
+
+Tài khoản đó thấy thêm phần quản trị trong mục **Tài khoản**: xem báo cáo kèm đoạn chat, cấm chat, khóa và mở khóa tài khoản, xem nhật ký. Khi khóa, người chơi bị đưa ra khỏi game và token cũ hết dùng được. Đoạn chat kèm báo cáo lấy từ bộ nhớ của server (tối đa một giờ gần nhất), nên khởi động lại server thì mất; báo cáo đã gửi vẫn còn.
+
 ## Phím
 
 | Phím | Việc |

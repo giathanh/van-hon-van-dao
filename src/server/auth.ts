@@ -43,9 +43,16 @@ export function verifyToken(token: string): string | null {
   const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
   return data.exp < Date.now() ? null : data.sub;
 }
-export function authMiddleware(req: Request, _res: Response, next: NextFunction) {
+const BANNED = 'Tài khoản đã bị khóa';
+/** A token stays valid for days, so a ban is checked in the database wherever one is accepted. */
+export async function assertNotBanned(userId: string) {
+  const { rows } = await pool.query('select 1 from users where id=$1 and banned_at is not null', [userId]);
+  if (rows.length) throw new GameError(BANNED, 403);
+}
+export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
   const userId = verifyToken(String(req.headers.authorization || '').replace('Bearer ', ''));
   if (!userId) throw new GameError('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', 401);
+  await assertNotBanned(userId);
   (req as any).userId = userId;
   next();
 }
@@ -89,6 +96,7 @@ authRouter.post('/login', async (req, res) => {
   const ok = await verifyPassword(password, u?.password_hash ?? DUMMY_HASH);
   if (!u?.password_hash || !ok) throw new GameError('Email hoặc mật khẩu không đúng', 401);
   attempts.delete(key);
+  await assertNotBanned(u.id); // after the password, so it tells nothing to a stranger
   res.json({ token: signToken(u.id), user: { id: u.id, email: u.email, is_guest: u.is_guest } });
 });
 authRouter.post('/guest', async (req, res) => {
@@ -134,6 +142,6 @@ authRouter.get('/character', authMiddleware, async (req, res) => {
   const userId = (req as any).userId;
   const r = await pool.query('select * from characters where user_id=$1 order by created_at limit 1', [userId]);
   if (r.rows[0]) r.rows[0].state.appearance = appearanceOf(r.rows[0].state.appearance); // made before there was a choice
-  const u = await pool.query('select is_guest,email from users where id=$1', [userId]);
-  res.json({ character: r.rows[0] ?? null, guest: u.rows[0]?.is_guest ?? true, email: u.rows[0]?.email ?? null });
+  const u = await pool.query('select is_guest,email,is_admin from users where id=$1', [userId]);
+  res.json({ character: r.rows[0] ?? null, guest: u.rows[0]?.is_guest ?? true, email: u.rows[0]?.email ?? null, admin: u.rows[0]?.is_admin ?? false });
 });

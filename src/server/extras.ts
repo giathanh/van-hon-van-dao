@@ -3,6 +3,8 @@ import { GEAR, gearRefusal, pieceOf, type Gear } from './shop-rules.js';
 import { Router } from 'express';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
+import { muteText } from './chat.js';
+import { assertCanContact } from './moderation.js';
 import { REALMS } from './stats.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
@@ -298,6 +300,7 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
       const { rows } = await client.query(`select sender_id, receiver_id, accepted from friendships
         where (sender_id=$1 and receiver_id=$2) or (sender_id=$2 and receiver_id=$1)`, [me, other]);
       const pair = rows[0];
+      if (action === 'add' || action === 'accept') await assertCanContact(me, other, client);
       if (action === 'add') {
         if (pair?.accepted) throw new GameError('Hai người đã là bạn', 409);
         if (pair?.sender_id === me) throw new GameError('Đã gửi lời mời kết bạn', 409);
@@ -336,9 +339,12 @@ extrasRouter.post('/mail/send', async (req, res) => {
   const stones = amount(req.body?.stones ?? 0, 0);
   const to = text(req.body?.to, 'Tên người nhận', 24);
   const body = text(req.body?.body ?? '', 'Nội dung', 200, stones ? 0 : 1);
-  await characterIdByName(to);
+  const recipient = await characterIdByName(to);
+  const muted = (await pool.query('select muted_until from users where id=$1 and muted_until > now()', [(req as any).userId])).rows[0];
+  if (muted) throw new GameError(muteText(muted.muted_until.getTime()), 403);
   res.status(201).json(await withMyCharacter(req, async (c, client) => {
     if (to === c.name) throw new GameError('Không thể tự gửi thư cho mình');
+    await assertCanContact(c.id, recipient, client);
     // The locked character row makes this per-day total safe against parallel sends.
     const dayStart = new Date(`${periodStamps().daily}T00:00:00+07:00`);
     const sent = Number((await client.query('select coalesce(sum(spirit_stones),0) as sent from mails where from_name=$1 and created_at >= $2', [c.name, dayStart])).rows[0].sent);
@@ -351,9 +357,13 @@ extrasRouter.post('/mail/send', async (req, res) => {
   }));
 });
 extrasRouter.get('/mail', async (req, res) => {
-  const r = await pool.query(`select m.* from mails m join characters c on c.name = m.to_name
-    where c.user_id=$1 order by m.created_at desc limit 50`, [(req as any).userId]);
-  res.json({ mails: r.rows });
+  // Mail from a blocked sender is hidden. One that still carries Linh Thạch stays, without its words, so they can be claimed.
+  const r = await pool.query(`select m.*, b.blocked_id is not null as hidden from mails m join characters c on c.name = m.to_name
+    left join characters s on s.name = m.from_name
+    left join blocks b on b.blocker_id = c.id and b.blocked_id = s.id
+    where c.user_id=$1 and (b.blocked_id is null or (m.spirit_stones > 0 and m.claimed_at is null))
+    order by m.created_at desc limit 50`, [(req as any).userId]);
+  res.json({ mails: r.rows.map(({ hidden, ...mail }) => (hidden ? { ...mail, body: '' } : mail)) });
 });
 extrasRouter.post('/mail/claim', async (req, res) => {
   const id = uuid(req.body?.id);
