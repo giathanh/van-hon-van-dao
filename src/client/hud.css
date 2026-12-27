@@ -308,7 +308,8 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .brand .sub{text-align:left;margin:1px 0 0}
 h1{margin:0;text-align:center;font-size:var(--co-28);line-height:1.15}
 .sub{text-align:center;margin:2px 0 6px}
-#preview{display:block;width:72px;height:72px;margin:0 auto}
+.hero-art{width:fit-content;margin:8px auto 2px;padding:10px;border-radius:50%;background:radial-gradient(circle at 50% 48%,var(--men-sang),var(--men-toi));box-shadow:0 0 0 1px var(--ke) inset}
+#preview{display:block;width:144px;height:144px;object-fit:contain;filter:drop-shadow(0 4px 10px #0b1f1c44)}
 .hero-title{margin:4px 0 2px;text-align:center;font-size:var(--co-22);line-height:1.15}
 .hero-fields>div:first-child{flex:1.7}
 .name-row{display:flex;gap:6px;margin-top:3px}
@@ -349,9 +350,41 @@ label{display:block;margin:8px 0 0}
   .che-do{margin-top:6px}.che-do button{padding:5px 4px 6px}
   .btn,.btn2{margin-top:8px;padding:6px 10px 7px}
   .hero-actions .btn,.hero-actions .btn2{margin-top:8px}
-  #preview{width:48px;height:48px}
+  #preview{width:96px;height:96px}
   .weapons{gap:4px}.weapons button{padding:4px 0 5px}
   #msg{min-height:18px;margin-top:4px}
+}
+@media(min-width:640px){
+  .card:has(#hero:not([hidden])){width:min(700px,94vw)}
+  #hero{display:grid;grid-template-columns:228px 1fr;grid-template-rows:auto auto 1fr;grid-template-areas:"art title" "art hint" "art info";column-gap:24px;align-items:start}
+  .hero-art{grid-area:art;align-self:stretch;width:auto;margin:4px 0 0;padding:14px;display:grid;place-items:center;border-radius:6px}
+  .hero-title{grid-area:title;text-align:left}
+  #herohint{grid-area:hint;text-align:left;margin:2px 0 4px}
+  .hero-info{grid-area:info;min-width:0}
+  #preview{width:200px;height:200px}
+}
+@media(min-width:640px) and (max-height:560px){
+  #hero{grid-template-columns:188px 1fr;column-gap:18px}
+  .hero-art{padding:10px}
+  #preview{width:168px;height:168px}
+}
+@media(min-width:640px) and (max-height:350px){
+  .card:has(#hero:not([hidden])){padding:7px 16px 8px}
+  .card:has(#hero:not([hidden])) .brand{margin-bottom:1px}
+  .card:has(#hero:not([hidden])) .brand-logo{width:28px;height:28px}
+  .card:has(#hero:not([hidden])) .brand h1{font-size:var(--co-18)}
+  .card:has(#hero:not([hidden])) .brand>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .card:has(#hero:not([hidden])) .brand .sub{margin:0;font-size:var(--co-12)}
+  #hero{grid-template-columns:160px 1fr;column-gap:16px}
+  .hero-art{padding:8px;margin-top:2px}
+  #preview{width:140px;height:140px}
+  #herohint{font-size:var(--co-12);margin:0 0 2px}
+  #hero label{margin-top:2px;font-size:var(--co-14)}
+  #hero label+select,.name-row input,.btn2.name-suggest{height:30px}
+  .btn2.name-suggest{width:30px}
+  .weapons button{padding:2px 0 3px;font-size:var(--co-14)}
+  .hero-actions .btn,.hero-actions .btn2{margin-top:6px;padding:4px 10px 5px}
+  .card:has(#hero:not([hidden])) #msg:empty{display:none}
 }
 
 /* compact desktop HUD; phones keep the larger touch targets above and their own sizes below */
