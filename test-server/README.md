@@ -2,7 +2,7 @@
 
 Bản game riêng để người hoặc agent kiểm tra đồ hoạ UI và animation. Có PostgreSQL và dữ liệu riêng, chạy cùng lúc với bản chính (cổng 2567) được.
 
-**Khác bản chính:** chiêu không tốn linh lực và cách nhau 0,45 giây, không cần có quái vẫn ra hiệu ứng, không chết, không hết Linh Thạch hay vật phẩm, không phải chờ bí cảnh, boss, câu cá, hái thuốc, cây chín sau 10–50 giây. Muốn xem hồi chiêu dài hoặc thông báo "không đủ" thì dùng bản chính.
+**Khác bản chính:** chiêu không tốn linh lực và cách nhau 0,45 giây, không cần có quái vẫn ra hiệu ứng, không chết, không hết Linh Thạch hay vật phẩm, không phải chờ bí cảnh, boss, câu cá, hái thuốc, Cửa hàng không cần cảnh giới và không hết lượt mua mỗi ngày, cây chín sau 10–50 giây. Muốn xem hồi chiêu dài hoặc thông báo "không đủ" thì dùng bản chính.
 
 ## Chạy trên máy
 

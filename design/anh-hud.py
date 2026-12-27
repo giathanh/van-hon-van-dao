@@ -11,7 +11,7 @@ ICONS = WEAPONS + ['icon-quyen', 'armor3-5', 'armor4-5', 'ui4-3', 'ui2-2', 'icon
          'item4-0', 'item4-1', 'item2-1', 'item2-0', 'item3-0', 'item4-2', 'item4-5', 'item4-6', 'item4-10',  # bag
          'armor4-2', 'armor3-4', 'armor3-8']
 # Buttons of the "Nhiều hơn" grid. These live in git (src/client/menu), so they need no new asset release.
-MENU = {'hang-ngay': 'ui4-15', 'dong-phu': 'pavilion', 'nong-trai': 'item4-15', 'dao-anh': 'daoanh-lymouyen', 'thu-cuoi': 'mount-crane', 'cho': 'ui4-6',
+MENU = {'hang-ngay': 'ui4-15', 'dong-phu': 'pavilion', 'nong-trai': 'item4-15', 'dao-anh': 'daoanh-lymouyen', 'thu-cuoi': 'mount-crane', 'cho': 'ui4-6', 'cua-hang': 'item3-11',
         'thu-ban': 'ui4-12', 'tong-bang': 'ui4-3', 'xep-hang': 'ui4-14', 'treo-may': 'ui4-2', 'phim-tat': 'ui4-1', 'tai-khoan': 'item4-9'}
 out = ASSETS / 'hud'
 menu = ASSETS.parent.parent / 'src' / 'client' / 'menu'

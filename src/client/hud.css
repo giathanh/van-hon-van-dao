@@ -633,6 +633,10 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 .tudo-ghi{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0;font-size:var(--co-14)}
 .tudo-do{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .tudo-xem{padding:4px;border-radius:6px;background:none}
+.tudo-them{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 4px}
+.tudo-do .nut{flex-wrap:wrap}.tudo-do .thieu{flex:1 1 100%;margin:0;font-size:var(--co-12)}
+#sysrows>.quay{grid-column:1/-1;margin-bottom:4px}
+.quay .tien{align-self:center;padding:0;white-space:nowrap}
 @media(min-width:1001px) and (min-height:561px) and (not (pointer:coarse)){
   #system:has(.tudo){width:min(800px,calc(100vw - 48px));max-height:calc(100vh - 102px)}
   .tudo{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:start}
