@@ -5,7 +5,7 @@ import { REALMS } from './stats.js';
 import { daoAnhName } from './dao-anh.js';
 import { TOP_LAYER, tribulationNeed } from './rules.js';
 
-export const progressionRouter = Router();
+export const progressionRouter: Router = Router();
 progressionRouter.use(authMiddleware);
 /** Keyed by save id; dao-anh.ts holds the names on screen. price null = unlocked by the story, never for sale. */
 export const DAO_ANH: Record<string, { daoThong: string; outfit: string; price: number | null }> = {

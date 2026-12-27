@@ -20,9 +20,9 @@ export DATABASE_URL=postgres://cuutieu:cuutieu_dev@127.0.0.1:5432/cuutieu
 pnpm run dev:server     # :2567 (tsx watch)
 pnpm run dev:client     # :5173 (vite.config.ts proxy REST + Colyseus WS sang :2567)
 
-pnpm run typecheck      # tsc --noEmit && tsc -p tsconfig.server.json --noEmit
+pnpm run typecheck      # client, server (build ra dist-server/), rồi test và script .ts (tsconfig.tools.json)
 pnpm run build          # vite build && pnpm run build:server
-pnpm test               # build server rồi chạy test/*.test.mjs trên PostgreSQL thật
+pnpm test               # build server rồi chạy test/*.test.{mjs,ts} trên PostgreSQL thật
 node test/load.mjs      # load test 20 client (LOAD_CLIENTS=N để đổi số lượng)
 
 # Khôi phục public/assets (bị gitignore, phân phối qua GitHub Release ghim trong scripts/assets.lock, có kiểm tra SHA-256)
@@ -82,6 +82,9 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 ## Quy tắc kỹ thuật & bất biến
 
 ### 1. TypeScript & Module
+- **Code mới bắt buộc viết bằng TypeScript**, kể cả test, script và công cụ trong `design/`. Không thêm file `.js`, `.mjs`, `.cjs`, `.jsx`; `test/ts-only.test.ts` báo lỗi nếu có (trừ template trong `.claude/`).
+- File cũ trong `test/legacy-js.txt` chuyển sang `.ts` dần, khi có sửa đáng kể tới nó, không đổi hàng loạt. Chuyển xong thì xóa dòng đó khỏi danh sách và sửa các chỗ gọi tên file cũ. Không thêm dòng mới vào danh sách.
+- Node chạy thẳng file `.ts` (`node test/x.test.ts`) nhưng chỉ bỏ kiểu, không kiểm tra kiểu: luôn chạy `pnpm run typecheck`. Trong test và script, import phải ghi đủ đuôi file, import kiểu bằng `import type`, không dùng `enum` hay parameter property.
 - Import tương đối trong `src/server/*` bắt buộc có đuôi `.js` (`moduleResolution: "NodeNext"`).
 - Giữ `useDefineForClassFields: false` ở cả `tsconfig.json` và `tsconfig.server.json` (cần cho decorator `@type` của Colyseus Schema).
 

@@ -5,7 +5,7 @@ import { authMiddleware } from './auth.js';
 import { GameError, amount, giveItem, myCharacterId, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
 
 // Lock order in every handler: character rows first (sorted by id), then the listing/auction/trade row.
-export const economyRouter = Router();
+export const economyRouter: Router = Router();
 economyRouter.use(authMiddleware);
 
 /** Seller receives 95%; the 5% tax leaves the economy. */

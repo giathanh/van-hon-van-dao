@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { GameError, giveItem, onlineCharacters, pick, season, spendStones, takeItem, withMyCharacter } from './character.js';
 
-export const lifeRouter = Router();
+export const lifeRouter: Router = Router();
 lifeRouter.use(authMiddleware);
 
 // Spirit beasts

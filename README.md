@@ -80,7 +80,7 @@ PowerShell dùng `$env:DATABASE_URL = "..."` thay cho `export`.
 ## Kiểm tra
 
 ```bash
-pnpm run typecheck
+pnpm run typecheck        # client, server, rồi test và script viết bằng .ts
 pnpm test                 # cần PostgreSQL đang chạy, mỗi file test tự tạo rồi xóa database riêng
 node test/load.mjs        # LOAD_CLIENTS=50 để đổi số người chơi giả lập
 ```

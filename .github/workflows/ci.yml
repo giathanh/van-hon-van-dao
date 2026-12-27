@@ -62,7 +62,7 @@ jobs:
           python -m pip install -r design/requirements.txt
           sh scripts/rebuild-art.sh
 
-      - name: Typecheck
+      - name: Typecheck (client, server, then tests and scripts)
         run: pnpm run typecheck
 
       - name: Build (client Vite + server tsc -> dist/ + dist-server/)

@@ -1,0 +1,22 @@
+{
+  // Everything that runs directly in Node: tests, scripts and design tools. Node only strips the types, so this is the only check they get.
+  // The tests import dist-server, so run `pnpm run build:server` first: it writes the declarations read here.
+  // test-server/dev.ts is not here: it needs the patched server and is checked when that image is built.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node", "vite/client"],
+    // Lets a .ts file import the .mjs files that are not converted yet, without checking them.
+    "allowJs": true,
+    // Node needs the real file name in an import, and cannot run syntax that emits code (enum, parameter properties).
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["test/**/*.ts", "scripts/**/*.ts", "design/**/*.ts", "docs/**/*.ts"]
+}
