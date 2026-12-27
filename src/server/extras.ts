@@ -6,7 +6,7 @@ import { REALMS } from './stats.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
-  Character, GameError, amount, cooldown, giveItem, onlineCharacters, periodStamps, pick, season, spendStones, takeItem, text, uuid, withMyCharacter,
+  Character, GameError, amount, cooldown, giveItem, myCharacterId, onlineCharacters, periodStamps, pick, season, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter,
 } from './character.js';
 
 export const extrasRouter: Router = Router();
@@ -249,25 +249,97 @@ extrasRouter.post('/cultivation/bridge', async (req, res) => {
   }));
 });
 
-// Friends, mail, leaderboard
-const characterExists = async (name: string) => {
-  if (!(await pool.query('select id from characters where name=$1', [name])).rows[0]) throw new GameError(`Không có nhân vật tên ${name}`, 404);
-};
-extrasRouter.post('/friends/add', async (req, res) => {
+async function characterIdByName(name: string): Promise<string> {
+  const { rows } = await pool.query('select id from characters where name=$1', [name]);
+  if (!rows[0]) throw new GameError(`Không có nhân vật tên ${name}`, 404);
+  return rows[0].id;
+}
+
+// Friends
+extrasRouter.get('/friends', async (req, res) => {
+  const id = await myCharacterId((req as any).userId);
+  // Read saved names and relationships in the same snapshot, including an empty list.
+  const { rows } = await pool.query(`select state->'friends' as saved, array(
+    select json_build_object('id', c.id, 'name', c.name, 'accepted', f.accepted, 'sent', f.sender_id=$1)
+    from friendships f join characters c on c.id=case when f.sender_id=$1 then f.receiver_id else f.sender_id end
+    where f.sender_id=$1 or f.receiver_id=$1 order by c.name
+  ) as relations from characters where id=$1`, [id]);
+  const friends: { name: string; online: boolean }[] = [];
+  const incoming: string[] = [], outgoing: string[] = [];
+  for (const other of rows[0].relations) {
+    if (other.accepted) friends.push({ name: other.name, online: onlineCharacters.has(other.id) });
+    else (other.sent ? outgoing : incoming).push(other.name);
+  }
+  friends.sort((a, b) => Number(b.online) - Number(a.online));
+  res.json({ friends, incoming, outgoing, saved: rows[0].saved ?? [] });
+});
+
+function forgetName(c: Character, name: string) {
+  if (!c.state.friends.includes(name)) return false;
+  c.state.friends = c.state.friends.filter((saved: string) => saved !== name);
+  return true;
+}
+
+extrasRouter.post('/friends/forget', async (req, res) => {
   const name = text(req.body?.name, 'Tên', 24);
-  await characterExists(name);
   res.json(await withMyCharacter(req, (c) => {
-    if (name === c.name) throw new GameError('Không thể tự kết bạn');
-    if (c.state.friends.length >= 50) throw new GameError('Danh sách bạn đã đầy (50)');
-    if (!c.state.friends.includes(name)) c.state.friends.push(name);
-    return { friends: c.state.friends };
+    forgetName(c, name);
+    return {};
   }));
 });
+
+for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
+  extrasRouter.post(`/friends/${action}`, async (req, res) => {
+    const name = text(req.body?.name, 'Tên', 24);
+    const me = await myCharacterId((req as any).userId);
+    const other = await characterIdByName(name);
+    if (me === other) throw new GameError('Không thể tự kết bạn');
+
+    // Both character locks serialize changes to the pair and to either player's count.
+    const refresh = new Set(action === 'accept' || action === 'remove' ? [me, other] : []);
+    const result = await withCharacters([me, other], async (chars, client) => {
+      const { rows } = await client.query(`select sender_id, receiver_id, accepted from friendships
+        where (sender_id=$1 and receiver_id=$2) or (sender_id=$2 and receiver_id=$1)`, [me, other]);
+      const pair = rows[0];
+      if (action === 'add') {
+        if (pair?.accepted) throw new GameError('Hai người đã là bạn', 409);
+        if (pair?.sender_id === me) throw new GameError('Đã gửi lời mời kết bạn', 409);
+        if (pair) return { incoming: true };
+      } else if (action === 'remove') {
+        if (!pair?.accepted) throw new GameError('Hai người chưa là bạn', 409);
+      } else if (!pair || pair.accepted || pair.sender_id !== (action === 'cancel' ? me : other)) {
+        throw new GameError('Không có lời mời phù hợp', 409);
+      }
+
+      if (action === 'add' || action === 'accept') {
+        for (const id of [me, other]) {
+          const count = await client.query('select count(*) from friendships where accepted and (sender_id=$1 or receiver_id=$1)', [id]);
+          if (count.rows[0].count >= 50) throw new GameError(`Danh sách bạn của ${chars.get(id)!.name} đã đầy (50)`, 409);
+        }
+        if (action === 'add') {
+          await client.query('insert into friendships(sender_id,receiver_id) values($1,$2)', [me, other]);
+        } else {
+          await client.query('update friendships set accepted=true where sender_id=$1 and receiver_id=$2', [other, me]);
+          // withCharacters already reloads players whose legacy list changed.
+          if (forgetName(chars.get(me)!, name)) refresh.delete(me);
+          if (forgetName(chars.get(other)!, chars.get(me)!.name)) refresh.delete(other);
+        }
+      } else {
+        await client.query('delete from friendships where sender_id=$1 and receiver_id=$2', [pair.sender_id, pair.receiver_id]);
+      }
+      return {};
+    });
+    await Promise.all([...refresh].map(id => onlineCharacters.get(id)?.reload()));
+    res.json(result);
+  });
+}
+
+// Mail, leaderboard
 extrasRouter.post('/mail/send', async (req, res) => {
   const stones = amount(req.body?.stones ?? 0, 0);
   const to = text(req.body?.to, 'Tên người nhận', 24);
   const body = text(req.body?.body ?? '', 'Nội dung', 200, stones ? 0 : 1);
-  await characterExists(to);
+  await characterIdByName(to);
   res.status(201).json(await withMyCharacter(req, async (c, client) => {
     if (to === c.name) throw new GameError('Không thể tự gửi thư cho mình');
     // The locked character row makes this per-day total safe against parallel sends.

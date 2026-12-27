@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import { Client, type Room } from '@colyseus/sdk';
 import { boot, waitFor } from './helpers.ts';
 
-const { player, ws, close } = await boot();
+const { player, ws, close, pool } = await boot();
 after(close);
 
 interface Message { channel: string; from: string; text: string; to?: string; guildId?: string }
@@ -38,6 +38,7 @@ test('chat routes across rooms, follows live membership and never broadcasts rej
     assert.equal((await sender.post('/api/extras/friends/add', { name: target.name })).status, 200);
   }
 
+  assert.equal((await b.post('/api/extras/friends/accept', { name: a.name })).status, 200);
   alice.room.send('chat', 'hello');
   for (const recipient of [alice, bob, carol]) assert.equal((await recipient.receive('hello')).channel, 'world');
 
@@ -140,16 +141,39 @@ test('guild and private contacts precede the first message even when the REST re
   const joined = await duringReload(() => b.post('/api/social/guild/join', { id: guild.id }),
     { channel: 'guild', guildId: guild.id, text: 'welcome' });
   assert.equal(joined?.guildId, guild.id);
-  const added = await duringReload(() => b.post('/api/extras/friends/add', { name: a.name }),
+  const added = await duringReload(() => b.post('/api/extras/friends/accept', { name: a.name }),
     { channel: 'friend', to: b.name, text: 'hello friend' });
   assert.deepEqual(added?.friends, [a.name]);
   const c = await player();
   await c.post('/api/extras/friends/add', { name: b.name });
   const carol = listen(await new Client(ws).create('world', { token: c.token }));
-  const echoed = await duringReload(() => b.post('/api/extras/friends/add', { name: c.name }),
+  const echoed = await duringReload(() => b.post('/api/extras/friends/accept', { name: c.name }),
     { channel: 'friend', to: c.name, text: 'first outgoing' }, bob);
   await carol.receive('first outgoing');
   assert.deepEqual(echoed?.friends, [a.name, c.name]);
   assert.equal(deliveries.length, 3);
   await Promise.all([alice.room.leave(), bob.leave(), carol.room.leave()]);
+});
+
+test('saved names do not grant private chat and removing a friend revokes it', async () => {
+  const a = await player(), b = await player();
+  for (const [owner, peer] of [[a, b], [b, a]]) {
+    await pool.query("update characters set state=jsonb_set(state,'{friends}',$1::jsonb) where name=$2",
+      [JSON.stringify([peer.name]), owner.name]);
+  }
+  const alice = listen(await new Client(ws).create('world', { token: a.token }));
+  const bob = listen(await new Client(ws).create('world', { token: b.token }));
+  const message = { channel: 'friend', to: b.name };
+  try {
+    assert.match(await alice.reject({ ...message, text: 'saved only' }), /thêm nhau/i);
+    assert.equal((await a.post('/api/extras/friends/add', { name: b.name })).status, 200);
+    assert.equal((await b.post('/api/extras/friends/accept', { name: a.name })).status, 200);
+    alice.room.send('chat', { ...message, text: 'accepted' });
+    await bob.receive('accepted');
+    assert.equal((await b.post('/api/extras/friends/remove', { name: a.name })).status, 200);
+    assert.match(await alice.reject({ ...message, text: 'removed' }), /thêm nhau/i);
+    assert.deepEqual(bob.texts(), ['accepted']);
+  } finally {
+    await Promise.all([alice.room.leave(), bob.room.leave()]);
+  }
 });

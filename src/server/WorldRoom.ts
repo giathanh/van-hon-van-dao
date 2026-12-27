@@ -8,7 +8,7 @@ import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
 import { lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
-import { chatGuests, readChat, routeChat } from './chat.js';
+import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
@@ -541,12 +541,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // Nạp lại số liệu từ DB sau khi API đổi nhân vật. Phần room kiếm được mà chưa lưu (chênh với
   // savedBase) được cộng thêm để không mất công đánh quái.
   private async loadSocial(characterId: string, guildId?: string | null) {
-    const [guildRes, partyRes] = await Promise.all([
+    const [guildRes, partyRes, friends] = await Promise.all([
       guildId ? pool.query('select level from guilds where id=$1', [guildId]) : Promise.resolve({ rows: [] }),
       pool.query('select party_id from party_members where character_id=$1', [characterId]),
+      friendNames(characterId),
     ]);
     return {
-      guildLevel: Number(guildRes.rows[0]?.level) || 0,
+      friends, guildLevel: Number(guildRes.rows[0]?.level) || 0,
       partyId: String(partyRes.rows[0]?.party_id || ''),
     };
   }
@@ -563,11 +564,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.savedBase.set(sessionId, { spiritStones: c.spirit_stones, cultivation: c.cultivation });
         this.adoptRealm(p, c);
         const state = withDefaults(c).state;
-        p.friends = state.friends; p.guildId = state.guildId ?? null;
+        Object.assign(p, await this.loadSocial(characterId, state.guildId));
+        p.guildId = state.guildId ?? null;
         const client = this.clients.getById(sessionId);
         if (client) this.sendContacts(client, p);
-        const social = await this.loadSocial(characterId, state.guildId);
-        p.guildLevel = social.guildLevel; p.partyId = social.partyId;
         this.applyStats(p, state);
         this.levelUp(sessionId, p);
         this.clients.getById(sessionId)?.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, realm: p.realm, layer: p.layer, synced: true });
@@ -638,13 +638,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       const c = withDefaults((await pool.query('select * from characters where id=$1', [characterId])).rows[0]);
       Object.assign(p, {
-        friends: c.state.friends, guildId: c.state.guildId ?? null,
+        guildId: c.state.guildId ?? null,
         name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
         cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, honor: c.state.honor || 0,
         artifact: c.state.artifact || p.artifact,
       });
-      const social = await this.loadSocial(characterId, c.state.guildId);
-      p.guildLevel = social.guildLevel; p.partyId = social.partyId;
+      Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
       this.applyStats(p, c.state); p.hp = p.maxHp; p.mp = p.maxMp;
       let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
       talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
