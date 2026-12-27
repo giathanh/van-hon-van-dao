@@ -83,3 +83,7 @@ create unique index if not exists idx_friendships_pair
   on friendships(least(sender_id, receiver_id), greatest(sender_id, receiver_id));
 create index if not exists idx_friendships_sender on friendships(sender_id);
 create index if not exists idx_friendships_receiver on friendships(receiver_id);
+
+-- Self-service account deletion: the account is removed once this moment has passed, unless it is cleared first.
+alter table users add column if not exists delete_after timestamptz;
+create index if not exists idx_users_delete_after on users(delete_after) where delete_after is not null;

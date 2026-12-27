@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { APPEARANCE, PARTS, appearanceOf, isChoice, type Part } from './appearance.js';
 import { pool } from './db.js';
+import { DELETION_GRACE_DAYS, purgeAccount } from './account-deletion.js';
 import { GameError, text, tx } from './character.js';
 
 const SECRET = loadSecret();
@@ -84,10 +85,14 @@ authRouter.post('/login', async (req, res) => {
   const key = `login|${req.ip}|${email}`;
   limit(`login|${req.ip}`, 100, WINDOW);
   limit(key, 10, WINDOW);
-  const u = (await pool.query('select id,email,is_guest,password_hash from users where email=$1', [email])).rows[0];
+  const u = (await pool.query('select id,email,is_guest,password_hash,delete_after from users where email=$1', [email])).rows[0];
   // Hash even for unknown emails so response time does not reveal which ones exist.
   const ok = await verifyPassword(password, u?.password_hash ?? DUMMY_HASH);
   if (!u?.password_hash || !ok) throw new GameError('Email hoặc mật khẩu không đúng', 401);
+  if (u.delete_after && u.delete_after <= new Date()) { // the sweep has not reached it yet
+    await purgeAccount(u.id).catch((e) => console.error('[account] deletion failed, will retry:', u.id, e));
+    throw new GameError('Email hoặc mật khẩu không đúng', 401);
+  }
   attempts.delete(key);
   res.json({ token: signToken(u.id), user: { id: u.id, email: u.email, is_guest: u.is_guest } });
 });
@@ -102,6 +107,30 @@ authRouter.post('/upgrade', authMiddleware, async (req, res) => {
     [email, await hashPassword(password), (req as any).userId]).catch(conflict('Email đã được đăng ký'));
   if (!r.rows[0]) throw new GameError('Chỉ tài khoản khách mới nâng cấp được', 403);
   res.json({ user: r.rows[0] });
+});
+
+// Asking only schedules the deletion, so the player can still sign in and take it back.
+authRouter.post('/delete-account', authMiddleware, async (req, res) => {
+  const userId = (req as any).userId;
+  limit(`delete|${userId}`, 10, WINDOW);
+  const u = (await pool.query('select is_guest,password_hash from users where id=$1', [userId])).rows[0];
+  if (!u) throw new GameError('Tài khoản không tồn tại', 401);
+  if (!u.is_guest) {
+    const password = String(req.body?.password ?? '').slice(0, 128);
+    if (!(await verifyPassword(password, u.password_hash ?? DUMMY_HASH))) throw new GameError('Mật khẩu không đúng', 403);
+  } else { // a guest has no password: typing the character's name stands in for it
+    const c = (await pool.query('select name from characters where user_id=$1', [userId])).rows[0];
+    if (c && String(req.body?.name ?? '').normalize('NFC').trim() !== c.name) throw new GameError('Tên nhân vật không khớp', 403);
+  }
+  // Asking again keeps the first date.
+  const r = await pool.query(`update users set delete_after=coalesce(delete_after, now() + make_interval(days => $2))
+    where id=$1 returning delete_after`, [userId, DELETION_GRACE_DAYS]);
+  res.json({ deleteAt: r.rows[0].delete_after });
+});
+authRouter.post('/delete-account/cancel', authMiddleware, async (req, res) => {
+  const r = await pool.query('update users set delete_after=null where id=$1 and delete_after > now() returning id', [(req as any).userId]);
+  if (!r.rows[0]) throw new GameError('Không có yêu cầu xóa nào để hủy');
+  res.json({ ok: true });
 });
 
 const WEAPONS = ['Kiếm', 'Đao', 'Thương', 'Trượng', 'Quyền', 'Cung', 'Quạt', 'Bút'];
@@ -134,6 +163,7 @@ authRouter.get('/character', authMiddleware, async (req, res) => {
   const userId = (req as any).userId;
   const r = await pool.query('select * from characters where user_id=$1 order by created_at limit 1', [userId]);
   if (r.rows[0]) r.rows[0].state.appearance = appearanceOf(r.rows[0].state.appearance); // made before there was a choice
-  const u = await pool.query('select is_guest,email from users where id=$1', [userId]);
-  res.json({ character: r.rows[0] ?? null, guest: u.rows[0]?.is_guest ?? true, email: u.rows[0]?.email ?? null });
+  const u = (await pool.query('select is_guest,email,delete_after from users where id=$1', [userId])).rows[0];
+  if (!u) throw new GameError('Tài khoản không tồn tại', 401); // deleted: the token outlives it
+  res.json({ character: r.rows[0] ?? null, guest: u.is_guest, email: u.email, deleteAt: u.delete_after });
 });

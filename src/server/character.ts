@@ -32,6 +32,8 @@ export const onlineCharacters = new Map<string, {
   reload(): Promise<void>;
   heal(): void;
   isFull(): boolean;
+  /** Drops the session without saving: the character no longer exists. */
+  remove(reason: string): void;
 }>();
 
 export async function tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -140,6 +142,9 @@ export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, C
   for (const id of changed) await onlineCharacters.get(id)?.reload();
   return out;
 }
+
+/** Seller receives 95%; the 5% tax leaves the economy. */
+export const afterTax = (price: number) => Math.floor(price * 0.95);
 
 export function amount(value: unknown, min = 1): number {
   if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > 1_000_000_000) {

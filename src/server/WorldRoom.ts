@@ -703,6 +703,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
+        remove: (reason) => this.removeCharacter(sessionId, reason),
       });
       });
     } else {
@@ -711,6 +712,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       chatGuests.add(client);
     }
     this.sendContacts(client, p);
+  }
+  /** The character was deleted: drop it without saving. onLeave clears what is left of the session. */
+  private removeCharacter(sessionId: string, reason: string) {
+    const characterId = this.characterIds.get(sessionId); if (!characterId) return;
+    const p = this.state.players.get(sessionId);
+    if (p?.map.startsWith('bicanh:')) this.clearDungeon(sessionId, p.map);
+    this.state.players.delete(sessionId);
+    this.characterIds.delete(sessionId);
+    this.sessionByCharacter.delete(characterId);
+    onlineCharacters.delete(characterId);
+    try { this.kickClient(sessionId, 4000, reason); } catch { /* đã rớt mạng */ }
   }
   // Rớt mạng (không chủ động rời): lưu ngay nhưng giữ nguyên player trong
   // room suốt grace period để reconnect bằng reconnection token của Colyseus

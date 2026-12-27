@@ -336,8 +336,11 @@ extrasRouter.post('/mail/send', async (req, res) => {
   const stones = amount(req.body?.stones ?? 0, 0);
   const to = text(req.body?.to, 'Tên người nhận', 24);
   const body = text(req.body?.body ?? '', 'Nội dung', 200, stones ? 0 : 1);
-  await characterIdByName(to);
-  res.status(201).json(await withMyCharacter(req, async (c, client) => {
+  const receiver = await characterIdByName(to);
+  const me = await myCharacterId((req as any).userId);
+  // Locking the receiver too: stones cannot be sent to a character being deleted.
+  res.status(201).json(await withCharacters([me, receiver], async (chars, client) => {
+    const c = chars.get(me)!;
     if (to === c.name) throw new GameError('Không thể tự gửi thư cho mình');
     // The locked character row makes this per-day total safe against parallel sends.
     const dayStart = new Date(`${periodStamps().daily}T00:00:00+07:00`);

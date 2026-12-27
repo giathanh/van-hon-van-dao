@@ -52,7 +52,8 @@ socialRouter.post('/guild/join', async (req, res) => {
   const id = uuid(req.body?.id);
   res.json(await withMyCharacter(req, async (c, client) => {
     if (c.state.guildId && c.state.guildId !== id) throw new GameError('Hãy rời bang hiện tại trước');
-    const guild = (await client.query('select * from guilds where id=$1', [id])).rows[0];
+    // The share lock keeps the guild from being closed under a player who is joining it.
+    const guild = (await client.query('select * from guilds where id=$1 for share', [id])).rows[0];
     if (!guild) throw new GameError('Không tìm thấy bang', 404);
     c.state.guildId = id;
     return { guild };
