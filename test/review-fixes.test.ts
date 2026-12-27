@@ -182,6 +182,50 @@ test('review round 2', async (t) => {
   });
 });
 
+test('progress survives a save that fails while the player leaves', async (t) => {
+  await pool.query("create function refuse_save() returns trigger language plpgsql as $$ begin raise exception 'simulated outage'; end $$");
+  const outage = (name: string) => pool.query(`create trigger outage before update on characters for each row when (old.name = '${name}') execute function refuse_save()`);
+  const recover = () => pool.query('drop trigger outage on characters');
+  /** Kills mob-0 in a room of its own (the third kill also drops a Thú Cốt), then leaves while the database refuses the save. */
+  async function leaveDuringOutage() {
+    const hero = await player({ realm: 'Không Kiếp', x: 569, y: 817, spirit_stones: 50, cultivation: 0 }, { stats: { kills: 2, herbs: 0 } });
+    const room = await new Client(ws).create('world', { token: hero.token });
+    const gains: any[] = [];
+    room.onMessage('*', () => {}); room.onMessage('gain', (m) => gains.push(m));
+    await waitFor(() => room.state?.players?.get(room.sessionId), 'join');
+    await outage(hero.name);
+    room.send('skill', 'normal');
+    await waitFor(() => gains.length, 'mob-0 killed');
+    await room.leave();
+    assert.deepEqual(await saved(hero), [50, 0, 2, 0], 'nothing was written during the outage');
+    return hero;
+  }
+  const saved = async (hero: Awaited<ReturnType<typeof player>>) => {
+    const c = await hero.me();
+    return [c.spirit_stones, c.cultivation, c.state.stats.kills, c.state.inventory?.['Thú Cốt'] ?? 0];
+  };
+  const earned = [58, 35, 3, 1];
+
+  await t.test('coming back waits for the unsaved part and counts it once', async () => {
+    const hero = await leaveDuringOutage();
+    await assert.rejects(new Client(ws).create('world', { token: hero.token }), /Chưa lưu xong tiến độ/);
+    await recover();
+    const back = await enter(hero.token);
+    assert.deepEqual([back.self().spiritStones, back.self().cultivation], [58, 35]);
+    assert.deepEqual(await saved(hero), earned);
+    await back.room.leave();
+    await sleep(1000); // a background retry must find nothing left to write
+    assert.deepEqual(await saved(hero), earned);
+  });
+
+  await t.test('the server saves it by itself when the player stays away', async () => {
+    const hero = await leaveDuringOutage();
+    await recover();
+    await waitFor(async () => (await saved(hero))[0] !== 50, 'background save');
+    assert.deepEqual(await saved(hero), earned);
+  });
+});
+
 test('village layout migration relocates only legacy villagers and only once', async () => {
   const { ensureSchema } = await import('../dist-server/db.js');
   const { VILLAGE_SPAWN } = await import('../dist-server/map-size.js');

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { containsBannedWord, maskBannedWords } from './text-filter.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client } from '@colyseus/core';
@@ -108,6 +109,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // savePlayer chỉ cộng phần chênh (delta) phía room vào DB nên API tiêu/nhận
   // Linh Thạch ngoài room không bị room ghi đè, và ngược lại.
   private savedBase = new Map<string, { spiritStones: number; cultivation: number }>();
+  // Last save of characters that left while the database was failing, by character id. Static because
+  // the room may be disposed before the write succeeds.
+  // shortcut: memory only, lost if the server stops before the database is back; write it to disk if that ever happens.
+  private static readonly unsaved = new Map<string, () => Promise<void>>();
+  /** Call with the character lock held, so a join reads the row only after these gains are in it. */
+  private async writeUnsaved(characterId: string) {
+    await WorldRoom.unsaved.get(characterId)?.().catch((e) => { if (!(e instanceof GameError)) throw e; }); // GameError: the character is gone
+    WorldRoom.unsaved.delete(characterId);
+  }
+  private async retryUnsaved(characterId: string) {
+    for (let wait = 250; WorldRoom.unsaved.has(characterId); wait = Math.min(wait * 2, 30_000)) {
+      await sleep(wait);
+      await withCharacterLock(characterId, () => this.writeUnsaved(characterId))
+        .catch((e) => { countSaveError(); console.error('[room] save after leaving failed, will retry:', characterId, e); });
+    }
+  }
   // Một message hỏng không được làm sập room của cả server.
   onUncaughtException(err: Error, method: string) {
     // Colyseus wraps join failures with the client's token and connection details.
@@ -570,7 +587,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   // Lưu nhân vật xuống DB với hàng đã khóa: Linh Thạch/tu vi cộng phần chênh so với savedBase,
   // state được trộn vào bản mới nhất, không bao giờ ghi realm.
-  async savePlayer(sessionId: string) {
+  // leaving: there is no later save, so a failed write moves to `unsaved` instead of staying in the room.
+  async savePlayer(sessionId: string, leaving = false) {
     const characterId = this.characterIds.get(sessionId);
     if (!characterId || !this.state.players.has(sessionId)) return;
     await withCharacterLock(characterId, async () => {
@@ -583,26 +601,29 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN } : p;
       const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
       const position = [at.map, Math.round(at.x), Math.round(at.y)];
-      try {
-        await tx(async (client) => {
-          const c = (await lockCharacters(client, [characterId])).get(characterId)!;
-          this.adoptRealm(p, c);
-          c.state.stats.kills = Math.max(c.state.stats.kills, kills);
-          c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
-          c.state.artifact = artifact;
-          c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
-          for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
-          await client.query(
-            `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8`,
-            [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
-        });
-        // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
-        for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
-        this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
-      } catch (e) {
+      const write = () => tx(async (client) => {
+        const c = (await lockCharacters(client, [characterId])).get(characterId)!;
+        this.adoptRealm(p, c);
+        c.state.stats.kills = Math.max(c.state.stats.kills, kills);
+        c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
+        c.state.artifact = artifact;
+        c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
+        for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
+        await client.query(
+          `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8`,
+          [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
+      });
+      try { await write(); } catch (e) {
         countSaveError();
-        console.error('[room] save failed, will retry:', characterId, e); // giữ savedBase, lần sau cộng dồn
+        console.error('[room] save failed, will retry:', characterId, e);
+        if (!leaving) return; // giữ savedBase, lần sau cộng dồn
+        WorldRoom.unsaved.set(characterId, write);
+        void this.retryUnsaved(characterId);
       }
+      // Written, or owned by `unsaved`: either way the room must not count these gains again.
+      // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
+      for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
+      this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
     });
   }
   async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
@@ -629,6 +650,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
         throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
       }
+      await this.writeUnsaved(characterId).catch((e) => {
+        console.error('[room] join refused, earlier progress not saved yet:', characterId, e);
+        throw new Error('Chưa lưu xong tiến độ của lần chơi trước. Hãy thử lại sau giây lát.');
+      });
       const c = withDefaults((await pool.query('select * from characters where id=$1', [characterId])).rows[0]);
       Object.assign(p, {
         guildId: c.state.guildId ?? null,
@@ -750,7 +775,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     chatGuests.delete(client);
     const sessionId = client.sessionId;
     const characterId = this.characterIds.get(sessionId);
-    await this.savePlayer(sessionId);
+    await this.savePlayer(sessionId, true);
     const left = this.state.players.get(sessionId);
     if (left?.map.startsWith('bicanh:')) this.clearDungeon(sessionId, left.map);
     this.state.players.delete(sessionId);
