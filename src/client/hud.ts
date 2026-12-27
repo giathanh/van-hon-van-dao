@@ -1,3 +1,4 @@
+import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, realmProgress } from '../server/rules';
@@ -62,31 +63,23 @@ export function mountHud(run: (action: string) => void) {
   hud.addEventListener('click', e => { const b = press(e); if (b && (!instant(b) || e.detail === 0)) use(b); });
 
   // The chat button keeps its place in both states. A hidden chat still receives lines, so the button says when one arrived.
-  const chat = $('chat'), chatBtn = $('chattoggle'), chatDot = $('chatdot'), chatLog = $('chatlog'), emoBox = $('emo');
-  let chatOpen = true, unread = false;
-  // Reading window.localStorage itself throws where storage is blocked, before chat-state's own guard runs.
+  const chat = $('chat'), chatBtn = $('chattoggle'), emoBox = $('emo');
+  const channels = mountChat();
+  let chatOpen = true;
   const store = () => { try { return localStorage; } catch { return undefined; } };
-  const paintChat = () => {
-    chat.hidden = !chatOpen; chatDot.hidden = !unread;
-    chatBtn.setAttribute('aria-expanded', String(chatOpen));
-    chatBtn.setAttribute('aria-label', unread ? 'Khung chat, có tin mới' : 'Khung chat');
-  };
   const setChat = (open: boolean, save = true) => {
     chatOpen = open;
-    if (open) { unread = false; } else {
+    if (!open) {
       // Closing the picker and dropping the focus lets W A S D and the skill keys work at once. The typed text stays in the box.
       if (emoBox.matches(':popover-open')) emoBox.hidePopover();
       if (chat.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     }
-    paintChat();
-    if (open) chatLog.scrollTop = chatLog.scrollHeight;
+    chat.hidden = !open;
+    chatBtn.setAttribute('aria-expanded', String(open));
+    channels.toggle(open);
     if (save) saveChatOpen(store(), open);
   };
   chatBtn.addEventListener('click', () => setChat(!chatOpen));
-  new MutationObserver(list => {
-    // Lines logged on the login screen (weather) belong to no session, so they never raise the dot.
-    if (!hud.hidden && !chatOpen && !unread && list.some(r => r.addedNodes.length)) { unread = true; paintChat(); }
-  }).observe(chatLog, { childList: true });
   setChat(loadChatOpen(store()), false);
 
   const tablet = (action: string, key: string, name: string, big = false) => {
@@ -182,6 +175,7 @@ export function mountHud(run: (action: string) => void) {
   const realmText = (me: any) => me.realm === REALMS[0] ? `${me.realm}, tầng ${me.layer}` : me.realm;
 
   return {
+    channels,
     show() { hud.hidden = false; },
     /** Back to the state before the first player, for the login screen. */
     reset() {
@@ -190,8 +184,7 @@ export function mountHud(run: (action: string) => void) {
       quest = undefined; news(false);
       stopCooldowns();
       weapon = ''; beads = -1; // the next update() redraws both, which also drops running cooldowns
-      $('chatlog').replaceChildren(); ($('chatinput') as HTMLInputElement).value = '';
-      unread = false; paintChat();
+      channels.reset();
     },
     update(me: any) {
       now = me;

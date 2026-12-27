@@ -129,3 +129,10 @@ test('in small windows the four lines of the character frame end above the boss 
   assert.match(small, /\.than\{padding-block:4px 6px\}\.do\{height:13px;margin-top:3px;line-height:13px\}\.lt\{margin-top:2px;line-height:1\.15\}/);
   assert.match(small, /\.boss\{top:104px/);
 });
+
+test('private chat keeps the selected name outside the clipped native selector while typing', () => {
+  const chat = source('chat.ts'), css = source('hud.css');
+  assert.match(chat, /element\('chat-name'\)\.textContent = recipient\.hidden \? '' : friend\.value/);
+  assert.match(css, /#chat-name\{[^}]*overflow-wrap:anywhere/);
+  assert.match(css, /#chat-friend\{[^}]*width:100%;height:100%/);
+});

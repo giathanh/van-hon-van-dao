@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAT_KEY, loadChatOpen, readChatOpen, saveChatOpen } from '../src/client/chat-state.ts';
+import { Conversations, CHAT_KEY, loadChatOpen, readChatOpen, saveChatOpen } from '../src/client/chat-state.ts';
 
 const memory = (data: Record<string, string> = {}) => ({ getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = String(v); }, data });
 
@@ -31,4 +31,28 @@ test('chat state: blocked storage never throws', () => {
   assert.doesNotThrow(() => saveChatOpen(blocked, false));
   assert.equal(loadChatOpen(undefined), true);
   assert.doesNotThrow(() => saveChatOpen(undefined, false));
+});
+
+test('drafts, unread markers and history belong to their conversation and character', () => {
+  const chat = new Conversations<number>();
+  assert.equal(chat.select('friend:An', 'public'), '');
+  assert.equal(chat.select('friend:Chi', 'private'), '');
+  chat.append('friend:An', 1, true);
+  chat.append('guild', 2, true);
+  chat.append('friend:Chi', 3, false);
+  chat.read();
+  assert.deepEqual([...chat.unread], ['friend:An', 'guild']);
+  assert.equal(chat.select('friend:An', ''), 'private');
+  chat.read();
+  assert.deepEqual([...chat.unread], ['guild']);
+  chat.select('guild', '');
+  assert.equal(chat.select('world', 'old guild'), 'public');
+  chat.clearGuild();
+  assert.equal(chat.lines.has('guild'), false);
+  assert.equal(chat.select('guild', ''), '');
+  assert.equal(chat.unread.size, 0);
+  for (let i = 0; i < 70; i++) chat.append('world', i, true);
+  assert.equal(chat.lines.get('world')?.length, 60);
+  chat.reset();
+  assert.deepEqual(chat, new Conversations<number>());
 });
