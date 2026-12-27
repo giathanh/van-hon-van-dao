@@ -45,7 +45,7 @@ const MENU_ART = import.meta.glob<string>('./menu/*.webp', { eager: true, query:
 const MENU_ICONS: Record<string, string> = { 'Hằng ngày': 'hang-ngay', 'Động phủ': 'dong-phu', 'Nông trại': 'nong-trai', 'Đạo Ảnh': 'dao-anh', 'Thời trang': 'thoi-trang', 'Thú cưỡi': 'thu-cuoi', 'Chợ': 'cho', 'Cửa hàng': 'cua-hang',
   'Thư & bạn': 'thu-ban', 'Tông & bang': 'tong-bang', 'Xếp hạng': 'xep-hang', 'Treo máy': 'treo-may', 'Phím tắt': 'phim-tat', 'Tài khoản': 'tai-khoan' };
 
-const auth = () => (window as any).__auth as { token?: string } | undefined;
+const auth = () => (window as any).__auth as { token?: string; sessionId?: string } | undefined;
 /** Receives the outcome of an action: what was pressed, what came of it, and whether it worked. */
 export type Report = (label: string, text: string, ok: boolean) => void;
 /** Who asked for an action and where the outcome goes. */
@@ -163,12 +163,13 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
     ];
   },
   'Tu luyện': async () => {
-    const c = await me();
+    const odds = await get('/progression/tribulation'), c = await me(); // in this order: the first call saves the room's progress, the second reads the save
+    const risk = odds && ` Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
     return [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${risk ?? ''}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
       { head: 'Rèn luyện' },
       { title: 'Cổ Thần thể', icon: 'item4-6', text: 'Mỗi lần luyện cần 2 Thú Cốt.', meters: [['Sao', c.state.bodyStar || 0, 9]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body' }] },
       { title: 'Cầu Đạp Thiên', icon: 'ui4-3', meters: [['Cầu', c.state.bridge || 0, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge' }] },
@@ -390,7 +391,10 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
       { form: 'Gắn email', path: '/auth/upgrade', submit: 'Gắn email', fields: [
         { name: 'email', label: 'Email', type: 'email' }, { name: 'password', label: 'Mật khẩu (từ 8 ký tự)', type: 'password' }] },
       leave,
-    ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), text: `${email}. Đăng nhập được trên thiết bị khác.` }, leave];
+    ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), text: `${email}. Đăng nhập được trên thiết bị khác.` },
+      { form: 'Đổi mật khẩu', path: '/auth/password', submit: 'Đổi mật khẩu', fields: [
+        { name: 'oldPassword', label: 'Mật khẩu cũ', type: 'password' }, { name: 'password', label: 'Mật khẩu mới', type: 'password' }] },
+      leave];
   },
 };
 
@@ -415,8 +419,10 @@ export function summarize(data: any): string {
 export async function runAction(label: string, path: string, body: Record<string, unknown>, report: Report = logReport): Promise<boolean> {
   const token = auth()?.token;
   try {
-    const data = await call('POST', path, body);
+    // The server signs out every other place; this names the one to keep.
+    const data = await call('POST', path, path === '/auth/password' ? { ...body, sessionId: auth()?.sessionId } : body);
     if (token !== auth()?.token) return false; // logged out or switched account while the request was in flight
+    if (path === '/auth/password') window.dispatchEvent(new CustomEvent('cuutieu-token', { detail: data.token }));
     report(label, summarize(data), true);
     window.dispatchEvent(new CustomEvent('cuutieu-api-success', { detail: { path: '/api' + path, body, data } }));
     return true;
@@ -486,12 +492,12 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     const restore = keepFocus(list); // taken before the button turns itself off and drops the focus
     button.disabled = true; waiting(label);
     // Concurrent actions can redraw the same view while this request is pending.
-    const view = viewId, token = auth()?.token;
+    const view = viewId, who = auth(); // one object per login: a password change swaps only the token inside it
     const ok = await runAction(label, path, body, (...args) => {
       if (view === viewId && !root.hidden) report(...args);
       else logReport(...args);
     });
-    if (token !== auth()?.token) return;
+    if (who !== auth()) return;
     // A conflict can mean the other player already changed the relationship.
     // A reopened friends tab may also have loaded before this request committed.
     const friendAction = path.startsWith('/extras/friends/') && current === 'Thư & bạn' && !root.hidden;
@@ -579,7 +585,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         if (touch && result[2] && (action === 'interact' || action === 'char')) root.hidden = true;
       } });
     }
-    box.append(el('p', touch ? 'Chạm vào từng dòng để dùng. Kéo cần tròn bên trái để đi.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
+    box.append(el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
     return box;
   };
   const chip = (a: Action, subject: string) => {
@@ -750,7 +756,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     more.append(b);
   }
   // Kills, herbs and Linh Thạch count up while the panel is open (redrawing the fitting room would make it flicker), and a disabled button cannot be pressed to find out.
-  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Nhiệm vụ' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
+  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Nhiệm vụ' || current === 'Tu luyện' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   document.getElementById('sysclose')!.onclick = () => { root.hidden = true; };
   return {

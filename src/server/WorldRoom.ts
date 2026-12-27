@@ -9,7 +9,7 @@ import { DUNGEON, MAPS, PORTALS, NPCS, MONSTERS } from './world.js';
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
-import { lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
+import { lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withDefaults } from './character.js';
 import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
@@ -87,7 +87,7 @@ export class WorldState extends Schema {
 export class WorldRoom extends Room<{ state: WorldState }> {
   maxClients = 200;
   // Trạng thái phía server (không đồng bộ xuống client), khóa theo sessionId
-  // trừ sessionByCharacter/characterLocks khóa theo characterId.
+  // trừ sessionByCharacter khóa theo characterId.
   private characterIds = new Map<string, string>(); // sessionId -> characterId
   private sessionByCharacter = new Map<string, string>(); // characterId -> sessionId đang giữ nhân vật
   private cooldowns = new Map<string, number>(); // sessionId+skill -> mốc dùng chiêu gần nhất
@@ -95,6 +95,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private chatTimes = new Map<string, number[]>(); // sessionId -> các mốc gửi chat trong cửa sổ rate-limit
   private syncTimes = new Map<string, number>(); // sessionId -> mốc syncState gần nhất (chống spam DB)
   private disconnectedAt = new Map<string, number>(); // sessionId đang trong grace period reconnect
+  private revoked = new Set<string>(); // sessionId signed in with a password that has since changed
   private dungeonReturn = new Map<string, { map: string; x: number; y: number }>(); // sessionId -> chỗ đứng trước khi vào bí cảnh
   private dungeonClaimed = new Set<string>(); // sessionId đã mở rương bí cảnh lượt này
   private pvpRewardAt = new Map<string, number>(); // 'người thắng|người thua' -> mốc được thưởng lại
@@ -107,18 +108,6 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // savePlayer chỉ cộng phần chênh (delta) phía room vào DB nên API tiêu/nhận
   // Linh Thạch ngoài room không bị room ghi đè, và ngược lại.
   private savedBase = new Map<string, { spiritStones: number; cultivation: number }>();
-  // The lock must span all rooms, just like onlineCharacters. Two joins can race across rooms.
-  private static readonly characterLocks = new Map<string, Promise<void>>();
-  private withCharacterLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {
-    const prev = WorldRoom.characterLocks.get(characterId) ?? Promise.resolve();
-    const run = prev.then(fn, fn);
-    const stored = run.then(() => undefined, () => undefined);
-    WorldRoom.characterLocks.set(characterId, stored);
-    void stored.then(() => {
-      if (WorldRoom.characterLocks.get(characterId) === stored) WorldRoom.characterLocks.delete(characterId);
-    });
-    return run;
-  }
   // Last save of characters that left while the database was failing, by character id. Static because
   // the room may be disposed before the write succeeds.
   // shortcut: memory only, lost if the server stops before the database is back; write it to disk if that ever happens.
@@ -131,7 +120,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private async retryUnsaved(characterId: string) {
     for (let wait = 250; WorldRoom.unsaved.has(characterId); wait = Math.min(wait * 2, 30_000)) {
       await sleep(wait);
-      await this.withCharacterLock(characterId, () => this.writeUnsaved(characterId))
+      await withCharacterLock(characterId, () => this.writeUnsaved(characterId))
         .catch((e) => { countSaveError(); console.error('[room] save after leaving failed, will retry:', characterId, e); });
     }
   }
@@ -553,7 +542,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private async reloadPlayer(sessionId: string) {
     const characterId = this.characterIds.get(sessionId); if (!characterId) return;
-    await this.withCharacterLock(characterId, async () => {
+    await withCharacterLock(characterId, async () => {
       try {
         const c = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
         const p = this.state.players.get(sessionId);
@@ -589,7 +578,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   async savePlayer(sessionId: string, leaving = false) {
     const characterId = this.characterIds.get(sessionId);
     if (!characterId || !this.state.players.has(sessionId)) return;
-    await this.withCharacterLock(characterId, async () => {
+    await withCharacterLock(characterId, async () => {
       const p = this.state.players.get(sessionId);
       if (!p || this.characterIds.get(sessionId) !== characterId) return; // đã bị session mới tiếp quản
       const base = this.savedBase.get(sessionId) ?? { spiritStones: p.spiritStones, cultivation: p.cultivation };
@@ -633,7 +622,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (options.weapon && Object.hasOwn(SKILLS, options.weapon)) p.weapon = options.weapon;
     let characterId: string | undefined;
     if (options.token) {
-      const userId = verifyToken(options.token);
+      const userId = await verifyToken(options.token);
       if (!userId) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
       // Lỗi DB phải chặn việc vào game: cho vào như khách sẽ làm mất toàn bộ tiến trình của phiên đó.
       characterId = await myCharacterId(userId).catch((e) => { if (e instanceof GameError) return undefined; throw e; });
@@ -641,7 +630,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     let talked = new Set<string>();
     if (characterId) {
       // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
-      await this.withCharacterLock(characterId, async () => {
+      await withCharacterLock(characterId, async () => {
+      // Again inside the lock: the password may have changed since the check above.
+      if (!await verifyToken(options.token!)) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
       if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
         throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
       }
@@ -716,6 +707,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
+        revoke: () => {
+          this.revoked.add(sessionId);
+          // Reaches a connected client only; one that dropped is turned away in onReconnect.
+          this.kickClient(sessionId, 4000, 'Mật khẩu đã đổi, hãy đăng nhập lại');
+        },
       });
       });
     } else {
@@ -742,6 +738,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.disconnectedAt.delete(client.sessionId);
     const p = this.state.players.get(client.sessionId);
     const id = this.characterIds.get(client.sessionId);
+    if (this.revoked.has(client.sessionId)) { client.leave(4000, 'Mật khẩu đã đổi, hãy đăng nhập lại'); return; }
     if (!p || (id && onlineCharacters.get(id)?.sessionId !== client.sessionId)) {
       // Trong lúc chờ, nhân vật đã được session mới join bằng token tiếp quản
       client.send('toast', 'Nhân vật đã đăng nhập ở phiên khác');
@@ -769,6 +766,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.chatTimes.delete(sessionId);
     this.syncTimes.delete(sessionId);
     this.disconnectedAt.delete(sessionId);
+    this.revoked.delete(sessionId);
     this.npcTalked.delete(sessionId);
     this.savedBase.delete(sessionId);
     this.dungeonReturn.delete(sessionId);

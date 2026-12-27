@@ -9,6 +9,7 @@ const { pool, player, get, ws, close } = await boot();
 after(close);
 const rules = await import('../dist-server/farm-rules.js');
 const { NPCS, PORTALS } = await import('../dist-server/world.js');
+const { periodStamps } = await import('../dist-server/character.js');
 const { CROPS, ANIMALS, FARM_PRICES, PLOTS, PENS, PLOT_SIZE, START_PLOTS } = rules;
 const ok = async (promise: any) => { const r = await promise; assert.equal(r.status, 200, JSON.stringify(r)); return r.data; };
 const refused = async (promise: any, status = 400) => { const r = await promise; assert.equal(r.status, status, JSON.stringify(r)); assert.ok(r.data.error); };
@@ -192,6 +193,15 @@ test('farm', async (t) => {
     await ok(a.post('/api/farm/task/milk'));
     assert.equal((await a.me()).spirit_stones, before + rules.MILK_TASK_REWARD);
     await refused(a.post('/api/farm/task/milk'));
+  });
+
+  await t.test('the milking task starts over at midnight in Vietnam, not at 7 in the morning', async () => {
+    const at = (time: string) => Date.parse(`2026-12-24T${time}+07:00`);
+    assert.equal(rules.todayKey(at('00:00:00') - 1), '2026-12-23');
+    for (const time of ['00:00:00', '06:59:59', '07:00:00', '23:59:59']) {
+      assert.equal(rules.todayKey(at(time)), '2026-12-24', time);
+      assert.equal(rules.todayKey(at(time)), periodStamps(at(time)).daily, 'the same day as the other daily quests');
+    }
   });
 
   await t.test('room: each player walks into a farm of their own, and is still there after logging in again', async () => {
