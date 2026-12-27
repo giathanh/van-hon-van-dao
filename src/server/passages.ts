@@ -8,7 +8,7 @@ const FEET = 42;
 
 /** Passages without a gate: walking onto this ground is enough. Corners in map coordinates, by portal id. */
 export const GROUNDS: Record<string, [number, number][]> = {
-  'p-village-farm': [[228, 758], [492, 742], [482, 892], [210, 906]], // the field painted by design/dung-son-thon.py
+  'p-village-farm': [[1560, 2140], [1970, 2120], [1960, 2340], [1550, 2350]], // the field painted by design/dung-son-thon.py
 };
 export const hasGate = (portal: { id: string }) => !Object.hasOwn(GROUNDS, portal.id);
 

@@ -58,3 +58,16 @@ create index if not exists idx_market_open on market_listings(created_at) where 
 create index if not exists idx_auctions_open on auctions(ends_at) where closed_at is null;
 create index if not exists idx_trades_buyer on trades(buyer_name) where status = 'pending';
 create index if not exists idx_party_members_character on party_members(character_id);
+
+-- The former village coordinates now overlap the western hunting ground.
+-- Change defaults and move existing villagers together, once, even on concurrent boots.
+do $$
+begin
+  lock table characters in share row exclusive mode;
+  if exists (select 1 from information_schema.columns
+             where table_schema = current_schema() and table_name = 'characters'
+             and column_name = 'x' and column_default = '800') then
+    update characters set x = 2200, y = 986 where map = 'village';
+    alter table characters alter column x set default 2200, alter column y set default 986;
+  end if;
+end $$;

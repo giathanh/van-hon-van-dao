@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { MAPS, NPCS, MONSTERS, PORTALS } from '../dist-server/world.js';
 import { HOUSES, PLACES } from '../dist-server/village-life.js';
+import { VILLAGE_SPAWN } from '../dist-server/map-size.js';
 
 const root = new URL('../', import.meta.url);
 const { scenery } = JSON.parse(fs.readFileSync(new URL('src/client/village.json', root), 'utf8'));
@@ -11,12 +12,14 @@ const art = (key) => new URL(`src/client/son-thon/village/${key}.png`, root);
 
 test('every piece of scenery has its art', () => {
   assert.ok(fs.existsSync(new URL('src/client/son-thon/village/ground.jpg', root)));
+  assert.ok(fs.existsSync(new URL('src/client/son-thon/village/ground-east.jpg', root)));
   for (const [key] of scenery) assert.ok(fs.existsSync(art(key)), key);
 });
 
 test('scenery never stands in front of a spawn point, portal, NPC or monster', () => {
   const here = (list) => list.filter((o) => o.map === 'village').map((o) => ({ name: o.name ?? o.label ?? o.id, x: o.x, y: o.y }));
-  const points = [{ name: 'spawn', x: 800, y: 620 }, { name: 'arrival from the sect', x: 800, y: 240 }, { name: 'arrival from the farm', x: 240, y: 650 }, ...here(NPCS), ...here(MONSTERS), ...here(PORTALS)];
+  const arrivals = PORTALS.filter(p => p.to === 'village').map(p => ({ name: p.id, x: p.tx, y: p.ty }));
+  const points = [{ name: 'spawn', ...VILLAGE_SPAWN }, ...arrivals, ...here(NPCS), ...here(MONSTERS), ...here(PORTALS)];
   assert.ok(points.length >= 10, `only ${points.length} points`);
   const size = Object.fromEntries(scenery.map(([key]) => { const png = fs.readFileSync(art(key)); return [key, { w: png.readUInt32BE(16), h: png.readUInt32BE(20) }]; }));
   for (const p of points) for (const [key, x, footY, scale] of scenery) {
@@ -27,14 +30,25 @@ test('scenery never stands in front of a spawn point, portal, NPC or monster', (
   }
 });
 
-test('houses on both sides of the main road face it, and each door is on the side the house faces', () => {
-  const houses = scenery.filter(([key]) => key.startsWith('building'));
+test('occupied houses face the main road, and each door is on the side the house faces', () => {
+  const houses = scenery.filter(([key]) => Object.hasOwn(HOUSES, key));
   assert.deepEqual(houses.map(([key]) => key).sort(), Object.keys(HOUSES).sort());
   for (const [key, x, footY, , flip = false] of houses) {
-    assert.equal(flip, x < 800, `${key} turns its back on the road`); // the art faces down-left
+    assert.equal(flip, x < VILLAGE_SPAWN.x, `${key} turns its back on the road`); // the art faces down-left
     const [doorX, doorY] = PLACES[HOUSES[key].door];
     assert.ok(flip ? doorX > x : doorX < x, `${key}: door on the wrong side`);
     assert.ok(doorY > footY, `${key}: door inside the house`);
+  }
+});
+
+test('the two hunting grounds keep their populations outside the gates', () => {
+  const mobs = MONSTERS.filter(m => m.map === 'village');
+  assert.equal(new Set(MONSTERS.map(m => m.id)).size, MONSTERS.length);
+  assert.equal(mobs.length, 14);
+  assert.equal(mobs.filter(m => m.name === 'Linh Thỏ' && m.level === 1 && m.x < 960).length, 8);
+  assert.equal(mobs.filter(m => m.name === 'Linh Hồ' && m.level === 2 && m.x > 3440).length, 6);
+  for (const a of mobs) for (const b of mobs) if (a !== b) {
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 120, `${a.id} too close to ${b.id}`);
   }
 });
 

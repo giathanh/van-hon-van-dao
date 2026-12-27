@@ -9,7 +9,8 @@ const { player, ws, close } = await boot(); // before the first test: --test-for
 after(close);
 const { hourAt, makeClock } = await import('../dist-server/world-clock.js');
 const { SPELL_MS, fishingBonus, isRain, weatherAt } = await import('../dist-server/weather.js');
-const { HOUSES, NEIGHBOURS, PLACES, VILLAGERS, housesAwake, isHome, whereIs } = await import('../dist-server/village-life.js');
+const { HOUSES, NEIGHBOURS, PLACES, VILLAGERS, housesAwake, isHome, route, whereIs } = await import('../dist-server/village-life.js');
+const { canStand } = await import('../dist-server/terrain.js');
 const { cropStage } = await import('../dist-server/farm-rules.js');
 const { water } = await import('../dist-server/farm.js');
 const { MAPS, PORTALS } = await import('../dist-server/world.js');
@@ -25,13 +26,32 @@ test('the clock is Vietnam time and can be moved for previews', () => {
   assert.throws(() => makeClock('soon'), /WORLD_CLOCK/);
 });
 
-test('people walk, they never jump, for a whole day', () => {
-  for (const p of everyone) {
-    let last = whereIs(p, DAY);
-    for (let s = 1; s <= 86_400; s++) {
+test('people never jump or share a visible stop for a whole day', () => {
+  const last = new Map(everyone.map(p => [p, whereIs(p, DAY)]));
+  for (let s = 1; s <= 86_400; s++) {
+    const occupied = new Set();
+    for (const p of everyone) {
       const now = whereIs(p, DAY + s * 1000);
-      assert.ok(Math.hypot(now.x - last.x, now.y - last.y) < 48, `${p.id} jumps at ${hourAt(DAY + s * 1000).toFixed(3)}`);
-      last = now;
+      const prev = last.get(p);
+      assert.ok(Math.hypot(now.x - prev.x, now.y - prev.y) < 48, `${p.id} jumps at ${hourAt(DAY + s * 1000).toFixed(3)}`);
+      last.set(p, now);
+      if (!now.moving && !now.hidden) {
+        const key = `${now.x},${now.y}`;
+        assert.ok(!occupied.has(key), `${p.id} overlaps another villager at ${key} after ${s}s`);
+        occupied.add(key);
+      }
+    }
+  }
+});
+
+test('all walking routes stay on dry ground and clear scenery between stops', () => {
+  for (const a of Object.keys(PLACES)) for (const b of Object.keys(PLACES)) {
+    if (a >= b || route(a, b).length !== 2) continue;
+    const [x, y] = PLACES[a], [tx, ty] = PLACES[b];
+    const steps = Math.ceil(Math.hypot(tx - x, ty - y) / 4);
+    for (let i = 0; i <= steps; i++) {
+      const p = { x: x + (tx - x) * i / steps, y: y + (ty - y) * i / steps - 42 };
+      assert.ok(canStand('village', p), `${a} to ${b} at ${p.x},${p.y}`);
     }
   }
 });
@@ -54,11 +74,15 @@ test('a house is lit when its people are home: nobody at the shop at five, every
 });
 
 test('no scenery and no gate stands on a place where people stop', () => {
-  const size = (key) => { const png = fs.readFileSync(new URL(`src/client/son-thon/village/${key}.png`, root)); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
+  const sizes = new Map();
+  for (const [key] of village.scenery) if (!sizes.has(key)) {
+    const png = fs.readFileSync(new URL(`src/client/son-thon/village/${key}.png`, root));
+    sizes.set(key, [png.readUInt32BE(16), png.readUInt32BE(20)]);
+  }
   for (const name of new Set(everyone.flatMap((p) => p.day.flatMap((s) => s.doing === 'in' ? [] : s.at)))) {
     const [x, feet] = PLACES[name];
     for (const [key, sx, foot, scale] of village.scenery) {
-      const [w, h] = size(key);
+      const [w, h] = sizes.get(key);
       assert.ok(!(foot > feet && foot - h * scale < feet - 42 && Math.abs(x - sx) < w * scale / 2), `${key} covers ${name}`);
     }
     for (const gate of PORTALS.filter((p) => p.map === 'village')) assert.ok(Math.hypot(gate.x - x, gate.y - (feet - 42)) > 70, `${name} is inside the gate to ${gate.label}`);
@@ -85,7 +109,8 @@ test('water works once per crop and never on a ripe one', () => {
 
 test('in the room: rain waters the field and helps fishing, and people are talked to where they stand now', async () => {
   assert.ok(isRain(weatherAt('village', at(12.02))));
-  const a = await player({ spirit_stones: 500 });
+  const [x, feet] = PLACES.gocDa;
+  const a = await player({ spirit_stones: 500, x, y: feet + 20 });
   const sown = await a.post('/api/farm/plant', { crop: 'Lúa', plot: 0 });
   assert.equal(sown.status, 200, JSON.stringify(sown)); assert.equal(sown.data.farm.plots[0].watered, true);
   assert.match((await a.post('/api/farm/water', { plot: 0 })).data.error, /đang mưa/);
@@ -97,7 +122,7 @@ test('in the room: rain waters the field and helps fishing, and people are talke
   room.onMessage('npcTalk', (m) => talks.push(m));
   await waitFor(() => room.state?.players?.get(room.sessionId), 'join');
   assert.ok(Math.abs(hourAt(room.state.time) - 12.03) < 0.05);
-  const chief = room.state.npcs.find((n) => n.id === 'npc-truong'), [x, feet] = PLACES.gocDa;
+  const chief = room.state.npcs.find((n) => n.id === 'npc-truong');
   assert.deepEqual([chief.x, chief.y], [x, feet - 42], 'resting under the old tree');
   room.send('npcTalk', { npcId: 'npc-truong' }); await waitFor(() => talks.length, 'talk');
   assert.ok(talks[0].dialogue, JSON.stringify(talks[0]));

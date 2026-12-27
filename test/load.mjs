@@ -55,7 +55,7 @@ try {
   t0 = Date.now();
   const ROUNDS = 10;
   for (let round = 1; round <= ROUNDS; round++) {
-    rooms.forEach((r, i) => r.send('move', { x: 800 + round * 10 + (i % 5), y: 620 + (i % 7) * 10 }));
+    rooms.forEach((r, i) => r.send('move', { x: 2200 + round * 10 + (i % 5), y: 986 + (i % 7) * 10 }));
     await sleep(100);
   }
   await sleep(400); // chờ state sync về client đầu

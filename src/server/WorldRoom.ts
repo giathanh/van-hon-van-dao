@@ -1,3 +1,4 @@
+import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
 import { APPEARANCE, appearanceOf } from './appearance.js';
@@ -57,7 +58,7 @@ export function filterChatText(text: string): string {
 
 export class Player extends Schema {
   @type('string') name = 'Đạo hữu';
-  @type('number') x = 800; @type('number') y = 620;
+  @type('number') x = VILLAGE_SPAWN.x; @type('number') y = VILLAGE_SPAWN.y;
   @type('string') map = 'village';
   @type('string') realm = 'Ngưng Khí'; @type('number') layer = 1;
   @type('string') weapon = 'Kiếm';
@@ -161,7 +162,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private revive(sessionId: string, p: Player) {
     if (p.map.startsWith('bicanh:')) this.clearDungeon(sessionId, p.map);
-    p.hp = p.maxHp; p.mp = p.maxMp; p.map = 'village'; p.x = 800; p.y = 620;
+    p.hp = p.maxHp; p.mp = p.maxMp; p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
   }
   private clearDungeon(sessionId: string, map: string) {
     for (let i = this.state.monsters.length - 1; i >= 0; i--) {
@@ -442,7 +443,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.reply(client, 'dungeon', true, 'Mở rương bí cảnh: +300 Linh Thạch, +300 tu vi, +3 Ngưng Khí Đan');
       } else if (action === 'leave') {
         if (!p.map.startsWith('bicanh:')) { this.reply(client, 'dungeon', false, 'Bạn không ở trong bí cảnh'); return; }
-        const back = this.dungeonReturn.get(client.sessionId) ?? { map: 'village', x: 800, y: 620 };
+        const back = this.dungeonReturn.get(client.sessionId) ?? { map: 'village', ...VILLAGE_SPAWN };
         this.clearDungeon(client.sessionId, p.map);
         Object.assign(p, back);
         this.reply(client, 'dungeon', true, 'Đã rời bí cảnh');
@@ -574,7 +575,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const deltaStones = p.spiritStones - base.spiritStones;
       const deltaCultivation = p.cultivation - base.cultivation;
       const items = { ...p.pendingItems };
-      const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', x: 800, y: 620 } : p;
+      const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN } : p;
       const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
       const position = [at.map, Math.round(at.x), Math.round(at.y)];
       try {

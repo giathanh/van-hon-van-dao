@@ -2,7 +2,12 @@
 
 /** A piece of the scene: `art` is its texture name, x and y its foot. */
 export type Thing = { art: string; x: number; y: number };
-export const MAP_W = 1600, MAP_H = 1100;
+type MapSize = { width: number; height: number };
+/** Fit the whole map on paper; the round minimap instead keeps the player in its centre. */
+export function mapTransform(w: number, h: number, map: MapSize, focus?: { x: number; y: number }) {
+  const k = focus ? w / 860 : Math.min(w / map.width, h / map.height);
+  return { k, ox: w / 2 - (focus?.x ?? map.width / 2) * k, oy: h / 2 - (focus?.y ?? map.height / 2) * k };
+}
 type Pen = CanvasRenderingContext2D;
 const INK = '#3a2a1c';
 
@@ -33,7 +38,7 @@ function sign(g: Pen, { art, x, y }: Thing) {
   } else if (/mountain/.test(art)) {
     for (const [dx, h] of [[-90, 70], [-20, 110], [70, 84]]) { shape(g, '#93a08c', [x + dx - 62, y + 40], [x + dx, y + 40 - h], [x + dx + 62, y + 40]); shape(g, '#eee6d0', [x + dx - 17, y + 40 - h * 0.72], [x + dx, y + 40 - h], [x + dx + 17, y + 40 - h * 0.72]); }
   } else if (/island/.test(art)) { shape(g, '#7d6a86', [x - 70, y], [x + 70, y], [x + 24, y + 54], [x - 14, y + 66]); blob(g, x, y - 6, 58, '#7fae74'); }
-  else if (/rock|thac-nuoc/.test(art)) shape(g, '#a39c8e', [x - 26, y], [x - 18, y - 24], [x - 2, y - 34], [x + 19, y - 22], [x + 27, y]);
+  else if (/rock/.test(art)) shape(g, '#a39c8e', [x - 26, y], [x - 18, y - 24], [x - 2, y - 34], [x + 19, y - 22], [x + 27, y]);
   else if (/building|house|pavilion|gate/.test(art)) house(g, x, y, /pavilion/.test(art) ? 0.95 : 1.25, /building3-(13|8)/.test(art) ? '#b98a45' : '#3f6b6a');
   else if (/lantern|den-long/.test(art)) { g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 34); g.stroke(); blob(g, x, y - 36, 9, '#d8482f'); }
   else if (/stele|furnace/.test(art)) shape(g, '#8d968f', [x - 14, y], [x - 14, y - 38], [x, y - 48], [x + 14, y - 38], [x + 14, y]);
@@ -43,12 +48,15 @@ function sign(g: Pen, { art, x, y }: Thing) {
   else if (/prop3-14/.test(art)) house(g, x, y, 0.75, '#6d7468'); // shrine
 }
 
-/** `ground` is the painted ground of a map that has one; the others show their tiles. */
-export function sketch(width: number, height: number, colour: string, things: Thing[], ground?: CanvasImageSource): HTMLCanvasElement {
+/** Ground strips are ordered west to east. Keep the right position even if only one has loaded. */
+export function sketch(width: number, height: number, map: MapSize, colour: string, things: Thing[], ground: (CanvasImageSource | undefined)[]): HTMLCanvasElement {
+  const { width: MAP_W, height: MAP_H } = map;
   const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
   const g = canvas.getContext('2d')!, random = shaky(things.length * 7919 + 13); g.scale(width / MAP_W, height / MAP_H); g.lineJoin = 'round';
-  g.fillStyle = wash(colour, '#dcc99c', ground ? 0.8 : 0.55); g.fillRect(0, 0, MAP_W, MAP_H);
-  if (ground) { g.save(); g.globalAlpha = 0.82; g.filter = 'sepia(.45) saturate(.95) contrast(1.12) brightness(1.12)'; g.drawImage(ground, 0, 0, MAP_W, MAP_H); g.restore(); }
+  g.fillStyle = wash(colour, '#dcc99c', ground.some(Boolean) ? 0.8 : 0.55); g.fillRect(0, 0, MAP_W, MAP_H);
+  g.save(); g.globalAlpha = 0.82; g.filter = 'sepia(.45) saturate(.95) contrast(1.12) brightness(1.12)';
+  ground.forEach((image, i) => { if (image) g.drawImage(image, i * MAP_W / ground.length, 0, MAP_W / ground.length, MAP_H); });
+  g.restore();
   // Tiles of roads, water and fields run together under one ink line.
   for (const [match, fill] of [[/tile-(stone|path)/, '#cdb684'], [/tile-farm/, '#9a6b42'], [/tile-water/, '#6fa3ad']] as [RegExp, string][]) {
     const cells = things.filter(t => match.test(t.art));
