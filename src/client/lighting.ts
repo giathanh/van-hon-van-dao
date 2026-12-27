@@ -69,7 +69,7 @@ export class WorldLighting {
     for (const { o, alpha } of this.nightOnly) o.setAlpha(alpha * this.now.lamp);
   }
   /** Every frame: shadows under players and monsters, and the soft light around `self`. */
-  follow(actors: Map<object, Actor>, self: { x: number; y: number }) {
+  follow(actors: Map<object, Actor>, self?: { x: number; y: number }) {
     const { x, y, alpha } = this.now.shadow, m = shearAsRotations(x, y);
     for (const [id, a] of actors) {
       let s = this.actors.get(id);
@@ -83,7 +83,8 @@ export class WorldLighting {
       s.box.setPosition(a.x, a.feet).setRotation(m.outer).setScale(m.sx, m.sy).setAlpha(alpha).setVisible(a.visible && a.body.texture.key !== '__clear');
     }
     for (const [id, s] of this.actors) if (!actors.has(id)) { s.box.destroy(); this.actors.delete(id); }
-    this.aura.setPosition(self.x, self.y).setAlpha(0.2 * this.now.lamp);
+    if (self) this.aura.setVisible(true).setPosition(self.x, self.y).setAlpha(0.2 * this.now.lamp);
+    else this.aura.setVisible(false);
   }
 
   private glow(x: number, y: number, size: number, colour: number) {
