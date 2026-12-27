@@ -73,11 +73,13 @@ function finishLogin(character,token,email){
  msg('');$('login').style.display='none';
  window.dispatchEvent(new Event('cuutieu-login'));
 }
+let busy=false;
 async function runLocked(fn){
+ if(busy)return;busy=true;
  const buttons=document.querySelectorAll('#entry button');buttons.forEach(b=>b.disabled=true);
  try{await fn()}
  catch(e){msg(e.message)}
- finally{buttons.forEach(b=>b.disabled=false)}
+ finally{busy=false;buttons.forEach(b=>b.disabled=false)}
 }
 // Another account replaces the saved token, and a guest character without an email cannot be reached again.
 const leaving=()=>!saved||confirm('Trình duyệt đang giữ nhân vật '+saved.name+'. Nếu đó là tài khoản khách chưa gắn email, bạn sẽ mất nhân vật này. Vẫn đổi tài khoản?');
@@ -119,9 +121,10 @@ $('back').onclick=()=>{
 };
 $('entry').onsubmit=e=>{e.preventDefault();
  if(pending){void runLocked(createHero);return}
- if(!leaving()){msg('Đã giữ nhân vật cũ, chọn Đăng nhập rồi bấm Tiếp tục để vào',false);return}
  void runLocked(async()=>{
-  const c=credentials();msg('Đang vào tiên cảnh…',false);
+  const c=credentials();
+  if(!leaving()){msg('Đã giữ nhân vật cũ, chọn Đăng nhập rồi bấm Tiếp tục để vào',false);return}
+  msg('Đang vào tiên cảnh…',false);
   if(mode==='signup'){
    const {token}=await api('POST','/register',c);
    showHero({token,email:c.email,guest:false});
