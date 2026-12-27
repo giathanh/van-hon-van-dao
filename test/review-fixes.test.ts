@@ -350,6 +350,22 @@ test('review round 2', async (t) => {
   });
 });
 
+test('chapter 3: the synced kill count is the one the reward is checked against, also after a reload', async () => {
+  const a = await player({ realm: 'Không Kiếp', x: 569, y: 817 }, { stats: { kills: 4, herbs: 0 }, story: { chapter: 3 } });
+  const story = async () => (await a.get('/api/progression/story')).data;
+  const one = await enter(a.token);
+  assert.equal(one.self().kills, 4, 'kills of earlier sessions count');
+  assert.deepEqual([(await story()).chapter, (await story()).claimable], [3, false]);
+  await waitFor(() => one.mob('mob-0').alive, 'mob-0 alive', 15000);
+  one.room.send('skill', 'normal');
+  await waitFor(() => one.self().kills === 5, 'the kill reaches the client');
+  assert.equal((await story()).claimable, true);
+  await one.room.leave();
+  const two = await enter(a.token);
+  assert.equal(two.self().kills, 5);
+  await two.room.leave();
+});
+
 test('progress survives a save that fails while the player leaves', async (t) => {
   await pool.query("create function refuse_save() returns trigger language plpgsql as $$ begin raise exception 'simulated outage'; end $$");
   const outage = (name: string) => pool.query(`create trigger outage before update on characters for each row when (old.name = '${name}') execute function refuse_save()`);

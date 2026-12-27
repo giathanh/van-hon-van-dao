@@ -59,6 +59,7 @@ export class Player extends Schema {
   @type('string') look = ''; // fashion worn, see lookCode()
   @type('string') hair: string = APPEARANCE.hair[0]; @type('string') face: string = APPEARANCE.face[0]; @type('string') robe: string = APPEARANCE.robe[0]; // chosen when the character was made
   @type('number') bonus = 0; @type('number') power = 2; // the skill tooltip adds them to the base damage
+  @type('number') kills = 0; // the quest tracker shows it
   // Không có @type nên chỉ tồn tại phía server
   lastCombatAt = 0;
   defeats = 0;
@@ -68,7 +69,7 @@ export class Player extends Schema {
   attacks = new Set<Promise<void>>();
   retryingHit = false;
   pendingPill?: { id: string; defeats: number };
-  kills = 0; lastMove = 0; moveBudget = 0;
+  lastMove = 0; moveBudget = 0;
   friends: string[] = []; guildId: string | null = null;
   blocked = new Set<string>(); blockedNames: string[] = []; mutedUntil = 0;
   guildLevel = 0; partyId = '';

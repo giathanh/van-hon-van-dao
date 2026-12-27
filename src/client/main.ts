@@ -99,8 +99,7 @@ class WorldScene extends Phaser.Scene {
   outfitStep = 0; outfit: { kind: 'default' | 'daoanh' | 'donghua'; daoIdx: number; donghuaKey: string } = { kind: 'default', daoIdx: 0, donghuaKey: '' };
   castUntil = 0; lastCastAt = 0; castId = 0; castWay = 1; myName = '';
   tagMemory: Memory = new Map(); nextTagLayout = 0;
-  monsterViews = new Map<string, any>(); sessionKills = 0;
-  countedKillIds = new Set<string>(); // quái đã tính kill cho mình, xóa khi quái sống lại (chống đếm trùng vfx/state)
+  monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   meditating = false; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
   storyInfo?: { chapter: number; total: number; current: string; daoAnh?: string[]; activeDaoAnh?: string };
@@ -350,8 +349,8 @@ class WorldScene extends Phaser.Scene {
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     for (const o of this.children.getAll()) o.destroy();
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined;
-    for (const store of [this.sprites, this.monsterViews, this.countedKillIds, this.lastHitByMonster]) store.clear();
-    this.storyInfo = undefined; this.sessionKills = 0; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
+    for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
+    this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
     this.autoFarm = this.pills = undefined; this.meditating = this.pendingSyncState = this.pillBusy = this.farmBusy = false;
     this.outfitStep = 0; this.outfit = { kind: 'default', daoIdx: 0, donghuaKey: '' };
     this.castUntil = this.lastCastAt = this.rageUntil = 0; this.castId++;
@@ -759,7 +758,7 @@ class WorldScene extends Phaser.Scene {
   removeMonsterView(m: any) {
     const v = this.monsterViews.get(m?.id); if (!v) return;
     this.tweens.killTweensOf(v.img); v.c.destroy(); v.tag.destroy();
-    this.monsterViews.delete(m.id); this.countedKillIds.delete(m.id);
+    this.monsterViews.delete(m.id);
   }
   syncMonster(m: any, landed = false) {
     const v = this.monsterViews.get(m.id); if (!v || !this.room) return;
@@ -772,10 +771,8 @@ class WorldScene extends Phaser.Scene {
     }
     const me: any = this.room.state.players.get(this.room.sessionId);
     const visible = !!m.alive && !!me && m.map === me.map;
-    if (m.alive) this.countedKillIds.delete(m.id); // sống lại/tái dùng id: lần chết sau được tính kill tiếp
     if (shown && v.lastAlive && !m.alive && me && m.map === me.map) {
       const hit = this.lastHitByMonster.get(m.id), mine = !!hit?.fromMe && this.time.now - hit.at < 3000;
-      if (mine) this.creditOwnKill(m.id);
       v.dyingAt = this.time.now; v.act = undefined; v.loot = mine; // update() plays the death, then hides the body
       this.animator.motes(v.c.x, v.c.y, m.boss ? 60 : 22, { spread: v.img.displayHeight * 0.4, delay: 200 });
     }
@@ -970,7 +967,7 @@ class WorldScene extends Phaser.Scene {
     const me: any = this.room?.state.players.get(this.room.sessionId);
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
     const { chapter, total, current } = this.storyInfo;
-    const progress = chapter === 3 ? `Đã hạ ${Math.min(5, this.sessionKills)}/5 quái từ lúc vào game`
+    const progress = chapter === 3 && me ? `Đã hạ ${Math.min(5, me.kills)}/5 quái`
       : chapter === 4 && me ? `Đang ở ${me.realm} tầng ${me.layer}`
       : chapter === 6 && me ? `Chiến công ${me.honor}/100` : '';
     const scene = sceneOf(chapter), giver = scene && this.npcById(scene.giver);
@@ -1273,9 +1270,7 @@ class WorldScene extends Phaser.Scene {
       { fontSize: big ? '28px' : '20px', color: dmg < 0 ? '#8affb0' : '#ffd24a', stroke: '#5a2a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(21);
     this.tweens.add({ targets: text, y: y - 96, alpha: 0, duration: 950, delay: 220, onComplete: () => text.destroy() });
   }
-  // vfx không có cờ killed. Tin nhắn vfx tới trước patch state (cùng socket, patch theo nhịp)
-  // nên HP quái lúc nhận vfx là HP trước đòn: dmg >= HP nghĩa là đòn kết liễu của người ra đòn.
-  // Ghi lại đòn gần nhất cho từng quái để syncMonster bù khi quái chết mà HP client chưa kịp trừ đòn trước.
+  /** Remembers the latest hit on each monster: syncMonster() waits for it to land and drops the loot if it was the player's own. */
   recordMonsterHit(v: any, wait: number) {
     if (!this.room) return;
     const me: any = this.room.state.players.get(this.room.sessionId); if (!me) return;
@@ -1289,13 +1284,6 @@ class WorldScene extends Phaser.Scene {
     const fromMe = !!v.from && v.from === this.myName;
     const now = this.time.now, pending = this.lastHitByMonster.get(target.id)?.landAt ?? 0;
     this.lastHitByMonster.set(target.id, { fromMe, at: now, landAt: pending > now ? pending : now + wait + flightMs(v.tx - v.x, v.ty - v.y) });
-    if (fromMe && (!target.alive || target.hp <= 0 || v.dmg >= target.hp)) this.creditOwnKill(target.id);
-  }
-  creditOwnKill(monsterId: string) { // chỉ quái do chính mình hạ, mỗi lần chết tính 1
-    if (this.countedKillIds.has(monsterId)) return;
-    this.countedKillIds.add(monsterId);
-    this.sessionKills++;
-    this.updateQuestTracker();
   }
   burst(x: number, y: number, color: number, n: number) {
     for (let i = 0; i < n; i++) {
