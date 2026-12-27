@@ -340,12 +340,15 @@ extrasRouter.post('/mail/send', async (req, res) => {
   const stones = amount(req.body?.stones ?? 0, 0);
   const to = text(req.body?.to, 'Tên người nhận', 24);
   const body = maskBannedWords(text(req.body?.body ?? '', 'Nội dung', 200, stones ? 0 : 1));
-  const recipient = await characterIdByName(to);
+  const receiver = await characterIdByName(to);
   const muted = (await pool.query('select muted_until from users where id=$1 and muted_until > now()', [(req as any).userId])).rows[0];
   if (muted) throw new GameError(muteText(muted.muted_until.getTime()), 403);
-  res.status(201).json(await withMyCharacter(req, async (c, client) => {
+  const me = await myCharacterId((req as any).userId);
+  // Locking the receiver too: stones cannot be sent to a character being deleted.
+  res.status(201).json(await withCharacters([me, receiver], async (chars, client) => {
+    const c = chars.get(me)!;
     if (to === c.name) throw new GameError('Không thể tự gửi thư cho mình');
-    await assertCanContact(c.id, recipient, client);
+    await assertCanContact(c.id, receiver, client);
     // The locked character row makes this per-day total safe against parallel sends.
     const dayStart = new Date(`${periodStamps().daily}T00:00:00+07:00`);
     const sent = Number((await client.query('select coalesce(sum(spirit_stones),0) as sent from mails where from_name=$1 and created_at >= $2', [c.name, dayStart])).rows[0].sent);

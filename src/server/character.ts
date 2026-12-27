@@ -32,6 +32,8 @@ export const onlineCharacters = new Map<string, {
   reload(): Promise<void>;
   heal(): void;
   isFull(): boolean;
+  /** Drops the session without saving: the character no longer exists. */
+  remove(): void;
   /** Puts the player out of the world for good, also one who is only waiting to reconnect. */
   kick(reason: string): void;
 }>();
@@ -153,6 +155,12 @@ export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, C
   for (const id of changed) await onlineCharacters.get(id)?.reload();
   return out;
 }
+
+/** Why a session of a deleted character is closed; the client shows it as it is. */
+export const ACCOUNT_DELETED = 'Tài khoản đã được xóa';
+
+/** Seller receives 95%; the 5% tax leaves the economy. */
+export const afterTax = (price: number) => Math.floor(price * 0.95);
 
 export function amount(value: unknown, min = 1): number {
   if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > 1_000_000_000) {

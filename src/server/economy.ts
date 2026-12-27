@@ -3,14 +3,12 @@ import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
 import { assertCanContact } from './moderation.js';
-import { GameError, amount, giveItem, myCharacterId, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
+import { GameError, afterTax, amount, giveItem, myCharacterId, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
 
 // Lock order in every handler: character rows first (sorted by id), then the listing/auction/trade row.
 export const economyRouter: Router = Router();
 economyRouter.use(authMiddleware);
 
-/** Seller receives 95%; the 5% tax leaves the economy. */
-const afterTax = (price: number) => Math.floor(price * 0.95);
 const AUCTION_HOURS = 24;
 
 async function row(sql: string, id: string, missing: string, client: Pick<PoolClient, 'query'> = pool as any) {
@@ -135,10 +133,13 @@ economyRouter.get('/trades', async (req, res) => {
 economyRouter.post('/trade/offer', async (req, res) => {
   const price = amount(req.body?.price, 0);
   const to = text(req.body?.to, 'Tên người nhận', 24);
-  const trade = await withMyCharacter(req, async (c, client) => {
-    if (to === c.name) throw new GameError('Không thể giao dịch với chính mình');
-    const buyer = (await client.query('select id from characters where name=$1', [to])).rows[0];
-    if (!buyer) throw new GameError(`Không có nhân vật tên ${to}`, 404);
+  const me = await myCharacterId((req as any).userId);
+  const buyer = (await pool.query('select id from characters where name=$1', [to])).rows[0];
+  if (!buyer) throw new GameError(`Không có nhân vật tên ${to}`, 404);
+  if (buyer.id === me) throw new GameError('Không thể giao dịch với chính mình');
+  // Locking the receiver too: they cannot be deleted while the item is being set aside for them.
+  const trade = await withCharacters([me, buyer.id], async (chars, client) => {
+    const c = chars.get(me)!;
     await assertCanContact(c.id, buyer.id, client);
     const item = takeItem(c, req.body?.item);
     return (await client.query('insert into trades(seller_character_id,buyer_name,item_name,price) values($1,$2,$3,$4) returning *', [c.id, to, item, price])).rows[0];
