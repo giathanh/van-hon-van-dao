@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { containsBannedWord, maskBannedWords } from './text-filter.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
@@ -8,7 +9,8 @@ import { DUNGEON, MAPS, PORTALS, NPCS, MONSTERS } from './world.js';
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
-import { lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
+import { lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withDefaults } from './character.js';
+import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
@@ -40,25 +42,6 @@ const WORLD_BOSS_ID = 'world-boss';
 function markSpawn(m: Monster) {
   (m as any).spawnX = m.x; (m as any).spawnY = m.y; (m as any).returning = false;
 }
-// Lọc từ cấm cơ bản (tiếng Việt + tiếng Anh + viết tắt chat). Chỉ khớp nguyên từ
-// (cho phép chèn dấu cách/dấu chấm giữa các chữ cái, vd "đ ị t", "d.m") để tránh
-// lọc nhầm từ lành chứa chuỗi con, vd "account" không dính "cc".
-const BANNED_WORDS = [
-  'chó đẻ', 'súc vật', 'đồ chó', 'vãi lồn',
-  'địt', 'đéo', 'lồn', 'cặc', 'buồi', 'đụ', 'đĩ', 'phò',
-  'đcm', 'dcm', 'cmm', 'đm', 'dm', 'vcl', 'vl', 'cl', 'cc',
-  'fuck', 'shit', 'bitch', 'asshole', 'dick', 'pussy', 'cunt',
-];
-const BANNED_RE = new RegExp(
-  '(?<![\\p{L}\\p{N}_])(?:' +
-    BANNED_WORDS.map(w => w.split('').map(ch =>
-      ch === ' ' ? '\\s+' : ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s.\\-_*]*')).join('|') +
-    ')(?![\\p{L}\\p{N}_])',
-  'giu');
-export function filterChatText(text: string): string {
-  return String(text).replace(BANNED_RE, '***');
-}
-
 export class Player extends Schema {
   @type('string') name = 'Đạo hữu';
   @type('number') x = VILLAGE_SPAWN.x; @type('number') y = VILLAGE_SPAWN.y;
@@ -113,7 +96,7 @@ export class WorldState extends Schema {
 export class WorldRoom extends Room<{ state: WorldState }> {
   maxClients = 200;
   // Trạng thái phía server (không đồng bộ xuống client), khóa theo sessionId
-  // trừ sessionByCharacter/characterLocks khóa theo characterId.
+  // trừ sessionByCharacter khóa theo characterId.
   private characterIds = new Map<string, string>(); // sessionId -> characterId
   private sessionByCharacter = new Map<string, string>(); // characterId -> sessionId đang giữ nhân vật
   private cooldowns = new Map<string, number>(); // sessionId+skill -> mốc dùng chiêu gần nhất
@@ -121,6 +104,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private chatTimes = new Map<string, number[]>(); // sessionId -> các mốc gửi chat trong cửa sổ rate-limit
   private syncTimes = new Map<string, number>(); // sessionId -> mốc syncState gần nhất (chống spam DB)
   private disconnectedAt = new Map<string, number>(); // sessionId đang trong grace period reconnect
+  private revoked = new Set<string>(); // sessionId signed in with a password that has since changed
   private dungeonReturn = new Map<string, { map: string; x: number; y: number }>(); // sessionId -> chỗ đứng trước khi vào bí cảnh
   private dungeonClaimed = new Set<string>(); // sessionId đã mở rương bí cảnh lượt này
   private pvpRewardAt = new Map<string, number>(); // 'người thắng|người thua' -> mốc được thưởng lại
@@ -133,18 +117,6 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // savePlayer chỉ cộng phần chênh (delta) phía room vào DB nên API tiêu/nhận
   // Linh Thạch ngoài room không bị room ghi đè, và ngược lại.
   private savedBase = new Map<string, { spiritStones: number; cultivation: number }>();
-  // The lock must span all rooms, just like onlineCharacters. Two joins can race across rooms.
-  private static readonly characterLocks = new Map<string, Promise<void>>();
-  private withCharacterLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {
-    const prev = WorldRoom.characterLocks.get(characterId) ?? Promise.resolve();
-    const run = prev.then(fn, fn);
-    const stored = run.then(() => undefined, () => undefined);
-    WorldRoom.characterLocks.set(characterId, stored);
-    void stored.then(() => {
-      if (WorldRoom.characterLocks.get(characterId) === stored) WorldRoom.characterLocks.delete(characterId);
-    });
-    return run;
-  }
   // Một message hỏng không được làm sập room của cả server.
   onUncaughtException(err: Error, method: string) {
     // Colyseus wraps join failures with the client's token and connection details.
@@ -175,6 +147,19 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private isDown(p: Player) { return p.hp <= 0; }
   /** Lên tầng, dùng đan: hồi đầy, trừ khi đang ngã (chỉ revive mới dựng dậy). */
   private refill(p: Player) { if (!this.isDown(p)) { p.hp = p.maxHp; p.mp = p.maxMp; } }
+  // Password revocation also needs the character lock. Let pending hits retry outside it.
+  private async waitForCombat(p: Player, includeAttacks = false) {
+    if (!p.hits && !(includeAttacks && p.attacks.size)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new GameError('Đang lưu sát thương, hãy thử lại', 503)), 2000);
+    });
+    try {
+      while (p.hits || (includeAttacks && p.attacks.size)) {
+        await Promise.race([timeout, includeAttacks ? Promise.all([p.hits, ...p.attacks]) : p.hits]);
+      }
+    } finally { clearTimeout(timer); }
+  }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
   private damage(sessionId: string, p: Player, amount: number, onHit?: () => void) {
     const characterId = this.characterIds.get(sessionId);
@@ -546,7 +531,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
       times.push(now); this.chatTimes.set(client.sessionId, times);
-      request.text = filterChatText(clean);
+      request.text = maskBannedWords(clean);
       try {
         await routeChat(client, this.characterIds.get(client.sessionId), p.name, request);
       } catch (error) {
@@ -621,7 +606,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private async reloadPlayer(sessionId: string) {
     const characterId = this.characterIds.get(sessionId); if (!characterId) return;
-    await this.withCharacterLock(characterId, async () => {
+    await withCharacterLock(characterId, async () => {
       try {
         const c = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
         const p = this.state.players.get(sessionId);
@@ -657,13 +642,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const characterId = this.characterIds.get(sessionId);
     if (!characterId || !this.state.players.has(sessionId)) return;
     try {
-      await this.withCharacterLock(characterId, () => this.saveLocked(sessionId, characterId));
-    } catch (e) { console.error('[room] save failed, will retry:', characterId, e); }
+      await withCharacterLock(characterId, () => this.saveLocked(sessionId, characterId));
+    } catch (e) { countSaveError(); console.error('[room] save failed, will retry:', characterId, e); }
   }
   private async saveLocked(sessionId: string, characterId: string) {
     const p = this.state.players.get(sessionId);
     if (!p || this.characterIds.get(sessionId) !== characterId) return; // đã bị session mới tiếp quản
-    while (p.hits) await p.hits;
+    await this.waitForCombat(p);
     const base = this.savedBase.get(sessionId) ?? { spiritStones: p.spiritStones, cultivation: p.cultivation };
     const deltaStones = p.spiritStones - base.spiritStones;
     const deltaCultivation = p.cultivation - base.cultivation;
@@ -704,11 +689,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
     const p = new Player();
     // Khách không có token chơi thử được nhưng không lưu; tiền tố chặn mạo danh nhân vật thật.
-    p.name = 'Khách ' + String(options.name || 'Đạo hữu').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
+    const guestName = String(options.name || 'Đạo hữu').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
+    // Checked after stripping and truncating, since either step can expose a banned word.
+    p.name = 'Khách ' + (containsBannedWord(guestName) ? 'Đạo hữu' : guestName);
     if (options.weapon && Object.hasOwn(SKILLS, options.weapon)) p.weapon = options.weapon;
     let characterId: string | undefined;
     if (options.token) {
-      const userId = verifyToken(options.token);
+      const userId = await verifyToken(options.token);
       if (!userId) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
       // Lỗi DB phải chặn việc vào game: cho vào như khách sẽ làm mất toàn bộ tiến trình của phiên đó.
       characterId = await myCharacterId(userId).catch((e) => { if (e instanceof GameError) return undefined; throw e; });
@@ -716,7 +703,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     let talked = new Set<string>();
     if (characterId) {
       // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
-      await this.withCharacterLock(characterId, async () => {
+      await withCharacterLock(characterId, async () => {
+      // Again inside the lock: the password may have changed since the check above.
+      if (!await verifyToken(options.token!)) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
       if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
         throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
       }
@@ -746,7 +735,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         // chờ reconnect, hoặc session cũ còn treo): chuyển nguyên trạng thái
         // trong room sang session mới thay vì tạo nhân vật trùng từ DB.
         // Chỉ số suy ra (máu tối đa, bonus) giữ bản vừa tính từ DB; phần còn lại lấy từ room vì mới hơn.
-        while (oldPlayer.hits || oldPlayer.attacks.size) await Promise.all([oldPlayer.hits, ...oldPlayer.attacks]);
+        await this.waitForCombat(oldPlayer, true);
         p.hitId = oldPlayer.hitId;
         p.appliedPill = oldPlayer.appliedPill;
         const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems } = oldPlayer;
@@ -799,8 +788,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       onlineCharacters.set(characterId!, {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
-        waitForHits: async () => { while (p.hits) await p.hits; },
-        withLockAndSave: fn => this.withCharacterLock(characterId!, async () => {
+        waitForHits: () => this.waitForCombat(p),
+        withLockAndSave: fn => withCharacterLock(characterId!, async () => {
           if (this.state.players.get(sessionId) !== p) throw new GameError('Phiên chơi đã thay đổi');
           const result = await fn();
           await this.saveLocked(sessionId, characterId!);
@@ -819,6 +808,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         },
         canHeal: () => !!this.clients.getById(sessionId) && !this.disconnectedAt.has(sessionId) && !this.isDown(p),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
+        revoke: () => {
+          this.revoked.add(sessionId);
+          // Reaches a connected client only; one that dropped is turned away in onReconnect.
+          this.kickClient(sessionId, 4000, 'Mật khẩu đã đổi, hãy đăng nhập lại');
+        },
       });
       });
     } else {
@@ -845,6 +839,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.disconnectedAt.delete(client.sessionId);
     const p = this.state.players.get(client.sessionId);
     const id = this.characterIds.get(client.sessionId);
+    if (this.revoked.has(client.sessionId)) { client.leave(4000, 'Mật khẩu đã đổi, hãy đăng nhập lại'); return; }
     if (!p || (id && onlineCharacters.get(id)?.sessionId !== client.sessionId)) {
       // Trong lúc chờ, nhân vật đã được session mới join bằng token tiếp quản
       client.send('toast', 'Nhân vật đã đăng nhập ở phiên khác');
@@ -875,6 +870,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.chatTimes.delete(sessionId);
     this.syncTimes.delete(sessionId);
     this.disconnectedAt.delete(sessionId);
+    this.revoked.delete(sessionId);
     this.npcTalked.delete(sessionId);
     this.savedBase.delete(sessionId);
     this.dungeonReturn.delete(sessionId);

@@ -84,6 +84,65 @@ create unique index if not exists idx_friendships_pair
 create index if not exists idx_friendships_sender on friendships(sender_id);
 create index if not exists idx_friendships_receiver on friendships(receiver_id);
 
+-- Server metrics (issue #239): one row per day, and the Linh Thạch each transaction created (+) or destroyed (-).
+create table if not exists server_days (
+  day date primary key,
+  peak_online int not null default 0,
+  save_errors int not null default 0,
+  api_requests bigint not null default 0,
+  api_errors bigint not null default 0,
+  api_ms_total bigint not null default 0,
+  api_ms_max int not null default 0,
+  api_slow bigint not null default 0
+);
+create table if not exists stone_flow (day date not null, txid bigint not null, net bigint not null, primary key (day, txid));
+create table if not exists stone_days (day date primary key, created bigint not null default 0, spent bigint not null default 0);
+
+-- Stones live in characters, unclaimed mails and open bids. Summing every change of one transaction cancels
+-- out what only moves between them, and leaves what was created or destroyed (market tax included).
+create or replace function record_stones(delta bigint) returns void language plpgsql as $$
+begin
+  if delta = 0 then return; end if;
+  insert into stone_flow(day, txid, net) values ((now() at time zone 'Asia/Ho_Chi_Minh')::date, txid_current(), delta)
+    on conflict (day, txid) do update set net = stone_flow.net + excluded.net;
+end $$;
+
+create or replace function character_stones() returns trigger language plpgsql as $$
+begin
+  perform record_stones((case when tg_op = 'DELETE' then 0 else new.spirit_stones end)
+    - (case when tg_op = 'INSERT' then 0 else old.spirit_stones end));
+  return null;
+end $$;
+create or replace function mail_stones() returns trigger language plpgsql as $$
+begin
+  perform record_stones((case when tg_op = 'DELETE' then 0 when new.claimed_at is null then new.spirit_stones else 0 end)
+    - (case when tg_op = 'INSERT' then 0 when old.claimed_at is null then old.spirit_stones else 0 end));
+  return null;
+end $$;
+create or replace function auction_stones() returns trigger language plpgsql as $$
+begin
+  perform record_stones(
+    (case when tg_op = 'DELETE' then 0 when new.closed_at is null and new.highest_bidder_id is not null then new.current_bid else 0 end)
+    - (case when tg_op = 'INSERT' then 0 when old.closed_at is null and old.highest_bidder_id is not null then old.current_bid else 0 end));
+  return null;
+end $$;
+create or replace trigger trg_character_stones after insert or update of spirit_stones or delete on characters
+  for each row execute function character_stones();
+create or replace trigger trg_mail_stones after insert or update or delete on mails
+  for each row execute function mail_stones();
+create or replace trigger trg_auction_stones after insert or update or delete on auctions
+  for each row execute function auction_stones();
+
+-- Raised on every password change; a login token signed with an older number is refused.
+alter table users add column if not exists token_version int not null default 0;
+-- Password reset links, only the hash of each token. A delivered mail retires the account's older links.
+create table if not exists password_resets (
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+create index if not exists idx_password_resets_user on password_resets(user_id);
+
 -- A hit must commit even while a pill transaction holds the character row FOR UPDATE.
 -- A foreign key here would wait on that same row.
 create table if not exists damage_checkpoints (

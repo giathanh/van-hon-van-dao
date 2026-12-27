@@ -36,7 +36,19 @@ export const onlineCharacters = new Map<string, {
   canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
+  revoke(): void;
 }>();
+
+const characterLocks = new Map<string, Promise<void>>();
+/** One at a time per character, across all rooms: two joins, or a join and a password change, can race. */
+export function withCharacterLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = characterLocks.get(characterId) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  const stored = run.then(() => undefined, () => undefined);
+  characterLocks.set(characterId, stored);
+  void stored.then(() => { if (characterLocks.get(characterId) === stored) characterLocks.delete(characterId); });
+  return run;
+}
 
 export async function tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();

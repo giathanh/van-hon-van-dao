@@ -15,10 +15,12 @@ import { lifeRouter } from './life.js';
 import { extrasRouter } from './extras.js';
 import { farmRouter } from './farm.js';
 import { shopRouter } from './shop.js';
+import { flushMetrics, metricsHandler, startMetrics, timeApi } from './metrics.js';
 
 const app = express();
 // Number of reverse proxies in front (Render/Caddy: 1). Wrong values make every player share one login limit.
 app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
+app.use('/api', timeApi);
 app.use(express.json({ limit: '16kb' }));
 app.use('/api/auth', authRouter);
 app.use('/api/economy', economyRouter);
@@ -33,9 +35,10 @@ app.get('/health', async (_req, res) => {
   try { res.json({ ok: true, db: await healthcheck() }); }
   catch (e) { console.error('[health]', e); res.status(503).json({ ok: false, db: false }); }
 });
+app.get('/metrics', metricsHandler);
 const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 app.use(express.static(distDir));
-app.get(/^(?!\/api|\/health).*/, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
+app.get(/^(?!\/api|\/health|\/metrics).*/, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
 // Express 5 forwards rejected async handlers here, so the routers need no try/catch.
 const onError: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) { next(err); return; }
@@ -57,4 +60,6 @@ const port = Number(process.env.PORT || 2567);
 await ensureSchema();
 if (process.env.DATABASE_URL) await recoverReservedPills();
 await gameServer.listen(port);
+startMetrics();
+gameServer.onShutdown(() => flushMetrics().catch((e) => console.error('[metrics] flush failed:', e.message)));
 console.log(`Vạn Hồn Vấn Đạo Colyseus server: http://localhost:${port}`);

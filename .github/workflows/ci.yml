@@ -74,6 +74,12 @@ jobs:
       - name: Load test (20 client join/move/chat)
         run: node test/load.ts
 
+      # Only a production host uses this image, so nothing else would notice that it stopped building or running.
+      - name: Backup image (build, then one backup of the CI database)
+        run: |
+          docker build -f scripts/backup.Dockerfile -t backup:ci .
+          docker run --rm --network host -e DATABASE_URL=postgres://cuutieu:cuutieu_dev@127.0.0.1:5432/cuutieu -e BACKUP_REMOTE=/tmp/remote backup:ci node backup.ts once
+
       - name: Upload dialogue portrait artifacts
         uses: actions/upload-artifact@v4
         with:

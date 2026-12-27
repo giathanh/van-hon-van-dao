@@ -77,6 +77,8 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/weather.ts`, `src/client/weather-view.ts` | Thời tiết từng vùng (luật thuần theo giờ, dùng chung) và phần vẽ mưa, giông, bão tuyết, sao băng, tro lửa |
 | `src/server/world-clock.ts`, `clock.ts`, `src/client/world-time.ts` | Đồng hồ thế giới theo giờ Việt Nam, chung cho mọi người chơi |
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |
+| `src/server/metrics.ts` | Số liệu vận hành và `GET /metrics` (cần `METRICS_TOKEN`, không chứa tên, email hay token). Linh Thạch sinh/tiêu đếm bằng trigger trong `db/schema.sql`: thêm chỗ mới giữ Linh Thạch thì thêm trigger và cộng vào `stonesTotal` |
+| `scripts/backup.ts`, `backup.Dockerfile` | Sao lưu database mỗi ngày (compose profile `backup`, chỉ cho production). Khôi phục: `DEPLOY.md` |
 | `test-server/` | Server test không giới hạn chạy bằng Docker Compose (cổng 2568) để kiểm tra đồ hoạ. `patch.ts` gỡ giới hạn lúc build image; đổi dòng nó thay thì sửa theo (`test/test-server.test.ts`) |
 | `test/review-fixes.test.ts` | Test hồi quy cho các lỗi review đã sửa |
 
@@ -97,6 +99,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 ### 3. Server Authority & Bảo mật
 - Không tin chỉ số chiến đấu gửi từ client (`setBonus` cố ý là handler rỗng). Mọi bonus tính trên server trong `src/server/stats.ts`.
+- Token đăng nhập mang `users.token_version`; đổi hoặc đặt lại mật khẩu tăng số đó, nên kiểm tra token luôn qua `verifyToken` (đọc DB), và phiên đang trong phòng bị đẩy ra qua `onlineCharacters.revoke()` dưới `withCharacterLock`. Thư gửi qua `src/server/mail.ts`; địa chỉ trong liên kết lấy từ `APP_URL`, không lấy từ header `Host`.
 - Mọi khóa tra bảng do client gửi lên phải đi qua `pick()` hoặc `Object.hasOwn` để chặn `constructor`/`__proto__`. Kiểm tra số lượng tiền/giá bằng `amount()`.
 - Production (`NODE_ENV=production`) bắt buộc `AUTH_SECRET` tối thiểu 32 ký tự. Không thêm header CORS mở rộng.
 - Trên client, mọi dữ liệu từ người chơi/server phải gán qua `textContent` (không dùng `innerHTML`).
