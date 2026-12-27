@@ -1,3 +1,4 @@
+import { containsBannedWord, maskBannedWords } from './text-filter.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
@@ -8,6 +9,7 @@ import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
 import { lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withDefaults } from './character.js';
+import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
@@ -38,25 +40,6 @@ const WORLD_BOSS_ID = 'world-boss';
 function markSpawn(m: Monster) {
   (m as any).spawnX = m.x; (m as any).spawnY = m.y; (m as any).returning = false;
 }
-// Lọc từ cấm cơ bản (tiếng Việt + tiếng Anh + viết tắt chat). Chỉ khớp nguyên từ
-// (cho phép chèn dấu cách/dấu chấm giữa các chữ cái, vd "đ ị t", "d.m") để tránh
-// lọc nhầm từ lành chứa chuỗi con, vd "account" không dính "cc".
-const BANNED_WORDS = [
-  'chó đẻ', 'súc vật', 'đồ chó', 'vãi lồn',
-  'địt', 'đéo', 'lồn', 'cặc', 'buồi', 'đụ', 'đĩ', 'phò',
-  'đcm', 'dcm', 'cmm', 'đm', 'dm', 'vcl', 'vl', 'cl', 'cc',
-  'fuck', 'shit', 'bitch', 'asshole', 'dick', 'pussy', 'cunt',
-];
-const BANNED_RE = new RegExp(
-  '(?<![\\p{L}\\p{N}_])(?:' +
-    BANNED_WORDS.map(w => w.split('').map(ch =>
-      ch === ' ' ? '\\s+' : ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s.\\-_*]*')).join('|') +
-    ')(?![\\p{L}\\p{N}_])',
-  'giu');
-export function filterChatText(text: string): string {
-  return String(text).replace(BANNED_RE, '***');
-}
-
 export class Player extends Schema {
   @type('string') name = 'Đạo hữu';
   @type('number') x = VILLAGE_SPAWN.x; @type('number') y = VILLAGE_SPAWN.y;
@@ -467,7 +450,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
       times.push(now); this.chatTimes.set(client.sessionId, times);
-      request.text = filterChatText(clean);
+      request.text = maskBannedWords(clean);
       try {
         await routeChat(client, this.characterIds.get(client.sessionId), p.name, request);
       } catch (error) {
@@ -603,13 +586,18 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
         for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
         this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
-      } catch (e) { console.error('[room] save failed, will retry:', characterId, e); } // giữ savedBase, lần sau cộng dồn
+      } catch (e) {
+        countSaveError();
+        console.error('[room] save failed, will retry:', characterId, e); // giữ savedBase, lần sau cộng dồn
+      }
     });
   }
   async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
     const p = new Player();
     // Khách không có token chơi thử được nhưng không lưu; tiền tố chặn mạo danh nhân vật thật.
-    p.name = 'Khách ' + String(options.name || 'Đạo hữu').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
+    const guestName = String(options.name || 'Đạo hữu').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
+    // Checked after stripping and truncating, since either step can expose a banned word.
+    p.name = 'Khách ' + (containsBannedWord(guestName) ? 'Đạo hữu' : guestName);
     if (options.weapon && Object.hasOwn(SKILLS, options.weapon)) p.weapon = options.weapon;
     let characterId: string | undefined;
     if (options.token) {
