@@ -3,6 +3,7 @@ import { Client, Room, Callbacks } from '@colyseus/sdk';
 import { groundColour, makeTextures, themeOf } from './sprites';
 import { logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
+import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
 import { KEY_ACTIONS, byDevice } from './keys';
 import { HeldKeys } from './held-keys';
@@ -1415,4 +1416,5 @@ class WorldScene extends Phaser.Scene {
 // The art is 2-4x larger than it is drawn: nearest-neighbour scaling turns it into noise, mipmaps do not.
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
+mountHeroPreview();
 void Promise.allSettled(['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))).then(() => new Phaser.Game({ type: Phaser.AUTO, width: viewWidth(), height: 800, scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));

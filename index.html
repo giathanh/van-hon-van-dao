@@ -17,7 +17,7 @@
 <div id="hero" hidden>
 <h2 class="hero-title">Chọn nhân vật</h2>
 <p class="sub" id="herohint" role="status"></p>
-<div class="hero-art"><img id="preview" src="assets/hud/portrait4-0.webp" alt="" width="200" height="200"></div>
+<div class="hero-art"><canvas id="preview" role="img" aria-label="Xem trước nhân vật toàn thân" width="200" height="260"></canvas><div class="hero-turn" role="group" aria-label="Xoay hướng nhân vật"><button type="button" data-turn="-1" aria-label="Xoay trái">‹</button><span id="herodir">Trước</span><button type="button" data-turn="1" aria-label="Xoay phải">›</button></div></div>
 <div class="hero-info">
 <div class="row hero-fields"><div><label for="name">Đạo hiệu</label><div class="name-row"><input id="name" maxlength="24" autocomplete="off"><button class="btn2 name-suggest" id="suggest" type="button" title="Gợi ý đạo hiệu" aria-label="Gợi ý đạo hiệu"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg></button></div></div>
 <div><label for="gender">Giới tính</label><select id="gender"><option value="male">Nam</option><option value="female">Nữ</option></select></div></div>
@@ -30,7 +30,6 @@
 </form></div>
 <script>
 const WEAPONS=['Kiếm','Đao','Thương','Trượng','Quyền','Cung','Quạt','Bút'];
-const PORTRAITS={male:'portrait4-0',female:'portrait4-1'};
 const SURNAMES=['Lâm','Trần','Vũ','Tạ','Diệp','Lạc','Mộc','Hàn','Phong','Tiêu','Kỳ','Lục','Ngô','Thẩm','Phạm','Bùi'];
 const GIVEN_NAMES={
  male:['Thanh Phong','Minh Hiên','Vân Tiêu','Huyền Vũ','Trường An','Thiên Minh','Lăng Phong','Tử Hiên','Bạch Hạc','Tùng Dương','Duy Quang','Kiếm Tâm','Phong Nhã','Nhật Minh','Vô Trần','Hải Vân'],
@@ -50,7 +49,6 @@ $('suggest').onclick=()=>{
  $('name').value=suggestName($('gender').value);msg('');
  const svg=$('suggest').querySelector('svg');
  svg.classList.remove('spin');void svg.getBoundingClientRect();svg.classList.add('spin')};
-$('gender').onchange=e=>$('preview').src=`assets/hud/${PORTRAITS[e.target.value]}.webp`;
 const msg=(t,error=true)=>{$('msg').textContent=t;$('msg').className=t&&error?'err':''};
 async function api(method,path,body,token){
  const r=await fetch('/api/auth'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:method==='POST'?JSON.stringify(body||{}):undefined})
