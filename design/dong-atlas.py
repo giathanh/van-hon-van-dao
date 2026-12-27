@@ -63,6 +63,7 @@ def new_fishing_line(px):
     ys, xs = np.nonzero(body); right = xs > xs.min() + (xs.max() - xs.min()) * .7
     y0 = ys[right].min(); x0 = xs[right & (ys == y0)].max(); end = y0 + round((ys.max() - y0) * .72)
     px[(lab > 0) & ~body & (np.arange(px.shape[1]) > x0 - 30), 3] = 0
+    px[:] = hoa.outline(px)  # before the line hangs there: outlined itself, it would be a black bar
     for y in range(y0, end):
         x = x0 + round(5 * np.sin((y - y0) / (end - y0) * np.pi)); px[y, max(0, x - 1):x + 1] = (176, 172, 166, 255)
 
@@ -78,10 +79,12 @@ def prepared(key):
         hoa.MOBS.append(key)  # build() then clears the backdrop left between legs and wings too
         return hoa.build([key])[0]
     if key.startswith('cast'):
-        px = hoa.clean(px)
-        if re.search('-life-[01]$', key) and 'lamnghich' not in key: new_fishing_line(px)
-        elif '-life-' in key: without_pink_thread(px)  # only there: spells in the other poses are violet on purpose
-        return Image.fromarray(px)
+        px = np.pad(hoa.clean(px), ((hoa.LINE,) * 2, (hoa.LINE,) * 2, (0, 0)))  # room for the outline, which every pose needs or it vanishes when the figure attacks
+        if re.search('-life-[01]$', key) and 'lamnghich' not in key:
+            new_fishing_line(px)
+            return Image.fromarray(px)
+        if '-life-' in key: without_pink_thread(px)  # only there: spells in the other poses are violet on purpose
+        return Image.fromarray(hoa.outline(px))
     if re.match('rage|black', key): return im
     if SCENERY.match(key):
         drop_slivers(px); without_crumbs(px)
@@ -176,8 +179,11 @@ def check():
                 if not len(rows): drift.append(f'{name}/{key}: empty frame')
                 elif H - (oy + rows[-1] + 1) > 6 or oy + h > H: drift.append(f'{name}/{key}: feet are not on the bottom edge')
                 if ox + w > W: drift.append(f'{name}/{key}: leaves its canvas')
-            if not FIGURE.match(key): continue
+            if not (m or FIGURE.match(key)): continue
             im = Image.new('RGBA', (W, H)); im.paste(sheets[n].crop((x, y, x + w, y + h)), (ox, oy))
+            if m:
+                if hoa.measure(im)['net_vien'] < .9: drift.append(f'{name}/{key}: no dark outline')
+                continue
             im.save(tmp := pathlib.Path('/tmp') / f'atlas-{key}.png'); s = hoa.score([tmp.stem], tmp.parent); tmp.unlink()
             if s < 95: low.append((name, key, s))
         for who, sizes in sets.items():
