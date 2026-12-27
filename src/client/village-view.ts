@@ -26,13 +26,15 @@ export class VillageView {
   private boat?: { box: Phaser.GameObjects.Container; img: Img };
   private pond?: Pond;
   private nextPuff = 0; private nextFish = 0; private nextCranes = 0; private nextRider = 0;
+  private login = false;
   constructor(private scene: Host) {}
 
   /** `bodies` are the people of the room, drawn by the scene; the nameless ones are added here. */
-  enter(bodies: Map<string, Body>, pond: Pond) {
+  enter(bodies: Map<string, Body>, pond: Pond, login = false) {
     const { scene } = this;
+    this.login = login;
     this.pond = pond; this.nextPuff = this.nextFish = 0;
-    this.nextCranes = scene.time.now + 3500; this.nextRider = scene.time.now + 9000;
+    this.nextCranes = scene.time.now + (login ? 1200 : 3500); this.nextRider = scene.time.now + (login ? 2400 : 9000);
     for (const who of NEIGHBOURS) { const b = bodies.get(who.id); if (b) this.people.push({ ...b, who, x: b.img.x, y: b.img.y }); }
     for (const who of VILLAGERS) {
       const img = this.keep(scene.lazyImg(0, 0, who.art).setScale(SCALE).setVisible(false));
@@ -43,20 +45,20 @@ export class VillageView {
   }
   leave() {
     for (const o of this.loose) { this.scene.tweens.killTweensOf(o); o.destroy(); }
-    this.loose.clear(); this.people = []; this.flyers = []; this.boat = undefined; this.pond = undefined;
+    this.loose.clear(); this.people = []; this.flyers = []; this.boat = undefined; this.pond = undefined; this.login = false;
   }
   /** `held` is the person our player talks with: they wait until the talk is over. */
   update(ms: number, now: number, dt: number, held: string) {
     if (!this.pond) return;
     const hour = hourAt(ms), weather = weatherAt('village', ms), day = hour > 5.5 && hour < 18.75, calm = this.scene.reducedMotion.matches;
     this.walk(ms, now, dt, held);
-    this.row(now, day && weather !== 'giong');
+    this.row(now, (day || this.login) && weather !== 'giong');
     this.soar(now);
     if (calm) return;
     if (now > this.nextPuff) { this.nextPuff = now + 420; if (isMealTime(hour)) this.smoke(); }
     if (now > this.nextFish) { this.nextFish = now + (isRain(weather) ? 1600 : 4200) + Math.random() * 2500; this.fish(); }
-    if (now > this.nextCranes) { this.nextCranes = now + 32_000; if (day && !isRain(weather)) this.cranes(now); }
-    if (now > this.nextRider) { this.nextRider = now + 41_000; if (weather !== 'giong') this.rider(now); }
+    if (now > this.nextCranes) { this.nextCranes = now + (this.login ? 14_000 : 32_000); if ((day || this.login) && !isRain(weather)) this.cranes(now); }
+    if (now > this.nextRider) { this.nextRider = now + (this.login ? 16_000 : 41_000); if (weather !== 'giong') this.rider(now); }
   }
   /** For the shadows that follow moving figures. */
   addActors(actors: Map<object, Actor>) {

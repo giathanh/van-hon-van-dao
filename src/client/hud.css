@@ -44,6 +44,7 @@ body{transition:--men 1.2s,--men-sang 1.2s,--men-toi 1.2s,--muc 1.2s,--ngoc 1.2s
 html,body{margin:0;background:#0e2418;font:500 var(--co-16)/1.35 "Alegreya Sans",sans-serif;font-variant-numeric:lining-nums tabular-nums}
 body{overflow:hidden}
 body>canvas{display:block;margin:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none} /* a finger held on the map steers */
+body.login-bg>canvas{position:fixed;inset:0;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;object-fit:cover;z-index:0}
 [hidden]{display:none!important}
 /* The four panels open and close alike. `hidden` changes at once and stays the truth: a closing panel is only a fading picture that takes no press.
    `translate` adds to the transform that centres some of them. A browser that cannot animate `display` switches at once. */
@@ -313,7 +314,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 
 /* login and lost connection */
 #login,#lost{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-#login{z-index:10;overflow-y:auto;background:radial-gradient(ellipse at 50% 24%,#d9a93f1f 0%,#d9a93f00 42%),radial-gradient(ellipse at 50% 30%,#2e6b5a 0%,#1d4a44 55%,#0b1f1c 100%)}
+#login{z-index:10;overflow-y:auto;background:radial-gradient(ellipse at 50% 48%,#0b1f1c1a 0%,#0b1f1c52 64%,#061411a8 100%)}
 #lost{z-index:20;background:#0b1f1cb0}
 .card{width:min(440px,94vw);margin:auto;padding:22px 28px 24px}
 .card.men{background:radial-gradient(ellipse at 50% 18%,color-mix(in srgb,var(--men-sang) 82%,#fff 18%) 0%,var(--men) 68%,color-mix(in srgb,var(--men-toi) 48%,var(--men)) 100%);box-shadow:0 0 0 1px #d9a93f88 inset,0 0 0 5px #1d4a4414 inset,0 0 0 6px #d9a93f33 inset,0 14px 36px #061411b8}
