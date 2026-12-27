@@ -18,6 +18,8 @@ extrasRouter.use(authMiddleware);
 export const ENCOUNTER_COOLDOWN_MS = 60_000;
 export const GATHER_COOLDOWN_MS = 5_000;
 export const MAIL_DAILY_STONE_CAP = 10_000;
+const MAIL_BURST = 10, MAIL_BURST_MINUTES = 10; // letters one character may send in that time
+const MAIL_PAGE = 50;
 
 // Equipment
 const CRAFT: Record<string, Gear> = { weapon: GEAR['weapon-linh'], armor: GEAR['armor-linh'], boots: GEAR['boots-linh'], ring: GEAR['ring-linh'] };
@@ -349,7 +351,13 @@ extrasRouter.post('/mail/send', async (req, res) => {
     const c = chars.get(me)!;
     if (to === c.name) throw new GameError('Không thể tự gửi thư cho mình');
     await assertCanContact(c.id, receiver, client);
-    // The locked character row makes this per-day total safe against parallel sends.
+    // The locked character row makes both limits safe against parallel sends.
+    const recent = (await client.query(`select created_at from mails where from_name=$1 and created_at > now() - $2 * interval '1 minute'
+      order by created_at desc limit $3`, [c.name, MAIL_BURST_MINUTES, MAIL_BURST])).rows;
+    if (recent.length >= MAIL_BURST) {
+      const wait = Math.ceil(MAIL_BURST_MINUTES - (Date.now() - recent.at(-1).created_at.getTime()) / 60_000);
+      throw new GameError(`Mỗi ${MAIL_BURST_MINUTES} phút gửi tối đa ${MAIL_BURST} thư, hãy thử lại sau ${Math.max(1, wait)} phút`, 429);
+    }
     const dayStart = new Date(`${periodStamps().daily}T00:00:00+07:00`);
     const sent = Number((await client.query('select coalesce(sum(spirit_stones),0) as sent from mails where from_name=$1 and created_at >= $2', [c.name, dayStart])).rows[0].sent);
     if (stones > 0 && sent + stones > MAIL_DAILY_STONE_CAP) {
@@ -361,13 +369,18 @@ extrasRouter.post('/mail/send', async (req, res) => {
   }));
 });
 extrasRouter.get('/mail', async (req, res) => {
-  // Mail from a blocked sender is hidden. One that still carries Linh Thạch stays, without its words, so they can be claimed.
-  const r = await pool.query(`select m.*, b.blocked_id is not null as hidden from mails m join characters c on c.name = m.to_name
+  const page = Math.min(1e6, Math.max(0, Math.trunc(Number(req.query.page)) || 0));
+  const mails = async (which: string, limit: number | null, offset = 0) => (await pool.query(
+    `select m.*, b.blocked_id is not null as hidden from mails m join characters c on c.name = m.to_name
     left join characters s on s.name = m.from_name
     left join blocks b on b.blocker_id = c.id and b.blocked_id = s.id
-    where c.user_id=$1 and (b.blocked_id is null or (m.spirit_stones > 0 and m.claimed_at is null))
-    order by m.created_at desc limit 50`, [(req as any).userId]);
-  res.json({ mails: r.rows.map(({ hidden, ...mail }) => (hidden ? { ...mail, body: '' } : mail)) });
+    where c.user_id=$1 and ${which} order by m.created_at desc, m.id limit $2 offset $3`, [(req as any).userId, limit, offset])).rows;
+  // Unclaimed Linh Thạch lead the first page whatever their age, so no amount of newer mail can bury them.
+  const unclaimed = '(m.spirit_stones > 0 and m.claimed_at is null)';
+  const waiting = page ? [] : await mails(unclaimed, null);
+  // Mail from a blocked sender is hidden. One that still carries Linh Thạch stays, without its words, so they can be claimed.
+  const rest = await mails(`not ${unclaimed} and b.blocked_id is null`, MAIL_PAGE + 1, page * MAIL_PAGE);
+  res.json({ mails: [...waiting, ...rest.slice(0, MAIL_PAGE)].map(({ hidden, ...mail }) => (hidden ? { ...mail, body: '' } : mail)), more: rest.length > MAIL_PAGE });
 });
 extrasRouter.post('/mail/claim', async (req, res) => {
   const id = uuid(req.body?.id);
