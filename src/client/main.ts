@@ -1315,6 +1315,7 @@ class WorldScene extends Phaser.Scene {
     const { sessionId } = room;
     while (!(room.state as any)?.players?.get(sessionId)) await new Promise<void>(r => room.onStateChange.once(() => r()));
     this.room = room;
+    (window as any).__auth.sessionId = sessionId; // a password change keeps this session
     const me: any = (room.state as any).players.get(sessionId);
     this.pos = { x: me.x, y: me.y }; this.posMap = me.map;
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);

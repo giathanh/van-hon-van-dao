@@ -9,8 +9,9 @@
 <button class="btn" id="resume" type="button" hidden></button>
 <div class="che-do" id="modes" role="group" aria-label="Cách vào game"><button type="button" data-mode="login">Đăng nhập</button><button type="button" data-mode="signup">Đăng ký</button></div>
 <p class="sub" id="modehint" role="status"></p>
-<div id="account"><label for="email">Email</label><input id="email" type="email" placeholder="ban@example.com" autocomplete="username">
-<label for="password">Mật khẩu</label><input id="password" type="password"></div>
+<div id="account"><div id="emailrow"><label for="email">Email</label><input id="email" type="email" placeholder="ban@example.com" autocomplete="username"></div>
+<div id="passrow"><label for="password" id="passlabel">Mật khẩu</label><input id="password" type="password">
+<button class="lien-ket" id="forgot" type="button">Quên mật khẩu?</button></div></div>
 <button class="btn" id="signin" type="submit"></button>
 <button class="btn2" id="guest" type="button">Vào luôn</button>
 </div>
@@ -69,14 +70,20 @@ const credentials=()=>{const email=$('email').value.trim(),password=$('password'
 // `token` opens or creates the account; character creation lives on its own "Chọn nhân vật" screen.
 const MODES={
  login:{hint:'Vào nhân vật đã có bằng email.',submit:'Đăng nhập',guest:true},
- signup:{hint:'Tạo tài khoản email mới rồi chọn nhân vật.',submit:'Đăng ký',guest:false}};
+ signup:{hint:'Tạo tài khoản email mới rồi chọn nhân vật.',submit:'Đăng ký',guest:false},
+ forgot:{hint:'Nhập email của tài khoản để nhận liên kết đặt lại mật khẩu.',submit:'Gửi liên kết',guest:false},
+ reset:{hint:'Đặt mật khẩu mới. Mọi nơi đang đăng nhập sẽ bị thoát.',submit:'Đổi mật khẩu',guest:false}};
+let resetToken; // from the link in the email
 let mode,saved,pending; // saved: {name,token} in localStorage; pending: {token,email,guest} while on the character screen
 function setMode(next){
  mode=next;pending=undefined;const m=MODES[mode];
  $('auth').hidden=false;$('hero').hidden=true;
  for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
  $('modehint').textContent=m.hint;$('signin').textContent=m.submit;$('guest').hidden=!m.guest;$('resume').hidden=!saved||mode!=='login';
- $('password').autocomplete=mode==='signup'?'new-password':'current-password';$('password').placeholder=mode==='signup'?'Từ 8 ký tự':'';
+ $('emailrow').hidden=mode==='reset';$('passrow').hidden=mode==='forgot';$('forgot').hidden=mode!=='login';
+ const fresh=mode==='signup'||mode==='reset';
+ $('passlabel').textContent=mode==='reset'?'Mật khẩu mới':'Mật khẩu';
+ $('password').autocomplete=fresh?'new-password':'current-password';$('password').placeholder=fresh?'Từ 8 ký tự':'';
  msg('')}
 function showHero(next){
  pending=next;$('auth').hidden=true;$('hero').hidden=false;
@@ -139,8 +146,26 @@ $('back').onclick=()=>{
  $('password').value='';
  if(!matchMedia('(pointer:coarse)').matches)$(email?'password':'email').focus();
 };
+$('forgot').onclick=()=>{setMode('forgot');$('email').focus()};
+async function forgotPassword(){
+ const email=$('email').value.trim();if(!email)need('email','Nhập email');
+ msg('Đang gửi…',false);
+ msg((await api('POST','/forgot',{email})).message,false);
+}
+async function resetPassword(){
+ const password=$('password').value;if(!password)need('password','Nhập mật khẩu mới');
+ const {message}=await api('POST','/reset',{token:resetToken,password});
+ resetToken=undefined;$('password').value='';setMode('login');msg(message,false);
+}
+// The token is kept in a variable only: out of the address bar and the history.
+function openResetLink(){
+ const token=new URLSearchParams(location.hash.slice(1)).get('reset');if(!token)return;
+ resetToken=token;history.replaceState(null,'',location.pathname+location.search);setMode('reset');
+}
 $('entry').onsubmit=e=>{e.preventDefault();
  if(pending){void runLocked(createHero);return}
+ if(mode==='forgot'){void runLocked(forgotPassword);return}
+ if(mode==='reset'){void runLocked(resetPassword);return}
  void runLocked(async()=>{
   const c=credentials();
   if(!leaving()){msg('Đã giữ nhân vật cũ, chọn Đăng nhập rồi bấm Tiếp tục để vào',false);return}
@@ -156,12 +181,17 @@ $('entry').onsubmit=e=>{e.preventDefault();
 };
 $('resume').onclick=()=>{const {token}=saved;void runLocked(async()=>{msg('Đang vào tiên cảnh…',false);try{await enterAccount(token,'')}catch(e){if(e.status===401){localStorage.removeItem(KEY);keep()}throw e}})};
 setMode('login');
+openResetLink();
+window.addEventListener('hashchange',()=>{if(!window.__auth)openResetLink()}); // the link pasted into this tab
 const stored=localStorage.getItem(KEY);
 if(stored)api('GET','/character',null,stored).then(({character})=>{if(!character||window.__auth)return;
  keep(character,stored);
+ if(mode==='reset')return;
  if(sessionStorage.getItem('cuutieu-resume')){sessionStorage.removeItem('cuutieu-resume');$('resume').click()}
 }).catch(e=>{if(e.status===401)localStorage.removeItem(KEY);else msg(e.message)});
 window.addEventListener('cuutieu-join-error',e=>{setMode('login');keep(window.__auth,window.__auth?.token);window.__auth=undefined;$('login').style.display='flex';msg(e.detail)});
+// A password change hands this browser a new token; the old one is dead.
+window.addEventListener('cuutieu-token',e=>{if(!window.__auth)return;window.__auth.token=e.detail;localStorage.setItem(KEY,e.detail)});
 // The world has been left and saved: back to the login form without loading the page again.
 window.addEventListener('cuutieu-left',()=>{
  const email=window.__auth?.email||'';window.__auth=undefined;localStorage.removeItem(KEY);keep();

@@ -97,6 +97,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 ### 3. Server Authority & Bảo mật
 - Không tin chỉ số chiến đấu gửi từ client (`setBonus` cố ý là handler rỗng). Mọi bonus tính trên server trong `src/server/stats.ts`.
+- Token đăng nhập mang `users.token_version`; đổi hoặc đặt lại mật khẩu tăng số đó, nên kiểm tra token luôn qua `verifyToken` (đọc DB), và phiên đang trong phòng bị đẩy ra qua `onlineCharacters.revoke()` dưới `withCharacterLock`. Thư gửi qua `src/server/mail.ts`; địa chỉ trong liên kết lấy từ `APP_URL`, không lấy từ header `Host`.
 - Mọi khóa tra bảng do client gửi lên phải đi qua `pick()` hoặc `Object.hasOwn` để chặn `constructor`/`__proto__`. Kiểm tra số lượng tiền/giá bằng `amount()`.
 - Production (`NODE_ENV=production`) bắt buộc `AUTH_SECRET` tối thiểu 32 ký tự. Không thêm header CORS mở rộng.
 - Trên client, mọi dữ liệu từ người chơi/server phải gán qua `textContent` (không dùng `innerHTML`).

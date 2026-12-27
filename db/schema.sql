@@ -83,3 +83,12 @@ create unique index if not exists idx_friendships_pair
   on friendships(least(sender_id, receiver_id), greatest(sender_id, receiver_id));
 create index if not exists idx_friendships_sender on friendships(sender_id);
 create index if not exists idx_friendships_receiver on friendships(receiver_id);
+
+-- Raised on every password change; a login token signed with an older number is refused.
+alter table users add column if not exists token_version int not null default 0;
+-- At most one live reset link per account, and only the hash of its token.
+create table if not exists password_resets (
+  user_id uuid primary key references users(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null
+);
