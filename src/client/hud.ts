@@ -36,6 +36,10 @@ export function mountHud(run: (action: string) => void) {
 
   const folded = loadFolded(), foldButton = (part: Part) => hud.querySelector<HTMLElement>(`[data-thu="${part}"]`)!;
   const chieuFold = foldButton('chieu'); // drawSkills() puts it back after every redraw
+  // A closing panel is still drawn for a moment (hud.css), so it has to let go of the keyboard itself.
+  for (const panel of [$('system'), sheetBox, talk, bigMap]) new MutationObserver(() => {
+    if (panel.hidden && panel.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  }).observe(panel, { attributeFilter: ['hidden'] });
   let quest: Quest | undefined;
   const news = (on: boolean) => { const b = foldButton('viec'); b.classList.toggle('moi', on); b.setAttribute('aria-label', on ? 'Bảng nhiệm vụ, có cập nhật mới' : 'Bảng nhiệm vụ'); };
   const showFold = (part: Part) => {
