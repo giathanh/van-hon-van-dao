@@ -11,6 +11,7 @@ Chưa có bước nào ở đây được chạy thử. Bản này mới chạy 
 | `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
 | `TRUST_PROXY` | Số proxy đứng trước server, thường là `1`. Thiếu biến này, giới hạn số lần đăng nhập sẽ tính chung cho mọi người chơi |
 | `PORT` | Mặc định 2567 |
+| `METRICS_TOKEN` | Mã để xem số liệu, từ 32 ký tự. Bỏ trống thì `/metrics` tắt. Xem [Số liệu](#số-liệu) |
 
 ## Cách 1: Render
 
@@ -27,7 +28,94 @@ Xem lại giới hạn của gói miễn phí (server ngủ, database có hạn 
 1. Đổi mật khẩu PostgreSQL ở cả service `postgres` và `DATABASE_URL`, rồi bỏ dòng `ports` của `postgres`.
 2. Đặt `NODE_ENV`, `AUTH_SECRET`, `TRUST_PROXY` cho service `server`.
 3. Đặt Caddy hoặc Nginx phía trước để có HTTPS và WSS, trỏ vào `127.0.0.1:2567`.
-4. Sao lưu định kỳ: `docker compose exec -T postgres pg_dump -U cuutieu cuutieu > backup.sql`, và thử khôi phục ít nhất một lần.
+4. Bật sao lưu tự động (mục dưới) và thử khôi phục một lần.
+
+## Sao lưu tự động
+
+Chỉ dùng cho production. `docker compose up` bình thường không chạy service này.
+
+Mỗi ngày lúc 3 giờ sáng (giờ Việt Nam) service `backup` chạy `pg_dump`, giữ 14 bản mới nhất trong volume `backups` và trên nơi cất ngoài máy chủ. Nếu lúc khởi động đã quá hạn thì sao lưu ngay. Lỗi thì gửi tin vào webhook và thử lại sau 1 giờ.
+
+### Cài đặt
+
+Tạo file `backup.env` cạnh `docker-compose.yml` (đã nằm trong `.gitignore`), rồi `chmod 600 backup.env`. Ví dụ với Cloudflare R2:
+
+```sh
+# Nơi cất: <tên remote>:<bucket>/<thư mục>
+BACKUP_REMOTE=crypt:
+# Webhook Discord hoặc Slack
+BACKUP_ALERT_WEBHOOK=https://discord.com/api/webhooks/...
+
+# Remote rclone đặt bằng biến môi trường, loại nào rclone hỗ trợ cũng được
+RCLONE_CONFIG_R2_TYPE=s3
+RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+RCLONE_CONFIG_R2_ACCESS_KEY_ID=...
+RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=...
+RCLONE_CONFIG_R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+
+# Bản sao lưu có email và mật khẩu đã băm: nên mã hoá trước khi gửi đi.
+# Mật khẩu tạo bằng `docker compose run --rm backup rclone obscure 'mật-khẩu-dài'`.
+# Cất mật khẩu gốc ở nơi khác máy chủ, mất nó thì không mở được bản sao lưu.
+RCLONE_CONFIG_CRYPT_TYPE=crypt
+RCLONE_CONFIG_CRYPT_REMOTE=r2:ten-bucket/cuutieu
+RCLONE_CONFIG_CRYPT_PASSWORD=...
+```
+
+Tuỳ chọn thêm: `BACKUP_KEEP` (số bản giữ lại, mặc định 14), `BACKUP_HOUR` (giờ Việt Nam, mặc định 3). Đổi mật khẩu PostgreSQL thì sửa cả `DATABASE_URL` của service `backup`.
+
+```sh
+docker compose --profile backup up -d --build
+docker compose --profile backup run --rm backup node backup.ts once   # sao lưu thử ngay
+docker compose --profile backup run --rm backup node backup.ts list
+docker compose --profile backup ps                                    # unhealthy: quá 26 giờ chưa có bản mới
+```
+
+Cảnh báo do chính service `backup` gửi. Nếu cả máy chủ hoặc container đó chết thì không có tin nào, nên thỉnh thoảng vẫn nên xem `list`.
+
+### Khôi phục
+
+Lệnh `restore` luôn tạo database mới và từ chối tên đã có, nên không ghi đè dữ liệu đang chạy. Bản không còn trên máy được tải từ nơi cất về.
+
+1. Chọn bản: `docker compose --profile backup run --rm backup node backup.ts list`
+2. Khôi phục sang database mới, lệnh in ra số tài khoản, nhân vật và tổng Linh Thạch để đối chiếu:
+   `docker compose --profile backup run --rm backup node backup.ts restore <tên-bản>.dump cuutieu_restore`
+3. Nếu chỉ thử thì xoá đi: `docker compose exec postgres dropdb -U cuutieu cuutieu_restore`
+4. Nếu khôi phục thật, dừng server rồi đổi tên hai database (bản cũ được giữ lại):
+   ```sh
+   docker compose stop server
+   docker compose exec postgres psql -U cuutieu -d postgres -c 'alter database cuutieu rename to cuutieu_old'
+   docker compose exec postgres psql -U cuutieu -d postgres -c 'alter database cuutieu_restore rename to cuutieu'
+   docker compose start server
+   ```
+
+### Lần khôi phục đã thử (27/12/2026)
+
+Thử trên máy phát triển bằng Apple container, không phải Docker Compose: database nháp 3 nhân vật, PostgreSQL 17, container `node:24-alpine` cài đúng các gói của `scripts/backup.Dockerfile`, remote rclone `crypt` trỏ vào một thư mục.
+
+| Bước | Kết quả |
+|---|---|
+| `node backup.ts once` | Tạo một bản, file trên nơi cất có tên đã mã hoá |
+| Xoá bản trên máy rồi `node backup.ts restore <bản>.dump drill_restore` | Tải lại từ nơi cất, `users=3 characters=3 spirit_stones=300`, khớp database gốc |
+| `restore` lần nữa vào cùng tên | Bị từ chối: `already exists` |
+| Sao lưu với sai mật khẩu database | Báo `Sao lưu thất bại`, mã thoát 1 |
+
+Chưa thử: build image và chạy service bằng Docker Compose, nơi cất thật trên cloud, webhook Discord/Slack thật. Thử lại các bước trên khi đưa lên production.
+
+Máy chủ mới tinh: chạy `docker compose up -d postgres`, tạo lại `backup.env`, rồi làm từ bước 1.
+
+## Số liệu
+
+Đặt `METRICS_TOKEN` (`openssl rand -hex 32`) cho service `server`, rồi:
+
+```sh
+curl -H "Authorization: Bearer $METRICS_TOKEN" https://<tên-miền>/metrics
+```
+
+Trả về số người đang trực tuyến, tổng Linh Thạch trong game và 30 ngày gần nhất (giờ Việt Nam): đỉnh người trực tuyến, số lần lưu nhân vật lỗi, số request API, số lỗi 5xx, thời gian phản hồi trung bình và lớn nhất (ms), số request chậm hơn 500 ms, Linh Thạch sinh ra và tiêu đi. Không có tên, email hay token.
+
+- Linh Thạch chuyển giữa người chơi (thư, chợ, giao dịch, đấu giá) không tính; thuế thì tính là tiêu đi. Góp quỹ bang tính là tiêu đi vì quỹ không rút ra được.
+- Số được cộng và trừ gộp trong từng giao dịch database.
+- Số đếm ghi xuống database mỗi phút, server tắt đột ngột thì mất tối đa một phút.
 
 ## Database đã có dữ liệu
 
