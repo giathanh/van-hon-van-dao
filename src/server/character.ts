@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { appearanceOf } from './appearance.js';
 import { newFarm } from './farm-rules.js';
+import { GEAR } from './shop-rules.js';
 import { currentSect } from './sects.js';
 
 /** An error whose message is safe to show to the player. Everything else becomes a generic 500. */
@@ -57,6 +58,8 @@ export function withDefaults(c: Character): Character {
     boots: { name: 'Linh Phong Ngoa', grade: 'Phàm Khí', plus: 0 },
     ring: { name: 'Ngưng Khí Giới', grade: 'Phàm Khí', plus: 0, atk: 2 },
   };
+  const boots = s.equipment.boots, forged = GEAR['boots-linh'];
+  if (boots?.name === forged.name) boots.atk ??= forged.atk; // forged before these boots had a stat
   if (s.sect) s.sect = currentSect(s.sect); // contribution stays: only the name moved
   s.daoAnh ??= ['Lâm Nghịch', 'Uyển Nhi'];
   s.story ??= { chapter: 1 };

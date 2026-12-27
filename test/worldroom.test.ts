@@ -76,9 +76,9 @@ await check('setBonus từ client bị bỏ qua: gửi 9999 dmg vẫn=25, mob-0 
 });
 
 // --- bonus server tự tính từ state DB khi syncState ------------------------
-// Trang bị: weapon atk15+plus2, ring atk8+plus1, armor plus3 = 29;
-// ý cảnh +8, 2 bản nguyên +10, cổ thần 2 tinh +8 => bonus 55, dmg 18+55=73.
-await check('bonus từ DB qua syncState =55: dmg=73, mob-0 chết, +8 Linh Thạch +35 tu vi', async () => {
+// Trang bị: weapon atk15+plus2, ring atk8+plus1, armor plus3, boots atk2 (filled in by withDefaults) = 31;
+// ý cảnh +8, 2 bản nguyên +10, cổ thần 2 tinh +8 => bonus 57, dmg 18+57=75.
+await check('bonus từ DB qua syncState =57: dmg=75, mob-0 chết, +8 Linh Thạch +35 tu vi', async () => {
   await pool.query(`update characters set state=$1 where name=$2`, [JSON.stringify({
     inventory: { 'Linh Thảo': 1 },
     equipment: {
@@ -90,10 +90,10 @@ await check('bonus từ DB qua syncState =55: dmg=73, mob-0 chết, +8 Linh Th�
   await sleep(600); // qua cooldown normal + chống spam syncState 500ms
   room.send('syncState');
   const synced = await waitFor(() => syncStates.find((s) => s.synced), 'phản hồi syncState');
-  assert.equal(synced.bonus, 55, `bonus syncState ${synced.bonus}, kỳ vọng 55 (29 trang bị +8 ý cảnh +10 bản nguyên +8 cổ thần)`);
+  assert.equal(synced.bonus, 57, `bonus syncState ${synced.bonus}, kỳ vọng 57 (31 trang bị +8 ý cảnh +10 bản nguyên +8 cổ thần)`);
   room.send('skill', 'normal');
   await waitFor(() => mySkillVfx().length >= 3, 'vfx skill 3');
-  assert.equal(mySkillVfx()[2].dmg, 73, `dmg thực tế ${mySkillVfx()[2].dmg}, kỳ vọng 18+55=73`);
+  assert.equal(mySkillVfx()[2].dmg, 75, `dmg thực tế ${mySkillVfx()[2].dmg}, kỳ vọng 18+57=75`);
   await waitFor(() => mob('mob-0').alive === false, 'mob-0 chết');
   await waitFor(() => Number(me().spiritStones) === 58, 'Linh Thạch 50 -> 58');
   assert.equal(Number(me().cultivation), 35, `tu vi thực tế ${me().cultivation}, kỳ vọng 35`);

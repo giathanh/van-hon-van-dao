@@ -40,7 +40,8 @@ sub('progression.ts', ['const lack = ch ? ch.lack(c) :', "const lack = ch ? '' :
 sub('life.ts', ['Date.now() + 30_000 }', 'Date.now() + 5_000 }'], ['readyInSeconds: 30', 'readyInSeconds: 5']);
 sub('shop-rules.ts',
   ['REALMS.indexOf(realm) >= REALMS.indexOf(need)', 'true || REALMS.indexOf(realm) >= REALMS.indexOf(need)'],
-  ['SUPPLIES[id].daily - (shop.bought[id] ?? 0)', 'SUPPLIES[id].daily']);
+  ['SUPPLIES[id].daily - (shop.bought[id] ?? 0)', 'SUPPLIES[id].daily'],
+  ['(stones < price ?', '(false ?']); // the buttons, as spendStones() above
 sub('farm-rules.ts', ['const MINUTE = 60_000;', 'const MINUTE = 5_000;']);
 sub('WorldRoom.ts',
   ['maxMessages: 5, windowMs', 'maxMessages: 1e9, windowMs'],

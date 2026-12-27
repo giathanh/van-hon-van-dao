@@ -51,6 +51,19 @@ test('shop', async (t) => {
     assert.deepEqual(c.state.equipment.ring, { name: 'Tụ Linh Giới', grade: 'Linh Khí', plus: 0, atk: 8 });
   });
 
+  await t.test('the forged boots add damage, also those from before they had a stat', async () => {
+    const a = await player({ spirit_stones: 150 });
+    await ok(a.post(BUY, { id: 'boots-linh' }));
+    assert.equal((await a.me()).state.equipment.boots.atk, 2);
+    const b = await player({}, { equipment: { boots: { name: 'Đạp Vân Ngoa', grade: 'Linh Khí', plus: 3 } } });
+    assert.deepEqual((await ok(b.get('/api/shop'))).state.equipment.boots, { name: 'Đạp Vân Ngoa', grade: 'Linh Khí', plus: 3, atk: 2 });
+  });
+
+  await t.test('buying an outfit says what was bought', async () => {
+    const a = await player({ spirit_stones: 120 });
+    assert.equal((await ok(a.post('/api/extras/fashion/buy', { id: 'y-huyen' }))).bought, 'Huyền Kim Bào');
+  });
+
   await t.test('supplies stop at the daily limit, start again the next day and do not count as gathered', async () => {
     const a = await player({ spirit_stones: 10_000 });
     await ok(a.post(BUY, { id: 'Linh Thảo', quantity: 15 }));

@@ -156,7 +156,7 @@ extrasRouter.post('/fashion/buy', async (req, res) => {
     spendStones(c, item.price);
     c.state.fashion.owned.push(id);
     c.state.fashion.worn[item.slot] = id;
-    return { fashion: c.state.fashion };
+    return { bought: item.name, fashion: c.state.fashion };
   }));
 });
 extrasRouter.post('/fashion/wear', async (req, res) => {

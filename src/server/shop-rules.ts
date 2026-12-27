@@ -14,7 +14,7 @@ const set = (id: string, grade: string, realm: string, price: number, pieces: Re
 
 export const GEAR: Record<string, Gear> = {
   ...set('linh', 'Linh Khí', 'Ngưng Khí', 150, {
-    weapon: { name: 'Tiên Kiếm', atk: 15 }, armor: { name: 'Tiên Giáp', hp: 80 }, boots: { name: 'Đạp Vân Ngoa' }, ring: { name: 'Tụ Linh Giới', atk: 8 } }),
+    weapon: { name: 'Tiên Kiếm', atk: 15 }, armor: { name: 'Tiên Giáp', hp: 80 }, boots: { name: 'Đạp Vân Ngoa', atk: 2 }, ring: { name: 'Tụ Linh Giới', atk: 8 } }),
   ...set('huyen', 'Huyền phẩm', 'Trúc Cơ', 800, {
     weapon: { name: 'Huyền Quang Binh', atk: 22 }, armor: { name: 'Huyền Quang Giáp', hp: 160 }, boots: { name: 'Huyền Quang Ngoa', atk: 4 }, ring: { name: 'Huyền Quang Giới', atk: 12 } }),
   ...set('dia', 'Địa phẩm', 'Kết Đan', 2500, {

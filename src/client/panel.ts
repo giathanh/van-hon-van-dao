@@ -97,7 +97,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
     return [{ head: grade, note: `từ ${goods[0][1].realm}, giữ nguyên cấp cường hóa` }, ...goods.map(([id, x]): Row => {
       const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn), have = worn?.name === x.name;
       const compare = (unit: string, now = 0, next = 0) => (next || now ? `+${next} ${unit} (đang đeo +${now})` : '');
-      const stats = [compare('công', worn?.atk, x.atk), compare('HP', worn?.hp, x.hp)].filter(Boolean).join(', ') || 'Không cộng chỉ số gốc';
+      const stats = [compare('công', worn?.atk, x.atk), compare('HP', worn?.hp, x.hp)].filter(Boolean).join(', ');
       const after = { ...c.state, equipment: { ...c.state.equipment, [x.slot]: pieceOf(x, worn?.plus) } };
       const capped = !refusal && (x.atk ?? 0) > (worn?.atk ?? 0) && computeBonus(after) - computeBonus(c.state) < x.atk! - (worn?.atk ?? 0);
       return { half: true, title: x.name, icon: x.slot === 'weapon' ? weaponIcons(c.weapon)[gradeRank(x) - 1] : GEAR_ICONS[x.slot][gradeRank(x) - 1], on: have, tag: have ? 'Đang đeo' : `${x.price.toLocaleString('vi')} LT`,
@@ -107,7 +107,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
   }),
   'Vật phẩm': (c, stones) => [{ head: 'Đan dược và nguyên liệu', note: 'có thêm lượt lúc nửa đêm' }, ...Object.entries(SUPPLIES).map(([id, x]): Row => {
     const left = leftToday(id, c.state.shop);
-    return { title: id, icon: itemIcon(id), tag: `${x.price} LT`, meters: [['Lượt mua hôm nay', left, x.daily]], text: `${SUPPLY_USE[id]} Đang có ${c.state.inventory[id] ?? 0}.`, actions: [
+    return { title: id, icon: itemIcon(id), tag: `${x.price} LT`, meters: [['Còn lượt hôm nay', left, x.daily]], text: `${SUPPLY_USE[id]} Đang có ${c.state.inventory[id] ?? 0}.`, actions: [
       buy('Mua 1', '/shop/buy', { id, quantity: 1 }, left ? stonesShort(x.price, stones) : 'Hết lượt hôm nay'),
       ...(left >= 5 && stones >= x.price * 5 ? [buy(`Mua 5 (${x.price * 5} LT)`, '/shop/buy', { id, quantity: 5 }, '', true)] : [])] };
   })],
