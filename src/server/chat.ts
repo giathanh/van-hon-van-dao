@@ -5,6 +5,15 @@ import { pool } from './db.js';
 // Guests without a saved character only participate in world chat.
 export const chatGuests = new Set<Client>();
 
+const acceptedFriends = `select c.id, c.name from friendships f
+  join characters c on c.id = case when f.sender_id = $1 then f.receiver_id else f.sender_id end
+  where f.accepted and (f.sender_id = $1 or f.receiver_id = $1)`;
+
+export async function friendNames(id: string): Promise<string[]> {
+  const { rows } = await pool.query<{ name: string }>(acceptedFriends + ' order by c.name', [id]);
+  return rows.map(row => row.name);
+}
+
 type ChatRequest = { channel: 'guild'; guildId: string; text: string } | { channel: 'world'; text: string } | { channel: 'friend'; to: string; text: string };
 
 export function readChat(value: unknown): ChatRequest | undefined {
@@ -58,10 +67,7 @@ export async function routeChat(client: Client, id: string | undefined, from: st
   }
 
   const { rows } = await pool.query<{ id: string }>(
-    `select friend.id from characters sender join characters friend on friend.name = $2
-     where sender.id = $1 and sender.id <> friend.id
-       and (sender.state->'friends') ? friend.name and (friend.state->'friends') ? sender.name`,
-    [id, request.to]);
+    acceptedFriends + ' and c.name = $2', [id, request.to]);
   if (!current()) return;
   if (!rows.length) return client.send('toast', 'Cả hai cần thêm nhau vào danh sách bạn bè để nhắn riêng');
   const sender = onlineCharacters.get(id)!;

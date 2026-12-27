@@ -275,7 +275,9 @@ extrasRouter.get('/friends', async (req, res) => {
 });
 
 function forgetName(c: Character, name: string) {
+  if (!c.state.friends.includes(name)) return false;
   c.state.friends = c.state.friends.filter((saved: string) => saved !== name);
+  return true;
 }
 
 extrasRouter.post('/friends/forget', async (req, res) => {
@@ -294,7 +296,8 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
     if (me === other) throw new GameError('Không thể tự kết bạn');
 
     // Both character locks serialize changes to the pair and to either player's count.
-    res.json(await withCharacters([me, other], async (chars, client) => {
+    const refresh = new Set(action === 'accept' || action === 'remove' ? [me, other] : []);
+    const result = await withCharacters([me, other], async (chars, client) => {
       const { rows } = await client.query(`select sender_id, receiver_id, accepted from friendships
         where (sender_id=$1 and receiver_id=$2) or (sender_id=$2 and receiver_id=$1)`, [me, other]);
       const pair = rows[0];
@@ -317,14 +320,17 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
           await client.query('insert into friendships(sender_id,receiver_id) values($1,$2)', [me, other]);
         } else {
           await client.query('update friendships set accepted=true where sender_id=$1 and receiver_id=$2', [other, me]);
-          forgetName(chars.get(me)!, name);
-          forgetName(chars.get(other)!, chars.get(me)!.name);
+          // withCharacters already reloads players whose legacy list changed.
+          if (forgetName(chars.get(me)!, name)) refresh.delete(me);
+          if (forgetName(chars.get(other)!, chars.get(me)!.name)) refresh.delete(other);
         }
       } else {
         await client.query('delete from friendships where sender_id=$1 and receiver_id=$2', [pair.sender_id, pair.receiver_id]);
       }
       return {};
-    }));
+    });
+    await Promise.all([...refresh].map(id => onlineCharacters.get(id)?.reload()));
+    res.json(result);
   });
 }
 
