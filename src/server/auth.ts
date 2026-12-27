@@ -211,15 +211,18 @@ authRouter.post('/forgot', (req, res) => {
 authRouter.post('/reset', async (req, res) => {
   limit(`reset|${req.ip}`, 20, WINDOW);
   const hash = await hashPassword(newPassword(req.body?.password));
-  const { characterIds } = await tx(async (client) => {
+  const { characterIds, kept } = await tx(async (client) => {
     // Deleting is what makes the link single-use, also for two requests at once.
     const { rows } = await client.query('delete from password_resets where token_hash=$1 and expires_at>now() returning user_id',
       [hashResetToken(String(req.body?.token ?? ''))]);
     if (!rows[0]) throw new GameError('Liên kết đã dùng hoặc đã hết hạn, hãy yêu cầu lại');
-    return replacePassword(client, rows[0].user_id, hash);
+    const replaced = await replacePassword(client, rows[0].user_id, hash);
+    // Owning the mailbox outranks knowing the old password, which is all it took to ask for the deletion.
+    const cancelled = await client.query('update users set delete_after=null where id=$1 and delete_after > now()', [rows[0].user_id]);
+    return { ...replaced, kept: cancelled.rowCount! > 0 };
   });
   await endSessions(characterIds);
-  res.json({ message: 'Đã đặt mật khẩu mới, hãy đăng nhập.' });
+  res.json({ message: 'Đã đặt mật khẩu mới, hãy đăng nhập.' + (kept ? ' Lệnh xóa tài khoản đã được hủy.' : '') });
 });
 
 const WEAPONS = ['Kiếm', 'Đao', 'Thương', 'Trượng', 'Quyền', 'Cung', 'Quạt', 'Bút'];

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { after, test } from 'node:test';
 import { Client, CloseCode } from '@colyseus/sdk';
 import { boot, sleep, waitFor } from './helpers.ts';
@@ -252,5 +253,33 @@ test('account deletion', async (t) => {
     await purgeDueAccounts(); // the first try gave up rather than pick somebody it had not locked
     assert.equal(await count('characters where name=$1', leader.name), 0);
     assert.equal(await count('guilds where id=$1', guild.id), 0);
+  });
+
+  await t.test('resetting the password by email cancels a pending deletion, changing it in game does not', async () => {
+    const email = 'reset@example.com', password = 'mat-khau-dai';
+    let { token } = await ok(post('/api/auth/register', undefined, { email, password }));
+    await ok(post('/api/auth/delete-account', token, { password }));
+    ({ token } = await ok(post('/api/auth/password', token, { oldPassword: password, password: 'mat-khau-hai' })));
+    assert.ok((await ok(get('/api/auth/character', token))).deleteAt, 'still pending');
+
+    const userId = (await pool.query('select id from users where email=$1', [email])).rows[0].id;
+    /** A link as the mail would carry it: only its hash is stored. */
+    const link = async (secret: string) => {
+      await pool.query("insert into password_resets(token_hash,user_id,expires_at) values($1,$2,now() + interval '5 minutes')",
+        [createHash('sha256').update(secret).digest('hex'), userId]);
+      return { token: secret, password: 'mat-khau-ba-' + secret };
+    };
+    const reset = await ok(post('/api/auth/reset', undefined, await link('first')));
+    assert.match(reset.message, /Lệnh xóa tài khoản đã được hủy/);
+    assert.equal((await pool.query('select delete_after from users where id=$1', [userId])).rows[0].delete_after, null);
+    const again = await ok(post('/api/auth/reset', undefined, await link('second')));
+    assert.doesNotMatch(again.message, /hủy/, 'nothing was pending');
+
+    // Once the waiting time is over it is too late, as with the cancel button.
+    await pool.query("update users set delete_after = now() - interval '1 second' where id=$1", [userId]);
+    const late = await ok(post('/api/auth/reset', undefined, await link('third')));
+    assert.doesNotMatch(late.message, /hủy/);
+    await purgeDueAccounts();
+    assert.equal(await count('users where id=$1', userId), 0);
   });
 });
