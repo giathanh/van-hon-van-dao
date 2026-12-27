@@ -51,9 +51,16 @@ export async function verifyToken(token: string): Promise<string | null> {
   // Tokens signed before versions existed carry none and count as version 0.
   return user && user.token_version === (data.v ?? 0) ? data.sub : null;
 }
+const BANNED = 'Tài khoản đã bị khóa';
+/** A token stays valid for days, so a ban is checked in the database wherever one is accepted. */
+export async function assertNotBanned(userId: string) {
+  const { rows } = await pool.query('select 1 from users where id=$1 and banned_at is not null', [userId]);
+  if (rows.length) throw new GameError(BANNED, 403);
+}
 export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
   const userId = await verifyToken(String(req.headers.authorization || '').replace('Bearer ', ''));
   if (!userId) throw new GameError('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', 401);
+  await assertNotBanned(userId);
   (req as any).userId = userId;
   next();
 }
@@ -72,7 +79,7 @@ async function endSessions(characterIds: string[], keepSessionId?: unknown) {
     // Behind the same lock as joining, so a join that checked the old token has registered by now.
     await withCharacterLock(id, async () => {
       const online = onlineCharacters.get(id);
-      if (online && online.sessionId !== keepSessionId) online.revoke();
+      if (online && online.sessionId !== keepSessionId) online.kick('Mật khẩu đã đổi, hãy đăng nhập lại');
     });
   }
 }
@@ -123,6 +130,7 @@ authRouter.post('/login', async (req, res) => {
     throw new GameError('Email hoặc mật khẩu không đúng', 401);
   }
   attempts.delete(key);
+  await assertNotBanned(u.id); // after the password, so it tells nothing to a stranger
   res.json({ token: signToken(u.id, u.token_version), user: { id: u.id, email: u.email, is_guest: u.is_guest } });
 });
 authRouter.post('/guest', async (req, res) => {
@@ -256,7 +264,7 @@ authRouter.get('/character', authMiddleware, async (req, res) => {
   const userId = (req as any).userId;
   const r = await pool.query('select * from characters where user_id=$1 order by created_at limit 1', [userId]);
   if (r.rows[0]) r.rows[0].state.appearance = appearanceOf(r.rows[0].state.appearance); // made before there was a choice
-  const u = (await pool.query('select is_guest,email,delete_after from users where id=$1', [userId])).rows[0];
+  const u = (await pool.query('select is_guest,email,is_admin,delete_after from users where id=$1', [userId])).rows[0];
   if (!u) throw new GameError('Tài khoản không tồn tại', 401); // deleted since the token was checked
-  res.json({ character: r.rows[0] ?? null, guest: u.is_guest, email: u.email, deleteAt: u.delete_after });
+  res.json({ character: r.rows[0] ?? null, guest: u.is_guest, email: u.email, admin: u.is_admin, deleteAt: u.delete_after });
 });

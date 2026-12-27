@@ -1,6 +1,7 @@
 // Panel behind the "Nhiều hơn" grid and the menu bar: plain lists and buttons over the REST API.
 // Every value goes through textContent, because names, mails and listings are typed by other players.
 
+import { REPORT_REASONS } from '../server/moderation-rules';
 import { BONUS_CAP, computeBonus } from '../server/stats';
 import { GEAR, GEAR_SLOTS, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday, pieceOf, stonesShort, type Piece } from '../server/shop-rules';
 import { hudIcon, weaponIcons } from './hud';
@@ -24,7 +25,7 @@ type Action = { label: string; body?: Record<string, unknown>; quiet?: boolean; 
   & ({ path: string; act?: undefined; run?: undefined } | { path?: undefined; act: [string, string?]; run?: undefined } | { path?: undefined; act?: undefined; run: (press: (action: string) => void, open: (tab: string) => void) => boolean | void });
 type Field = { name: string; label: string; type?: 'number' | 'email' | 'password'; options?: string[]; optional?: boolean };
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; actions?: Action[] };
-type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[] };
+type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text. */
 type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
 type Row =
@@ -331,7 +332,7 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
   'Thư & bạn': async friendsOpen => {
     const [contacts, m] = await Promise.all([get('/extras/friends') as Promise<Friends>, friendsOpen ? null : get('/extras/mail')]);
     const tabs = { mailTabs: contacts.incoming.length };
-    if (friendsOpen) return [tabs, { contacts }];
+    if (friendsOpen) return [tabs, { contacts: { ...contacts, blocked: (await get('/moderation/blocks')).blocked } }];
     return [
       tabs,
       { form: 'Gửi thư', path: '/extras/mail/send', submit: 'Gửi', fields: [{ name: 'to', label: 'Tên người nhận' },
@@ -383,7 +384,7 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
   },
   'Phím tắt': async () => [{ keys: isTouch() ? KEYS.filter(row => row.touch) : KEYS }],
   'Tài khoản': async () => {
-    const { guest, email, deleteAt, character } = await get('/auth/character');
+    const { guest, email, admin, deleteAt, character } = await get('/auth/character');
     const leave: Row = { title: 'Đăng xuất', text: guest ? 'Tài khoản khách chưa gắn email sẽ mất nhân vật khi đăng xuất.' : 'Lưu tiến trình và về màn hình đăng nhập.',
       actions: [{ label: 'Đăng xuất', quiet: true, run: () => window.dispatchEvent(new CustomEvent('cuutieu-ask-logout', { detail: { guest } })) }] };
     // Deleting is scheduled, not done at once: until then the same place takes it back.
@@ -402,9 +403,34 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
     ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), text: `${email}. Đăng nhập được trên thiết bị khác.` },
       { form: 'Đổi mật khẩu', path: '/auth/password', submit: 'Đổi mật khẩu', fields: [
         { name: 'oldPassword', label: 'Mật khẩu cũ', type: 'password' }, { name: 'password', label: 'Mật khẩu mới', type: 'password' }] },
-      leave, ...remove];
+      leave, ...remove, ...(admin ? await adminRows() : [])];
   },
 };
+
+const LOG_ACTIONS: Record<string, string> = { mute: 'cấm chat', unmute: 'bỏ cấm chat', ban: 'khóa', unban: 'mở khóa', resolve: 'đóng báo cáo về' };
+const CHANNELS: Record<string, string> = { world: 'Thế giới', guild: 'Bang', friend: 'Riêng', mail: 'Thư' };
+const at = (time: string | number) => new Date(time).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Only drawn for admins; the server checks every one of these calls again. */
+async function adminRows(): Promise<Row[]> {
+  const [{ reports }, { sanctions }, { log }] = await Promise.all(['reports', 'sanctions', 'log'].map(page => get('/moderation/admin/' + page)));
+  const act = (label: string, path: string, body: Record<string, unknown>, confirm?: string): Action => ({ label, path: '/moderation/admin/' + path, body, confirm, quiet: true });
+  const note: Field = { name: 'note', label: 'Ghi chú', optional: true }, name: Field = { name: 'name', label: 'Tên nhân vật' };
+  return [
+    { head: 'Quản trị: báo cáo', note: String(reports.length) },
+    ...reports.map((x: any): Row => ({ title: `${x.target_name}: ${x.reason}`, tag: at(x.created_at),
+      text: [`Người báo cáo: ${x.reporter_name}`, x.detail, ...x.chat.map((c: any) => `[${CHANNELS[c.channel] ?? c.channel} ${at(c.at)}] ${c.text}`)].filter(Boolean).join('\n'),
+      actions: [act('Cấm chat 1 giờ', 'mute', { name: x.target_name, minutes: 60 }), act('Cấm chat 1 ngày', 'mute', { name: x.target_name, minutes: 1440 }),
+        act('Khóa tài khoản', 'ban', { name: x.target_name }, `Khóa tài khoản của ${x.target_name}?`), act('Đã xử lý', 'resolve', { id: x.id })] })),
+    { form: 'Cấm chat', path: '/moderation/admin/mute', submit: 'Cấm chat', fields: [name, { name: 'minutes', label: 'Số phút', type: 'number' }, note] },
+    { form: 'Khóa tài khoản', path: '/moderation/admin/ban', submit: 'Khóa', fields: [name, note] },
+    { head: 'Đang bị phạt', note: String(sanctions.length) },
+    ...sanctions.map((x: any): Row => ({ title: x.name, text: [x.banned ? 'Đã khóa tài khoản' : '', x.muted_until ? `Cấm chat đến ${at(x.muted_until)}` : ''].filter(Boolean).join('\n'),
+      actions: [...(x.banned ? [act('Mở khóa', 'unban', { name: x.name })] : []), ...(x.muted_until ? [act('Bỏ cấm chat', 'unmute', { name: x.name })] : [])] })),
+    { head: 'Nhật ký' },
+    ...log.map((x: any): Row => ({ title: `${x.admin_name} ${LOG_ACTIONS[x.action] ?? x.action} ${x.target_name}`, tag: at(x.created_at),
+      text: [x.until_at ? `Đến ${at(x.until_at)}` : '', x.note].filter(Boolean).join('\n') })),
+  ];
+}
 
 /** The key list has no keys to show on a touch screen, so it goes by another name there. */
 const tabName = (tab: string) => (tab === 'Phím tắt' ? byDevice(tab, 'Hướng dẫn') : tab);
@@ -635,6 +661,18 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       } else list.querySelector<HTMLButtonElement>('.the [aria-pressed=true]')?.focus({ preventScroll: true });
     });
   };
+  // A name pressed in the chat.
+  window.addEventListener('cuutieu-player', event => {
+    const name = (event as CustomEvent<string>).detail;
+    show('Thư & bạn');
+    friendsOpen = true; viewId++;
+    void load(false, () => {
+      for (const input of list.querySelectorAll<HTMLInputElement>('[data-player] input[name="name"]')) input.value = name;
+      const form = list.querySelector<HTMLElement>('[data-player]');
+      form?.scrollIntoView({ block: 'center' });
+      form?.querySelector('select')?.focus({ preventScroll: true });
+    });
+  });
   const setInviteCount = (button: HTMLButtonElement, count: number) => {
     button.textContent = `Bạn bè · ${count} lời mời`;
     button.title = `${count} lời mời đến`;
@@ -655,17 +693,19 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     }
     return tabs;
   };
-  const renderFriends = ({ friends, incoming, outgoing, saved }: Friends) => {
+  const renderFriends = ({ friends, incoming, outgoing, saved, blocked = [] }: Friends) => {
     const content = document.createDocumentFragment();
     const action = (name: string, verb: string, label: string, quiet = false): Action =>
       ({ label, path: '/extras/friends/' + verb, body: { name }, quiet });
+    const block = (name: string): Action => ({ label: 'Chặn', path: '/moderation/block', body: { name }, quiet: true,
+      confirm: `Chặn ${name}? Bạn sẽ không thấy chat, thư, đề nghị giao dịch và lời mời kết bạn của họ.` });
     content.append(renderRow({ form: 'Kết bạn', path: '/extras/friends/add', submit: 'Gửi lời mời', fields: [{ name: 'name', label: 'Tên nhân vật' }] }));
     for (const [title, names, received] of [['Lời mời đến', incoming, true], ['Đã gửi', outgoing, false]] as const) {
       content.append(renderRow({ head: title, note: String(names.length) }));
       if (!names.length) content.append(el('p', received ? 'Chưa có lời mời đến.' : 'Chưa gửi lời mời nào.'));
       for (const name of names) {
         const card = renderCard({ title: name, actions: received
-          ? [action(name, 'accept', 'Đồng ý'), action(name, 'decline', 'Từ chối', true)]
+          ? [action(name, 'accept', 'Đồng ý'), action(name, 'decline', 'Từ chối', true), block(name)]
           : [action(name, 'cancel', 'Thu hồi', true)] });
         card.dataset.invite = name;
         content.append(card);
@@ -677,11 +717,22 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       content.append(renderCard({ title: name, tag: online ? 'Trực tuyến' : 'Ngoại tuyến', on: online, actions: [
         { label: 'Gửi thư', run: () => openMailTab(false, name) },
         { ...action(name, 'remove', 'Hủy kết bạn', true), confirm: `Hủy kết bạn với ${name}?` },
+        block(name),
       ] }));
     }
     if (saved.length) content.append(renderRow({ head: 'Tên đã lưu', note: String(saved.length) }));
     for (const name of saved) {
       content.append(renderCard({ title: name, actions: [action(name, 'add', 'Kết bạn'), action(name, 'forget', 'Bỏ tên', true)] }));
+    }
+    const who: Field = { name: 'name', label: 'Tên nhân vật' };
+    content.append(renderRow({ head: 'Chặn và báo cáo' }));
+    const report = renderRow({ form: 'Báo cáo người chơi', path: '/moderation/report', submit: 'Gửi báo cáo',
+      fields: [who, { name: 'reason', label: 'Lý do', options: REPORT_REASONS }, { name: 'detail', label: 'Mô tả thêm', optional: true }] }) as HTMLElement;
+    const ban = renderRow({ form: 'Chặn người chơi', path: '/moderation/block', submit: 'Chặn', fields: [who] }) as HTMLElement;
+    report.dataset.player = ban.dataset.player = '';
+    content.append(report, ban);
+    for (const name of blocked) {
+      content.append(renderCard({ title: name, tag: 'Đã chặn', actions: [{ label: 'Bỏ chặn', path: '/moderation/unblock', body: { name }, quiet: true }] }));
     }
     return content;
   };

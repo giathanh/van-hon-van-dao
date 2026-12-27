@@ -42,6 +42,17 @@ export class Conversations<T> {
     this.unread.delete('system');
   }
 
+  /** Forgets rows that may not be shown any more. A conversation left empty, or closed for good, loses its unread mark. */
+  prune(keepConversation: (key: string) => boolean, keepRow: (row: T) => boolean) {
+    for (const [key, rows] of this.lines) {
+      const closed = !keepConversation(key), kept = closed ? [] : rows.filter(keepRow);
+      if (kept.length === rows.length) continue;
+      this.lines.set(key, kept);
+      if (!kept.length) this.unread.delete(key);
+      if (closed) { this.lines.delete(key); this.drafts.delete(key); }
+    }
+  }
+
   clearGuild() {
     this.lines.delete('guild');
     this.unread.delete('guild');

@@ -65,7 +65,18 @@ async function settle(c: Character, chars: Map<string, Character>, client: PoolC
     if (sender) other(sender.id).spirit_stones += m.spirit_stones;
   }
   await client.query('delete from mails where to_name=$1', [c.name]);
+  // Mail from a blocked sender is hidden by their name, which is about to go: take the words out instead.
+  const toBlockers = 'from_name=$2 and to_name in (select r.name from blocks b join characters r on r.id=b.blocker_id where b.blocked_id=$1)';
+  await client.query(`delete from mails where ${toBlockers} and (spirit_stones=0 or claimed_at is not null)`, [c.id, c.name]);
+  await client.query(`update mails set body='' where ${toBlockers}`, [c.id, c.name]);
   await client.query('update mails set from_name=$2 where from_name=$1', [c.name, DELETED_NAME]);
+
+  // Reports and the admin log keep names to stay readable, and admins sanction by name. The name is free
+  // again after this, so mark the copies: no character can be named that, and nobody new gets punished.
+  for (const [table, name, id] of [['reports', 'target_name', 'target_id'], ['reports', 'reporter_name', 'reporter_id'],
+    ['moderation_log', 'target_name', 'target_character_id']]) {
+    await client.query(`update ${table} set ${name} = ${name} || ' (đã xóa)' where ${id}=$1`, [c.id]);
+  }
 
   // A guild passes to its longest standing member, and closes when there is none.
   const guilds = await client.query('select id from guilds where leader_character_id=$1 order by id for update', [c.id]);
@@ -103,20 +114,21 @@ export async function purgeAccount(userId: string): Promise<boolean> {
       return true;
     });
   }
-  let friends: string[] = [];
+  let listeners: string[] = [];
   const gone = await withCharacters(await involved(c.id, c.name), async (chars, client) => {
     if (!(await client.query(DUE, [userId])).rows[0]) return false;
     await settle(chars.get(c.id)!, chars, client);
-    friends = (await client.query<{ id: string }>(
+    listeners = (await client.query<{ id: string }>(
       `select case when sender_id=$1 then receiver_id else sender_id end as id from friendships
-       where accepted and $1 in (sender_id, receiver_id)`, [c.id])).rows.map(r => r.id);
+       where accepted and $1 in (sender_id, receiver_id)
+       union select blocker_id from blocks where blocked_id=$1`, [c.id])).rows.map(r => r.id);
     await client.query('delete from users where id=$1', [userId]); // takes the character and friendships with it
     return true;
   });
   if (!gone) return false;
   // Behind the same lock as joining, so a join that read the character before the commit has registered by now.
   await withCharacterLock(c.id, async () => onlineCharacters.get(c.id)?.remove());
-  for (const id of friends) await onlineCharacters.get(id)?.reload(); // their chat contacts still list the name
+  for (const id of listeners) await onlineCharacters.get(id)?.reload(); // their friend or block list still has the name
   return true;
 }
 

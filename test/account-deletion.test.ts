@@ -282,4 +282,42 @@ test('account deletion', async (t) => {
     await purgeDueAccounts();
     assert.equal(await count('users where id=$1', userId), 0);
   });
+
+  await t.test('an admin cannot punish a newcomer through a report on a deleted name', async () => {
+    const [gone, reporter, admin] = [await rich(), await rich(), await rich()];
+    await pool.query('update users u set is_admin=true from characters c where c.user_id=u.id and c.name=$1', [admin.name]);
+    await ok(reporter.post('/api/moderation/report', { name: gone.name, reason: 'Khác' }));
+    await ok(gone.post('/api/moderation/report', { name: reporter.name, reason: 'Khác' }));
+    await ok(admin.post('/api/moderation/admin/mute', { name: gone.name, minutes: 5 }));
+
+    await expire(gone);
+
+    const { reports } = await ok(admin.get('/api/moderation/admin/reports'));
+    const about = reports.find((x: any) => x.reporter_name === reporter.name);
+    assert.equal(about.target_name, `${gone.name} (đã xóa)`);
+    assert.ok(reports.some((x: any) => x.reporter_name === `${gone.name} (đã xóa)`));
+    const { log } = await ok(admin.get('/api/moderation/admin/log'));
+    assert.ok(log.some((x: any) => x.target_name === `${gone.name} (đã xóa)`));
+    // Somebody new takes the freed name: the old report's buttons must not reach them.
+    const { data: { token } } = await post('/api/auth/guest');
+    await ok(post('/api/auth/character', token, { name: gone.name, gender: 'nam', weapon: 'Kiếm' }));
+    assert.ok((await admin.post('/api/moderation/admin/ban', { name: about.target_name })).status >= 400);
+  });
+
+  await t.test('blocking survives the deletion of the blocked account', async () => {
+    const [gone, blocker] = [await rich(), await rich()];
+    await ok(gone.post('/api/extras/mail/send', { to: blocker.name, stones: 0, body: 'lời khó nghe' }));
+    await ok(gone.post('/api/extras/mail/send', { to: blocker.name, stones: 40, body: 'lời khó nghe' }));
+    await ok(blocker.post('/api/moderation/block', { name: gone.name }));
+    const id = (await blocker.me()).id;
+    const room = await enter(blocker);
+    assert.equal(onlineCharacters.get(id)!.contacts.blocked.size, 1);
+
+    await expire(gone);
+
+    assert.equal(onlineCharacters.get(id)!.contacts.blocked.size, 0, 'the block list was read again');
+    const { mails } = await ok(blocker.get('/api/extras/mail'));
+    assert.deepEqual(mails.map((m: any) => [m.spirit_stones, m.body]), [[40, '']], 'words stay hidden, stones stay claimable');
+    await room.leave();
+  });
 });

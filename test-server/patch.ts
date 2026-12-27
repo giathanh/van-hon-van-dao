@@ -50,7 +50,7 @@ sub('WorldRoom.ts',
   ['DUNGEON_COOLDOWN_MS = 10 * 60_000', 'DUNGEON_COOLDOWN_MS = 0'],
   ['MOB_RESPAWN_MS = 12000', 'MOB_RESPAWN_MS = 3000'], ['BOSS_RESPAWN_MS = 60_000', 'BOSS_RESPAWN_MS = 5000'],
   ['export class WorldRoom extends', 'export const devRoom: { it?: any } = {};\nexport class WorldRoom extends'],
-  ["import { verifyToken } from './auth.js';", "import { verifyToken } from './auth.js';\nimport { admits } from './dev.js';"],
+  ["import { assertNotBanned, verifyToken } from './auth.js';", "import { assertNotBanned, verifyToken } from './auth.js';\nimport { admits } from './dev.js';"],
   ['  maxClients = 200;\n', '  maxClients = 200;\n  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) { return admits(context.headers); }\n'],
   ['  onCreate() {\n', '  onCreate() {\n    devRoom.it = this;\n'],
   // Nobody dies unless /dev says so (god=0 or hp=0).

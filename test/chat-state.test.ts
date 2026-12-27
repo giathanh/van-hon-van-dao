@@ -56,3 +56,19 @@ test('drafts, unread markers and history belong to their conversation and charac
   chat.reset();
   assert.deepEqual(chat, new Conversations<number>());
 });
+
+test('a closed conversation and a blocked sender leave no unread mark behind', () => {
+  const chat = new Conversations<string>();
+  chat.append('friend:An', 'An', false);
+  chat.append('friend:Chi', 'Chi', false);
+  chat.append('world', 'Dung', false);
+  chat.append('world', 'Binh', false);
+  chat.append('guild', 'Dung', false);
+  chat.select('friend:An', '');
+  chat.select('world', 'draft for An');
+  chat.prune(key => key !== 'friend:An', from => from !== 'Dung');
+  assert.deepEqual([...chat.lines.keys()], ['friend:Chi', 'world', 'guild']);
+  assert.deepEqual(chat.lines.get('world'), ['Binh']);
+  assert.deepEqual([...chat.unread], ['friend:Chi', 'world']);
+  assert.equal(chat.select('friend:An', ''), '');
+});

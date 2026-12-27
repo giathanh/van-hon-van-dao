@@ -45,6 +45,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/world.ts` | Dữ liệu 12 bản đồ, cổng, NPC và quái (`bicanh:*` tạo động trong room, `nongtrai:<characterId>` là nông trại riêng) |
 | `src/server/farm.ts`, `farm-rules.ts` | Nông trại: API `/api/farm/*` và luật thuần dùng chung với client (giống cây, vật nuôi, giá, vị trí ô ruộng và chuồng, `baseMap`) |
 | `src/server/shop.ts`, `shop-rules.ts` | Cửa hàng: API `/api/shop` và luật thuần dùng chung với client (trang bị theo bậc `GRADES`, vật phẩm có lượt mua mỗi ngày). Giá trang phục vẫn ở `fashion-rules.ts`, thú cưỡi và cánh ở `extras.ts` |
+| `src/server/moderation.ts`, `moderation-rules.ts` | Chặn, báo cáo và quản trị: API `/api/moderation/*`, giới hạn dùng chung với client |
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
 | `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
@@ -105,13 +106,15 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Production (`NODE_ENV=production`) bắt buộc `AUTH_SECRET` tối thiểu 32 ký tự. Không thêm header CORS mở rộng.
 - Trên client, mọi dữ liệu từ người chơi/server phải gán qua `textContent` (không dùng `innerHTML`).
 
+- **Chặn và xử phạt**: mọi đường để người này gửi thứ gì cho người khác (chat, thư, lời mời, giao dịch) phải gọi `assertCanContact` hoặc lọc theo `contacts.blocked`. Token còn hạn chưa đủ: chỗ nào nhận token phải gọi `assertNotBanned`. Kết nối không có nhân vật chỉ nghe được chat. Quyền quản trị chỉ cấp bằng SQL (`users.is_admin`), mọi thao tác quản trị ghi `moderation_log`.
+
 ### 4. Luật gameplay, kinh tế & cân bằng
 - **Boss**: chỉ `world-boss` (`Thái Cổ Lôi Long`) ghi `bossDamage`, chia thưởng thêm `600` Linh Thạch / `300` tu vi và chia `30` chiến công theo sát thương. Boss thường thưởng theo cấp (`level * 8` LT, `25 + level * 10` tu vi), `+10` chiến công cho người kết liễu, hồi sinh sau `60s`.
 - **Vùng đỏ boss (telegraph)**: giãn nhịp tối thiểu `4.5s` giữa hai boss cùng bản đồ (`mapUltReadyAt`), `12s` mỗi boss (`bossUltReadyAt`), chỉ báo khi có người trong tầm `650px`.
 - **Bí cảnh**: tính thời gian chờ (`DUNGEON_COOLDOWN_MS`) ngay khi vào (`dungeon enter`), không chờ tới lúc mở rương.
 - **PvP**: chỉ thưởng chiến công và Linh Thạch khi **cả hai** đều có `characterId` (không tính khách). Khóa hồi chiêu theo `winnerId|loserId`, không dùng tên nhân vật.
 - **Tương thích chỉ số khởi đầu**: `test/worldroom.test.ts` kiểm tra sát thương/bonus khởi đầu chính xác (chưa danh hiệu, chưa bang, chưa đội, linh thú cấp 1). `beastBonus` chỉ cộng khi `level > 1` hoặc đã tiến hóa.
-- **Xóa tài khoản**: thêm bảng hoặc cột trỏ tới nhân vật (theo id hay theo tên) thì phải xử lý trong `account-deletion.ts`. API ghi một dòng trỏ tới nhân vật khác phải khóa cả hàng người đó bằng `withCharacters`, để không ghi vào người đang bị xóa. Đặt lại mật khẩu qua email thì hủy lệnh xóa đang chờ; đổi mật khẩu trong game thì không.
+- **Xóa tài khoản**: thêm bảng hoặc cột trỏ tới nhân vật (theo id hay theo tên) thì phải xử lý trong `account-deletion.ts`. API ghi một dòng trỏ tới nhân vật khác phải khóa cả hàng người đó bằng `withCharacters`, để không ghi vào người đang bị xóa. Đặt lại mật khẩu qua email thì hủy lệnh xóa đang chờ; đổi mật khẩu trong game thì không. Báo cáo và nhật ký quản trị giữ tên kèm `(đã xóa)`, để nút xử phạt theo tên không trúng người mới đặt lại tên đó.
 - **Nông trại**: mỗi nhân vật một bản đồ riêng; so tên bản đồ của người chơi với cổng/NPC phải qua `baseMap()`. Tiến độ nằm ở `state.farm`, thời gian chín do server tính. Phím F không bao giờ mua vật nuôi.
 - **Cửa hàng**: mỗi ô trang bị giữ một món, mua hoặc rèn chỉ được lên bậc (`gearRefusal`), mua thì giữ cấp cường hóa, rèn thì về +0. Linh Thảo phải bán trên 12 Linh Thạch (nhiệm vụ tông môn trả 25 cho 2 cái). Không bán đan tăng tu vi. Đồ mua không tính vào `stats.herbs`.
 - **Đồng hồ thế giới**: người, ánh sáng, thời tiết theo `worldClock` (giờ Việt Nam). Cây trồng, thời gian chờ, giới hạn ngày vẫn theo `Date.now()`. Muốn xem trước một giờ khác thì đặt `WORLD_CLOCK=2026-12-24T18:30` và `WORLD_CLOCK_SPEED`; test chạy ở giờ trời quang (`test/helpers.ts`).

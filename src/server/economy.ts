@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
+import { assertCanContact } from './moderation.js';
 import { GameError, afterTax, amount, giveItem, myCharacterId, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
 
 // Lock order in every handler: character rows first (sorted by id), then the listing/auction/trade row.
@@ -125,7 +126,8 @@ economyRouter.get('/trades', async (req, res) => {
   const me = await myCharacterId((req as any).userId);
   const r = await pool.query(`select t.id, t.item_name, t.price, t.buyer_name, t.seller_character_id, s.name as seller_name
     from trades t join characters s on s.id = t.seller_character_id join characters m on m.id = $1
-    where t.status='pending' and (t.seller_character_id = $1 or t.buyer_name = m.name) order by t.created_at desc limit 50`, [me]);
+    where t.status='pending' and (t.seller_character_id = $1 or (t.buyer_name = m.name
+      and not exists(select 1 from blocks b where b.blocker_id = m.id and b.blocked_id = t.seller_character_id))) order by t.created_at desc limit 50`, [me]);
   res.json({ trades: r.rows });
 });
 economyRouter.post('/trade/offer', async (req, res) => {
@@ -138,6 +140,7 @@ economyRouter.post('/trade/offer', async (req, res) => {
   // Locking the receiver too: they cannot be deleted while the item is being set aside for them.
   const trade = await withCharacters([me, buyer.id], async (chars, client) => {
     const c = chars.get(me)!;
+    await assertCanContact(c.id, buyer.id, client);
     const item = takeItem(c, req.body?.item);
     return (await client.query('insert into trades(seller_character_id,buyer_name,item_name,price) values($1,$2,$3,$4) returning *', [c.id, to, item, price])).rows[0];
   });
