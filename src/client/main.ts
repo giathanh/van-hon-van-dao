@@ -25,7 +25,7 @@ import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
 import { WEATHER_NAMES } from '../server/weather';
-import { housesAwake, placeOf } from '../server/village-life';
+import { NEIGHBOURS, housesAwake, placeOf, whereIs } from '../server/village-life';
 import { FarmView, type FarmAction } from './farm';
 import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
@@ -105,7 +105,7 @@ class WorldScene extends Phaser.Scene {
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
-  farm = new FarmView(this); farmBusy = false;
+  farm = new FarmView(this); farmBusy = false; loginBg = false;
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
   preload() {
@@ -293,6 +293,7 @@ class WorldScene extends Phaser.Scene {
     });
     this.lighting.create();
     this.startTimers();
+    this.enterLoginBg();
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
     window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
@@ -343,6 +344,7 @@ class WorldScene extends Phaser.Scene {
     this.life.leave(); this.bodies.clear();
     this.lighting.create();
     this.startTimers();
+    this.enterLoginBg();
     window.dispatchEvent(new Event('cuutieu-left')); // the login form reads __auth, then clears it
     void this.connect();
   }
@@ -440,6 +442,47 @@ class WorldScene extends Phaser.Scene {
   }
   async countPills() {
     try { this.pills = Number((await loadMe()).state.inventory?.['Hồi Xuân Đan'] ?? 0); this.hud.pills(this.pills); } catch { /* the next successful action asks again */ }
+  }
+  /** Live xianxia village backdrop shown behind #login before joining a room. */
+  enterLoginBg() {
+    this.loginBg = true;
+    document.body.classList.add('login-bg');
+    this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
+    this.switchAtlas('village');
+    this.farm.leave(); this.life.leave(); this.bodies.clear();
+    const now = this.clock.now();
+    this.sky.enter('village', now); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = housesAwake(now);
+    this.renderVillage();
+    // Spawn named village NPCs purely on the client without labels or quest marks so the backdrop stays calm.
+    for (const who of NEIGHBOURS) {
+      const at = whereIs(who, now), art = npcArt({ id: who.id });
+      const img = this.lazyImg(at.x, at.y, art).setDepth(depthAt(at.y)).setScale(0.34);
+      this.worldObjects.push(img); this.bodies.set(who.id, { img });
+    }
+    // Gentle drifting mist clouds and rising spirit-qi motes for a xianxia feel.
+    for (let i = 0; i < 4; i++) {
+      const y = 110 + i * 240 + (i % 2) * 40;
+      const cloud = this.add.image(0, y, 'acc-cloud').setDepth(6.2).setScale(1.4 + (i % 2) * 0.45).setAlpha(0.16);
+      this.worldObjects.push(cloud);
+      this.ambient.add({ targets: cloud, x: { from: -340, to: 1940 }, duration: 36000 + i * 9000, repeat: -1 }).seek(i * 9000);
+      this.ambient.add({ targets: cloud, y: y + 16, duration: 4800 + i * 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    }
+    for (let i = 0; i < 20; i++) {
+      const x = 120 + (i * 197) % 1360, y = 160 + (i * 263) % 820;
+      const mote = this.add.circle(x, y, 2 + (i % 3) * 0.8, i % 3 ? 0xffe9a8 : 0x9be7ff, 0.55).setDepth(6.4);
+      this.worldObjects.push(mote);
+      this.ambient.add({ targets: mote, y: y - 70 - (i % 4) * 18, x: x + (i % 2 ? 26 : -26), alpha: 0.08, duration: 4200 + (i % 5) * 900, repeat: -1, yoyo: true, ease: 'Sine.InOut', delay: i * 220 });
+    }
+    this.life.enter(this.bodies, village.pond as Pond, true);
+    this.lighting.enter(now, village.pond as Pond);
+    this.cameras.main.setZoom(1.12).centerOn(860, 580);
+    this.tickClock();
+  }
+  exitLoginBg() {
+    if (!this.loginBg) return;
+    this.loginBg = false;
+    document.body.classList.remove('login-bg');
+    this.cameras.main.setZoom(1);
   }
   renderWorld(map: string) {
     this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
@@ -1027,7 +1070,7 @@ class WorldScene extends Phaser.Scene {
     const now = this.clock.now(), gameMin = Math.floor(this.clock.hour() * 60);
     const hh = Math.floor(gameMin / 60), mm = gameMin % 60;
     const phase = hh < 5 ? 'Đêm' : hh < 11 ? 'Sáng' : hh < 17 ? 'Chiều' : hh < 20 ? 'Hoàng hôn' : 'Đêm';
-    if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
+    if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
     this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now]);
     if (this.lighting.awake) this.lighting.awake = housesAwake(now);
     this.lighting.tick(now);
@@ -1255,6 +1298,7 @@ class WorldScene extends Phaser.Scene {
     const me: any = (room.state as any).players.get(sessionId);
     this.pos = { x: me.x, y: me.y }; this.posMap = me.map;
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);
+    this.exitLoginBg();
     this.renderWorld(me.map);
     if (this.pendingSyncState) { this.pendingSyncState = false; room.send('syncState'); }
     const callbacks = Callbacks.get(room) as any;
@@ -1347,10 +1391,20 @@ class WorldScene extends Phaser.Scene {
     }
   }
   update(_time: number, deltaMs: number) {
-    if (!this.room) return;
+    const now = this.time.now, dt = Math.min(deltaMs, 100) / 1000;
+    if (!this.room) {
+      if (!this.loginBg) return;
+      this.animator.tick(now);
+      this.life.update(this.clock.now(), now, dt, '');
+      this.sky.update(now, dt);
+      const actors = new Map<object, Actor>();
+      this.life.addActors(actors);
+      this.lighting.follow(actors, { x: 860, y: 580 });
+      if (!this.reducedMotion.matches) this.cameras.main.centerOn(860 + Math.sin(now / 14000) * 140, 580 + Math.cos(now / 18000) * 85);
+      return;
+    }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    const now = this.time.now, dt = Math.min(deltaMs, 100) / 1000;
     if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
     const steer = this.finger.aim(performance.now()); if (steer) this.walkTo(steer, true);
