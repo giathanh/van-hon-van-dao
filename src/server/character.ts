@@ -128,10 +128,14 @@ export async function lockCharacters(client: PoolClient, ids: string[]): Promise
   return found;
 }
 
-/** Only call with a row obtained from lockCharacters in the same transaction. */
+/**
+ * Only call with a row obtained from lockCharacters in the same transaction. A row that already holds these values is
+ * left alone. Compared with the stored row, not with the locked copy: withDefaults may have started a quest period on it.
+ */
 export async function saveCharacter(client: PoolClient, c: Character) {
   await client.query(
-    'update characters set realm=$1,layer=$2,cultivation=$3,spirit_stones=$4,state=$5,updated_at=now() where id=$6',
+    `update characters set realm=$1,layer=$2,cultivation=$3,spirit_stones=$4,state=$5,updated_at=now() where id=$6
+      and (realm,layer,cultivation,spirit_stones,state) is distinct from ($1,$2,$3,$4,$5)`,
     [c.realm, c.layer, c.cultivation, c.spirit_stones, JSON.stringify(c.state), c.id]);
 }
 
