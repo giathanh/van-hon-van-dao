@@ -12,7 +12,7 @@ Cần Docker.
 docker compose up -d --build
 ```
 
-Mở <http://localhost:2567>, nhập đạo hiệu rồi bấm **Chơi khách ngay**. Server tự tạo bảng khi khởi động.
+Mở <http://localhost:2567>, bấm **Vào luôn** để vào màn **Chọn nhân vật** rồi bấm **Vào chơi** (hoặc đăng ký bằng email). Server tự tạo bảng khi khởi động.
 
 - Dừng, giữ dữ liệu: `docker compose down`
 - Dừng, xóa luôn dữ liệu: `docker compose down -v`
