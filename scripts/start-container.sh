@@ -18,6 +18,9 @@ PG_PORT="${PG_PORT:-5432}"
 PORT="${PORT:-2567}"
 NODE_ENV="${NODE_ENV:-development}"
 AUTH_SECRET="${AUTH_SECRET:-}"
+BREVO_API_KEY="${BREVO_API_KEY:-}"
+MAIL_FROM="${MAIL_FROM:-}"
+APP_URL="${APP_URL:-}"
 
 CMD="up"
 CMD_SET=0
@@ -214,6 +217,9 @@ case "$CMD" in
       -e "NODE_ENV=${NODE_ENV}" \
       -e "AUTH_SECRET=${AUTH_SECRET}" \
       -e "PORT=${PORT}" \
+      -e "BREVO_API_KEY=${BREVO_API_KEY}" \
+      -e "MAIL_FROM=${MAIL_FROM}" \
+      -e "APP_URL=${APP_URL}" \
       -e "DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@${pg_ip}:5432/${DB_NAME}" \
       -p "127.0.0.1:${PORT}:${PORT}" \
       "$IMAGE_NAME" >/dev/null

@@ -2,9 +2,11 @@ import { containsBannedWord } from './text-filter.js';
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import type { PoolClient } from 'pg';
 import { APPEARANCE, PARTS, appearanceOf, isChoice, type Part } from './appearance.js';
 import { pool } from './db.js';
-import { GameError, text, tx } from './character.js';
+import { GameError, onlineCharacters, text, tx, withCharacterLock } from './character.js';
+import { mailReady, sendResetMail } from './mail.js';
 
 const SECRET = loadSecret();
 function loadSecret() {
@@ -31,18 +33,22 @@ async function verifyPassword(pw: string, stored: string) {
 const DUMMY_HASH = await hashPassword(crypto.randomUUID());
 
 const sign = (payload: string) => crypto.createHmac('sha256', SECRET).update(payload).digest();
-export function signToken(userId: string) {
-  const payload = Buffer.from(JSON.stringify({ sub: userId, exp: Date.now() + 7 * 86400000 })).toString('base64url');
+/** `version` is users.token_version at sign-in: changing the password raises it and ends every older login. */
+export function signToken(userId: string, version = 0) {
+  const payload = Buffer.from(JSON.stringify({ sub: userId, v: version, exp: Date.now() + 7 * 86400000 })).toString('base64url');
   return `${payload}.${sign(payload).toString('base64url')}`;
 }
-export function verifyToken(token: string): string | null {
+export async function verifyToken(token: string): Promise<string | null> {
   const [payload, sig] = String(token || '').split('.');
   if (!payload || !sig) return null;
   const given = Buffer.from(sig, 'base64url');
   const expected = sign(payload);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
   const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
-  return data.exp < Date.now() ? null : data.sub;
+  if (data.exp < Date.now()) return null;
+  const user = (await pool.query('select token_version from users where id=$1', [data.sub])).rows[0];
+  // Tokens signed before versions existed carry none and count as version 0.
+  return user && user.token_version === (data.v ?? 0) ? data.sub : null;
 }
 const BANNED = 'Tài khoản đã bị khóa';
 /** A token stays valid for days, so a ban is checked in the database wherever one is accepted. */
@@ -51,11 +57,30 @@ export async function assertNotBanned(userId: string) {
   if (rows.length) throw new GameError(BANNED, 403);
 }
 export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
-  const userId = verifyToken(String(req.headers.authorization || '').replace('Bearer ', ''));
+  const userId = await verifyToken(String(req.headers.authorization || '').replace('Bearer ', ''));
   if (!userId) throw new GameError('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', 401);
   await assertNotBanned(userId);
   (req as any).userId = userId;
   next();
+}
+
+/** Writes the new password and returns what ending the older logins needs, so nothing after the commit can fail on the database. */
+async function replacePassword(client: PoolClient, userId: string, hash: string) {
+  const version: number = (await client.query('update users set password_hash=$1,token_version=token_version+1 where id=$2 returning token_version', [hash, userId])).rows[0].token_version;
+  await client.query('delete from password_resets where user_id=$1', [userId]);
+  const characterIds: string[] = (await client.query('select id from characters where user_id=$1', [userId])).rows.map((r) => r.id);
+  return { version, characterIds };
+}
+
+/** Throws the account's character out of the world, unless it is the session the player is changing the password from. */
+async function endSessions(characterIds: string[], keepSessionId?: unknown) {
+  for (const id of characterIds) {
+    // Behind the same lock as joining, so a join that checked the old token has registered by now.
+    await withCharacterLock(id, async () => {
+      const online = onlineCharacters.get(id);
+      if (online && online.sessionId !== keepSessionId) online.kick('Mật khẩu đã đổi, hãy đăng nhập lại');
+    });
+  }
 }
 
 // shortcut: counters live in memory and use req.ip, use Redis when running more than one server process.
@@ -69,13 +94,16 @@ function limit(key: string, max: number, windowMs: number) {
 }
 const WINDOW = 15 * 60_000;
 
-function credentials(body: any) {
+function emailOf(body: any) {
   const email = text(body?.email, 'Email', 254, 3).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new GameError('Email không hợp lệ');
-  const password = body?.password;
-  if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new GameError('Mật khẩu phải dài 8–128 ký tự');
-  return { email, password };
+  return email;
 }
+function newPassword(value: unknown) {
+  if (typeof value !== 'string' || value.length < 8 || value.length > 128) throw new GameError('Mật khẩu phải dài 8–128 ký tự');
+  return value;
+}
+const credentials = (body: any) => ({ email: emailOf(body), password: newPassword(body?.password) });
 const conflict = (message: string) => (e: any) => { throw e?.code === '23505' || /unique|duplicate/i.test(e?.message) ? new GameError(message, 409) : e; };
 
 export const authRouter: Router = Router();
@@ -92,13 +120,13 @@ authRouter.post('/login', async (req, res) => {
   const key = `login|${req.ip}|${email}`;
   limit(`login|${req.ip}`, 100, WINDOW);
   limit(key, 10, WINDOW);
-  const u = (await pool.query('select id,email,is_guest,password_hash from users where email=$1', [email])).rows[0];
+  const u = (await pool.query('select id,email,is_guest,password_hash,token_version from users where email=$1', [email])).rows[0];
   // Hash even for unknown emails so response time does not reveal which ones exist.
   const ok = await verifyPassword(password, u?.password_hash ?? DUMMY_HASH);
   if (!u?.password_hash || !ok) throw new GameError('Email hoặc mật khẩu không đúng', 401);
   attempts.delete(key);
   await assertNotBanned(u.id); // after the password, so it tells nothing to a stranger
-  res.json({ token: signToken(u.id), user: { id: u.id, email: u.email, is_guest: u.is_guest } });
+  res.json({ token: signToken(u.id, u.token_version), user: { id: u.id, email: u.email, is_guest: u.is_guest } });
 });
 authRouter.post('/guest', async (req, res) => {
   limit(`signup|${req.ip}`, 100, WINDOW);
@@ -111,6 +139,66 @@ authRouter.post('/upgrade', authMiddleware, async (req, res) => {
     [email, await hashPassword(password), (req as any).userId]).catch(conflict('Email đã được đăng ký'));
   if (!r.rows[0]) throw new GameError('Chỉ tài khoản khách mới nâng cấp được', 403);
   res.json({ user: r.rows[0] });
+});
+
+authRouter.post('/password', authMiddleware, async (req, res) => {
+  const userId = (req as any).userId;
+  limit(`password|${userId}`, 10, WINDOW);
+  const password = newPassword(req.body?.password);
+  const old = (await pool.query('select password_hash from users where id=$1', [userId])).rows[0]?.password_hash;
+  if (!old) throw new GameError('Tài khoản khách chưa có mật khẩu, hãy gắn email trước', 403);
+  // Not 401: the client takes that as a dead login.
+  if (!await verifyPassword(String(req.body?.oldPassword ?? '').slice(0, 128), old)) throw new GameError('Mật khẩu cũ không đúng', 403);
+  const hash = await hashPassword(password);
+  const { version, characterIds } = await tx(async (client) => {
+    const r = await client.query('select id from users where id=$1 and password_hash=$2 for update', [userId, old]);
+    if (!r.rows[0]) throw new GameError('Mật khẩu vừa được đổi ở nơi khác', 409);
+    return replacePassword(client, userId, hash);
+  });
+  await endSessions(characterIds, req.body?.sessionId);
+  res.json({ token: signToken(userId, version), message: 'Đã đổi mật khẩu. Nơi khác đang đăng nhập đã bị thoát.' });
+});
+
+const RESET_MINUTES = 30;
+const hashResetToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+async function mailResetLink(email: string) {
+  const user = (await pool.query('select id from users where email=$1 and password_hash is not null', [email])).rows[0];
+  if (!user) return;
+  const token = crypto.randomBytes(32).toString('base64url');
+  const hash = hashResetToken(token);
+  await pool.query('insert into password_resets(token_hash,user_id,expires_at) values($1,$2,now() + make_interval(mins => $3))',
+    [hash, user.id, RESET_MINUTES]);
+  try { await sendResetMail(email, token); } catch (e) {
+    // Nobody got this link; the one from an earlier mail keeps working.
+    await pool.query('delete from password_resets where token_hash=$1', [hash]);
+    throw e;
+  }
+  // Only now retire older links. "Older" so that two requests at once cannot delete each other's.
+  await pool.query('delete from password_resets where user_id=$1 and expires_at < (select expires_at from password_resets where token_hash=$2)',
+    [user.id, hash]);
+}
+authRouter.post('/forgot', (req, res) => {
+  const email = emailOf(req.body);
+  // Both limits count unknown addresses too, so a 429 says nothing about who is registered.
+  limit(`forgot|${req.ip}`, 10, WINDOW);
+  limit(`forgot-mail|${email}`, 3, 4 * WINDOW);
+  if (!mailReady()) throw new GameError('Máy chủ chưa bật gửi email, chưa lấy lại mật khẩu được', 503);
+  res.json({ message: `Nếu email này đã đăng ký, liên kết đặt lại mật khẩu sẽ tới trong ít phút (hạn ${RESET_MINUTES} phút).` });
+  // Looked up after answering, so response time does not reveal it either.
+  void mailResetLink(email).catch((e) => console.error('[auth] reset mail failed:', e.message));
+});
+authRouter.post('/reset', async (req, res) => {
+  limit(`reset|${req.ip}`, 20, WINDOW);
+  const hash = await hashPassword(newPassword(req.body?.password));
+  const { characterIds } = await tx(async (client) => {
+    // Deleting is what makes the link single-use, also for two requests at once.
+    const { rows } = await client.query('delete from password_resets where token_hash=$1 and expires_at>now() returning user_id',
+      [hashResetToken(String(req.body?.token ?? ''))]);
+    if (!rows[0]) throw new GameError('Liên kết đã dùng hoặc đã hết hạn, hãy yêu cầu lại');
+    return replacePassword(client, rows[0].user_id, hash);
+  });
+  await endSessions(characterIds);
+  res.json({ message: 'Đã đặt mật khẩu mới, hãy đăng nhập.' });
 });
 
 const WEAPONS = ['Kiếm', 'Đao', 'Thương', 'Trượng', 'Quyền', 'Cung', 'Quạt', 'Bút'];

@@ -46,7 +46,7 @@ const MENU_ART = import.meta.glob<string>('./menu/*.webp', { eager: true, query:
 const MENU_ICONS: Record<string, string> = { 'Hằng ngày': 'hang-ngay', 'Động phủ': 'dong-phu', 'Nông trại': 'nong-trai', 'Đạo Ảnh': 'dao-anh', 'Thời trang': 'thoi-trang', 'Thú cưỡi': 'thu-cuoi', 'Chợ': 'cho', 'Cửa hàng': 'cua-hang',
   'Thư & bạn': 'thu-ban', 'Tông & bang': 'tong-bang', 'Xếp hạng': 'xep-hang', 'Treo máy': 'treo-may', 'Phím tắt': 'phim-tat', 'Tài khoản': 'tai-khoan' };
 
-const auth = () => (window as any).__auth as { token?: string } | undefined;
+const auth = () => (window as any).__auth as { token?: string; sessionId?: string } | undefined;
 /** Receives the outcome of an action: what was pressed, what came of it, and whether it worked. */
 export type Report = (label: string, text: string, ok: boolean) => void;
 /** Who asked for an action and where the outcome goes. */
@@ -391,7 +391,10 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
       { form: 'Gắn email', path: '/auth/upgrade', submit: 'Gắn email', fields: [
         { name: 'email', label: 'Email', type: 'email' }, { name: 'password', label: 'Mật khẩu (từ 8 ký tự)', type: 'password' }] },
       leave,
-    ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), text: `${email}. Đăng nhập được trên thiết bị khác.` }, leave, ...(admin ? await adminRows() : [])];
+    ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), text: `${email}. Đăng nhập được trên thiết bị khác.` },
+      { form: 'Đổi mật khẩu', path: '/auth/password', submit: 'Đổi mật khẩu', fields: [
+        { name: 'oldPassword', label: 'Mật khẩu cũ', type: 'password' }, { name: 'password', label: 'Mật khẩu mới', type: 'password' }] },
+      leave, ...(admin ? await adminRows() : [])];
   },
 };
 
@@ -441,8 +444,10 @@ export function summarize(data: any): string {
 export async function runAction(label: string, path: string, body: Record<string, unknown>, report: Report = logReport): Promise<boolean> {
   const token = auth()?.token;
   try {
-    const data = await call('POST', path, body);
+    // The server signs out every other place; this names the one to keep.
+    const data = await call('POST', path, path === '/auth/password' ? { ...body, sessionId: auth()?.sessionId } : body);
     if (token !== auth()?.token) return false; // logged out or switched account while the request was in flight
+    if (path === '/auth/password') window.dispatchEvent(new CustomEvent('cuutieu-token', { detail: data.token }));
     report(label, summarize(data), true);
     window.dispatchEvent(new CustomEvent('cuutieu-api-success', { detail: { path: '/api' + path, body, data } }));
     return true;
@@ -512,12 +517,12 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     const restore = keepFocus(list); // taken before the button turns itself off and drops the focus
     button.disabled = true; waiting(label);
     // Concurrent actions can redraw the same view while this request is pending.
-    const view = viewId, token = auth()?.token;
+    const view = viewId, who = auth(); // one object per login: a password change swaps only the token inside it
     const ok = await runAction(label, path, body, (...args) => {
       if (view === viewId && !root.hidden) report(...args);
       else logReport(...args);
     });
-    if (token !== auth()?.token) return;
+    if (who !== auth()) return;
     // A conflict can mean the other player already changed the relationship.
     // A reopened friends tab may also have loaded before this request committed.
     const friendAction = path.startsWith('/extras/friends/') && current === 'Thư & bạn' && !root.hidden;

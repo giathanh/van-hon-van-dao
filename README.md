@@ -19,6 +19,8 @@ Mở <http://localhost:2567>, bấm **Vào luôn** để vào màn **Chọn nhâ
 
 Nếu không đặt `AUTH_SECRET`, server tự sinh khóa mới mỗi lần khởi động và mọi người phải đăng nhập lại. Nhân vật khách khi đó không lấy lại được, nên hãy gắn email trong tab Tài khoản nếu muốn giữ.
 
+Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Lấy lại mật khẩu qua email cần thêm `BREVO_API_KEY`, `MAIL_FROM` và `APP_URL` (xem [DEPLOY.md](DEPLOY.md)).
+
 ### Server test không giới hạn
 
 Để kiểm tra đồ hoạ và animation trên máy hoặc staging, chạy cạnh bản chính ở cổng 2568. Xem [test-server/README.md](test-server/README.md).
