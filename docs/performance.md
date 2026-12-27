@@ -46,6 +46,17 @@ Năm file nặng nhất trong lần tải đầu (tới khi vào Sương Khẩu)
 | `/assets/village-0-CKIXvAZZ.webp` | 1,17 MB |
 | `/assets/ground-east-CxPLzDMR.jpg` | 1,16 MB |
 
+## Sau khi nén mã game (#231)
+
+JS và CSS được nén gzip lúc build, file có mã băm nằm trong `dist/build/` và được trình duyệt giữ một năm. Đo cùng ngày, cùng máy, cảnh FPS rút còn 5 giây (`MEASURE_SECONDS=5`) nên chỉ so phần tải:
+
+|  | Trước (`20f3a9a`) | Sau |
+| --- | --- | --- |
+| File JS | 2.256.795 byte | 669.426 byte |
+| File CSS | 61.105 byte | 13.952 byte |
+| Tải tới màn đăng nhập | 9,50 MB | 7,86 MB |
+| Tải tới khi vào Sương Khẩu (cộng dồn) | 10,54 MB | 8,91 MB |
+
 ## Đọc số thế nào
 
 - **Điện thoại là giả lập trên máy tính**, không phải số đo trên máy thật. Chrome chỉ làm chậm CPU và mạng, không làm chậm card đồ họa, nên điện thoại thật có thể chậm hơn. Đạt ở đây chưa chắc đạt trên máy thật.
@@ -59,6 +70,5 @@ Năm file nặng nhất trong lần tải đầu (tới khi vào Sương Khẩu)
 
 ## Chỗ nặng, nên tách thành issue riêng
 
-- **Mã game tải về chưa nén.** Server gửi `index-*.js` nguyên 2,26 MB, nén gzip còn 0,67 MB. Nếu bản chạy thật có proxy đã nén thì không mất phần này.
 - **Màn đăng nhập tải gần hết phần của Sương Khẩu.** 9,41 trong 10,46 MB tải trước khi người chơi bấm gì, vì nền đăng nhập là cảnh làng thật. Trên mạng 9 Mbps, nền này mất khoảng 10 giây mới hiện đủ, dù form đã dùng được sau 0,6 giây.
 - **Hai ảnh nền của làng** (`ground`, `ground-east`) nặng 2,34 MB, bằng gần một phần tư lần tải đầu.
