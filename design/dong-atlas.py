@@ -155,7 +155,7 @@ def pack(job):
         file = f'{name}-{n}.webp'; sheet.save(OUT / file, method=6, **(dict(quality=90) if SOFT.match(name) else dict(lossless=True, quality=100))); files.append(file)
     return name, {'pages': files, 'frames': dict(sorted(frames.items()))}
 
-ICONS = ['armor2-3', 'armor3-3', 'armor2-4', 'armor4-4', 'armor4-10', 'armor3-10', 'beast4-5', 'beast2-11']  # shown by the panel, not on the map
+ICONS = ['armor2-3', 'armor3-3', 'armor2-4', 'armor4-4', 'armor4-10', 'armor3-10', 'beast4-5', 'beast2-11', 'mount4-5', 'mount4-6', 'mount2-14']  # shown by the panel, not on the map
 def icons():
     folder = CLIENT / 'icon'; folder.mkdir(exist_ok=True)
     for key in ICONS:

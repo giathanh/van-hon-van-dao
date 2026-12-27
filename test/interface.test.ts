@@ -85,3 +85,18 @@ test('on a phone held sideways the chat is left, the skills are in the middle an
   const cover = css.indexOf('@media(pointer:coarse){#system{inset:8px;'), column = css.indexOf('#system{--rong:336px;');
   assert.ok(cover > 0 && column > cover);
 });
+
+test('the four panels open and close alike, and only by opacity and translate', () => {
+  const css = source('hud.css'), four = ':is(#system,.to,.thoai,.ban-lon)';
+  const rule = (selector) => css.slice(css.indexOf(`\n${selector}{`)).match(/\{([^}]*)\}/)[1];
+  assert.equal(rule(four), 'transition:opacity .18s ease-out,translate .18s ease-out,display .18s allow-discrete');
+  assert.match(rule(`${four}[hidden]`), /pointer-events:none;transition-duration:\.12s/); // a closing panel lets the press through to the map
+  assert.ok(css.includes(`@starting-style{${four}:not([hidden]){`));
+  assert.ok(css.includes(`@media(prefers-reduced-motion:reduce){${four}{transition:none}.nhun{animation:none}}`));
+});
+
+test('every enabled button dips on a press, the skill bar like the rest', () => {
+  const css = source('hud.css'), html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /'pointerdown',e=>\{const b=e\.button===0&&e\.target\.closest\('button:not\(:disabled,\.tin\)'\)/);
+  assert.match(css, /\.nhun\{translate:0;/); // translate:none would spread the clear layer over the whole panel
+});

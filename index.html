@@ -30,6 +30,7 @@
 </form></div>
 <script>
 const WEAPONS=['Kiếm','Đao','Thương','Trượng','Quyền','Cung','Quạt','Bút'];
+const WEAPON_ICONS={Kiếm:'weapon4-0',Đao:'weapon4-1',Thương:'weapon4-2',Trượng:'weapon4-3',Quyền:'icon-quyen',Cung:'weapon4-4',Quạt:'weapon4-5',Bút:'weapon4-6'};
 const SURNAMES=['Lâm','Trần','Vũ','Tạ','Diệp','Lạc','Mộc','Hàn','Phong','Tiêu','Kỳ','Lục','Ngô','Thẩm','Phạm','Bùi'];
 const GIVEN_NAMES={
  male:['Thanh Phong','Minh Hiên','Vân Tiêu','Huyền Vũ','Trường An','Thiên Minh','Lăng Phong','Tử Hiên','Bạch Hạc','Tùng Dương','Duy Quang','Kiếm Tâm','Phong Nhã','Nhật Minh','Vô Trần','Hải Vân'],
@@ -43,8 +44,13 @@ const suggestName=gender=>{
  return next};
 let weapon='Kiếm';
 const wbox=$('weapons');
-WEAPONS.forEach(w=>{const b=document.createElement('button');b.type='button';b.textContent=w;b.setAttribute('aria-pressed',w===weapon);
- b.onclick=()=>{weapon=w;[...wbox.children].forEach(x=>x.setAttribute('aria-pressed',x.textContent===w))};wbox.appendChild(b)});
+WEAPONS.forEach(w=>{
+ const b=document.createElement('button'),img=document.createElement('img'),label=document.createElement('span');
+ b.type='button';b.dataset.weapon=w;b.setAttribute('aria-pressed',w===weapon);
+ img.src=`assets/hud/${WEAPON_ICONS[w]}.webp`;img.alt='';img.width=32;img.height=32;img.decoding='async';
+ label.textContent=w;b.append(img,label);
+ b.onclick=()=>{weapon=w;[...wbox.children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.weapon===w))};
+ wbox.appendChild(b)});
 $('suggest').onclick=()=>{
  $('name').value=suggestName($('gender').value);msg('');
  const svg=$('suggest').querySelector('svg');
@@ -168,6 +174,10 @@ document.addEventListener('keydown',e=>{const typing=e.target.matches('input,sel
 // A clicked HUD button must not keep the focus, or the next Space would press it again instead of attacking.
 document.addEventListener('mousedown',e=>{if(e.target.closest('form,dialog,#chatinput,#login'))return;
  if(e.target.closest('button'))e.preventDefault();document.activeElement.blur()});
+// Every button answers a press alike (.nhun in hud.css). Not :active, which a second finger never sets while the first one steers.
+document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.closest('button:not(:disabled,.tin)');
+ if(!b||b.classList.contains('nhun'))return;
+ b.classList.add('nhun');setTimeout(()=>b.classList.remove('nhun'),160)},true);
 </script>
 <div id="hud" hidden>
 <section class="minh" id="minh" data-do="char" title="Nhân vật (C)"><div class="vong men"><svg id="hat" viewBox="0 0 144 144" aria-hidden="true"></svg><img id="chandung" alt=""></div>

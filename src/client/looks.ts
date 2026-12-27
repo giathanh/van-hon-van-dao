@@ -35,3 +35,10 @@ export const UYEN_NHI: Look = { art: 'anim-uyennhi-down-1', face: 'uyen-nhi', re
 /** `id` is an NPC id or 'uyen-nhi'. */
 export const lookOfSpeaker = (id: string): Look | undefined => (id === 'uyen-nhi' ? UYEN_NHI : Object.hasOwn(LOOKS, id) ? LOOKS[id] : undefined);
 export const npcArt = (n: { id: string }): string => lookOfSpeaker(n.id)?.art ?? 'donghua-nu-10';
+
+/** Mount on the map and in the panel, by the name kept in the save. */
+export const MOUNT_ART: Record<string, string> = { 'Tiên Hạc': 'mount-crane', 'Cửu Vĩ Hồ Cưỡi': 'mount-fox', 'Hỏa Phượng Linh Cưỡi': 'mount-phoenix', 'Thái Cổ Lôi Long Cưỡi': 'mount-dragon' };
+/** Icon of each pair of wings in the panel. On the map they show as a flying sword. */
+export const WING_ICONS: Record<string, string> = { 'Băng Lam Chi Dực': 'mount4-5', 'Hỏa Diễm Chi Dực': 'mount4-6', 'Thất Thải Tiên Dực': 'mount2-14' };
+/** Portrait of a Đạo Ảnh: its file carries the save name without accents, 'Kim Giáp Hầu' -> 'kim-giap-hau'. */
+export const daoAnhFace = (id: string): string => id.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replaceAll(' ', '-');
