@@ -496,6 +496,8 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 @media(min-width:1001px) and (max-width:1060px) and (min-height:561px) and (not (pointer:coarse)){:is(#system,.to,#more){right:14px}}
 @media(max-width:1000px),(max-height:560px){
   .minh{left:10px;top:8px;transform:scale(.88);transform-origin:0 0}
+  /* four lines in the height of three: the boss bar starts right below */
+  .than{padding-block:4px 6px}.do{height:13px;margin-top:3px;line-height:13px}.lt{margin-top:2px;line-height:1.15}
   .treo{left:10px;top:124px;width:190px;font-size:var(--co-12)}.treo em{flex-basis:100%;text-align:left}
   .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
