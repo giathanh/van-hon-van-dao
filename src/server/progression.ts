@@ -78,6 +78,15 @@ progressionRouter.post('/daoanh/activate', async (req, res) => {
     return { activeDaoAnh: name, daoThong: info.daoThong, outfit: info.outfit };
   }));
 });
+/** What the tribulation rolls against and what a failure takes. The panel shows these numbers before the player commits. */
+function tribulationOdds(c: Character) {
+  const pill = (c.state.inventory['Ngưng Khí Đan'] || 0) > 0;
+  return { chance: Math.min(95, (pill ? 85 : 65) + (c.state.daoTam || 0)), pill, loss: c.cultivation - Math.floor(c.cultivation * 0.7) };
+}
+/** null in the last two realms, which have no tribulation. */
+progressionRouter.get('/tribulation', async (req, res) => {
+  res.json(await withMyCharacter(req, (c) => (REALMS.indexOf(c.realm) < REALMS.length - 2 ? tribulationOdds(c) : null)));
+});
 progressionRouter.post('/tribulation', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const idx = REALMS.indexOf(c.realm);
@@ -86,12 +95,11 @@ progressionRouter.post('/tribulation', async (req, res) => {
     if (idx === 0 && c.layer < TOP_LAYER) throw new GameError(`Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện ${c.layer})`);
     const need = tribulationNeed(idx);
     if (c.cultivation < need) throw new GameError(`Cần ${need} tu vi (hiện ${c.cultivation})`);
-    let chance = 65;
-    if ((c.state.inventory['Ngưng Khí Đan'] || 0) > 0) { c.state.inventory['Ngưng Khí Đan']--; chance = 85; }
-    chance = Math.min(95, chance + (c.state.daoTam || 0));
+    const { chance, pill, loss } = tribulationOdds(c);
+    if (pill) c.state.inventory['Ngưng Khí Đan']--;
     const roll = Math.random() * 100;
     const success = roll < chance;
-    if (success) { c.realm = REALMS[idx + 1]; c.layer = 1; c.cultivation -= need; } else c.cultivation = Math.floor(c.cultivation * 0.7);
+    if (success) { c.realm = REALMS[idx + 1]; c.layer = 1; c.cultivation -= need; } else c.cultivation -= loss;
     return { success, realm: c.realm, chance, roll: Math.round(roll), cultivation: c.cultivation };
   }));
 });
