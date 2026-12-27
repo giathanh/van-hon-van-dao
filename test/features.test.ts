@@ -108,19 +108,17 @@ test('features', async (t) => {
   await t.test('story and quests: the claimable flag flips with the goal and the server still refuses early claims', async () => {
     const a = await player(), story = async () => (await a.get('/api/progression/story')).data;
     const claim = () => a.post('/api/progression/story/claim');
-    const grow = (path: string, value: number) => pool.query(`update characters set state = jsonb_set(state, $2, $3) where name=$1`, [a.name, path, JSON.stringify(value)]);
+    const grow = (path: string, value: unknown) => pool.query(`update characters set state = jsonb_set(state, $2, $3) where name=$1`, [a.name, path, JSON.stringify(value)]);
     // Each step: what reaches the goal of that chapter.
-    const reach = [null, () => a.post('/api/social/sect/join', { sect: 'Thiên Phong Kiếm Các' }), () => grow('{stats,kills}', 5),
+    const reach = [() => grow('{npcTalked}', ['npc-ly']), () => a.post('/api/social/sect/join', { sect: 'Thiên Phong Kiếm Các' }), () => grow('{stats,kills}', 5),
       () => pool.query('update characters set layer=3 where name=$1', [a.name]), () => grow('{stats,herbs}', 6), () => grow('{honor}', 100)];
     for (const [i, go] of reach.entries()) {
       let s = await story();
       assert.equal(s.chapter, i + 1); assert.ok(s.objective);
-      if (go) {
-        assert.equal(s.claimable, false, s.current); assert.ok(s.lack, s.current);
-        await refused(claim());
-        await go();
-        s = await story();
-      }
+      assert.equal(s.claimable, false, s.current); assert.ok(s.lack, s.current);
+      await refused(claim());
+      await go();
+      s = await story();
       assert.deepEqual([s.claimable, s.lack], [true, ''], s.current);
       await ok(claim());
     }
@@ -136,8 +134,22 @@ test('features', async (t) => {
     await refused(b.post('/api/extras/quests/claim', { kind: 'daily' }));
   });
 
+  await t.test('chapter 1: talking to a villager opens the reward, a character already past it is left alone', async () => {
+    const guest = await enter(), villager = [...guest.room.state.npcs].find((n) => n.id === 'npc-truong');
+    const a = await player({ x: villager.x, y: villager.y + 40 }), one = await enter(a.token);
+    await guest.room.leave();
+    await refused(a.post('/api/progression/story/claim'));
+    const talks: any[] = []; one.room.onMessage('npcTalk', (m) => talks.push(m));
+    one.room.send('npcTalk', { npcId: villager.id });
+    await waitFor(() => talks[0]?.firstTime, 'the talk');
+    await ok(a.post('/api/progression/story/claim'));
+    await one.room.leave();
+    const later = await player({}, { story: { chapter: 2 }, sect: 'Thiên Phong Kiếm Các' });
+    assert.equal((await ok(later.get('/api/progression/story'))).claimable, true);
+  });
+
   await t.test('progression: story, Đạo Ảnh and tribulation limits', async () => {
-    const a = await player({ spirit_stones: 200 });
+    const a = await player({ spirit_stones: 200 }, { npcTalked: ['npc-ly'] });
     await ok(a.post('/api/progression/story/claim'));
     await refused(a.post('/api/progression/story/claim'));
     await refused(a.post('/api/progression/daoanh/unlock', { name: 'Thanh Lôi' })); // story only
