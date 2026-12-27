@@ -30,6 +30,13 @@ export function hitFx(weapon: string, skill: string): string {
   return Object.hasOwn(set, skill) ? set[skill as keyof typeof set] : set.normal;
 }
 
+/** Art that flies from the hand to the target, one look per weapon family. */
+const FLIGHT_ART: Record<string, string> = {
+  'Kiếm': 'fx-sword', 'Đao': 'fx-fireball', 'Trượng': 'fx-ice', 'Quyền': 'fx-fireball',
+  'Cung': 'fx-arrow', 'Quạt': 'fx-ice', 'Thương': 'fx-spear', 'Bút': 'fx-ink',
+};
+export const flightArt = (weapon: string) => Object.hasOwn(FLIGHT_ART, weapon) ? FLIGHT_ART[weapon] : 'fx-sword';
+
 // Which way the art points as drawn, in degrees (0 = right, -90 = up).
 const ART_HEADING: Record<string, number> = { 'fx-sword': -150, 'fx-ice': -90 };
 /** Sprite angle that makes the art's tip lead along (dx, dy). */
