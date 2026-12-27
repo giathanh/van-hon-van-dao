@@ -12,6 +12,7 @@
     "play": "pnpm run build && pnpm start",
     "test": "pnpm run build:server && node --test --test-force-exit \"test/*.test.ts\"",
     "build:server": "tsc -p tsconfig.server.json",
+    "measure": "pnpm run build && node test/measure.ts",
     "art": "sh scripts/rebuild-art.sh",
     "art:write": "sh scripts/rebuild-art.sh --write"
   },
