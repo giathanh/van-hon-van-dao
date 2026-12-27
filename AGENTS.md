@@ -24,6 +24,7 @@ pnpm run typecheck      # client, server (build ra dist-server/), rồi test và
 pnpm run build          # vite build && pnpm run build:server
 pnpm test               # build server rồi chạy test/*.test.ts trên PostgreSQL thật
 node test/load.ts       # load test 20 client (LOAD_CLIENTS=N để đổi số lượng)
+pnpm run measure        # build rồi đo lượng tải lần đầu và FPS bằng Chrome (docs/performance.md)
 
 # Khôi phục public/assets (bị gitignore, phân phối qua GitHub Release ghim trong scripts/assets.lock, có kiểm tra SHA-256)
 FETCH_ONLY=public/assets sh scripts/fetch-assets.sh
