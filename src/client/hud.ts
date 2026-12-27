@@ -120,7 +120,7 @@ export function mountHud(run: (action: string) => void) {
   /** What a button of the skill bar does, in numbers of this character. */
   const facts = (action: string): [string, string][] => {
     const s = SKILL_STATS[action], wait = COOLDOWN_MS[action];
-    if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Động phủ']];
+    if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     const rows: [string, string][] = s ? [s.heal ? ['Hồi khí huyết', String(s.heal)] : ['Sát thương', `${s.damage + (now?.power ?? 0) + (now?.bonus ?? 0)} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`]];
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
