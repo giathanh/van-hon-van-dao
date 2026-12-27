@@ -300,6 +300,9 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .err{color:var(--chu-son);font-weight:700}
 .err::before{content:"⚠ "}
 .the{margin:8px 0 14px}
+.the.thu-ban{margin:0;padding-block:4px;position:sticky;top:0;z-index:2;background:var(--men)}
+.thu-ban button:not([aria-pressed]){margin-left:auto}
+#sysrows:has(.thu-ban){scroll-padding-top:48px}
 .luoi{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:3px}
 .o{position:relative;aspect-ratio:1;background:var(--men-toi);border-radius:3px;box-shadow:0 1px 3px #15302f66 inset;padding:8px}
 .o img{width:100%;height:100%;object-fit:contain;display:block;image-rendering:pixelated}
@@ -512,7 +515,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}
   #more{inset:auto auto 80px 10px;width:min(332px,calc(100vw - 20px));max-height:calc(100vh - 90px)}
-  #chattoggle{left:312px;top:8px;bottom:auto}#chat{left:362px;right:172px;top:8px;bottom:auto;width:auto;padding:6px 8px}#chatlog{height:44px;font-size:var(--co-16)}
+  #chattoggle{left:312px;top:8px;bottom:auto}#chat{left:362px;right:172px;top:8px;bottom:auto;width:auto;padding:6px 8px}#chatlog{height:22px;font-size:var(--co-14)}
+  #chat .chat-target #chat-channel{height:22px}
+  #chatrow{margin-top:2px}#chatrow>*{min-height:0;height:28px}
   .goi{bottom:118px}.chon{bottom:160px}
   .thoai{bottom:116px;width:min(600px,calc(100vw - 20px));max-height:calc(100vh - 116px)}
   .to{left:10px;top:8px;max-height:calc(100vh - 100px);width:min(300px,calc(100vw - 20px))}
@@ -707,4 +712,23 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #system.tui{--rong:392px}
   #system.tui #sysrows>div{display:grid;grid-template-columns:minmax(256px,1fr) 100px;gap:0 10px;align-items:start}#system.tui .the{grid-column:1/-1}
   .ta{align-content:start;margin:0;padding:2px 0 0 10px;border:0;border-left:1px solid var(--ke)}
+}
+
+.chat-target{display:flex;gap:4px;margin-bottom:3px}
+.chat-target #chat-channel,#chat-recipient{min-width:0;flex:1;min-height:22px;padding:0 3px;border:1px solid #927445;border-radius:5px;background:#fff4d7;color:var(--chu-ngoc);font:700 var(--co-14) "Alegreya Sans",sans-serif}
+#chat-channel{height:28px}
+.chat-target #chat-channel:has(+ #chat-recipient:not([hidden])){flex:0 0 auto;max-width:42%}
+/* Keep the native picker and let the visible name wrap to distinguish similar recipients. */
+#chat-recipient{position:relative;display:flex;align-items:center;gap:3px;line-height:1.1;padding-block:2px}
+#chat-name{overflow-wrap:anywhere;white-space:pre-wrap}
+#chat-recipient::after{content:"";margin:0 3px 3px auto;flex:none;width:5px;height:5px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#chat-recipient:focus-within{outline:2px solid var(--ngoc)}
+#chat-friend{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+@media(max-width:1060px){.chat-target #chat-channel,#chat-recipient{font-size:var(--co-12)}}
+/* Leave room below a wrapped recipient in the top-mounted desktop chat. */
+@media(min-width:701px) and (max-width:1000px) and (pointer:fine),(min-width:701px) and (max-height:560px) and (pointer:fine){
+  #hud:has(#chat:not([hidden]) #chat-recipient:not([hidden])) .boss{top:158px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  #chat.go:has(#chat-recipient:not([hidden])) #chatlog{max-height:32px}
 }

@@ -71,3 +71,15 @@ begin
     alter table characters alter column x set default 2200, alter column y set default 986;
   end if;
 end $$;
+
+-- Existing state.friends entries remain private saved names, never implied consent.
+create table if not exists friendships (
+  sender_id uuid not null references characters(id) on delete cascade,
+  receiver_id uuid not null references characters(id) on delete cascade,
+  accepted boolean not null default false,
+  check (sender_id <> receiver_id)
+);
+create unique index if not exists idx_friendships_pair
+  on friendships(least(sender_id, receiver_id), greatest(sender_id, receiver_id));
+create index if not exists idx_friendships_sender on friendships(sender_id);
+create index if not exists idx_friendships_receiver on friendships(receiver_id);

@@ -8,6 +8,7 @@ import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
 import { lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
+import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
@@ -74,6 +75,7 @@ export class Player extends Schema {
   @type('number') bonus = 0; @type('number') power = 2; // the skill tooltip adds them to the base damage
   // Không có @type nên chỉ tồn tại phía server
   kills = 0; lastMove = 0; moveBudget = 0;
+  friends: string[] = []; guildId: string | null = null;
   guildLevel = 0; partyId = '';
   pendingItems: Record<string, number> = {}; // vật phẩm nhặt trong room, chưa ghi xuống DB
 }
@@ -121,25 +123,32 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // savePlayer chỉ cộng phần chênh (delta) phía room vào DB nên API tiêu/nhận
   // Linh Thạch ngoài room không bị room ghi đè, và ngược lại.
   private savedBase = new Map<string, { spiritStones: number; cultivation: number }>();
-  private characterLocks = new Map<string, Promise<void>>(); // tuần tự hóa save/syncState theo nhân vật
+  // The lock must span all rooms, just like onlineCharacters. Two joins can race across rooms.
+  private static readonly characterLocks = new Map<string, Promise<void>>();
   private withCharacterLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.characterLocks.get(characterId) ?? Promise.resolve();
+    const prev = WorldRoom.characterLocks.get(characterId) ?? Promise.resolve();
     const run = prev.then(fn, fn);
     const stored = run.then(() => undefined, () => undefined);
-    this.characterLocks.set(characterId, stored);
+    WorldRoom.characterLocks.set(characterId, stored);
     void stored.then(() => {
-      if (this.characterLocks.get(characterId) === stored) this.characterLocks.delete(characterId);
+      if (WorldRoom.characterLocks.get(characterId) === stored) WorldRoom.characterLocks.delete(characterId);
     });
     return run;
   }
   // Một message hỏng không được làm sập room của cả server.
-  onUncaughtException(err: Error, method: string) { console.error('[room]', method, err); }
+  onUncaughtException(err: Error, method: string) {
+    // Colyseus wraps join failures with the client's token and connection details.
+    console.error('[room]', method, method === 'onJoin' ? err.message : err);
+  }
   private vfx(map: string, payload: Record<string, unknown>) {
     for (const c of this.clients) if (this.state.players.get(c.sessionId)?.map === map) c.send('vfx', { ...payload, map });
   }
   /** Direct answer to one request. The client shows it where the request was made: in the open panel, otherwise in the log. */
   private reply(client: Client, action: string, ok: boolean, text: string) { client.send('result', { action, ok, text }); }
   private toast(sessionId: string, message: string) { this.clients.getById(sessionId)?.send('toast', message); }
+  private sendContacts(client: Client, p: Player) {
+    client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId });
+  }
   private applyStats(p: Player, state: any) { Object.assign(p, derivedStats(p.realm, p.layer, state)); p.hp = Math.min(p.hp, p.maxHp); p.mp = Math.min(p.mp, p.maxMp); p.mount = String(state?.activeMount || ''); p.wing = String(state?.activeWing || ''); p.look = lookCode(state?.fashion?.worn); Object.assign(p, appearanceOf(state?.appearance)); }
   /** Pays for a fight and tells the player the exact amounts, so the auto-farm totals never have to guess. */
   private earn(sessionId: string, p: Player, stones: number, cultivation: number, kill: boolean) {
@@ -454,9 +463,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // vì Colyseus đá client gửi message không có handler — client cũ còn gửi
     // setBonus sẽ không bị disconnect, nhưng số nó gửi không có tác dụng gì.
     this.onMessage('setBonus', () => { /* bỏ qua, xem computeBonus */ });
-    this.onMessage('chat', (client, text: string) => {
+    this.onMessage('chat', async (client, value: unknown) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
-      const clean = String(text ?? '').trim().slice(0, 200);
+      const request = readChat(value);
+      if (!request) return client.send('toast', 'Kênh chat hoặc người nhận không hợp lệ');
+      const clean = request.text.trim().slice(0, 200);
       if (!clean) return;
       const now = Date.now();
       const times = (this.chatTimes.get(client.sessionId) || [])
@@ -467,7 +478,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
       times.push(now); this.chatTimes.set(client.sessionId, times);
-      this.broadcast('chat', { from: p.name, text: filterChatText(clean) });
+      request.text = filterChatText(clean);
+      try {
+        await routeChat(client, this.characterIds.get(client.sessionId), p.name, request);
+      } catch (error) {
+        console.error('[room] chat failed:', error);
+        client.send('toast', 'Chưa gửi được tin nhắn, vui lòng thử lại');
+      }
     });
     // Client gửi sau mỗi lần gọi API làm thay đổi Linh Thạch/tu vi/trang bị
     // (mua bán, luyện đan, nhận thưởng...) để room nạp lại số liệu + tính lại
@@ -524,12 +541,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // Nạp lại số liệu từ DB sau khi API đổi nhân vật. Phần room kiếm được mà chưa lưu (chênh với
   // savedBase) được cộng thêm để không mất công đánh quái.
   private async loadSocial(characterId: string, guildId?: string | null) {
-    const [guildRes, partyRes] = await Promise.all([
+    const [guildRes, partyRes, friends] = await Promise.all([
       guildId ? pool.query('select level from guilds where id=$1', [guildId]) : Promise.resolve({ rows: [] }),
       pool.query('select party_id from party_members where character_id=$1', [characterId]),
+      friendNames(characterId),
     ]);
     return {
-      guildLevel: Number(guildRes.rows[0]?.level) || 0,
+      friends, guildLevel: Number(guildRes.rows[0]?.level) || 0,
       partyId: String(partyRes.rows[0]?.party_id || ''),
     };
   }
@@ -546,8 +564,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.savedBase.set(sessionId, { spiritStones: c.spirit_stones, cultivation: c.cultivation });
         this.adoptRealm(p, c);
         const state = withDefaults(c).state;
-        const social = await this.loadSocial(characterId, state.guildId);
-        p.guildLevel = social.guildLevel; p.partyId = social.partyId;
+        Object.assign(p, await this.loadSocial(characterId, state.guildId));
+        p.guildId = state.guildId ?? null;
+        const client = this.clients.getById(sessionId);
+        if (client) this.sendContacts(client, p);
         this.applyStats(p, state);
         this.levelUp(sessionId, p);
         this.clients.getById(sessionId)?.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, realm: p.realm, layer: p.layer, synced: true });
@@ -613,14 +633,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (characterId) {
       // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
       await this.withCharacterLock(characterId, async () => {
+      if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
+        throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
+      }
       const c = withDefaults((await pool.query('select * from characters where id=$1', [characterId])).rows[0]);
       Object.assign(p, {
+        guildId: c.state.guildId ?? null,
         name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
         cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, honor: c.state.honor || 0,
         artifact: c.state.artifact || p.artifact,
       });
-      const social = await this.loadSocial(characterId, c.state.guildId);
-      p.guildLevel = social.guildLevel; p.partyId = social.partyId;
+      Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
       this.applyStats(p, c.state); p.hp = p.maxHp; p.mp = p.maxMp;
       let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
       talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
@@ -677,6 +700,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (this.isDown(p)) this.defeat(client.sessionId, p); // hẹn giờ hồi sinh của phiên cũ không còn tác dụng
       const sessionId = client.sessionId;
       onlineCharacters.set(characterId!, {
+        sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
       });
@@ -684,12 +708,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     } else {
       this.npcTalked.set(client.sessionId, talked);
       this.state.players.set(client.sessionId, p);
+      chatGuests.add(client);
     }
+    this.sendContacts(client, p);
   }
   // Rớt mạng (không chủ động rời): lưu ngay nhưng giữ nguyên player trong
   // room suốt grace period để reconnect bằng reconnection token của Colyseus
   // hoặc join lại bằng token đăng nhập đều giữ được nhân vật.
   onDrop(client: Client) {
+    chatGuests.delete(client);
     if (!this.state.players.has(client.sessionId)) return;
     this.disconnectedAt.set(client.sessionId, Date.now());
     void this.savePlayer(client.sessionId);
@@ -700,16 +727,21 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   onReconnect(client: Client) {
     this.disconnectedAt.delete(client.sessionId);
-    if (!this.state.players.has(client.sessionId)) {
+    const p = this.state.players.get(client.sessionId);
+    const id = this.characterIds.get(client.sessionId);
+    if (!p || (id && onlineCharacters.get(id)?.sessionId !== client.sessionId)) {
       // Trong lúc chờ, nhân vật đã được session mới join bằng token tiếp quản
       client.send('toast', 'Nhân vật đã đăng nhập ở phiên khác');
       client.leave(4000);
       return;
     }
+    if (!id) chatGuests.add(client);
+    this.sendContacts(client, p);
     client.send('toast', 'Đã kết nối lại, nhân vật được giữ nguyên');
   }
   // Rời hẳn: chủ động leave, hoặc hết grace period mà không reconnect.
   async onLeave(client: Client) {
+    chatGuests.delete(client);
     const sessionId = client.sessionId;
     const characterId = this.characterIds.get(sessionId);
     await this.savePlayer(sessionId);
@@ -718,7 +750,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.state.players.delete(sessionId);
     this.characterIds.delete(sessionId);
     if (characterId && this.sessionByCharacter.get(characterId) === sessionId) {
-      this.sessionByCharacter.delete(characterId); onlineCharacters.delete(characterId);
+      this.sessionByCharacter.delete(characterId);
+      if (onlineCharacters.get(characterId)?.sessionId === sessionId) onlineCharacters.delete(characterId);
     }
     this.chatTimes.delete(sessionId);
     this.syncTimes.delete(sessionId);
