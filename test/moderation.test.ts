@@ -102,6 +102,55 @@ test('a report carries the chat the reporter could read, and is limited', async 
   for (const p of [alice, bob, third]) await p.room.leave();
 });
 
+test('two players reporting each other at once do not deadlock', async () => {
+  const pairs = await Promise.all(Array.from({ length: 8 }, () => Promise.all([player(), player()])));
+  const replies = await Promise.all(pairs.flatMap(([a, b]) => [
+    a.post(api + '/report', { name: b.name, reason: 'Khác' }), b.post(api + '/report', { name: a.name, reason: 'Khác' })]));
+  assert.deepEqual(replies.map(r => r.status), Array(16).fill(201));
+});
+
+test('flooding does not push a line out of the evidence, which is kept unfiltered', async () => {
+  const victim = await player(), offender = await player(), admin = await makeAdmin();
+  await befriend(victim, offender);
+  const listener = await enter(victim.token);
+  let talker = await enter(offender.token);
+  talker.room.send('chat', { channel: 'friend', to: victim.name, text: 'threat đm' });
+  await listener.heard('threat ***');
+  // Joining again restarts the rate limit, the quickest way to send a lot.
+  for (let round = 0; round < 6; round++) {
+    await talker.room.leave();
+    talker = await enter(offender.token);
+    for (let i = 0; i < 5; i++) talker.room.send('chat', i % 2 ? { channel: 'friend', to: victim.name, text: `filler ${round}.${i}` } : `noise ${round}.${i}`);
+    await listener.heard(`noise ${round}.4`);
+  }
+  assert.equal((await victim.post(api + '/report', { name: offender.name, reason: 'Quấy rối' })).status, 201);
+  const stored = (await admin.get(api + '/admin/reports')).data.reports.find((r: any) => r.target_name === offender.name);
+  assert.equal(stored.chat.length, 31);
+  assert.equal(stored.chat[0].text, 'threat đm');
+  for (const p of [listener, talker]) await p.room.leave();
+});
+
+test('a mute that lands while its player is joining still holds', async () => {
+  const a = await player(), admin = await makeAdmin();
+  const gate = await pool.connect();
+  let muted;
+  try {
+    // Holds the join in the middle of its loading: the party is read next to the mute.
+    await gate.query('begin');
+    await gate.query('lock table party_members in access exclusive mode');
+    const joining = enter(a.token);
+    await waitFor(async () => (await pool.query(`select 1 from pg_stat_activity
+      where datname=current_database() and wait_event_type='Lock' and query like '%from party_members%'`)).rows.length, 'join is held');
+    await sleep(100); // the queries beside the held one finish
+    assert.equal((await admin.post(api + '/admin/mute', { name: a.name, minutes: 5 })).status, 200);
+    await gate.query('commit');
+    muted = await joining;
+  } finally { await gate.query('rollback'); gate.release(); }
+  muted.room.send('chat', 'slipped through');
+  await muted.refused(/cấm chat/);
+  await muted.room.leave();
+});
+
 test('only admins reach the admin tools', async () => {
   const user = await player(), victim = await player(), admin = await makeAdmin(), otherAdmin = await makeAdmin();
   const actions = ['mute', 'unmute', 'ban', 'unban', 'resolve'], pages = ['reports', 'sanctions', 'log'];
@@ -119,6 +168,11 @@ test('only admins reach the admin tools', async () => {
   assert.equal((await admin.get('/api/auth/character')).data.admin, true);
   assert.equal((await admin.post(api + '/admin/ban', { name: otherAdmin.name })).status, 403);
   assert.equal((await admin.post(api + '/admin/ban', { name: admin.name })).status, 403);
+  // Appointed while muted and banned: no new sanction, but the old ones can still be lifted.
+  await pool.query(`update users set banned_at=now(), muted_until=now() + interval '1 day' where id=$1`, [await userOf(otherAdmin)]);
+  assert.equal((await admin.post(api + '/admin/mute', { name: otherAdmin.name, minutes: 1 })).status, 403);
+  assert.equal((await admin.post(api + '/admin/unmute', { name: otherAdmin.name })).status, 200);
+  assert.equal((await admin.post(api + '/admin/unban', { name: otherAdmin.name })).status, 200);
 });
 
 test('a muted account cannot chat or send mail, and a connection without a character only listens', async () => {

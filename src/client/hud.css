@@ -230,7 +230,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #chatlog:empty{display:none}
 #chatlog b{color:var(--chu-ngoc)}
 #chatlog .ten-chat{display:inline;min-height:0;padding:0;border:0;background:none;box-shadow:none;font:inherit;font-weight:700;color:var(--chu-ngoc);cursor:pointer}
-.tam .chu p{white-space:pre-line}
+.tam .chu p{white-space:pre-line;max-height:40vh;overflow-y:auto} /* a report can carry a long chat */
 /* system lines: a barred, tinted box with a tag; player lines stay plain "name: text" */
 .tin-he{margin:2px 0;padding:1px 6px 2px;border-left:4px solid var(--ngoc);background:var(--men-toi)}
 #chatlog .tin-he b{padding:0 5px 1px;border-radius:2px;background:var(--ngoc);color:#fff;font-size:var(--co-12)}

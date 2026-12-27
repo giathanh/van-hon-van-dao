@@ -104,8 +104,10 @@ export function mountChat() {
         if (state.current === 'guild') input.value = '';
       }
       contacts = next;
-      // A block also takes back what was already on screen.
-      for (const [key, rows] of lines) lines.set(key, rows.filter(row => !next.blocked?.includes(row.dataset.from ?? '')));
+      // A block also takes back what was already on screen, and a lost friend takes the private conversation along.
+      const gone = (key: string) => key.startsWith('friend:') && !next.friends.includes(key.slice(7));
+      if (gone(state.current)) input.value = '';
+      state.prune(key => !gone(key), row => !next.blocked?.includes(row.dataset.from ?? ''));
       const previous = friend.value;
       friend.replaceChildren(new Option('Chọn bạn', ''), ...next.friends.map(name => new Option(name, name)));
       friend.value = next.friends.includes(previous) ? previous : '';

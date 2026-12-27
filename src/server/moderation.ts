@@ -3,7 +3,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { PoolClient } from 'pg';
 import { authMiddleware } from './auth.js';
 import { recentChat } from './chat.js';
-import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters, withMyCharacter } from './character.js';
+import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
 import { BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS } from './moderation-rules.js';
 
@@ -60,9 +60,12 @@ moderationRouter.post('/report', async (req, res) => {
   if (!REPORT_REASONS.includes(reason)) throw new GameError('Lý do: ' + REPORT_REASONS.join(', '));
   const detail = text(req.body?.detail ?? '', 'Mô tả', 300, 0);
   const other = await target(req.body?.name);
-  // The locked reporter row keeps the limits true for parallel requests.
-  await withMyCharacter(req, async (c, client) => {
-    if (other.id === c.id) throw new GameError('Không thể tự báo cáo mình');
+  const me = await myId(req);
+  if (other.id === me) throw new GameError('Không thể tự báo cáo mình');
+  // The report's foreign keys lock both characters, so both are locked up front in id order: two players
+  // reporting each other would deadlock otherwise. The reporter's lock also keeps the limits true.
+  await withCharacters([me, other.id], async (chars, client) => {
+    const c = chars.get(me)!;
     const { rows } = await client.query<{ sent: string; same: string }>(`select count(*) as sent, count(*) filter (where target_id=$2) as same
       from reports where reporter_id=$1 and created_at > now() - interval '24 hours'`, [c.id, other.id]);
     if (Number(rows[0].same)) throw new GameError('Bạn đã báo cáo người này trong 24 giờ qua', 429);
@@ -90,10 +93,10 @@ type Target = Awaited<ReturnType<typeof target>>;
 const log = (db: Queryable, req: Request, action: string, who: { id: string | null; name: string }, note: string, until: Date | null = null) =>
   db.query('insert into moderation_log(admin_user_id,action,target_character_id,target_name,note,until_at) values($1,$2,$3,$4,$5,$6)',
     [(req as any).userId, action, who.id, who.name, note, until]);
-/** Changes the target's account and writes the log entry in one transaction. Admins cannot be punished from here. */
+/** Changes the target's account and writes the log entry in one transaction. Admins cannot be punished from here, but a sanction from before the appointment can be lifted. */
 async function sanction(req: Request, action: string, sql: string, values: unknown[], note: string, until: Date | null = null): Promise<Target> {
   const who = await target(req.body?.name);
-  if (who.is_admin) throw new GameError('Không thể xử phạt tài khoản quản trị', 403);
+  if (who.is_admin && (action === 'mute' || action === 'ban')) throw new GameError('Không thể xử phạt tài khoản quản trị', 403);
   await tx(async (client) => {
     await client.query(sql, [who.user_id, ...values]);
     await log(client, req, action, who, note, until);

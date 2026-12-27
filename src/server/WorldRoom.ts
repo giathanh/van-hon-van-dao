@@ -482,7 +482,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       times.push(now); this.chatTimes.set(client.sessionId, times);
       request.text = filterChatText(clean);
       try {
-        await routeChat(client, this.characterIds.get(client.sessionId), p.name, request);
+        await routeChat(client, this.characterIds.get(client.sessionId), p.name, request, clean);
       } catch (error) {
         console.error('[room] chat failed:', error);
         client.send('toast', 'Chưa gửi được tin nhắn, vui lòng thử lại');
@@ -543,18 +543,26 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // Nạp lại số liệu từ DB sau khi API đổi nhân vật. Phần room kiếm được mà chưa lưu (chênh với
   // savedBase) được cộng thêm để không mất công đánh quái.
   private async loadSocial(characterId: string, guildId?: string | null) {
-    const [guildRes, partyRes, friends, blocks, account] = await Promise.all([
+    const [guildRes, partyRes, friends, moderation] = await Promise.all([
       guildId ? pool.query('select level from guilds where id=$1', [guildId]) : Promise.resolve({ rows: [] }),
       pool.query('select party_id from party_members where character_id=$1', [characterId]),
       friendNames(characterId),
+      this.loadModeration(characterId),
+    ]);
+    return {
+      ...moderation,
+      friends, guildLevel: Number(guildRes.rows[0]?.level) || 0,
+      partyId: String(partyRes.rows[0]?.party_id || ''),
+    };
+  }
+  private async loadModeration(characterId: string) {
+    const [blocks, account] = await Promise.all([
       pool.query<{ id: string; name: string }>('select c.id, c.name from blocks b join characters c on c.id=b.blocked_id where b.blocker_id=$1', [characterId]),
       pool.query('select u.muted_until from users u join characters c on c.user_id=u.id where c.id=$1', [characterId]),
     ]);
     return {
       blocked: new Set(blocks.rows.map(row => row.id)), blockedNames: blocks.rows.map(row => row.name),
-      mutedUntil: account.rows[0]?.muted_until?.getTime() ?? 0,
-      friends, guildLevel: Number(guildRes.rows[0]?.level) || 0,
-      partyId: String(partyRes.rows[0]?.party_id || ''),
+      mutedUntil: (account.rows[0]?.muted_until?.getTime() ?? 0) as number,
     };
   }
   private async reloadPlayer(sessionId: string) {
@@ -716,8 +724,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         },
       });
       });
-      // A ban committed while this join was loading found no session to kick: look again now that there is one.
-      await assertNotBanned(userId!).catch(async (error) => { await this.onLeave(client); throw error; });
+      // A ban, mute or block committed while this join was loading found no session to reach: look again now
+      // that there is one. Under the character lock, so an older answer cannot overwrite a newer reload.
+      try {
+        await assertNotBanned(userId!);
+        await this.withCharacterLock(characterId, async () => { Object.assign(p, await this.loadModeration(characterId!)); });
+      } catch (error) { await this.onLeave(client); throw error; }
     } else {
       this.npcTalked.set(client.sessionId, talked);
       this.state.players.set(client.sessionId, p);
