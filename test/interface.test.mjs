@@ -100,3 +100,13 @@ test('every enabled button dips on a press, the skill bar like the rest', () => 
   assert.match(html, /'pointerdown',e=>\{const b=e\.button===0&&e\.target\.closest\('button:not\(:disabled,\.tin\)'\)/);
   assert.match(css, /\.nhun\{translate:0;/); // translate:none would spread the clear layer over the whole panel
 });
+
+test('the login screen shows the live village backdrop without a fake player aura', () => {
+  const css = source('hud.css'), main = source('main.ts'), lighting = source('lighting.ts');
+  assert.match(css, /body\.login-bg>canvas\{[^}]*object-fit:cover/);
+  assert.match(main, /this\.enterLoginBg\(\);[\s\S]*this\.enterLoginBg\(\);/);
+  assert.match(main, /this\.exitLoginBg\(\);\s*this\.renderWorld\(me\.map\);/);
+  assert.match(main, /this\.lighting\.follow\(actors\);/);
+  assert.match(lighting, /follow\(actors: Map<object, Actor>, self\?:/);
+  assert.match(lighting, /else this\.aura\.setVisible\(false\)/);
+});

@@ -1399,7 +1399,7 @@ class WorldScene extends Phaser.Scene {
       this.sky.update(now, dt);
       const actors = new Map<object, Actor>();
       this.life.addActors(actors);
-      this.lighting.follow(actors, { x: 860, y: 580 });
+      this.lighting.follow(actors);
       if (!this.reducedMotion.matches) this.cameras.main.centerOn(860 + Math.sin(now / 14000) * 140, 580 + Math.cos(now / 18000) * 85);
       return;
     }
