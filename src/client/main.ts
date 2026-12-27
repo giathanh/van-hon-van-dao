@@ -1418,7 +1418,7 @@ class WorldScene extends Phaser.Scene {
       if (!calm || !this.loginAt.ms) this.loginAt = { ms: this.clock.now(), now };
       this.life.update(this.loginAt.ms, this.loginAt.now, dt, '');
       this.sky.update(now, calm ? 0 : dt);
-      if (!document.body.classList.contains('login-ready') && ['village/ground', 'village/building3-1'].every(key => this.resolvedTex.has(key))) document.body.classList.add('login-ready'); // the ground and the atlas are here: hud.css fades the plain colour out
+      if (!document.body.classList.contains('login-ready') && [...VILLAGE_GROUND, 'village/building3-1'].every(key => this.resolvedTex.has(key))) document.body.classList.add('login-ready'); // both ground tiles and the atlas are here: hud.css fades the plain colour out
       const actors = new Map<object, Actor>();
       this.life.addActors(actors);
       this.lighting.follow(actors);
