@@ -251,6 +251,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .sang{box-shadow:0 0 0 2px var(--ngoc) inset,0 0 0 4px var(--kim) inset}
 .tam{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px}
 .tam>img{width:44px;height:44px;flex:none;object-fit:contain;image-rendering:pixelated}
+.tam.hinh>img{width:100%;height:92px;image-rendering:auto} /* drawn far below its own size: nearest-neighbour would turn it into noise */
 .chu{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 .chu h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-weight:700;font-size:var(--co-16)!important}
 .chu p{font-size:var(--co-14);line-height:1.3;opacity:.85}
@@ -633,7 +634,7 @@ label{display:block;margin:8px 0 0}
   .nut,.chips{gap:0;margin-block:-3px}.nut{margin-right:-4px}.chips{margin-inline:-4px}.the{gap:0;margin:-3px 0 5px -4px}
   .nhom{margin-top:1px!important;font-size:var(--co-14)!important}.nhom small{font-size:var(--co-10)}
   #system :is(.lam,.phu,.chip,.the button){font-size:var(--co-12)}
-  .tam{gap:4px 8px;padding:4px 8px}.tam>img{width:26px;height:26px}.chu{flex-basis:120px}.chu h3{font-size:var(--co-12)!important}.chu p{font-size:var(--co-10);line-height:1.3}
+  .tam{gap:4px 8px;padding:4px 8px}.tam>img{width:26px;height:26px}.tam.hinh>img{height:62px}.chu{flex-basis:120px}.chu h3{font-size:var(--co-12)!important}.chu p{font-size:var(--co-10);line-height:1.3}
   .mau{gap:4px 6px;padding:5px 8px 7px}.mau label{font-size:var(--co-10)}
   .hang{gap:8px;padding:3px 8px}.hang>b{font-size:var(--co-14)}.phim{gap:4px;margin-top:5px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.phim button{padding-block:2px}
   .luoi{grid-template-columns:repeat(6,1fr);gap:4px;padding:2px}.o{padding:4px}.o b{right:3px;bottom:0;font-size:var(--co-10);line-height:1.2}
