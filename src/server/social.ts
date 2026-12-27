@@ -1,3 +1,4 @@
+import { containsBannedWord } from './text-filter.js';
 import { Router } from 'express';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
@@ -38,6 +39,7 @@ socialRouter.get('/guilds', async (_req, res) => {
 });
 socialRouter.post('/guild/create', async (req, res) => {
   const name = text(req.body?.name, 'Tên bang', 24, 2);
+  if (containsBannedWord(name)) throw new GameError('Tên bang chứa từ cấm');
   const guild = await withMyCharacter(req, async (c, client) => {
     if (c.state.guildId) throw new GameError('Hãy rời bang hiện tại trước');
     if ((await client.query('select id from guilds where name=$1', [name])).rows[0]) throw new GameError('Tên bang đã có người dùng', 409);
