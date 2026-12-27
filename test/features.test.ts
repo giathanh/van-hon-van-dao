@@ -147,6 +147,22 @@ test('features', async (t) => {
     await refused(a.post('/api/progression/tribulation'));
     const top = await player({ realm: 'Đại Thiên Tôn', cultivation: 1e6 });
     await refused(top.post('/api/progression/tribulation'));
+    assert.equal((await ok(top.get('/api/progression/tribulation'))), null);
+  });
+
+  await t.test('the tribulation shows the odds, the pill and the loss the server then uses', async () => {
+    const random = Math.random;
+    for (const [pills, daoTam, chance] of [[0, 0, 65], [2, 0, 85], [1, 4, 89], [1, 40, 95]]) {
+      const a = await player({ layer: 15, cultivation: 1001 }, { inventory: { 'Ngưng Khí Đan': pills }, daoTam });
+      const shown = await ok(a.get('/api/progression/tribulation'));
+      assert.deepEqual(shown, { chance, pill: pills > 0, loss: 301 });
+      assert.equal((await a.me()).state.inventory['Ngưng Khí Đan'], pills, 'looking costs nothing');
+      Math.random = () => 0.999; // the server runs in this process: force a failure
+      const r = await ok(a.post('/api/progression/tribulation')).finally(() => { Math.random = random; });
+      const c = await a.me();
+      assert.deepEqual([r.success, r.chance, c.cultivation], [false, chance, 1001 - shown.loss]);
+      assert.equal(c.state.inventory['Ngưng Khí Đan'], pills - (shown.pill ? 1 : 0));
+    }
   });
 
   await t.test('life and extras: garden, alchemy, gear, mounts, check-in, leaderboard', async () => {

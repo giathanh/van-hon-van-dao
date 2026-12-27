@@ -163,12 +163,13 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
     ];
   },
   'Tu luyện': async () => {
-    const c = await me();
+    const odds = await get('/progression/tribulation'), c = await me(); // in this order: the first call saves the room's progress, the second reads the save
+    const risk = odds && ` Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
     return [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${risk ?? ''}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
       { head: 'Rèn luyện' },
       { title: 'Cổ Thần thể', icon: 'item4-6', text: 'Mỗi lần luyện cần 2 Thú Cốt.', meters: [['Sao', c.state.bodyStar || 0, 9]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body' }] },
       { title: 'Cầu Đạp Thiên', icon: 'ui4-3', meters: [['Cầu', c.state.bridge || 0, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge' }] },
@@ -579,7 +580,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         if (touch && result[2] && (action === 'interact' || action === 'char')) root.hidden = true;
       } });
     }
-    box.append(el('p', touch ? 'Chạm vào từng dòng để dùng. Kéo cần tròn bên trái để đi.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
+    box.append(el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
     return box;
   };
   const chip = (a: Action, subject: string) => {
@@ -750,7 +751,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     more.append(b);
   }
   // Kills, herbs and Linh Thạch count up while the panel is open (redrawing the fitting room would make it flicker), and a disabled button cannot be pressed to find out.
-  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Nhiệm vụ' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
+  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Nhiệm vụ' || current === 'Tu luyện' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   document.getElementById('sysclose')!.onclick = () => { root.hidden = true; };
   return {
