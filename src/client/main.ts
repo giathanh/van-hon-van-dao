@@ -45,7 +45,7 @@ import village from './village.json';
 import { COOLDOWN_MS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { realmOfLevel } from '../server/stats';
-import { sketch, type Thing } from './map-sketch';
+import { mapPoint, sketch, type Thing } from './map-sketch';
 
 const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien']); // painted by design/dung-nen.py
 const MAP_NAMES: Record<string,string> = { village:'Sương Khẩu', sect:'Thiên Phong Sơn', battlefield:'Xích Sa Mạc', sea:'Huyết Nham Hiệp', chutuoc:'Thiên Công Thành', tuyetvuc:'Bắc Cương', thienvan:'Vạn Tượng Thành', lathien:'Diêu Quang Mộng Cảnh', dongphugioi:'Thái Hằng Di Chỉ', tiencuong:'Vạn Linh Cốc', dapthien:'Vực Khởi Nguyên', nongtrai:'Nông Trại' }; // same as MAPS in world.ts
@@ -289,6 +289,18 @@ class WorldScene extends Phaser.Scene {
     canvas.addEventListener('pointermove', e => this.finger.move(e));
     for (const end of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(end, e => this.finger.up(e));
     this.hud = mountHud(action => this.act(action));
+    const paper = document.getElementById('lon') as HTMLCanvasElement;
+    paper.addEventListener('click', e => {
+      const me = (this.room?.state as any)?.players.get(this.room!.sessionId);
+      if (!me || me.hp <= 0 || !this.room!.connection.isOpen) return;
+      const box = paper.getBoundingClientRect();
+      const point = mapPoint(paper.width, paper.height, mapSize(me.map),
+        (e.clientX - box.left) * paper.width / box.width, (e.clientY - box.top) * paper.height / box.height);
+      if (!point) return;
+      this.hud.toggleMap(false);
+      this.finger.drop();
+      this.walkOnMap(me.map, point);
+    });
     this.panel = mountPanel(() => (this.room?.state as any)?.players.get(this.room!.sessionId)?.spiritStones ?? 0, (action, ask) => this.act(action, ask), (type, payload, ask) => this.ask(type, payload, ask));
     for (const [key, action] of Object.entries(KEY_ACTIONS)) // holding a key repeats attacks only, never a toggle or a pill
       this.input.keyboard!.on('keydown-' + key, (e: KeyboardEvent) => { if (!e.repeat || action in COOLDOWN_MS) this.act(action); });
@@ -317,9 +329,12 @@ class WorldScene extends Phaser.Scene {
     const me: any = (this.room?.state as any)?.players.get(this.room!.sessionId);
     if (!me || me.hp <= 0 || !this.room!.connection.isOpen) return;
     const at = pageToMap(page, this.game.canvas.getBoundingClientRect(), this.cameras.main.worldView);
-    const spot = nearestGround(me.map, { x: at.x, y: at.y - FOOT }); // a click on a lake or a house ends beside it
+    this.walkOnMap(me.map, { x: at.x, y: at.y - FOOT }, steering);
+  }
+  walkOnMap(map: string, point: Point, steering = false) {
+    const spot = nearestGround(map, point); // a click on a lake or a house ends beside it
     if (steering && Math.hypot(spot.x - this.pos.x, spot.y - this.pos.y) < 16) return; // the hero is under the finger: stand still, not tremble
-    const goal = this.walk.set(spot, walkArea(me.map));
+    const goal = this.walk.set(spot, walkArea(map));
     if (this.walkMark) { this.walkMark.setPosition(goal.x, goal.y + FOOT); return; }
     this.walkMark = this.add.ellipse(goal.x, goal.y + FOOT, 34, 17, 0xffe9a8, 0.22).setStrokeStyle(2.5, 0xffe9a8, 0.95).setDepth(1); // on the ground, under everyone
     this.ambient.add({ targets: this.walkMark, scale: 0.65, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
@@ -374,6 +389,7 @@ class WorldScene extends Phaser.Scene {
     this.room?.send(type, payload);
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
+    if (m.action === 'teleport') this.showToast(m.text);
     const { asked } = this;
     if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
     clearTimeout(asked.timer); this.asked = undefined;
@@ -410,6 +426,14 @@ class WorldScene extends Phaser.Scene {
       case 'mail': this.panel.toggle('Thư & bạn'); break;
       case 'guild': this.panel.toggle('Tông & bang'); break;
       case 'forms': this.panel.toggle('Đạo Ảnh'); break;
+      case 'destinations': this.room.send('destinations'); break;
+      case 'teleport':
+        if (me?.hp <= 0 || me?.map.startsWith('bicanh:')) {
+          this.showToast('Không thể dịch chuyển khi trọng thương hoặc trong bí cảnh');
+          break;
+        }
+        this.room.send('teleport', this.hud.destination());
+        break;
       case 'map': this.hud.toggleMap(); this.drawMinimap(); say('đã mở hoặc đóng bản đồ'); break;
       case 'cultivate': this.panel.toggle('Tu luyện'); say('đã mở'); break;
       case 'music': this.toggleMusic(); say(this.musicOn ? 'đã bật nhạc' : 'đã tắt nhạc'); break;
@@ -1305,6 +1329,9 @@ class WorldScene extends Phaser.Scene {
       catch (e) { window.dispatchEvent(new CustomEvent('cuutieu-join-error', { detail: 'Không vào được thế giới: ' + ((e as Error).message || 'máy chủ không phản hồi') })); }
     }
     room.onMessage('vfx', (v: any) => this.playVfx(v));
+    room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
+      if (this.room === room) this.hud.destinations(maps);
+    });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
@@ -1342,7 +1369,7 @@ class WorldScene extends Phaser.Scene {
     const refreshHud = () => {
       if (this.room !== room) return; // a last patch after logging out
       if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
-      if (me.map !== lastMap) { lastMap = me.map; this.renderWorld(me.map); }
+      if (me.map !== lastMap) { this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); }
       this.hud.update(me);
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();

@@ -8,6 +8,12 @@ export function mapTransform(w: number, h: number, map: MapSize, focus?: { x: nu
   const k = focus ? w / 860 : Math.min(w / map.width, h / map.height);
   return { k, ox: w / 2 - (focus?.x ?? map.width / 2) * k, oy: h / 2 - (focus?.y ?? map.height / 2) * k };
 }
+export function mapPoint(w: number, h: number, map: MapSize, x: number, y: number) {
+  const { k, ox, oy } = mapTransform(w, h, map);
+  if (!k || x < ox || y < oy || x > w - ox || y > h - oy) return;
+  return { x: (x - ox) / k, y: (y - oy) / k };
+}
+
 type Pen = CanvasRenderingContext2D;
 const INK = '#3a2a1c';
 

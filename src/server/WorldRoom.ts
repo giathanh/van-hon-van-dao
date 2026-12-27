@@ -45,6 +45,7 @@ function markSpawn(m: Monster) {
   (m as any).spawnX = m.x; (m as any).spawnY = m.y; (m as any).returning = false;
 }
 export class Player extends Schema {
+  visitedMaps = new Set(['village']);
   @type('string') name = 'Đạo hữu';
   @type('number') x = VILLAGE_SPAWN.x; @type('number') y = VILLAGE_SPAWN.y;
   @type('string') map = 'village';
@@ -149,6 +150,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** Direct answer to one request. The client shows it where the request was made: in the open panel, otherwise in the log. */
   private reply(client: Client, action: string, ok: boolean, text: string) { client.send('result', { action, ok, text }); }
   private toast(sessionId: string, message: string) { this.clients.getById(sessionId)?.send('toast', message); }
+  private arrive(client: Client, p: Player, portal: typeof PORTALS[number], action: string) {
+    p.map = portal.to === FARM_MAP ? `${FARM_MAP}:${this.characterIds.get(client.sessionId) ?? client.sessionId}` : portal.to;
+    p.x = portal.tx; p.y = portal.ty;
+    p.visitedMaps.add(portal.to);
+    this.reply(client, action, true, 'Đã tới ' + MAPS[portal.to as keyof typeof MAPS].name);
+  }
   private sendContacts(client: Client, p: Player) {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
   }
@@ -280,14 +287,30 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.moveBudget -= Math.min(p.moveBudget, Math.hypot(at.x - p.x, at.y - p.y));
       p.x = at.x; p.y = at.y;
     });
-    this.onMessage('travel', (client) => {
+    this.onMessage('destinations', client => {
+      const p = this.state.players.get(client.sessionId);
+      if (!p) return;
+      const destinations = Object.entries(MAPS)
+        .filter(([id]) => id !== baseMap(p.map) && p.visitedMaps.has(id) && PORTALS.some(pt => pt.to === id))
+        .map(([id, map]) => ({ id, name: map.name }));
+      client.send('destinations', destinations);
+    });
+    this.onMessage('travel', client => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
       const portal = PORTALS.find(pt => pt.map === baseMap(p.map) && canTake(pt, p));
       if (!portal) { this.reply(client, 'interact', false, 'Hãy đứng gần cổng truyền tống hoặc bước vào khu ruộng'); return; }
-      // Nông trại là bản đồ riêng của từng nhân vật (khách chưa có nhân vật thì theo phiên).
-      p.map = portal.to === FARM_MAP ? `${FARM_MAP}:${this.characterIds.get(client.sessionId) ?? client.sessionId}` : portal.to;
-      p.x = portal.tx; p.y = portal.ty;
-      this.reply(client, 'interact', true, 'Đã tới ' + (MAPS as any)[portal.to].name);
+      this.arrive(client, p, portal, 'interact');
+    });
+    this.onMessage('teleport', (client, id: unknown) => {
+      const p = this.state.players.get(client.sessionId);
+      if (!p) return;
+      const refuse = (text: string) => this.reply(client, 'teleport', false, text);
+      if (this.isDown(p) || p.retryingHit) return refuse('Đang trọng thương, chờ hồi sinh');
+      if (p.map.startsWith('bicanh:')) return refuse('Không thể dịch chuyển trong bí cảnh');
+      const portal = PORTALS.find(pt => pt.to === id);
+      if (!portal || !p.visitedMaps.has(portal.to)) return refuse('Bạn chưa tới bản đồ này');
+      if (portal.to === baseMap(p.map)) return refuse('Bạn đang ở bản đồ này');
+      this.arrive(client, p, portal, 'teleport');
     });
     this.onMessage('skill', (client, skill: string) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
@@ -710,6 +733,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       savedHit = p.hitId;
       c.state.vitals = { hp: p.hp, mp: p.mp, lastCombatAt: p.lastCombatAt };
       c.state.artifact = artifact;
+      c.state.visitedMaps = [...p.visitedMaps];
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
       for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
       await client.query(
@@ -775,6 +799,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, honor: c.state.honor || 0,
         artifact: c.state.artifact || p.artifact,
       });
+      if (Array.isArray(c.state.visitedMaps)) {
+        for (const id of c.state.visitedMaps) if (typeof id === 'string' && Object.hasOwn(MAPS, id)) p.visitedMaps.add(id);
+      }
+      p.visitedMaps.add(baseMap(p.map));
       Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
       this.applyStats(p, c.state);
       const hit = (await pool.query('select * from damage_checkpoints where character_id=$1', [characterId])).rows[0];
@@ -794,6 +822,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         // trong room sang session mới thay vì tạo nhân vật trùng từ DB.
         // Chỉ số suy ra (máu tối đa, bonus) giữ bản vừa tính từ DB; phần còn lại lấy từ room vì mới hơn.
         await this.waitForCombat(oldPlayer, true);
+        for (const id of oldPlayer.visitedMaps) p.visitedMaps.add(id);
         p.hitId = oldPlayer.hitId;
         p.appliedPill = oldPlayer.appliedPill;
         const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems } = oldPlayer;
