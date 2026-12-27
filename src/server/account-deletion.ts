@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
-import { GameError, afterTax, giveItem, onlineCharacters, tx, withCharacters, type Character } from './character.js';
+import { GameError, afterTax, giveItem, onlineCharacters, tx, withCharacterLock, withCharacters, type Character } from './character.js';
 
 /** How long a player may still change their mind. */
 export const DELETION_GRACE_DAYS = 7;
@@ -114,7 +114,8 @@ export async function purgeAccount(userId: string): Promise<boolean> {
     return true;
   });
   if (!gone) return false;
-  onlineCharacters.get(c.id)?.remove();
+  // Behind the same lock as joining, so a join that read the character before the commit has registered by now.
+  await withCharacterLock(c.id, async () => onlineCharacters.get(c.id)?.remove());
   for (const id of friends) await onlineCharacters.get(id)?.reload(); // their chat contacts still list the name
   return true;
 }

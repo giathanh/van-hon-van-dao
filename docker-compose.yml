@@ -18,6 +18,10 @@ services:
       # Without AUTH_SECRET, development mode makes a random one: players must log in again after a restart.
       NODE_ENV: ${NODE_ENV:-development}
       AUTH_SECRET: ${AUTH_SECRET:-}
+      # Password recovery by email, off while unset.
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      APP_URL: ${APP_URL:-}
       DATABASE_URL: postgres://cuutieu:cuutieu_dev@postgres:5432/cuutieu
       # GET /metrics is off unless this has at least 32 characters.
       METRICS_TOKEN: ${METRICS_TOKEN:-}

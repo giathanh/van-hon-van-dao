@@ -133,6 +133,16 @@ create or replace trigger trg_mail_stones after insert or update or delete on ma
 create or replace trigger trg_auction_stones after insert or update or delete on auctions
   for each row execute function auction_stones();
 
+-- Raised on every password change; a login token signed with an older number is refused.
+alter table users add column if not exists token_version int not null default 0;
+-- Password reset links, only the hash of each token. A delivered mail retires the account's older links.
+create table if not exists password_resets (
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+create index if not exists idx_password_resets_user on password_resets(user_id);
+
 -- Self-service account deletion: the account is removed once this moment has passed, unless it is cleared first.
 alter table users add column if not exists delete_after timestamptz;
 create index if not exists idx_users_delete_after on users(delete_after) where delete_after is not null;

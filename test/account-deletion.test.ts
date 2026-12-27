@@ -111,7 +111,7 @@ test('account deletion', async (t) => {
     const { mails } = await ok(buyer.get('/api/extras/mail'));
     await ok(buyer.post('/api/extras/mail/claim', { id: mails[0].id }));
     assert.equal((await buyer.me()).spirit_stones, 1050, 'mail already sent stays claimable');
-    assert.equal((await gone.post('/api/economy/auction/bid', { id: theirs.id, amount: 500 })).status, 404);
+    assert.equal((await gone.post('/api/economy/auction/bid', { id: theirs.id, amount: 500 })).status, 401, 'its login ended with it');
   });
 
   await t.test('auctions that already ended finish as sold', async () => {
@@ -176,10 +176,14 @@ test('account deletion', async (t) => {
   await t.test('joining while the deletion runs leaves nobody behind in the world', async () => {
     const gone = await rich();
     const id = (await gone.me()).id;
-    await between((sql, params) => sql.startsWith('select party_id') && params[0] === id, () => expire(gone),
-      () => assert.rejects(enter(gone)));
+    let deletion: Promise<void> | undefined;
+    // The join has read the character but not registered yet. The deletion commits, then waits for the join.
+    await between((sql, params) => sql.startsWith('select party_id') && params[0] === id, async () => {
+      deletion = expire(gone);
+      await waitFor(async () => await count('characters where id=$1', id) === 0, 'deleted');
+    }, () => enter(gone).catch(() => undefined));
+    await deletion;
     assert.equal(onlineCharacters.has(id), false);
-    assert.equal(await count('characters where id=$1', id), 0);
   });
 
   await t.test('a player who reconnects after the deletion is told why', async () => {
