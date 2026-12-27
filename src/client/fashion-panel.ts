@@ -1,5 +1,6 @@
-// The "Thời trang" tab: try things on, on one large figure and a small one per direction, then buy or wear them.
+// The fitting room: one large figure and a small one per direction. The "Cửa hàng" tab sells what is not owned, the "Thời trang" tab wears what is.
 import { FASHION, FASHION_SLOTS, isRare, lookCode, parseLook, type FashionItem, type Slot, type Worn } from '../server/fashion-rules';
+import { stonesShort } from '../server/shop-rules';
 import { drawDoll } from './dressing';
 import { FIGURE_SCALE } from './fx';
 import { keepFocus } from './keep-focus';
@@ -7,7 +8,7 @@ import { artUrl } from './repo-art';
 import type { Dir } from './wardrobe';
 
 export type Wardrobe = { owned: string[]; worn: Worn; gender: string; weapon: string };
-type Button = (label: string, path: string, id: string, subject: string, quiet: boolean) => HTMLButtonElement;
+type Button = (label: string, path: string, id: string, subject: string, quiet: boolean, why: string) => HTMLElement[]; // the reason when it is off, then the button
 const SIDES: [Dir, string][] = [['down', 'Trước'], ['left', 'Trái'], ['right', 'Phải'], ['up', 'Sau']];
 const SOURCE: Record<FashionItem['source'], string> = { new: 'Nét vẽ mới', tint: 'Biến thể màu', art: 'Hình có sẵn' };
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') => { const n = document.createElement(tag); n.textContent = text; n.className = cls; return n; };
@@ -24,7 +25,9 @@ function swatch(item: FashionItem) {
   return box;
 }
 
-export function renderWardrobe({ owned, worn, gender, weapon }: Wardrobe, button: Button): HTMLElement {
+/** `stones` is what the player can spend in the shop; without it this is the closet. */
+export function renderWardrobe({ owned, worn, gender, weapon }: Wardrobe, stones: number | undefined, button: Button, shopButton: () => HTMLElement): HTMLElement {
+  const shop = stones !== undefined;
   const root = node('div', '', 'tudo'), stage = node('div', '', 'tudo-soi'), note = node('p', '', 'tudo-ghi'), tabs = node('div', '', 'the'), list = node('div', '', 'tudo-do');
   const ratio = Math.min(2, devicePixelRatio || 1), sharp = Math.ceil(1.25 * ratio); // every drawn pixel becomes sharp x sharp, the page then only shrinks the picture
   const large = node('canvas', '', 'tudo-lon'), turns = node('div', '', 'tudo-huong'); large.width = 308 * sharp; large.height = 306 * sharp; large.setAttribute('role', 'img');
@@ -53,16 +56,18 @@ export function renderWardrobe({ owned, worn, gender, weapon }: Wardrobe, button
       const b = node('button', FASHION_SLOTS[s]); b.type = 'button'; b.setAttribute('aria-pressed', String(s === slot)); b.onclick = () => { slot = s; draw(); };
       return b;
     }));
-    list.replaceChildren(...Object.entries(FASHION).filter(([, item]) => item.slot === slot).map(([id, item]) => {
+    list.replaceChildren(...Object.entries(FASHION).filter(([id, item]) => item.slot === slot && (shop || owned.includes(id))).map(([id, item]) => {
       const have = owned.includes(id), on = worn[slot] === id, box = node('article', '', `tam nua mon${on ? ' sang' : ''}`), words = node('div', '', 'chu'), title = node('h3', item.name), set = node('div', '', 'nut');
       const look = node('button', '', 'tudo-xem'); look.type = 'button'; look.setAttribute('aria-label', 'Thử ' + item.name); look.setAttribute('aria-pressed', String((trying[slot] ?? worn[slot]) === id));
       look.append(swatch(item)); look.onclick = () => { trying = { ...trying, [slot]: id }; draw(); };
       if (item.rare) title.append(node('em', 'Hiếm'));
       words.append(title, node('p', `${SOURCE[item.source]} · ${on ? 'đang mặc' : have ? 'đã có' : item.price + ' LT'}`));
-      set.append(have ? button(on ? 'Cởi' : 'Mặc', '/extras/fashion/wear', id, item.name, on) : button('Mua', '/extras/fashion/buy', id, item.name, true));
+      if (!shop) set.append(...button(on ? 'Cởi' : 'Mặc', '/extras/fashion/wear', id, item.name, on, ''));
+      else if (!have) set.append(...button('Mua', '/extras/fashion/buy', id, item.name, true, stonesShort(item.price, stones)));
       box.append(look, words, set);
       return box;
     }));
+    if (!shop) { const more = node('div', '', 'tudo-them'); more.append(node('p', list.children.length ? 'Muốn thêm món khác?' : `Chưa có món nào ở ô ${FASHION_SLOTS[slot]}.`), shopButton()); list.append(more); }
     restore();
   };
   draw(); root.append(stage, note, tabs, list);

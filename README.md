@@ -108,7 +108,7 @@ Test dùng PostgreSQL thật vì khóa hàng và transaction là phần dễ sai
 
 Ô chiêu, ô đan, danh mục và thẻ nhiệm vụ trên màn hình đều bấm được.
 
-Điểm danh, chợ, đấu giá, động phủ, thư, tông môn, bang hội và các hệ khác nằm trong nút **Nhiều hơn**.
+Điểm danh, cửa hàng, chợ, đấu giá, động phủ, thư, tông môn, bang hội và các hệ khác nằm trong nút **Nhiều hơn**.
 
 ## Cấu trúc
 

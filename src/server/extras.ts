@@ -1,4 +1,5 @@
 import { FASHION } from './fashion-rules.js';
+import { GEAR, gearRefusal, pieceOf, type Gear } from './shop-rules.js';
 import { Router } from 'express';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
@@ -16,19 +17,15 @@ export const GATHER_COOLDOWN_MS = 5_000;
 export const MAIL_DAILY_STONE_CAP = 10_000;
 
 // Equipment
-const CRAFT: Record<string, any> = {
-  weapon: { name: 'Tiên Kiếm', grade: 'Linh Khí', plus: 0, atk: 15 },
-  armor: { name: 'Tiên Giáp', grade: 'Linh Khí', plus: 0, hp: 80 },
-  boots: { name: 'Đạp Vân Ngoa', grade: 'Linh Khí', plus: 0 },
-  ring: { name: 'Tụ Linh Giới', grade: 'Linh Khí', plus: 0, atk: 8 },
-};
+const CRAFT: Record<string, Gear> = { weapon: GEAR['weapon-linh'], armor: GEAR['armor-linh'], boots: GEAR['boots-linh'], ring: GEAR['ring-linh'] };
 extrasRouter.post('/equipment/craft', async (req, res) => {
   const made = pick(CRAFT, req.body?.slot, 'Ô trang bị');
   res.json(await withMyCharacter(req, (c) => {
-    if (c.state.equipment[req.body.slot]?.name === made.name) throw new GameError(`Đã có ${made.name}, hãy cường hóa thay vì rèn lại`);
+    const refusal = gearRefusal(made, c.realm, c.state.equipment[made.slot]); // the forge must not swap a better piece for this one
+    if (refusal) throw new GameError(`${refusal}, hãy cường hóa thay vì rèn lại`);
     spendStones(c, 100);
     takeItem(c, 'Linh Thảo', 3);
-    c.state.equipment[req.body.slot] = { ...made };
+    c.state.equipment[made.slot] = pieceOf(made);
     return { equipment: c.state.equipment };
   }));
 });

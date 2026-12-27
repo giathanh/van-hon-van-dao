@@ -44,11 +44,12 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/sects.ts` | 9 tông môn và bảng đổi tên tông cũ (dùng chung). Lý do ghép: `docs/story/game-name-mapping.md` |
 | `src/server/world.ts` | Dữ liệu 12 bản đồ, cổng, NPC và quái (`bicanh:*` tạo động trong room, `nongtrai:<characterId>` là nông trại riêng) |
 | `src/server/farm.ts`, `farm-rules.ts` | Nông trại: API `/api/farm/*` và luật thuần dùng chung với client (giống cây, vật nuôi, giá, vị trí ô ruộng và chuồng, `baseMap`) |
+| `src/server/shop.ts`, `shop-rules.ts` | Cửa hàng: API `/api/shop` và luật thuần dùng chung với client (trang bị theo bậc `GRADES`, vật phẩm có lượt mua mỗi ngày). Giá trang phục vẫn ở `fashion-rules.ts`, thú cưỡi và cánh ở `extras.ts` |
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
 | `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
 | `src/client/main.ts` | Phaser scene, bản đồ, VFX, điều khiển |
-| `src/client/panel.ts` | Bảng của từng mục (16 mục: 3 trên thanh dưới, 13 trong lưới "Nhiều hơn") gọi REST API và gửi room message |
+| `src/client/panel.ts` | Bảng của từng mục (17 mục: 3 trên thanh dưới, 14 trong lưới "Nhiều hơn") gọi REST API và gửi room message |
 | `src/client/hud.ts`, `hud.css`, `index.html` | HUD bằng HTML/CSS đặt trên canvas |
 | `src/client/giao-dien/`, `skill-icons.ts` | Khung gỗ, khung boss và 42 icon chiêu, sinh bằng `design/giao-dien.py` |
 | `src/client/hud-fold.ts` | Trạng thái thu nhỏ của avatar, bảng nhiệm vụ, nhóm nút chiêu: đọc, lưu trên máy người chơi (luật thuần, `test/hud-fold.test.ts`) |
@@ -107,6 +108,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - **PvP**: chỉ thưởng chiến công và Linh Thạch khi **cả hai** đều có `characterId` (không tính khách). Khóa hồi chiêu theo `winnerId|loserId`, không dùng tên nhân vật.
 - **Tương thích chỉ số khởi đầu**: `test/worldroom.test.ts` kiểm tra sát thương/bonus khởi đầu chính xác (chưa danh hiệu, chưa bang, chưa đội, linh thú cấp 1). `beastBonus` chỉ cộng khi `level > 1` hoặc đã tiến hóa.
 - **Nông trại**: mỗi nhân vật một bản đồ riêng; so tên bản đồ của người chơi với cổng/NPC phải qua `baseMap()`. Tiến độ nằm ở `state.farm`, thời gian chín do server tính. Phím F không bao giờ mua vật nuôi.
+- **Cửa hàng**: mỗi ô trang bị giữ một món, mua hoặc rèn chỉ được lên bậc (`gearRefusal`), mua thì giữ cấp cường hóa, rèn thì về +0. Linh Thảo phải bán trên 12 Linh Thạch (nhiệm vụ tông môn trả 25 cho 2 cái). Không bán đan tăng tu vi. Đồ mua không tính vào `stats.herbs`.
 - **Đồng hồ thế giới**: người, ánh sáng, thời tiết theo `worldClock` (giờ Việt Nam). Cây trồng, thời gian chờ, giới hạn ngày vẫn theo `Date.now()`. Muốn xem trước một giờ khác thì đặt `WORLD_CLOCK=2026-12-24T18:30` và `WORLD_CLOCK_SPEED`; test chạy ở giờ trời quang (`test/helpers.ts`).
 - **NPC Sơn Thôn đi lại**: vị trí lấy từ `state.npcs`, không lấy từ `NPCS`. Mọi điểm dừng trong `PLACES` phải thoáng, `test/village-life.test.ts` kiểm tra. NPC có tên không bao giờ vào trong nhà, để lúc nào cũng có người nói chuyện.
 - **Sông hồ, nhà, cây**: `terrain.ts` chặn cả người đi bộ, cưỡi thú và ngự kiếm; quái không bị chặn. Đổi nền bản đồ (`dung-nen.py`, `dung-son-thon.py`) thì chạy lại `python3 design/vung-nuoc.py`. Đổi `village.json`, `farm.json`, `region.ts`, vị trí trong `world.ts` hoặc ảnh vật cảnh thì chạy lại `node design/vat-can.ts`; phần tử thứ năm `true` của một dòng `scenery` là vật lật ngang. Chỉ phần chân (móng nhà, gốc cây) chặn đường, mái và tán thì không. `test/terrain.test.ts` kiểm tra mọi cổng, NPC, quái vẫn tới được và hai bờ Sơn Thôn chỉ nối nhau qua cầu.
