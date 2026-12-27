@@ -390,7 +390,16 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') 
 export function mountPanel(stones: () => number, press: (action: string, ask: Ask) => void, send: (type: string, payload: string | undefined, ask: Ask) => void) {
   const root = document.getElementById('system')!, title = document.getElementById('sysname')!, more = document.getElementById('more')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!;
   let current = 'Nhiệm vụ', loadId = 0, shelf = 'Vật phẩm', picked = 0, reasonId = 0, shown = ''; // shelf and picked keep the bag where it was after an action
-  let friendsOpen = false, viewId = 0;
+  let friendsOpen = false, viewId = 0, badgeId = 0;
+
+  // Update the invitation count without replacing a mail draft or its focus.
+  const refreshBadge = async () => {
+    const id = ++badgeId, view = viewId;
+    const contacts: Friends | undefined = await get('/extras/friends').catch(() => undefined);
+    if (!contacts || view !== viewId || id !== badgeId) return;
+    const button = list.querySelector<HTMLButtonElement>('.thu-ban button[title]');
+    if (button) setInviteCount(button, contacts.incoming.length);
+  };
 
   const report: Report = (label, text, ok) => {
     status.className = ok ? '' : 'loi';
@@ -400,7 +409,8 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const clearStatus = () => { status.className = 'cho'; // idle: phones give its line to the list
     status.textContent = 'Kết quả thao tác sẽ hiện ở đây.'; };
   /** `quiet` keeps the list as it is unless the data changed, so a refresh never swallows a click or the focus. */
-  const load = async (quiet = false, restore = keepFocus(list)) => {
+  const load = async (quiet = false, restore = keepFocus(list), keepFriendDraft = false) => {
+    const badge = badgeId;
     const id = quiet ? loadId : ++loadId; // a quiet refresh must not cancel a real load
     const art = el('img'); art.src = BAR_ICONS[current] ? hudIcon(BAR_ICONS[current]) : menuArt(current); art.alt = '';
     title.replaceChildren(art, tabName(current));
@@ -411,24 +421,40 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       if (quiet && data === shown) return;
       nodes = rows.map(renderRow);
     } catch (e) {
-      if (quiet) return;
+      if (quiet || (keepFriendDraft && list.childElementCount)) return;
       const p = el('p', (e as Error).message, 'err'); p.setAttribute('role', 'alert'); nodes = [p];
     }
     if (id !== loadId) return; // another tab was opened meanwhile
+    const draft = keepFriendDraft ? list.querySelector<HTMLInputElement>('input[name="name"]')?.value : undefined;
     shown = data;
     list.replaceChildren(...(nodes.length ? nodes : [el('p', 'Chưa có gì ở đây')]));
+    if (draft) {
+      const input = list.querySelector<HTMLInputElement>('input[name="name"]');
+      if (input) input.value = draft;
+    }
     restore();
+    if (badge !== badgeId && current === 'Thư & bạn' && !friendsOpen) void refreshBadge();
   };
   const run = async (label: string, path: string, body: Record<string, unknown>, button: HTMLButtonElement) => {
     const restore = keepFocus(list); // taken before the button turns itself off and drops the focus
     button.disabled = true; waiting(label);
     // Concurrent actions can redraw the same view while this request is pending.
-    const view = viewId;
+    const view = viewId, token = auth()?.token;
     const ok = await runAction(label, path, body, (...args) => {
-      if (view === viewId) report(...args);
+      if (view === viewId && !root.hidden) report(...args);
+      else logReport(...args);
     });
-    if (view !== viewId) return;
-    if (ok && path === '/extras/friends/add' && current === 'Thư & bạn' && friendsOpen) {
+    if (token !== auth()?.token) return;
+    // A conflict can mean the other player already changed the relationship.
+    // A reopened friends tab may also have loaded before this request committed.
+    const friendAction = path.startsWith('/extras/friends/') && current === 'Thư & bạn' && !root.hidden;
+    if (friendAction && !friendsOpen) void refreshBadge();
+    if ((!ok || view !== viewId) && friendAction && friendsOpen) {
+      await load(false, view === viewId ? restore : keepFocus(list), true);
+    } else if (view !== viewId || root.hidden) {
+      button.disabled = false;
+      return;
+    } else if (ok && path === '/extras/friends/add' && current === 'Thư & bạn' && friendsOpen) {
       await load(false, () => {
         const invitation = [...list.querySelectorAll<HTMLElement>('[data-invite]')].find(row => row.dataset.invite === String(body.name).normalize('NFC').trim());
         if (!invitation) return restore();
@@ -439,7 +465,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       });
     } else if (ok) await load(false, restore);
     button.disabled = false;
-    if (!ok) restore(); // the list was not rebuilt: give the focus back to the button
+    if (!ok && view === viewId && list.contains(button)) restore();
   };
   /** `subject` is the card or item the button belongs to: "Nhận thưởng" alone does not say which one. */
   const actionButton = (a: Action, subject = '') => {
@@ -548,12 +574,16 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       } else list.querySelector<HTMLButtonElement>('.the [aria-pressed=true]')?.focus({ preventScroll: true });
     });
   };
+  const setInviteCount = (button: HTMLButtonElement, count: number) => {
+    button.textContent = `Bạn bè · ${count} lời mời`;
+    button.title = `${count} lời mời đến`;
+  };
   const renderMailTabs = (count: number) => {
     const tabs = el('div', '', 'the thu-ban');
     for (const friends of [false, true]) {
-      const button = el('button', friends ? `Bạn bè · ${count} lời mời` : 'Hộp thư');
+      const button = el('button', friends ? '' : 'Hộp thư');
       button.setAttribute('aria-pressed', String(friends === friendsOpen));
-      if (friends) button.title = `${count} lời mời đến`;
+      if (friends) setInviteCount(button, count);
       button.onclick = () => { if (friends !== friendsOpen) openMailTab(friends); };
       tabs.append(button);
     }
@@ -643,7 +673,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     viewId++;
     friendsOpen = false;
     if (tab !== current || tab === 'Thư & bạn') list.replaceChildren(); // the old rows must not sit under the new title while loading
-    if (root.hidden) clearStatus();
+    clearStatus();
     document.getElementById('to')!.hidden = true; // the character sheet stands in the same place
     root.classList.toggle('tui', tab === 'Túi đồ'); // the bag has its own size (hud.css)
     current = tab; root.hidden = false; void load();
