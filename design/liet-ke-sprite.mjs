@@ -2,7 +2,7 @@
 // Run after `pnpm run build:server`: node design/liet-ke-sprite.mjs
 import fs from 'node:fs';
 import { DUNGEON, MONSTERS, NPCS } from '../dist-server/world.js';
-import { HIT_FX } from '../src/client/fx.ts';
+import { BOSS_FX, HIT_FX } from '../src/client/fx.ts';
 import { monsterTexKey } from '../src/client/monster-tex.ts';
 import { npcArt } from '../src/client/looks.ts';
 import { REGIONS, regionArt } from '../src/client/region.ts';
@@ -18,7 +18,7 @@ const FOX = ['mob-fox-run', 'mob-fox-attack-0', 'mob-fox-attack-1'];
 const chung = [...walk('char'), ...walk('charf'), 'portal', 'ui2-0', 'herbs', 'furnace'];
 const groups = {
   chung,
-  chieu: ['fx-formation', 'fx-slash', 'fx-sword', 'fx-pillar', 'fx-heal', 'fx-seal', 'fx-lightning', 'fx-ice', ...Object.values(HIT_FX).flatMap((x) => Object.values(x))],
+  chieu: ['fx-formation', 'fx-slash', 'fx-sword', 'fx-pillar', 'fx-heal', 'fx-seal', 'fx-lightning', 'fx-ice', BOSS_FX, ...Object.values(HIT_FX).flatMap((x) => Object.values(x))],
   no: [...range('rage-face', 4), 'critfx-4', 'critfx-5', 'critfx-6', 'black-dragon', 'rage-shadow'],
   'boss-the-gioi': [monsterTexKey({ name: 'Cổ Lôi Giao', boss: true })], // may be called up on any map
   cuoi: ['mount-crane', 'mount-fox', 'mount-phoenix', 'mount-dragon'],

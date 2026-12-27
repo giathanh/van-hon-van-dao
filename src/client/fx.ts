@@ -14,15 +14,17 @@ export const BUBBLE_DEPTH = 8.3;
 
 /** Art shown where a skill lands. Fixed per weapon and skill, so a move always looks the same. */
 export const HIT_FX: Record<string, { normal: string; q: string; w: string; r: string }> = {
-  'Kiếm': { normal: 'fxwater-11', q: 'fxdark-15', w: 'fxdark-4', r: 'fx-swordarray' },
-  'Đao': { normal: 'fxfire-10', q: 'fxfire-1', w: 'fxfire-7', r: 'fx-meteor' },
-  'Trượng': { normal: 'fxwater-4', q: 'fxwater-1', w: 'fxwater-9', r: 'fx-waterdragon' },
-  'Quyền': { normal: 'fxfire-9', q: 'fxfire-8', w: 'fx-earthspike', r: 'fx-palm' },
+  'Kiếm': { normal: 'fx3-ice-14', q: 'fxdark-15', w: 'fxdark-4', r: 'fx-swordarray' },
+  'Đao': { normal: 'fxfire-10', q: 'fxfire-1', w: 'fxfire-7', r: 'fxdark-7' },
+  'Trượng': { normal: 'fxwater-4', q: 'fxwater-1', w: 'fx4-nature-2', r: 'fx-waterdragon' },
+  'Quyền': { normal: 'fxfire-9', q: 'fx-earthspike', w: 'fx3-fire-7', r: 'fx-palm' },
   'Cung': { normal: 'fxwater-7', q: 'fxdark-2', w: 'fxwater-5', r: 'fx-phoenix' },
-  'Quạt': { normal: 'fxwater-2', q: 'fxwater-13', w: 'fxwater-15', r: 'fx-tornado' },
-  'Thương': { normal: 'fxdark-4', q: 'fxfire-4', w: 'fxfire-15', r: 'fxfire-11' },
-  'Bút': { normal: 'fxdark-1', q: 'fxdark-3', w: 'fxdark-5', r: 'fx-void' },
+  'Quạt': { normal: 'fxwater-2', q: 'fxwater-13', w: 'fx4-nature-6', r: 'fxwater-14' },
+  'Thương': { normal: 'fxfire-13', q: 'fxfire-4', w: 'fxfire-15', r: 'fxfire-11' },
+  'Bút': { normal: 'fxdark-1', q: 'fxdark-3', w: 'fxdark-5', r: 'fx3-dark-15' },
 };
+/** Boss ultimates arrive with the weapon `Đao`, but keep their own art. */
+export const BOSS_FX = 'fx-meteor';
 export function hitFx(weapon: string, skill: string): string {
   const set = Object.hasOwn(HIT_FX, weapon) ? HIT_FX[weapon] : HIT_FX['Kiếm'];
   return Object.hasOwn(set, skill) ? set[skill as keyof typeof set] : set.normal;

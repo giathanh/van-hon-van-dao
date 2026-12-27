@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HIT_FX, flightAngle, flightArt, flightMs, hitFx, standFrame } from '../src/client/fx.ts';
+import { BOSS_FX, HIT_FX, flightAngle, flightArt, flightMs, hitFx, standFrame } from '../src/client/fx.ts';
 import { SKILLS } from '../dist-server/rules.js';
 
 test('every weapon has fixed hit art for each attacking skill', () => {
@@ -10,6 +10,17 @@ test('every weapon has fixed hit art for each attacking skill', () => {
     assert.equal(new Set(keys).size, 4, `${weapon} reuses hit art`);
   }
   assert.equal(hitFx('constructor', 'toString'), HIT_FX['Kiếm'].normal);
+});
+
+test('skills land with the art their name promises, and boss ultimates keep the meteor', async () => {
+  const art = { 'Kiếm normal': 'fx3-ice-14', 'Đao r': 'fxdark-7', 'Trượng w': 'fx4-nature-2', 'Quyền q': 'fx-earthspike', 'Quyền w': 'fx3-fire-7',
+    'Quạt w': 'fx4-nature-6', 'Quạt r': 'fxwater-14', 'Thương normal': 'fxfire-13', 'Bút r': 'fx3-dark-15' };
+  for (const [move, key] of Object.entries(art)) assert.equal(hitFx(...move.split(' ')), key, move);
+  assert.equal(BOSS_FX, 'fx-meteor');
+  const fs = await import('node:fs');
+  const main = fs.readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /v\.radius \? BOSS_FX : hitFx\(/); // the server sends the ultimate as skill r of the Đao, with a radius
+  assert.match(main, /for \(const key of \[[^\n]*BOSS_FX[^\n]*ensureTexture/);
 });
 
 test('a flying sword leads with its tip', () => {
