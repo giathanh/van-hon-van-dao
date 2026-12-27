@@ -174,3 +174,14 @@ create index if not exists idx_password_resets_user on password_resets(user_id);
 -- Self-service account deletion: the account is removed once this moment has passed, unless it is cleared first.
 alter table users add column if not exists delete_after timestamptz;
 create index if not exists idx_users_delete_after on users(delete_after) where delete_after is not null;
+
+-- A hit must commit even while a pill transaction holds the character row FOR UPDATE.
+-- A foreign key here would wait on that same row.
+create table if not exists damage_checkpoints (
+  character_id uuid primary key,
+  hit_id uuid not null,
+  applied_pill uuid,
+  hp integer not null check (hp >= 0),
+  mp integer not null check (mp >= 0),
+  last_combat_at bigint not null
+);
