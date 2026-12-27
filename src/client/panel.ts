@@ -2,14 +2,14 @@
 // Every value goes through textContent, because names, mails and listings are typed by other players.
 
 import { REPORT_REASONS } from '../server/moderation-rules';
-import { BONUS_CAP, computeBonus } from '../server/stats';
+import { BONUS_CAP, REALMS, computeBonus } from '../server/stats';
 import { GEAR, GEAR_SLOTS, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday, pieceOf, stonesShort, type Piece } from '../server/shop-rules';
 import { hudIcon, weaponIcons } from './hud';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
-import { SKILLS } from '../server/rules';
+import { SKILLS, bridgeLack } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
@@ -170,11 +170,13 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
+    const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
     return [
       { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${risk ?? ''}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
       { head: 'Rèn luyện' },
       { title: 'Cổ Thần thể', icon: 'item4-6', text: 'Mỗi lần luyện cần 2 Thú Cốt.', meters: [['Sao', c.state.bodyStar || 0, 9]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body' }] },
-      { title: 'Cầu Đạp Thiên', icon: 'ui4-3', meters: [['Cầu', c.state.bridge || 0, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge' }] },
+      { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: crossed && !REALMS.slice(-2).includes(c.realm) ? 'Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : undefined,
+        meters: [['Cầu', crossed, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge', off: !!noBridge, why: noBridge }] },
       { head: 'Đạo pháp' },
       { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', chips: ARTIFACTS.map(name => ({ label: name, act: ['equipArtifact', name], on: name === artifact })) },
       { title: 'Ý Cảnh', text: c.state.yiJing ? undefined : 'Chưa chọn', chips: YI_JING.map(name => ({ label: name, path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },

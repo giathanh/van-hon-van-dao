@@ -122,7 +122,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - **Sông hồ, nhà, cây**: `terrain.ts` chặn cả người đi bộ, cưỡi thú và ngự kiếm; quái không bị chặn. Đổi nền bản đồ (`dung-nen.py`, `dung-son-thon.py`) thì chạy lại `python3 design/vung-nuoc.py`. Đổi `village.json`, `farm.json`, `region.ts`, vị trí trong `world.ts` hoặc ảnh vật cảnh thì chạy lại `node design/vat-can.ts`; phần tử thứ năm `true` của một dòng `scenery` là vật lật ngang. Chỉ phần chân (móng nhà, gốc cây) chặn đường, mái và tán thì không. `test/terrain.test.ts` kiểm tra mọi cổng, NPC, quái vẫn tới được và hai bờ Sơn Thôn chỉ nối nhau qua cầu.
 - **Mưa** tự tưới ruộng khi người chơi mở nông trại và tăng tu vi khi câu cá (mưa 1,5 lần, giông 2 lần).
 - **Treo máy** chỉ gửi đúng message và gọi đúng API như khi chơi tay; không tự bật PvP, qua cổng, vào bí cảnh hay độ kiếp. Server đánh mục tiêu gần nhất (người trước, quái sau), nên client phải kiểm tra mục tiêu đó trước khi ra chiêu. Tổng nhận được lấy từ message `gain`.
-- **Xếp hạng**: luôn sắp theo `bridge desc`, thứ tự cảnh giới trong `REALMS`, `layer desc`, rồi mới tới `cultivation desc`.
+- **Xếp hạng**: luôn sắp theo `bridge desc` (cầu chỉ tính từ Đại Thiên Tôn trở lên, cảnh giới thấp hơn tính là 0), thứ tự cảnh giới trong `REALMS`, `layer desc`, rồi mới tới `cultivation desc`.
 - **Thành tựu**: mọi điều kiện danh hiệu phải đạt được trong dữ liệu hiện có (ví dụ `Đạo Tâm Kiên Định` = `4` khớp 4 trải nghiệm `HOA_PHAM`).
 
 ### 5. Bản đồ, HUD & Asset
