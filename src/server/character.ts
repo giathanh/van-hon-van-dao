@@ -1,3 +1,4 @@
+import { dailyQuests } from './daily-quests.js';
 import { seasonAt } from './rules.js';
 import type { Client } from '@colyseus/core';
 import type { Request } from 'express';
@@ -108,6 +109,9 @@ export function withDefaults(c: Character): Character {
       s.quests[kind] = { stamp: stamps[kind], kills: s.stats.kills, herbs: s.stats.herbs, claimed: false };
     }
   }
+  const daily = s.quests.daily;
+  // A legacy claim already paid the full daily budget.
+  daily.tasks ??= dailyQuests(stamps.daily, c.realm, daily.claimed);
   return c;
 }
 

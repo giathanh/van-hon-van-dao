@@ -1,6 +1,7 @@
 // Panel behind the "Nhiều hơn" grid and the menu bar: plain lists and buttons over the REST API.
 // Every value goes through textContent, because names, mails and listings are typed by other players.
 
+import type { DailyQuest } from '../server/daily-quests';
 import { REPORT_REASONS } from '../server/moderation-rules';
 import { BONUS_CAP, REALMS, computeBonus } from '../server/stats';
 import { GEAR, GEAR_SLOTS, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday, pieceOf, stonesShort, type Piece } from '../server/shop-rules';
@@ -130,20 +131,29 @@ let mailPage = 0;
 const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
   'Nhiệm vụ': async () => {
     const [q, story, c] = await Promise.all([get('/extras/quests'), get('/progression/story'), me()]);
-    const quest = (title: string, kind: 'daily' | 'weekly'): Row => {
-      const x = q[kind];
+    const daily = q.daily.map((task: DailyQuest): Row => {
+      const done = task.done >= task.goal;
+      return { title: task.title, icon: 'ui4-10', tag: task.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !task.claimed,
+        text: `Thưởng ${task.reward} Linh Thạch và ${task.reward} tu vi.`,
+        meters: [['Tiến độ', task.done, task.goal]],
+        actions: task.claimed ? [] : [{ label: 'Nhận thưởng', path: '/extras/quests/claim',
+          body: { kind: 'daily', id: task.id, stamp: q.stamp }, off: !done, why: `Còn thiếu ${task.goal - task.done} lượt` }] };
+    });
+    const weekly = (): Row => {
+      const x = q.weekly;
       const lacks = ([[x.kills - x.doneKills, 'quái'], [x.herbs - x.doneHerbs, 'Linh Thảo']] as [number, string][]).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`), done = !lacks.length;
-      return { title, icon: 'ui4-10', tag: x.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !x.claimed,
+      return { title: 'Nhiệm vụ tuần', icon: 'ui4-10', tag: x.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !x.claimed,
         text: `Thưởng ${x.reward} Linh Thạch và ${x.reward} tu vi.`,
         meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
-        actions: x.claimed ? [] : [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
+        actions: x.claimed ? [] : [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
     return [
       { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. Mục tiêu: ${story.objective}.` : story.current, meters: [['Chương', story.chapter, story.total]],
         actions: [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }] },
       { head: 'Định kỳ' },
       { title: 'Điểm danh', icon: 'ui4-7', text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] },
-      quest('Nhiệm vụ ngày', 'daily'), quest('Nhiệm vụ tuần', 'weekly'),
+      { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
+      { head: 'Tuần và tông môn' }, weekly(),
       c.state.sect ? { title: 'Nhiệm vụ tông môn', icon: 'ui4-3', text: `Nộp 2 Linh Thảo cho ${currentSect(c.state.sect)}.`, actions: [{ label: 'Nộp', path: '/social/sect/task' }] }
         : { title: 'Nhiệm vụ tông môn', icon: 'ui4-3', tag: 'Chưa mở', text: 'Bái nhập tông môn ở mục Tông & bang để mở.' },
     ];

@@ -1,3 +1,4 @@
+import { advanceDaily, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
 import { FASHION } from './fashion-rules.js';
 import { GEAR, gearRefusal, pieceOf, type Gear } from './shop-rules.js';
@@ -49,6 +50,7 @@ extrasRouter.post('/equipment/enhance', async (req, res) => {
 extrasRouter.post('/gather/fish', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     cooldown(c, 'fish', GATHER_COOLDOWN_MS);
+    advanceDaily(c, 'fish');
     giveItem(c, 'Linh Ngư');
     const weather = weatherAt('village', worldClock.now()), gain = Math.round((season() === 'Hạ' ? 30 : 10) * fishingBonus(weather)); // the pond is in Sơn Thôn
     c.cultivation += gain;
@@ -108,31 +110,41 @@ extrasRouter.post('/checkin', async (req, res) => {
   }));
 });
 
-// Daily and weekly quests; withDefaults() starts each period and stores its baseline.
-export const QUESTS = {
-  daily: { kills: 5, herbs: 3, reward: 100 },
-  weekly: { kills: 30, herbs: 15, reward: 500 },
-};
-function questProgress(c: Character, kind: keyof typeof QUESTS) {
-  const q = c.state.quests[kind];
-  return { ...QUESTS[kind], doneKills: c.state.stats.kills - q.kills, doneHerbs: c.state.stats.herbs - q.herbs, claimed: q.claimed };
+function weeklyProgress(c: Character) {
+  const q = c.state.quests.weekly;
+  return { kills: 30, herbs: 15, reward: 500, doneKills: c.state.stats.kills - q.kills, doneHerbs: c.state.stats.herbs - q.herbs, claimed: q.claimed };
 }
 extrasRouter.get('/quests', async (req, res) => {
-  res.json(await withMyCharacter(req, (c) => ({ daily: questProgress(c, 'daily'), weekly: questProgress(c, 'weekly') })));
+  res.json(await withMyCharacter(req, (c) => ({
+    stamp: c.state.quests.daily.stamp, daily: c.state.quests.daily.tasks, weekly: weeklyProgress(c),
+  })));
 });
 extrasRouter.post('/quests/claim', async (req, res) => {
-  const kind = req.body?.kind as keyof typeof QUESTS;
-  pick(QUESTS as any, kind, 'Loại nhiệm vụ');
+  const kind = req.body?.kind;
+  if (kind !== 'daily' && kind !== 'weekly') throw new GameError('Loại nhiệm vụ không hợp lệ');
   res.json(await withMyCharacter(req, (c) => {
-    const q = questProgress(c, kind);
-    if (q.claimed) throw new GameError('Đã nhận thưởng kỳ này');
-    if (q.doneKills < q.kills || q.doneHerbs < q.herbs) {
-      throw new GameError(`Tiến độ: ${q.doneKills}/${q.kills} quái, ${q.doneHerbs}/${q.herbs} Linh Thảo`);
+    let reward: number;
+    if (kind === 'daily') {
+      const daily = c.state.quests.daily;
+      if (daily.stamp !== req.body.stamp) throw new GameError('Ngày đã đổi, hãy mở lại bảng nhiệm vụ');
+      const task = (daily.tasks as DailyQuest[]).find(t => t.id === req.body.id);
+      if (!task) throw new GameError('Nhiệm vụ không có trong ngày');
+      if (task.claimed) throw new GameError('Đã nhận thưởng hôm nay');
+      if (task.done < task.goal) throw new GameError(`Tiến độ: ${task.done}/${task.goal}`);
+      task.claimed = true;
+      reward = task.reward;
+    } else {
+      const q = weeklyProgress(c);
+      if (q.claimed) throw new GameError('Đã nhận thưởng kỳ này');
+      if (q.doneKills < q.kills || q.doneHerbs < q.herbs) {
+        throw new GameError(`Tiến độ: ${q.doneKills}/${q.kills} quái, ${q.doneHerbs}/${q.herbs} Linh Thảo`);
+      }
+      c.state.quests.weekly.claimed = true;
+      reward = q.reward;
     }
-    c.state.quests[kind].claimed = true;
-    c.spirit_stones += q.reward;
-    c.cultivation += q.reward;
-    return { kind, reward: q.reward };
+    c.spirit_stones += reward;
+    c.cultivation += reward;
+    return { kind, reward };
   }));
 });
 

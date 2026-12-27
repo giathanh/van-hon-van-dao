@@ -1,3 +1,4 @@
+import { advanceDaily } from './daily-quests.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
@@ -36,6 +37,7 @@ lifeRouter.post('/cave/plant', async (req, res) => {
     const idx = c.state.cave.plots.findIndex((p: any) => !p);
     if (idx < 0) throw new GameError('Dược viên đầy');
     spendStones(c, 10);
+    advanceDaily(c, 'plant');
     c.state.cave.plots[idx] = { plantedAt: Date.now(), readyAt: Date.now() + 30_000 };
     return { plot: idx, readyInSeconds: 30 };
   }));
@@ -76,6 +78,7 @@ lifeRouter.post('/alchemy/craft', async (req, res) => {
     takeItem(c, 'Linh Thảo', recipe.herbs);
     if (recipe.fish) takeItem(c, 'Linh Ngư', recipe.fish);
     giveItem(c, req.body.pill);
+    advanceDaily(c, 'craft');
     return { crafted: req.body.pill, inventory: c.state.inventory };
   }));
 });

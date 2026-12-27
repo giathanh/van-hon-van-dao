@@ -1,3 +1,4 @@
+import { advanceDaily } from './daily-quests.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { GameError, giveItem, pick, spendStones, takeItem, withMyCharacter, type Character } from './character.js';
@@ -42,6 +43,7 @@ farmRouter.post('/plant', async (req, res) => {
     const sown = empty.slice(0, Math.max(1, Math.floor(c.spirit_stones / crop.seed)));
     spendStones(c, crop.seed * sown.length);
     const now = Date.now();
+    advanceDaily(c, 'plant', sown.length);
     for (const i of sown) farm.plots[i] = { crop: name, plantedAt: now, readyAt: now + crop.ms };
     return answer(c, `Đã gieo ${sown.length} ô ${name} (-${crop.seed * sown.length} LT)`);
   }));

@@ -129,11 +129,12 @@ test('features', async (t) => {
     await refused(claim());
 
     const b = await player();
-    await b.get('/api/extras/quests'); // starts the period
-    await refused(b.post('/api/extras/quests/claim', { kind: 'daily' }));
-    await pool.query(`update characters set state = jsonb_set(jsonb_set(state, '{stats,kills}', '5'), '{stats,herbs}', '3') where name=$1`, [b.name]);
-    await ok(b.post('/api/extras/quests/claim', { kind: 'daily' }));
-    await refused(b.post('/api/extras/quests/claim', { kind: 'daily' }));
+    await b.get('/api/extras/quests');
+    const weekly = () => b.post('/api/extras/quests/claim', { kind: 'weekly' });
+    await refused(weekly());
+    await pool.query(`update characters set state = jsonb_set(jsonb_set(state, '{stats,kills}', '30'), '{stats,herbs}', '15') where name=$1`, [b.name]);
+    assert.equal((await ok(weekly())).reward, 500);
+    await refused(weekly());
   });
 
   await t.test('chapter 1: talking to a villager opens the reward, a character already past it is left alone', async () => {
