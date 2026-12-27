@@ -167,9 +167,9 @@ export function mountHud(run: (action: string) => void) {
     put($('toname'), 'Nhân vật');
     const list = make('dl');
     // `trung`: also told by the frame around the portrait, so phones leave it out here (hud.css)
-    const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Khí huyết', 'Linh lực'];
+    const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
     for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', me.cultivation], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
-      ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', me.spiritStones],
+      ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
       ['Chiến công', me.honor], ['PvP', me.pvp ? 'Đang bật' : 'Tắt']]) {
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
@@ -196,6 +196,7 @@ export function mountHud(run: (action: string) => void) {
       now = me;
       const p = realmProgress(me.realm, me.layer, me.cultivation);
       put($('hudname'), me.name); put($('hudrealm'), realmText(me)); put($('hudgoal'), p.goal);
+      put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
       $('minh').classList.toggle('pvp', me.pvp);
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;

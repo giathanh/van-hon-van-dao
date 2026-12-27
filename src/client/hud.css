@@ -92,6 +92,10 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .do{position:relative;height:16px;margin-top:4px;background:var(--ngoc);border-radius:2px;color:#fff;font-size:var(--co-12);line-height:16px;padding:0 7px;display:flex;justify-content:space-between}
 .do i{position:absolute;inset:2px;border-radius:1px;transform-origin:0 0;transition:transform .2s}
 .do span{position:relative;text-shadow:0 1px 1px #0008}
+.lt{display:flex;align-items:center;gap:4px;margin-top:4px;min-width:0;font-size:var(--co-14);font-weight:700;line-height:1.25;color:var(--chu-ngoc)}
+.lt svg{width:14px;height:14px;flex:none}
+.lt #hudstones{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.an{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* map, clock, quest */
 .phai{position:fixed;right:24px;top:20px;width:250px}
@@ -106,7 +110,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .viec em{display:block;margin-top:4px;font-style:normal;font-weight:700;color:var(--chu-ngoc)}
 
 /* auto-farm: under the character, a button that opens its settings */
-.treo{position:fixed;left:24px;top:134px;width:252px;padding:5px 11px 7px;display:flex;flex-wrap:wrap;gap:0 8px;text-align:left;font-size:var(--co-14);line-height:1.3}
+.treo{position:fixed;left:24px;top:148px;width:252px;padding:5px 11px 7px;display:flex;flex-wrap:wrap;gap:0 8px;text-align:left;font-size:var(--co-14);line-height:1.3}
 .treo em{flex:1;min-width:0;font-style:normal;text-align:right;color:var(--chu-ngoc);font-weight:700}
 .treo span{flex:0 0 100%}
 
@@ -140,7 +144,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 /* folded: the character keeps its portrait and two thin bars, the quest its name, the skills their stand */
 .minh.gon .vong{width:56px;height:56px}.minh.gon .vong img{inset:7px;width:42px;height:42px}
 .minh.gon .than{width:118px;margin-left:-10px;padding:5px 10px 7px 18px}
-.minh.gon :is(.ten,.than p,.do span),.viec.gon :is(span,em){display:none}
+.minh.gon :is(.ten,.than p,.do span,.lt),.viec.gon :is(span,em){display:none}
 .minh.gon .do{height:7px;margin-top:3px;padding:0}.minh.gon .do i{inset:1px}
 .minh.gon .thu{position:relative;inset:auto;margin-left:6px;background:var(--men);box-shadow:var(--vien)}
 .minh.gon.pvp .vong::after{content:"PvP";position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);padding:0 5px;border-radius:2px;background:var(--son);color:#fff;font-size:var(--co-12);font-weight:700;line-height:15px}
@@ -443,13 +447,14 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .vong{width:76px;height:76px}.vong img{inset:10px;width:56px;height:56px}
   .than{width:212px;margin-left:-14px;padding:4px 10px 6px 22px;font-size:var(--co-12)}.than .ten{font-size:var(--co-16)}.minh .than p{margin-bottom:2px}
   .do{height:13px;margin-top:3px;padding:0 6px;font-size:var(--co-12);line-height:13px}
+  .lt{margin-top:3px;font-size:var(--co-12)}.lt svg{width:13px;height:13px}
   .minh:not(.gon) .thu{width:22px;height:22px;font-size:var(--co-16)}
-  .treo{top:108px;width:244px}
+  .treo{top:128px;width:244px}
   .phai{width:156px}.ban-do{width:108px;height:108px;box-shadow:0 0 0 2px var(--kim),0 0 0 6px var(--go),0 0 0 7px var(--go-toi),0 6px 14px #0b1f1c80}
   .gio{padding:3px 8px 4px;margin-top:11px;font-size:var(--co-12);line-height:1.3}
   .o-viec{margin-top:8px}.viec{padding:5px 9px 7px;font-size:var(--co-14);line-height:1.3}.viec b{font-size:var(--co-14);line-height:1.25}.viec em{margin-top:2px}
   .o-viec .thu{width:24px;height:24px}
-  .to{top:108px;width:244px;min-height:0;max-height:calc(100vh - 308px);padding:13px 17px 18px;font-size:var(--co-14);line-height:1.35}.to h2{font-size:var(--co-18)}.to dl{gap:1px 12px;margin-top:4px}
+  .to{top:128px;width:244px;min-height:0;max-height:calc(100vh - 328px);padding:13px 17px 18px;font-size:var(--co-14);line-height:1.35}.to h2{font-size:var(--co-18)}.to dl{gap:1px 12px;margin-top:4px}
   .to .dong{width:28px;height:28px;font-size:var(--co-22)}
   /* the skill bar is as tall as the menu bar beside it; the key sits on the foot of a square icon */
   .chieu,.muc{height:59px}.chieu.gon{height:auto}
@@ -491,7 +496,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 @media(min-width:1001px) and (max-width:1060px) and (min-height:561px) and (not (pointer:coarse)){:is(#system,.to,#more){right:14px}}
 @media(max-width:1000px),(max-height:560px){
   .minh{left:10px;top:8px;transform:scale(.88);transform-origin:0 0}
-  .treo{left:10px;top:106px;width:190px;font-size:var(--co-12)}.treo em{flex-basis:100%;text-align:left}
+  /* four lines in the height of three: the boss bar starts right below */
+  .than{padding-block:4px 6px}.do{height:13px;margin-top:3px;line-height:13px}.lt{margin-top:2px;line-height:1.15}
+  .treo{left:10px;top:124px;width:190px;font-size:var(--co-12)}.treo em{flex-basis:100%;text-align:left}
   .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
@@ -543,6 +550,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
   .minh:not(.gon) .than{width:max-content;min-width:138px;max-width:170px;margin-left:-8px;padding:1px 6px 4px 12px;font-size:var(--co-10);line-height:1.15}.than .ten{font-size:var(--co-12)}
   .minh .than p{gap:4px;margin-bottom:0}.minh:not(.gon) .do{height:10px;margin-top:2px;padding:0 4px;font-size:var(--co-10);line-height:10px}.do i{inset:1px}
+  .minh:not(.gon) .lt{margin-top:2px;gap:3px;font-size:var(--co-10);line-height:1.15}.minh:not(.gon) .lt svg{width:11px;height:11px}
   .minh:not(.gon) .thu{padding:0 7px;font-size:var(--co-14);line-height:14px}
   /* as wide as the menu below it, so it stays clear of whatever keeps clear of the menu */
   .o-viec{display:flex;flex-direction:column-reverse;margin-top:5px}
@@ -678,7 +686,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .hang{gap:8px;padding:3px 8px}.hang>b{font-size:var(--co-14)}.phim{gap:4px;margin-top:5px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.phim button{padding-block:2px}
   .luoi{grid-template-columns:repeat(6,1fr);gap:4px;padding:2px}.o{padding:4px}.o b{right:3px;bottom:0;font-size:var(--co-10);line-height:1.2}
   .ta{gap:3px 8px;margin-top:5px;padding:5px 0 0;min-height:48px;font-size:var(--co-10)}.ta>img{width:32px;height:32px}.ta .ten{font-size:var(--co-14)}.ta div{flex-basis:130px;line-height:1.3}
-  .to{top:64px;width:max-content;min-width:138px;max-width:210px;max-height:calc(100dvh - 72px);min-height:0;padding:3px 11px 8px;font-size:var(--co-10);line-height:1.25}
+  .to{top:90px;width:max-content;min-width:138px;max-width:210px;max-height:calc(100dvh - 98px);min-height:0;padding:3px 11px 8px;font-size:var(--co-10);line-height:1.25}
   .to h2{padding-left:7px;font-size:var(--co-12);line-height:17px}#to .dong{position:absolute;right:0;top:0;margin:0;display:grid;place-items:start end;padding:4px 13px;font-size:var(--co-16)}
   .to dl{display:block;margin:2px 0 0}.to dl>div{display:flex;justify-content:space-between;gap:12px;padding:1px 2px 2px;border-top:1px solid var(--ke);white-space:nowrap}.to dt{color:var(--chu-ngoc)}
   .minh:not(.gon)~.to .trung{display:none}
