@@ -340,8 +340,9 @@ label{display:block;margin:8px 0 0}
 .card :is(input,select):focus{border-color:var(--ngoc);box-shadow:inset 0 1px 3px #0b1f1c18,0 0 0 2px #d9a93f99}
 .card select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%231d4a44' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),linear-gradient(180deg,color-mix(in srgb,var(--men-toi) 22%,var(--men-sang)),var(--men-sang));background-repeat:no-repeat;background-position:right 11px center,0 0;background-size:12px 8px,100% 100%}
 body.dem .card select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%23f3e3bd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),linear-gradient(180deg,color-mix(in srgb,var(--men-toi) 22%,var(--men-sang)),var(--men-sang))}
-.che-do{display:flex;gap:3px;padding:3px;margin-top:10px;border-radius:5px;background:linear-gradient(180deg,var(--men-toi),color-mix(in srgb,var(--men-toi) 76%,var(--men-sang)));box-shadow:inset 0 1px 4px #0b1f1c2e,0 0 0 1px #1d4a4488,0 0 0 2px #d9a93f55}
-.che-do button{flex:1;padding:7px 4px 8px;border-radius:3px;color:var(--chu-ngoc);font-weight:700;transition:background .15s,color .15s}
+.che-do{--ngoc:var(--go);--che-do-chu:var(--go);display:flex;gap:3px;padding:3px;margin-top:10px;border-radius:5px;background:linear-gradient(180deg,color-mix(in srgb,var(--go) 14%,var(--men-toi)),color-mix(in srgb,var(--men-toi) 72%,var(--men-sang)));box-shadow:inset 0 1px 4px #2a171033,0 0 0 1px #5b342299,0 0 0 2px #d9a93f55}
+body.dem .che-do{--che-do-chu:var(--go-chu)}
+.che-do button{flex:1;padding:7px 4px 8px;border-radius:3px;color:var(--che-do-chu);font-weight:700;transition:background .15s,color .15s}
 .che-do button:hover{background:color-mix(in srgb,var(--men-sang) 65%,transparent)}
 #modehint{color:color-mix(in srgb,var(--muc) 86%,transparent);margin:6px 0 4px}
 #logout{width:min(400px,calc(100vw - 32px));box-sizing:border-box;border:0;padding:18px 22px 20px;color:var(--muc)}
@@ -354,15 +355,15 @@ body.dem .card select{background-image:url("data:image/svg+xml,%3Csvg xmlns='htt
 .weapons button:active:not(:disabled){transform:translateY(1px)}
 .weapons img{width:30px;height:30px;flex:none;object-fit:contain;pointer-events:none;filter:drop-shadow(0 1px 2px #0b1f1c66)}
 .btn,.btn2{width:100%;margin-top:12px;padding:9px 14px 10px;border-radius:5px;font-weight:700;letter-spacing:.02em;transition:background .16s,border-color .16s,box-shadow .16s,transform .12s}
-.btn{background:linear-gradient(180deg,#2b6b61 0%,#1d4a44 52%,#143631 100%);color:#f7eed6;border:1px solid #d9a93faa;box-shadow:inset 0 1px 0 #ffffff33,inset 0 0 0 2px #d9a93f33,0 2px 0 #0b1f1c99,0 4px 10px #0b1f1c44}
-.btn:hover:not(:disabled){background:linear-gradient(180deg,#337a6f 0%,#235a52 52%,#19423c 100%);border-color:#e5be63;box-shadow:inset 0 1px 0 #ffffff40,inset 0 0 0 2px #d9a93f55,0 2px 0 #0b1f1c99,0 6px 14px #0b1f1c55}
-.btn:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 3px #0b1f1c55,inset 0 0 0 2px #d9a93f40,0 1px 0 #0b1f1c99}
-#resume{background:linear-gradient(180deg,#74442d 0%,#5b3422 52%,#3f2216 100%);color:var(--go-chu);border-color:#d9a93fcc;box-shadow:inset 0 1px 0 #f3e3bd40,inset 0 0 0 2px #d9a93f3d,0 2px 0 #2a1710aa,0 4px 10px #0b1f1c44}
+.btn{background:linear-gradient(180deg,#74442d 0%,#5b3422 52%,#3f2216 100%);color:var(--go-chu);border:1px solid #d9a93fbb;box-shadow:inset 0 1px 0 #f3e3bd40,inset 0 0 0 2px #d9a93f33,0 2px 0 #2a1710aa,0 4px 10px #0b1f1c44}
+.btn:hover:not(:disabled){background:linear-gradient(180deg,#865036 0%,#6a3d28 52%,#4b291b 100%);border-color:#e5be63;box-shadow:inset 0 1px 0 #f3e3bd55,inset 0 0 0 2px #d9a93f55,0 2px 0 #2a1710aa,0 6px 14px #0b1f1c55}
+.btn:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 3px #2a171088,inset 0 0 0 2px #d9a93f40,0 1px 0 #2a1710aa}
+#resume{background:linear-gradient(180deg,#643824 0%,#492718 52%,#31190f 100%);color:var(--go-chu);border-color:#e5be63;box-shadow:inset 0 1px 0 #f3e3bd4d,inset 0 0 0 2px #d9a93f55,0 2px 0 #2a1710bb,0 4px 10px #0b1f1c44}
 #resume::before{content:"◈";margin-right:8px;color:var(--kim);font-size:var(--co-14)}
-#resume:hover:not(:disabled){background:linear-gradient(180deg,#865036 0%,#6a3d28 52%,#4b291b 100%);border-color:#ecc66e;box-shadow:inset 0 1px 0 #f3e3bd55,inset 0 0 0 2px #d9a93f66,0 2px 0 #2a1710aa,0 6px 14px #0b1f1c55}
-#resume:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 3px #2a171088,inset 0 0 0 2px #d9a93f44,0 1px 0 #2a1710aa}
-.btn2{background:linear-gradient(180deg,color-mix(in srgb,var(--men-sang) 90%,#fff 10%),var(--men));border:1px solid color-mix(in srgb,var(--ngoc) 85%,var(--go));box-shadow:inset 0 1px 0 #ffffff66,inset 0 0 0 2px #d9a93f3d,0 1px 3px #0b1f1c26;color:var(--chu-ngoc)}
-.btn2:hover:not(:disabled){background:linear-gradient(180deg,var(--men-sang),color-mix(in srgb,var(--men-sang) 60%,var(--men)));border-color:var(--ngoc);box-shadow:inset 0 1px 0 #ffffff77,inset 0 0 0 2px #d9a93f66,0 2px 5px #0b1f1c30}
+#resume:hover:not(:disabled){background:linear-gradient(180deg,#76432c 0%,#57301e 52%,#3c2013 100%);border-color:#f0cf7d;box-shadow:inset 0 1px 0 #f3e3bd60,inset 0 0 0 2px #d9a93f70,0 2px 0 #2a1710bb,0 6px 14px #0b1f1c55}
+#resume:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 3px #2a171099,inset 0 0 0 2px #d9a93f4d,0 1px 0 #2a1710bb}
+.btn2{background:linear-gradient(180deg,color-mix(in srgb,var(--men-sang) 90%,#fff 10%),var(--men));border:1px solid color-mix(in srgb,var(--go) 82%,var(--go-toi));box-shadow:inset 0 1px 0 #ffffff66,inset 0 0 0 2px #d9a93f3d,0 1px 3px #0b1f1c26;color:var(--go)}
+.btn2:hover:not(:disabled){background:linear-gradient(180deg,var(--men-sang),color-mix(in srgb,var(--men-sang) 60%,var(--men)));border-color:var(--go-toi);box-shadow:inset 0 1px 0 #ffffff77,inset 0 0 0 2px #d9a93f66,0 2px 5px #0b1f1c30}
 .btn2:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 3px #0b1f1c26,inset 0 0 0 2px #d9a93f44}
 .card button:disabled{opacity:.55;cursor:wait}
 #msg{min-height:22px;font-weight:700;text-align:center;margin-top:8px}
