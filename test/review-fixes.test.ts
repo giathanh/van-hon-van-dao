@@ -126,20 +126,114 @@ test('review round 2', async (t) => {
     await two.room.leave();
   });
 
-  await t.test('logout during the inventory reload refunds the unused healing pill', async () => {
+  await t.test('the pill and full vitals commit together before logout during reload', async () => {
     const { onlineCharacters } = await import('../dist-server/character.js');
-    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 } });
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() } });
     const one = await enter(a.token);
-    one.room.send('skill', 'e');
-    await waitFor(() => one.self().mp < one.self().maxMp, 'spent MP');
+    const { maxHp, maxMp } = one.self();
     const id = (await a.me()).id;
     const session = onlineCharacters.get(id)!;
+    let committed: any;
     session.reload = async () => {
+      committed = (await a.me()).state;
       await one.room.leave();
-      await waitFor(() => !onlineCharacters.has(id), 'logout before the pill takes effect');
+      await waitFor(() => !onlineCharacters.has(id), 'logout during reload');
     };
-    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 400);
-    assert.equal((await a.me()).state.inventory['Hồi Xuân Đan'], 1);
+    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 200);
+    assert.equal(committed.inventory['Hồi Xuân Đan'], 0);
+    assert.deepEqual([committed.vitals.hp, committed.vitals.mp], [maxHp, maxMp]);
+    const again = await enter(a.token);
+    assert.deepEqual([again.self().hp, again.self().mp], [maxHp, maxMp]);
+    assert.equal((await a.me()).state.inventory['Hồi Xuân Đan'], 0);
+    await again.room.leave();
+  });
+
+  await t.test('a committed pill survives a missing acknowledgement and repeated saves', async () => {
+    const { onlineCharacters } = await import('../dist-server/character.js');
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() } });
+    const one = await enter(a.token);
+    const session = onlineCharacters.get((await a.me()).id)!;
+    const prepare = session.preparePill;
+    session.preparePill = id => {
+      prepare(id);
+      return () => { throw new Error('simulated missing commit acknowledgement'); };
+    };
+    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 500);
+    assert.ok((await a.me()).state.vitals.pillId);
+    await session.flush();
+    await session.flush();
+    await waitFor(() => one.self().hp === one.self().maxHp, 'reconcile the committed heal');
+    const { state } = await a.me();
+    assert.equal(state.inventory['Hồi Xuân Đan'], 0);
+    assert.equal(state.vitals.pillId, undefined);
+    assert.equal(state.vitals.mp, one.self().maxMp);
+    await one.room.leave();
+  });
+
+  await t.test('a rejected pill commit preserves inventory and leaves the player wounded', async () => {
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() } });
+    const one = await enter(a.token);
+    // Fail at COMMIT, after the inventory update has succeeded inside the transaction.
+    await pool.query(`
+      create function reject_pill() returns trigger language plpgsql as $$
+        begin raise exception 'forced pill commit failure'; end;
+      $$;
+      create constraint trigger reject_pill after update on characters
+        deferrable initially deferred for each row
+        when (old.state #>> '{inventory,Hồi Xuân Đan}' = '1' and new.state #>> '{inventory,Hồi Xuân Đan}' = '0')
+        execute function reject_pill();
+    `);
+    try {
+      assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 500);
+      const { state } = await a.me();
+      assert.equal(state.inventory['Hồi Xuân Đan'], 1);
+      assert.equal(state.vitals.hp, 40);
+      assert.ok(state.vitals.mp < one.self().maxMp);
+      await sleep(150); // Let the room send a state patch if it incorrectly applied the heal.
+      assert.equal(one.self().hp, 40);
+      assert.ok(one.self().mp < one.self().maxMp);
+    } finally {
+      await pool.query('drop trigger reject_pill on characters; drop function reject_pill()');
+      await one.room.leave();
+    }
+  });
+
+  await t.test('a lethal hit during pill deduction keeps the pill and cannot revive the victim', async () => {
+    const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 });
+    const b = await player({ map: 'battlefield', x: 830, y: 700 }, {
+      inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() },
+    });
+    const attacker = await enter(a.token), victim = await enter(b.token);
+    await pool.query(`
+      create function pause_pill() returns trigger language plpgsql as $$
+        begin perform pg_advisory_xact_lock(205, 254); return new; end;
+      $$;
+      create trigger pause_pill before update on characters for each row
+        when (old.state #>> '{inventory,Hồi Xuân Đan}' = '1' and new.state #>> '{inventory,Hồi Xuân Đan}' = '0')
+        execute function pause_pill();
+    `);
+    const gate = await pool.connect();
+    try {
+      await gate.query('begin; select pg_advisory_xact_lock(205, 254)');
+      const use = b.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' });
+      await waitFor(async () => (await gate.query(`
+        select 1 from pg_locks where locktype = 'advisory' and not granted
+          and pg_backend_pid() = any(pg_blocking_pids(pid))
+      `)).rowCount, 'pill deduction blocked by the test transaction');
+      attacker.room.send('skill', 'normal');
+      await waitFor(() => victim.self().hp === 0, 'victim fell before the deduction finished');
+      await gate.query('commit');
+      assert.equal((await use).status, 400);
+      assert.equal((await b.me()).state.inventory['Hồi Xuân Đan'], 1);
+      await waitFor(() => victim.self().hp > 0, 'normal revival');
+      assert.equal(victim.self().map, 'village');
+      assert.equal(victim.self().hp, 1);
+      assert.ok(victim.self().mp < victim.self().maxMp);
+    } finally {
+      gate.release(true);
+      await pool.query('drop trigger pause_pill on characters; drop function pause_pill()');
+      await Promise.all([attacker.room.leave(), victim.room.leave()]);
+    }
   });
 
   await t.test('leaving the room and rejoining from the database preserves wounds and spent MP', async () => {

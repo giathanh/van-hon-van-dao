@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { derivedStats } from './stats.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { GameError, giveItem, onlineCharacters, pick, season, spendStones, takeItem, withMyCharacter } from './character.js';
@@ -81,24 +83,26 @@ lifeRouter.post('/alchemy/craft', async (req, res) => {
 lifeRouter.post('/alchemy/use', async (req, res) => {
   const recipe = pick(RECIPES, req.body?.pill, 'Đan dược');
   const healFull = req.body.pill === 'Hồi Xuân Đan';
-  const { id, ...out } = await withMyCharacter(req, (c) => {
+  let applyPill: () => boolean;
+  let interrupted: string | undefined;
+  const out = await withMyCharacter(req, (c) => {
     if (healFull) {
       const player = onlineCharacters.get(c.id);
       if (!player?.canHeal()) throw new GameError('Cần vào game và còn sống để dùng Hồi Xuân Đan');
       if (player.isFull()) throw new GameError('Khí huyết và linh lực đang đầy, chưa cần dùng đan');
+      if (c.state.vitals?.pillId) throw new GameError('Đang đồng bộ lần dùng đan trước, hãy thử lại');
+      const pillId = randomUUID();
+      applyPill = player.preparePill(pillId);
+      const { maxHp, maxMp } = derivedStats(c.realm, c.layer, c.state);
+      c.state.vitals = { ...c.state.vitals, pillId, hp: maxHp, mp: maxMp };
     }
     takeItem(c, req.body.pill);
     c.cultivation += recipe.cultivation;
-    return { id: c.id, used: req.body.pill, cultivation: c.cultivation, healFull };
-  });
-  if (out.healFull) {
-    // Logout or defeat can finish while the inventory transaction commits and reloads.
-    const player = onlineCharacters.get(id);
-    if (!player?.canHeal()) {
-      await withMyCharacter(req, c => giveItem(c, out.used));
-      throw new GameError('Chưa thể hồi phục, đã hoàn lại Hồi Xuân Đan');
-    }
-    player.heal();
+    return { used: req.body.pill, cultivation: c.cultivation, healFull };
+  }, healFull ? id => { if (!applyPill()) interrupted = id; } : undefined);
+  if (interrupted) {
+    await onlineCharacters.get(interrupted)?.flush();
+    throw new GameError('Đã trọng thương trước khi dùng đan, Hồi Xuân Đan được giữ lại');
   }
   res.json(out);
 });

@@ -76,6 +76,8 @@ export class Player extends Schema {
   @type('number') bonus = 0; @type('number') power = 2; // the skill tooltip adds them to the base damage
   // Không có @type nên chỉ tồn tại phía server
   lastCombatAt = 0;
+  defeats = 0;
+  pendingPill?: { id: string; defeats: number };
   kills = 0; lastMove = 0; moveBudget = 0;
   friends: string[] = []; guildId: string | null = null;
   guildLevel = 0; partyId = '';
@@ -168,6 +170,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** Lên tầng, dùng đan: hồi đầy, trừ khi đang ngã (chỉ revive mới dựng dậy). */
   private refill(p: Player) { if (!this.isDown(p)) { p.hp = p.maxHp; p.mp = p.maxMp; } }
   private defeat(sessionId: string, p: Player) {
+    p.defeats++;
     p.hp = 0;
     this.clock.setTimeout(() => { if (this.state.players.get(sessionId) === p) this.revive(sessionId, p); }, DOWN_MS);
   }
@@ -618,6 +621,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
           const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN } : p;
           const position = [at.map, Math.round(at.x), Math.round(at.y)];
+          // A lost COMMIT acknowledgement leaves the outcome unknown until this locked read.
+          // Clearing the receipt and returning an interrupted pill share the same row update.
+          if (p.pendingPill && p.pendingPill.id === c.state.vitals?.pillId) {
+            if (p.pendingPill.defeats !== p.defeats) giveItem(c, 'Hồi Xuân Đan');
+            else { this.refill(p); p.pendingPill = undefined; }
+          }
           c.state.vitals = { hp: p.hp, mp: p.mp, lastCombatAt: p.lastCombatAt };
           c.state.artifact = artifact;
           c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
@@ -627,6 +636,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
             [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
         });
         // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
+        p.pendingPill = undefined;
         for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
         this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
       } catch (e) { console.error('[room] save failed, will retry:', characterId, e); } // giữ savedBase, lần sau cộng dồn
@@ -677,6 +687,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems } = oldPlayer;
         Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems });
         this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
+        p.pendingPill = oldPlayer.pendingPill;
+        p.defeats = oldPlayer.defeats;
         p.lastCombatAt = oldPlayer.lastCombatAt;
         p.hp = this.isDown(oldPlayer) ? 0 : Math.min(oldPlayer.hp, p.maxHp); p.mp = Math.min(oldPlayer.mp, p.maxMp);
         talked = new Set([...talked, ...(this.npcTalked.get(oldSession) || [])]);
@@ -722,6 +734,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       onlineCharacters.set(characterId!, {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
+        withLock: fn => this.withCharacterLock(characterId!, fn),
+        preparePill: id => {
+          const defeats = p.defeats;
+          p.pendingPill = { id, defeats };
+          return () => {
+            if (p.defeats !== defeats) return false;
+            p.pendingPill = undefined;
+            this.refill(p);
+            return true;
+          };
+        },
         canHeal: () => !!this.clients.getById(sessionId) && !this.disconnectedAt.has(sessionId) && !this.isDown(p),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
       });

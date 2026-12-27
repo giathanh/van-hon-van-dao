@@ -30,6 +30,8 @@ export const onlineCharacters = new Map<string, {
   chatClient(): Client | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;
+  withLock<T>(fn: () => Promise<T>): Promise<T>;
+  preparePill(id: string): () => boolean;
   canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
@@ -118,17 +120,27 @@ export async function saveCharacter(client: PoolClient, c: Character) {
 }
 
 /** Runs fn with the player's row locked, then saves it. */
-export async function withMyCharacter<T>(req: Request, fn: (c: Character, client: PoolClient) => T | Promise<T>): Promise<T> {
+export async function withMyCharacter<T>(req: Request, fn: (c: Character, client: PoolClient) => T | Promise<T>, afterCommit?: (id: string) => void): Promise<T> {
   const id = await myCharacterId((req as any).userId);
-  return withCharacters([id], async (chars, client) => fn(chars.get(id)!, client));
+  // Serialize live effects with saves and session takeover, but never nest flush/reload locks.
+  const run = afterCommit ? async (commit: () => Promise<T>) => {
+    const player = onlineCharacters.get(id);
+    if (!player) throw new GameError('Cần vào game để thực hiện thao tác này');
+    return player.withLock(async () => {
+      const result = await commit();
+      afterCommit(id);
+      return result;
+    });
+  } : undefined;
+  return withCharacters([id], async (chars, client) => fn(chars.get(id)!, client), run);
 }
 
 /** Flushes online sessions, locks and saves all given characters, then lets the sessions it changed reload. */
-export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, Character>, client: PoolClient) => Promise<T>): Promise<T> {
+export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, Character>, client: PoolClient) => Promise<T>, run?: (commit: () => Promise<T>) => Promise<T>): Promise<T> {
   for (const id of new Set(ids)) await onlineCharacters.get(id)?.flush();
   // Reads must not trigger a reload: the client answers the room's syncState with GET /story, which would loop.
   const changed: string[] = [];
-  const out = await tx(async (client) => {
+  const commit = () => tx(async (client) => {
     const chars = await lockCharacters(client, ids);
     const before = new Map([...chars].map(([id, c]) => [id, JSON.stringify(c)]));
     const result = await fn(chars, client);
@@ -138,6 +150,7 @@ export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, C
     }
     return result;
   });
+  const out = await (run ? run(commit) : commit());
   for (const id of changed) await onlineCharacters.get(id)?.reload();
   return out;
 }
