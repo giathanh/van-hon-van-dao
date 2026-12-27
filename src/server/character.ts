@@ -30,6 +30,10 @@ export const onlineCharacters = new Map<string, {
   chatClient(): Client | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;
+  waitForHits(): Promise<void>;
+  withLockAndSave<T>(fn: () => Promise<T>): Promise<T>;
+  preparePill(id: string): () => boolean;
+  canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
   /** Drops the session without saving: the character no longer exists. */
@@ -132,17 +136,28 @@ export async function saveCharacter(client: PoolClient, c: Character) {
 }
 
 /** Runs fn with the player's row locked, then saves it. */
-export async function withMyCharacter<T>(req: Request, fn: (c: Character, client: PoolClient) => T | Promise<T>): Promise<T> {
+export async function withMyCharacter<T>(req: Request, fn: (c: Character, client: PoolClient) => T | Promise<T>, afterCommit?: () => void): Promise<T> {
   const id = await myCharacterId((req as any).userId);
-  return withCharacters([id], async (chars, client) => fn(chars.get(id)!, client));
+  // Serialize live effects with saves and session takeover, but never nest flush/reload locks.
+  const run = afterCommit ? async (commit: () => Promise<T>) => {
+    const player = onlineCharacters.get(id);
+    if (!player) throw new GameError('Cần vào game để thực hiện thao tác này');
+    return player.withLockAndSave(async () => {
+      const result = await commit();
+      await player.waitForHits();
+      afterCommit();
+      return result;
+    });
+  } : undefined;
+  return withCharacters([id], async (chars, client) => fn(chars.get(id)!, client), run);
 }
 
 /** Flushes online sessions, locks and saves all given characters, then lets the sessions it changed reload. */
-export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, Character>, client: PoolClient) => Promise<T>): Promise<T> {
+export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, Character>, client: PoolClient) => Promise<T>, run?: (commit: () => Promise<T>) => Promise<T>): Promise<T> {
   for (const id of new Set(ids)) await onlineCharacters.get(id)?.flush();
   // Reads must not trigger a reload: the client answers the room's syncState with GET /story, which would loop.
   const changed: string[] = [];
-  const out = await tx(async (client) => {
+  const commit = () => tx(async (client) => {
     const chars = await lockCharacters(client, ids);
     const before = new Map([...chars].map(([id, c]) => [id, JSON.stringify(c)]));
     const result = await fn(chars, client);
@@ -152,6 +167,7 @@ export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, C
     }
     return result;
   });
+  const out = await (run ? run(commit) : commit());
   for (const id of changed) await onlineCharacters.get(id)?.reload();
   return out;
 }
@@ -210,4 +226,26 @@ export function cooldown(c: Character, action: string, ms: number) {
   const left = (c.state.cooldowns[action] ?? 0) - Date.now();
   if (left > 0) throw new GameError(`Còn ${Math.ceil(left / 1000)} giây mới làm lại được`, 429);
   c.state.cooldowns[action] = Date.now() + ms;
+}
+
+// Run before accepting connections. Legacy receipts already include a committed heal.
+export async function recoverReservedPills() {
+  // Finish cleanup if the process stopped between account deletion and session removal.
+  await pool.query('delete from damage_checkpoints d where not exists (select 1 from characters c where c.id=d.character_id)');
+  const { rows } = await pool.query("select id from characters where state->'vitals'->>'pillReserved' = 'true'");
+  for (const { id } of rows) await recoverReservedPill(id);
+}
+
+export async function recoverReservedPill(id: string) {
+  if (onlineCharacters.has(id)) return;
+  await withCharacters([id], async (chars, client) => {
+    const c = chars.get(id)!;
+    const vitals = c.state.vitals;
+    if (!vitals?.pillReserved || !vitals.pillId) return;
+    // A hit recorded after live healing already includes the effect of this pill.
+    const hit = await client.query('select applied_pill from damage_checkpoints where character_id=$1', [id]);
+    if (hit.rows[0]?.applied_pill !== vitals.pillId) giveItem(c, 'Hồi Xuân Đan');
+    delete vitals.pillId;
+    delete vitals.pillReserved;
+  });
 }

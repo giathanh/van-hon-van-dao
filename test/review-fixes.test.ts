@@ -126,22 +126,190 @@ test('review round 2', async (t) => {
     await two.room.leave();
   });
 
+  await t.test('fresh login recovers a reservation left by a failed logout save', async () => {
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 0 },
+      vitals: { hp: 40, mp: 10, lastCombatAt: Date.now(), pillId: 'interrupted', pillReserved: true } });
+    const one = await enter(a.token);
+    assert.equal(one.self().hp, 40);
+    const { state } = await a.me();
+    assert.equal(state.inventory['Hồi Xuân Đan'], 1);
+    assert.equal(state.vitals.pillId, undefined);
+    assert.equal(state.vitals.pillReserved, undefined);
+    await one.room.leave();
+  });
+
+  await t.test('the pill and full vitals commit together before logout during reload', async () => {
+    const { onlineCharacters } = await import('../dist-server/character.js');
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() } });
+    const one = await enter(a.token);
+    const { maxHp, maxMp } = one.self();
+    const id = (await a.me()).id;
+    const session = onlineCharacters.get(id)!;
+    let committed: any;
+    session.reload = async () => {
+      committed = (await a.me()).state;
+      await one.room.leave();
+      await waitFor(() => !onlineCharacters.has(id), 'logout during reload');
+    };
+    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 200);
+    assert.equal(committed.inventory['Hồi Xuân Đan'], 0);
+    assert.deepEqual([committed.vitals.hp, committed.vitals.mp], [maxHp, maxMp]);
+    const again = await enter(a.token);
+    assert.deepEqual([again.self().hp, again.self().mp], [maxHp, maxMp]);
+    assert.equal((await a.me()).state.inventory['Hồi Xuân Đan'], 0);
+    await again.room.leave();
+  });
+
+  await t.test('a committed pill survives a missing acknowledgement and repeated saves', async () => {
+    const { onlineCharacters } = await import('../dist-server/character.js');
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() } });
+    const one = await enter(a.token);
+    const session = onlineCharacters.get((await a.me()).id)!;
+    const prepare = session.preparePill;
+    session.preparePill = id => {
+      prepare(id);
+      return () => { throw new Error('simulated missing commit acknowledgement'); };
+    };
+    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 500);
+    assert.ok((await a.me()).state.vitals.pillId);
+    await session.flush();
+    await session.flush();
+    await waitFor(() => one.self().hp === one.self().maxHp, 'reconcile the committed heal');
+    const { state } = await a.me();
+    assert.equal(state.inventory['Hồi Xuân Đan'], 0);
+    assert.equal(state.vitals.pillId, undefined);
+    assert.equal(state.vitals.mp, one.self().maxMp);
+    await one.room.leave();
+  });
+
+  await t.test('a rejected pill commit preserves inventory and leaves the player wounded', async () => {
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() } });
+    const one = await enter(a.token);
+    // Fail at COMMIT, after the inventory update has succeeded inside the transaction.
+    await pool.query(`
+      create function reject_pill() returns trigger language plpgsql as $$
+        begin raise exception 'forced pill commit failure'; end;
+      $$;
+      create constraint trigger reject_pill after update on characters
+        deferrable initially deferred for each row
+        when (old.state #>> '{inventory,Hồi Xuân Đan}' = '1' and new.state #>> '{inventory,Hồi Xuân Đan}' = '0')
+        execute function reject_pill();
+    `);
+    try {
+      assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 500);
+      const { state } = await a.me();
+      assert.equal(state.inventory['Hồi Xuân Đan'], 1);
+      assert.equal(state.vitals.hp, 40);
+      assert.ok(state.vitals.mp < one.self().maxMp);
+      await sleep(150); // Let the room send a state patch if it incorrectly applied the heal.
+      assert.equal(one.self().hp, 40);
+      assert.ok(one.self().mp < one.self().maxMp);
+    } finally {
+      await pool.query('drop trigger reject_pill on characters; drop function reject_pill()');
+      await one.room.leave();
+    }
+  });
+
+  await t.test('a lethal hit during pill deduction keeps the pill and cannot revive the victim', async () => {
+    const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 });
+    const b = await player({ map: 'battlefield', x: 830, y: 700 }, {
+      inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() },
+    });
+    const attacker = await enter(a.token), victim = await enter(b.token);
+    await pool.query(`
+      create function pause_pill() returns trigger language plpgsql as $$
+        begin perform pg_advisory_xact_lock(205, 254); return new; end;
+      $$;
+      create trigger pause_pill before update on characters for each row
+        when (old.state #>> '{inventory,Hồi Xuân Đan}' = '1' and new.state #>> '{inventory,Hồi Xuân Đan}' = '0')
+        execute function pause_pill();
+    `);
+    const gate = await pool.connect();
+    try {
+      await gate.query('begin; select pg_advisory_xact_lock(205, 254)');
+      const use = b.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' });
+      await waitFor(async () => (await gate.query(`
+        select 1 from pg_locks where locktype = 'advisory' and not granted
+          and pg_backend_pid() = any(pg_blocking_pids(pid))
+      `)).rowCount, 'pill deduction blocked by the test transaction');
+      attacker.room.send('skill', 'normal');
+      await waitFor(() => victim.self().hp === 0, 'victim fell before the deduction finished');
+      await gate.query('commit');
+      assert.equal((await use).status, 400);
+      assert.equal((await b.me()).state.inventory['Hồi Xuân Đan'], 1);
+      await waitFor(() => victim.self().hp > 0, 'normal revival');
+      assert.equal(victim.self().map, 'village');
+      assert.equal(victim.self().hp, 1);
+      assert.ok(victim.self().mp < victim.self().maxMp);
+    } finally {
+      gate.release(true);
+      await pool.query('drop trigger pause_pill on characters; drop function pause_pill()');
+      await Promise.all([attacker.room.leave(), victim.room.leave()]);
+    }
+  });
+
+  await t.test('leaving the room and rejoining from the database preserves wounds and spent MP', async () => {
+    const a = await player({ map: 'battlefield', x: 800, y: 700 }, { inventory: { 'Hồi Xuân Đan': 1 } });
+    const b = await player({ map: 'battlefield', x: 830, y: 700 });
+    const one = await enter(a.token), two = await enter(b.token);
+    one.room.send('skill', 'r');
+    two.room.send('skill', 'normal');
+    await waitFor(() => one.self().mp < one.self().maxMp && one.self().hp < one.self().maxHp, 'both attacks land');
+    const { hp, mp } = one.self();
+    await one.room.leave();
+    // Wait for server-side removal so the next join cannot take over the live session.
+    await waitFor(() => !two.room.state.players.has(one.room.sessionId), 'old session removed');
+    assert.equal((await a.post('/api/life/alchemy/use', { pill: 'Hồi Xuân Đan' })).status, 400);
+    assert.equal((await a.me()).state.inventory['Hồi Xuân Đan'], 1, 'offline use preserves the pill');
+    const again = await enter(a.token);
+    assert.equal(again.self().hp, hp);
+    assert.ok([mp, mp + 2].includes(again.self().mp), 'only a normal MP tick can restore MP');
+    const beforeDrop = again.self().mp;
+    const token = again.room.reconnectionToken;
+    again.room.reconnection.enabled = false;
+    await again.room.leave(false);
+    await sleep(5500); // Long enough for a rest tick if the dropped player were still active.
+    const dropped = two.room.state.players.get(again.room.sessionId);
+    assert.equal(dropped.hp, hp);
+    assert.ok([beforeDrop, beforeDrop + 2].includes(dropped.mp));
+    const back = await new Client(ws).reconnect(token);
+    back.onMessage('*', () => {});
+    await waitFor(() => back.state.players?.get(back.sessionId)?.hp > hp, 'rest resumes after reconnect');
+    await two.room.leave();
+    await back.leave();
+  });
+
   await t.test('a defeated player lies where they fell, cannot act, and gets up in the village', async () => {
     const [a, b] = [await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 }), await player({ map: 'battlefield', x: 830, y: 700 })];
     const [one, two] = [await enter(a.token), await enter(b.token)];
     const strike = async (who: { self: () => any }) => waitFor(() => { one.room.send('skill', 'normal'); return who.self().hp <= 0; }, 'the fall');
+    two.room.send('pvp');
+    two.room.send('skill', 'r');
+    await waitFor(() => two.self().pvp && two.self().mp < two.self().maxMp, 'enabled PvP and spent MP before defeat');
     await strike(two);
     assert.deepEqual([two.self().hp, two.self().map], [0, 'battlefield'], 'still on the battlefield');
     two.room.send('move', { x: 900, y: 700 }); two.room.send('artifact'); // walking away or healing would cancel the defeat
     await sleep(300);
     assert.deepEqual([two.self().hp, Math.round(two.self().x)], [0, 830]);
-    await waitFor(() => two.self().map === 'village' && two.self().hp === two.self().maxHp, 'revived in the village');
+    await waitFor(() => two.self().map === 'village', 'revived in the village');
+    const revivedAt = Date.now();
+    assert.equal(two.self().hp, 1);
+    assert.equal(two.self().pvp, false, 'revival disables PvP at the village spawn');
+    assert.ok(two.self().mp < two.self().maxMp, 'death does not refill MP');
 
     // Logging in again while down moves the player to a new session, which has to get up as well.
     const c = await player({ map: 'battlefield', x: 830, y: 700 }), three = await enter(c.token);
+    three.room.send('pvp');
+    await waitFor(() => three.self().pvp, 'enabled PvP before takeover');
     await strike(three);
     const again = await enter(c.token);
-    await waitFor(() => again.self().map === 'village' && again.self().hp === again.self().maxHp, 'the new session revived');
+    await waitFor(() => again.self().map === 'village', 'the new session revived');
+    assert.equal(again.self().hp, 1);
+    assert.equal(again.self().pvp, false, 'revival after takeover also disables PvP');
+
+    await waitFor(() => two.self().hp > 1, 'resting in the village heals a new player', 6500);
+    assert.ok(Date.now() - revivedAt >= 3800, 'no healing during the four-second delay, allowing for network patches');
+    assert.equal(two.self().hp, 1 + Math.ceil(two.self().maxHp / 10));
     for (const { room } of [one, two, again]) await room.leave();
   });
 

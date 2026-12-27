@@ -122,12 +122,15 @@ export async function purgeAccount(userId: string): Promise<boolean> {
       `select case when sender_id=$1 then receiver_id else sender_id end as id from friendships
        where accepted and $1 in (sender_id, receiver_id)
        union select blocker_id from blocks where blocked_id=$1`, [c.id])).rows.map(r => r.id);
+    await client.query('delete from damage_checkpoints where character_id=$1', [c.id]);
     await client.query('delete from users where id=$1', [userId]); // takes the character and friendships with it
     return true;
   });
   if (!gone) return false;
   // Behind the same lock as joining, so a join that read the character before the commit has registered by now.
   await withCharacterLock(c.id, async () => onlineCharacters.get(c.id)?.remove());
+  // A hit may have committed between the purge and removing the live session.
+  await pool.query('delete from damage_checkpoints where character_id=$1', [c.id]);
   for (const id of listeners) await onlineCharacters.get(id)?.reload(); // their friend or block list still has the name
   return true;
 }
