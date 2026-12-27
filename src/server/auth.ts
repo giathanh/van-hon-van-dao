@@ -1,3 +1,4 @@
+import { containsBannedWord } from './text-filter.js';
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
@@ -110,6 +111,7 @@ authRouter.post('/character', authMiddleware, async (req, res) => {
   const userId = (req as any).userId;
   const { gender, weapon } = req.body ?? {};
   const name = text(req.body?.name, 'Tên', 24, 2);
+  if (containsBannedWord(name)) throw new GameError('Tên nhân vật chứa từ cấm');
   if (!/^[\p{L}\p{M}\p{N} _-]+$/u.test(name)) throw new GameError('Tên chỉ gồm chữ, số, dấu cách, _ và -');
   const g = gender === 'male' ? 'nam' : gender === 'female' ? 'nữ' : gender;
   if (!['nam', 'nữ'].includes(g)) throw new GameError('Giới tính phải là nam hoặc nữ');
