@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
@@ -77,6 +78,11 @@ export class Player extends Schema {
   // Không có @type nên chỉ tồn tại phía server
   lastCombatAt = 0;
   defeats = 0;
+  hitId?: string;
+  appliedPill?: string;
+  hits?: Promise<void>;
+  attacks = new Set<Promise<void>>();
+  retryingHit = false;
   pendingPill?: { id: string; defeats: number };
   kills = 0; lastMove = 0; moveBudget = 0;
   friends: string[] = []; guildId: string | null = null;
@@ -169,6 +175,52 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private isDown(p: Player) { return p.hp <= 0; }
   /** Lên tầng, dùng đan: hồi đầy, trừ khi đang ngã (chỉ revive mới dựng dậy). */
   private refill(p: Player) { if (!this.isDown(p)) { p.hp = p.maxHp; p.mp = p.maxMp; } }
+  // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
+  private damage(sessionId: string, p: Player, amount: number, onHit?: () => void) {
+    const characterId = this.characterIds.get(sessionId);
+    const apply = async () => {
+      if (this.isDown(p) || this.state.players.get(sessionId) !== p) return;
+      const now = Date.now();
+      p.lastCombatAt = now;
+      if (characterId) {
+        const id = randomUUID();
+        let before: number;
+        let delay = 100;
+        do {
+          before = p.hp;
+          try {
+            await pool.query(
+              `insert into damage_checkpoints(character_id,hit_id,hp,mp,last_combat_at,applied_pill) values ($1,$2,$3,$4,$5,$6)
+             on conflict (character_id) do update set hit_id=excluded.hit_id,hp=excluded.hp,
+               mp=excluded.mp,last_combat_at=excluded.last_combat_at,applied_pill=excluded.applied_pill`,
+              [characterId, id, Math.max(0, before - amount), p.mp, now, p.appliedPill]);
+            p.retryingHit = false;
+          } catch (error) {
+            // Retry the same absolute snapshot and ID even if only the acknowledgement was lost.
+            if (!p.retryingHit) {
+              console.error('[room] retrying damage checkpoint', characterId, error);
+              this.toast(sessionId, 'Đang chờ máy chủ lưu sát thương, tạm dừng giao tranh');
+            }
+            p.retryingHit = true;
+            await new Promise(resolve => setTimeout(resolve, delay));
+            delay = Math.min(3000, delay * 2);
+            continue;
+          }
+          // A heal may have landed during the write.
+        } while (p.retryingHit || p.hp !== before);
+        p.hitId = id;
+      }
+      p.hp = Math.max(0, p.hp - amount);
+      if (this.isDown(p)) this.defeat(sessionId, p);
+      onHit?.();
+    };
+    const pending = (p.hits ?? Promise.resolve()).then(apply).catch(error => {
+      console.error('[room] damage checkpoint failed', characterId, error);
+    });
+    p.hits = pending;
+    void pending.then(() => { if (p.hits === pending) p.hits = undefined; });
+    return pending;
+  }
   private defeat(sessionId: string, p: Player) {
     p.defeats++;
     p.hp = 0;
@@ -207,7 +259,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clock.setInterval(() => { this.state.time = worldClock.now(); }, 10_000);
     this.clock.setInterval(() => { this.state.players.forEach((_p, id) => void this.savePlayer(id)); }, 30000);
     this.onMessage('move', (client, data?: { x?: number; y?: number }) => {
-      const p = this.state.players.get(client.sessionId); if (!p || this.isDown(p)) return;
+      const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
       const to = { x: Number(data?.x) || p.x, y: Number(data?.y) || p.y };
       // Quãng đường được phép tích lũy theo thời gian (tối đa 40px) nên gói tin đến dồn cục vẫn đi đủ.
       const nowMs = Date.now();
@@ -218,7 +270,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.x = at.x; p.y = at.y;
     });
     this.onMessage('travel', (client) => {
-      const p = this.state.players.get(client.sessionId); if (!p || this.isDown(p)) return;
+      const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
       const portal = PORTALS.find(pt => pt.map === baseMap(p.map) && canTake(pt, p));
       if (!portal) { this.reply(client, 'interact', false, 'Hãy đứng gần cổng truyền tống hoặc bước vào khu ruộng'); return; }
       // Nông trại là bản đồ riêng của từng nhân vật (khách chưa có nhân vật thì theo phiên).
@@ -227,7 +279,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.reply(client, 'interact', true, 'Đã tới ' + (MAPS as any)[portal.to].name);
     });
     this.onMessage('skill', (client, skill: string) => {
-      const p = this.state.players.get(client.sessionId); if (!p || this.isDown(p)) return;
+      const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
       if (!['normal', 'q', 'w', 'e', 'r'].includes(skill)) return;
       const now = Date.now(); const key = client.sessionId + skill;
       const cdMs = COOLDOWN_MS[skill];
@@ -246,7 +298,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const pvpZone = PVP_MAPS.includes(p.map);
       let foe: Player | undefined; let foeId = ''; let foeDist = 1e9;
       this.state.players.forEach((other, id) => {
-        if (id === client.sessionId || other.map !== p.map || this.isDown(other) || this.disconnectedAt.has(id)) return;
+        if (id === client.sessionId || other.map !== p.map || this.isDown(other) || other.retryingHit || this.disconnectedAt.has(id)) return;
         if (!pvpZone && !(p.pvp && other.pvp)) return;
         const d = Math.hypot(other.x-p.x, other.y-p.y);
         if (d < foeDist) { foeDist = d; foe = other; foeId = id; }
@@ -258,19 +310,20 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!payCost()) return;
       p.lastCombatAt = now;
       if (hasFoe && foe) {
-        foe.lastCombatAt = now;
-        const pvpDmg = dmgBase + Math.floor(p.bonus / 2); // nửa bonus để trang bị có ích mà không hạ gục trong 1-2 chiêu
-        foe.hp -= pvpDmg;
-        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, target: foe.name, dmg: pvpDmg, pvp: true, x: p.x, y: p.y, tx: foe.x, ty: foe.y });
-        if (foe.hp <= 0) {
-          this.defeat(foeId, foe);
+        const victim = foe;
+        const pvpDmg = dmgBase + Math.floor(p.bonus / 2);
+        const attack = this.damage(foeId, victim, pvpDmg, () => {
+          this.vfx(victim.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, target: victim.name, dmg: pvpDmg, pvp: true, x: p.x, y: p.y, tx: victim.x, ty: victim.y });
+          if (!this.isDown(victim)) return;
           const winnerId = this.characterIds.get(client.sessionId);
           const loserId = this.characterIds.get(foeId);
           const pair = winnerId && loserId ? winnerId + '|' + loserId : '';
           const rewarded = !!pair && (this.pvpRewardAt.get(pair) || 0) <= now;
           if (rewarded) { p.honor += 20; p.spiritStones += 30; this.pvpRewardAt.set(pair, now + PVP_REWARD_COOLDOWN_MS); }
-          this.broadcast('toast', p.name + ' thắng luận kiếm ' + foe.name + (rewarded ? ' (+20 chiến công)' : ''));
-        }
+          this.broadcast('toast', p.name + ' thắng luận kiếm ' + victim.name + (rewarded ? ' (+20 chiến công)' : ''));
+        });
+        p.attacks.add(attack);
+        void attack.then(() => p.attacks.delete(attack));
         return;
       }
       if (!target) return; // không tới được đây: đã kiểm tra mục tiêu ở trên
@@ -326,7 +379,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
     });
     this.onMessage('artifact', (client) => {
-      const p = this.state.players.get(client.sessionId); if (!p || this.isDown(p)) return;
+      const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
       const now = Date.now(); const key = client.sessionId + 'artifact';
       if (now - (this.cooldowns.get(key) || 0) < COOLDOWN_MS.artifact) { this.reply(client, 'artifact', false, 'Pháp bảo đang hồi chiêu'); return; }
       this.cooldowns.set(key, now);
@@ -353,7 +406,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clock.setInterval(() => {
       const now = Date.now();
       this.state.players.forEach((pl, id) => {
-        if (this.isDown(pl) || this.disconnectedAt.has(id)) return;
+        if (this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id)) return;
         pl.mp = Math.min(pl.maxMp, pl.mp + 2);
         if (pl.hp < pl.maxHp && now - pl.lastCombatAt >= REST_DELAY_MS) {
           pl.hp = Math.min(pl.maxHp, pl.hp + Math.ceil(pl.maxHp / 10));
@@ -377,18 +430,18 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         }
         let prey: Player | undefined; let preyId = ''; let best = 340;
         this.state.players.forEach((pl, id) => {
-          if (pl.map !== m.map || this.isDown(pl) || this.disconnectedAt.has(id)) return; // không đánh người đang rớt mạng chờ reconnect
+          if (pl.map !== m.map || this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id)) return; // không đánh người đang rớt mạng chờ reconnect
           const d = Math.hypot(pl.x - m.x, pl.y - m.y);
           if (d < best) { best = d; prey = pl; preyId = id; }
         });
         if (!prey) return;
         if (best > 64) { m.x += (prey.x - m.x) / best * 14; m.y += (prey.y - m.y) / best * 14; }
         else {
-          prey.lastCombatAt = now;
-          prey.hp -= 4 + m.level * 2;
-          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: prey.name, dmg: 4 + m.level * 2, x: m.x, y: m.y, tx: prey.x, ty: prey.y });
-          if (prey.hp <= 0) { this.defeat(preyId, prey);
-            this.broadcast('toast', prey.name + ' trọng thương, hồi sinh ở Sương Khẩu'); }
+          const victim = prey, damage = 4 + m.level * 2;
+          this.damage(preyId, victim, damage, () => {
+            this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: victim.name, dmg: damage, x: m.x, y: m.y, tx: victim.x, ty: victim.y });
+            if (this.isDown(victim)) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
+          });
         }
       });
     }, 1100);
@@ -416,10 +469,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           if (!m.alive || m.map !== map) return;
           this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: BOSS_ULT.damage });
           this.state.players.forEach((pl, id) => {
-            if (pl.map !== map || this.isDown(pl) || this.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= BOSS_ULT.radius) return;
-            pl.lastCombatAt = Date.now();
-            pl.hp -= BOSS_ULT.damage;
-            if (pl.hp <= 0) this.defeat(id, pl);
+            if (pl.map !== map || this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= BOSS_ULT.radius) return;
+            this.damage(id, pl, BOSS_ULT.damage);
           });
         }, BOSS_ULT.warningMs);
       });
@@ -612,11 +663,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private async saveLocked(sessionId: string, characterId: string) {
     const p = this.state.players.get(sessionId);
     if (!p || this.characterIds.get(sessionId) !== characterId) return; // đã bị session mới tiếp quản
+    while (p.hits) await p.hits;
     const base = this.savedBase.get(sessionId) ?? { spiritStones: p.spiritStones, cultivation: p.cultivation };
     const deltaStones = p.spiritStones - base.spiritStones;
     const deltaCultivation = p.cultivation - base.cultivation;
     const items = { ...p.pendingItems };
     const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
+    let savedHit: string | undefined;
     await tx(async (client) => {
       const c = (await lockCharacters(client, [characterId])).get(characterId)!;
       this.adoptRealm(p, c);
@@ -628,8 +681,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       // Clearing the receipt and returning an interrupted pill share the same row update.
       if (p.pendingPill && p.pendingPill.id === c.state.vitals?.pillId) {
         if (p.pendingPill.defeats !== p.defeats) giveItem(c, 'Hồi Xuân Đan');
-        else { this.refill(p); p.pendingPill = undefined; }
+        else { p.appliedPill = p.pendingPill.id; this.refill(p); p.pendingPill = undefined; }
       }
+      savedHit = p.hitId;
       c.state.vitals = { hp: p.hp, mp: p.mp, lastCombatAt: p.lastCombatAt };
       c.state.artifact = artifact;
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
@@ -637,7 +691,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       await client.query(
         `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8`,
         [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
+      // A newer hit may have landed while the character update was in flight.
+      if (savedHit) await client.query('delete from damage_checkpoints where character_id=$1 and hit_id=$2', [characterId, savedHit]);
     });
+    p.appliedPill = undefined;
+    if (p.hitId === savedHit) p.hitId = undefined;
     // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
     p.pendingPill = undefined;
     for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
@@ -672,7 +730,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       });
       Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
       this.applyStats(p, c.state);
-      const vitals = c.state.vitals;
+      const hit = (await pool.query('select * from damage_checkpoints where character_id=$1', [characterId])).rows[0];
+      p.hitId = hit?.hit_id;
+      const vitals = hit ? { hp: hit.hp, mp: hit.mp, lastCombatAt: hit.last_combat_at } : c.state.vitals;
       p.hp = Math.max(0, Math.min(vitals?.hp ?? p.maxHp, p.maxHp));
       p.mp = Math.max(0, Math.min(vitals?.mp ?? p.maxMp, p.maxMp));
       p.lastCombatAt = vitals?.lastCombatAt ?? 0;
@@ -686,6 +746,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         // chờ reconnect, hoặc session cũ còn treo): chuyển nguyên trạng thái
         // trong room sang session mới thay vì tạo nhân vật trùng từ DB.
         // Chỉ số suy ra (máu tối đa, bonus) giữ bản vừa tính từ DB; phần còn lại lấy từ room vì mới hơn.
+        while (oldPlayer.hits || oldPlayer.attacks.size) await Promise.all([oldPlayer.hits, ...oldPlayer.attacks]);
+        p.hitId = oldPlayer.hitId;
+        p.appliedPill = oldPlayer.appliedPill;
         const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems } = oldPlayer;
         Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems });
         this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
@@ -736,6 +799,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       onlineCharacters.set(characterId!, {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
+        waitForHits: async () => { while (p.hits) await p.hits; },
         withLockAndSave: fn => this.withCharacterLock(characterId!, async () => {
           if (this.state.players.get(sessionId) !== p) throw new GameError('Phiên chơi đã thay đổi');
           const result = await fn();
@@ -747,6 +811,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           p.pendingPill = { id, defeats };
           return () => {
             if (p.defeats !== defeats) return false;
+            p.appliedPill = id;
             p.pendingPill = undefined;
             this.refill(p);
             return true;
@@ -795,6 +860,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     chatGuests.delete(client);
     const sessionId = client.sessionId;
     const characterId = this.characterIds.get(sessionId);
+    this.disconnectedAt.set(sessionId, Date.now());
+    const leaving = this.state.players.get(sessionId);
+    if (leaving) await Promise.all([leaving.hits, ...leaving.attacks]);
     await this.savePlayer(sessionId);
     const left = this.state.players.get(sessionId);
     if (left?.map.startsWith('bicanh:')) this.clearDungeon(sessionId, left.map);

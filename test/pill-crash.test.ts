@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { Client } from '@colyseus/sdk';
 import { boot, waitFor } from './helpers.ts';
 
-test('a crash after pill deduction but before the defeat save returns the pill exactly once', async t => {
+test('crashes preserve lethal and nonlethal damage and return an interrupted pill exactly once', async t => {
   const { player, pool, close } = await boot();
   const pill = 'Hồi Xuân Đan';
   const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 });
@@ -95,8 +95,10 @@ test('a crash after pill deduction but before the defeat save returns the pill e
     assert.equal(state.vitals.pillId, undefined);
     assert.equal(state.vitals.pillReserved, undefined);
     const recovered = await enter(b.token);
+    assert.equal(recovered.self().hp, 0, 'the lethal hit survived the crash');
     await waitFor(() => recovered.self().hp > 0, 'normal revival after restart');
-    assert.ok(recovered.self().hp < recovered.self().maxHp);
+    assert.equal(recovered.self().map, 'village');
+    assert.equal(recovered.self().hp, 1);
     assert.ok(recovered.self().mp < recovered.self().maxMp);
   }
   assert.equal((await use()).status, 200);
@@ -105,4 +107,44 @@ test('a crash after pill deduction but before the defeat save returns the pill e
   assert.equal(healed.self().hp, healed.self().maxHp);
   assert.equal(healed.self().mp, healed.self().maxMp);
   assert.equal((await b.me()).state.inventory[pill], 0);
+
+  await t.test('a hit after live healing prevents a second refund on recovery', async () => {
+    const pillId = crypto.randomUUID();
+    const c = await player({}, { inventory: { [pill]: 0 }, vitals: { hp: 40, mp: 10, pillId, pillReserved: true } });
+    await pool.query(`insert into damage_checkpoints(character_id,hit_id,hp,mp,last_combat_at,applied_pill)
+      values ($1,gen_random_uuid(),119,80,$2,$3)`, [(await c.me()).id, Date.now(), pillId]);
+    await restart();
+    const back = await enter(c.token);
+    assert.equal(back.self().hp, 119);
+    assert.equal((await c.me()).state.inventory[pill], 0);
+    await back.room.leave();
+  });
+
+  await t.test('a hit visible to the client survives an immediate SIGKILL without logout', async () => {
+    const c = await player({ map: 'battlefield', x: 800, y: 700 });
+    const d = await player({ map: 'battlefield', x: 830, y: 700 });
+    const striker = await enter(c.token), target = await enter(d.token);
+    const fullHp = target.self().maxHp;
+    assert.equal(target.self().hp, fullHp);
+    // Sequence increments survive rollback, so only the first checkpoint attempt fails.
+    await pool.query(`
+      create sequence hit_attempt;
+      create function fail_first_hit() returns trigger language plpgsql as $$
+        begin
+          if nextval('hit_attempt') = 1 then raise exception 'temporary checkpoint failure'; end if;
+          return new;
+        end;
+      $$;
+      create trigger fail_first_hit before insert on damage_checkpoints
+        for each row execute function fail_first_hit();
+    `);
+    striker.room.send('skill', 'normal');
+    await waitFor(() => target.self().hp < fullHp, 'nonlethal PvP hit');
+    const woundedHp = target.self().hp;
+    await restart();
+    assert.ok(woundedHp > 0);
+    assert.equal(Number((await pool.query('select last_value from hit_attempt')).rows[0].last_value), 2);
+    const recovered = await enter(d.token);
+    assert.equal(recovered.self().hp, woundedHp);
+  });
 });

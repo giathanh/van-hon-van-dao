@@ -83,3 +83,14 @@ create unique index if not exists idx_friendships_pair
   on friendships(least(sender_id, receiver_id), greatest(sender_id, receiver_id));
 create index if not exists idx_friendships_sender on friendships(sender_id);
 create index if not exists idx_friendships_receiver on friendships(receiver_id);
+
+-- A hit must commit even while a pill transaction holds the character row FOR UPDATE.
+-- A foreign key here would wait on that same row.
+create table if not exists damage_checkpoints (
+  character_id uuid primary key,
+  hit_id uuid not null,
+  applied_pill uuid,
+  hp integer not null check (hp >= 0),
+  mp integer not null check (mp >= 0),
+  last_combat_at bigint not null
+);

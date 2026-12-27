@@ -30,6 +30,7 @@ export const onlineCharacters = new Map<string, {
   chatClient(): Client | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;
+  waitForHits(): Promise<void>;
   withLockAndSave<T>(fn: () => Promise<T>): Promise<T>;
   preparePill(id: string): () => boolean;
   canHeal(): boolean;
@@ -128,6 +129,7 @@ export async function withMyCharacter<T>(req: Request, fn: (c: Character, client
     if (!player) throw new GameError('Cần vào game để thực hiện thao tác này');
     return player.withLockAndSave(async () => {
       const result = await commit();
+      await player.waitForHits();
       afterCommit();
       return result;
     });
@@ -213,11 +215,13 @@ export async function recoverReservedPills() {
 
 export async function recoverReservedPill(id: string) {
   if (onlineCharacters.has(id)) return;
-  await withCharacters([id], async chars => {
+  await withCharacters([id], async (chars, client) => {
     const c = chars.get(id)!;
     const vitals = c.state.vitals;
     if (!vitals?.pillReserved || !vitals.pillId) return;
-    giveItem(c, 'Hồi Xuân Đan');
+    // A hit recorded after live healing already includes the effect of this pill.
+    const hit = await client.query('select applied_pill from damage_checkpoints where character_id=$1', [id]);
+    if (hit.rows[0]?.applied_pill !== vitals.pillId) giveItem(c, 'Hồi Xuân Đan');
     delete vitals.pillId;
     delete vitals.pillReserved;
   });
