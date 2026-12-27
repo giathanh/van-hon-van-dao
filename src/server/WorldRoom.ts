@@ -712,7 +712,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
       for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
       await client.query(
-        `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8`,
+        `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8
+          and (map,x,y,layer,cultivation,spirit_stones,state) is distinct from ($1,$2,$3,$4,$5,$6,$7)`, // every API call flushes, mostly with nothing new
         [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
       // A newer hit may have landed while the character update was in flight.
       if (savedHit) await client.query('delete from damage_checkpoints where character_id=$1 and hit_id=$2', [characterId, savedHit]);

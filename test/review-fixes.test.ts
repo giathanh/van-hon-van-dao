@@ -366,6 +366,37 @@ test('chapter 3: the synced kill count is the one the reward is checked against,
   await two.room.leave();
 });
 
+test('a read-only API call leaves the character row alone, a change is still saved and reloaded', async () => {
+  const a = await player({ spirit_stones: 500 }, { stats: { kills: 7, herbs: 0 } });
+  const version = async () => (await pool.query('select xmin::text v from characters where name=$1', [a.name])).rows[0].v;
+  const read = async () => {
+    for (const route of ['/api/progression/story', '/api/progression/tribulation', '/api/extras/quests', '/api/shop', '/api/farm']) {
+      assert.equal((await a.get(route)).status, 200, route);
+    }
+  };
+
+  const fresh = await version();
+  await a.get('/api/extras/quests');
+  assert.notEqual(await version(), fresh);
+  assert.equal((await a.me()).state.quests.daily.kills, 7, 'the first read of a period stores its baseline');
+
+  const offline = await version();
+  await read();
+  assert.equal(await version(), offline, 'offline');
+
+  const one = await enter(a.token);
+  await read(); // the first flush stores what joining changed
+  const online = await version();
+  await read();
+  assert.equal(await version(), online, 'online, standing still');
+
+  assert.equal((await a.post('/api/progression/daoanh/unlock', { name: 'Tử Mị Nhi' })).status, 200);
+  assert.notEqual(await version(), online);
+  assert.equal((await a.me()).spirit_stones, 340);
+  await waitFor(() => one.self().spiritStones === 340, 'the room reloads the change');
+  await one.room.leave();
+});
+
 test('progress survives a save that fails while the player leaves', async (t) => {
   await pool.query("create function refuse_save() returns trigger language plpgsql as $$ begin raise exception 'simulated outage'; end $$");
   const outage = (name: string) => pool.query(`create trigger outage before update on characters for each row when (old.name = '${name}') execute function refuse_save()`);
