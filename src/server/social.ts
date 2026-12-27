@@ -4,7 +4,7 @@ import { authMiddleware } from './auth.js';
 import { GameError, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, tx, uuid, withMyCharacter } from './character.js';
 import { SECTS } from './sects.js';
 
-export const socialRouter = Router();
+export const socialRouter: Router = Router();
 socialRouter.use(authMiddleware);
 const SECT_TASKS_PER_DAY = 20;
 

@@ -1,7 +1,7 @@
 ---
 type: system
 # Dữ liệu mô phỏng đặc tính Bảo khí và đặc năng Thánh khí (nguồn duy nhất, cùng định dạng khối kit của file thần binh).
-# tools/balance-sim.mjs đọc khối này; bảng §3.2 và §3.4 được sinh bằng `node story/tools/balance-sim.mjs --write`.
+# tools/balance-sim.ts đọc khối này; bảng §3.2 và §3.4 được sinh bằng `node story/tools/balance-sim.ts --write`.
 specials:
   - {id: WPN-S01-B, name: "Lưu Vân", cd: 5, fx: [{t: dmg, m: 0.5}], text: "cứ mỗi chuỗi 5 đòn (khoảng {cd} s), đòn thứ năm phóng kiếm khí thêm {0.m} đòn chuẩn", cost: 10}
   - {id: WPN-S02-B, name: "Liệt Sa", cd: 0, fx: [{t: lifesteal, lo: 0.05, hi: 0.05}], text: "hút {0.lo%} sát thương của đao thành sinh lực", cost: 7}
@@ -104,9 +104,9 @@ Mỗi dòng gồm 3 binh khí đại diện ở cấp **Linh / Bảo / Thánh** 
 
 ### 3.2. Chỉ số theo cấp (bậc 2 đại diện)
 
-Các bảng dưới **sinh tự động** (`node story/tools/balance-sim.mjs --write`) từ profile ở [power-balance §4](power-balance.md) và chi phí đặc năng ở §3.4. Đừng sửa tay giữa hai dấu `<!-- sinh:… -->`.
+Các bảng dưới **sinh tự động** (`node story/tools/balance-sim.ts --write`) từ profile ở [power-balance §4](power-balance.md) và chi phí đặc năng ở §3.4. Đừng sửa tay giữa hai dấu `<!-- sinh:… -->`.
 
-<!-- sinh:chi-so-linh · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:chi-so-linh · sinh bằng tools/balance-sim.ts --write -->
 **Linh-2** (ngân sách 120, 100% vào trục)
 
 | Dòng | ST | PT | TĐ | KC | SS | HT | TH | Σ trục | Đặc năng (chi phí) |
@@ -124,7 +124,7 @@ Các bảng dưới **sinh tự động** (`node story/tools/balance-sim.mjs --w
 | S11 | 38 | 6 | 25 | 23 | 7 | 0 | 20 | 119 | – |
 <!-- /sinh:chi-so-linh -->
 
-<!-- sinh:chi-so-bao · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:chi-so-bao · sinh bằng tools/balance-sim.ts --write -->
 **Bảo-2** (ngân sách 215 = trục + chi phí đặc năng theo §3.4)
 
 | Dòng | ST | PT | TĐ | KC | SS | HT | TH | Σ trục | Đặc năng (chi phí) |
@@ -142,7 +142,7 @@ Các bảng dưới **sinh tự động** (`node story/tools/balance-sim.mjs --w
 | S11 | 67 | 10 | 44 | 40 | 12 | 0 | 35 | 208 | *Nguyệt Thực* (7) |
 <!-- /sinh:chi-so-bao -->
 
-<!-- sinh:chi-so-thanh · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:chi-so-thanh · sinh bằng tools/balance-sim.ts --write -->
 **Thánh-2** (ngân sách 385 = trục + chi phí đặc năng theo §3.4)
 
 | Dòng | ST | PT | TĐ | KC | SS | HT | TH | Σ trục | Đặc năng (chi phí) |
@@ -184,7 +184,7 @@ Bảng tóm tắt hạng mô phỏng ở §3.5 (11 dòng, bậc 2): **mạnh** l
 
 Chi phí đặc năng **không cố định 10%** mà bằng giá trị chấm theo bảng hiệu ứng [power-balance §5.1](power-balance.md) (quy tắc §3.7 áp cho mọi cấp có đặc năng), trong khung 3–15% ngân sách (khung tính ở bậc 2; đặc năng giữ nguyên chi phí ở bậc 1 và 3, nên ở bậc 3 tỉ lệ có thể dưới 3%, [power-balance §2](power-balance.md)). Nguồn số liệu duy nhất là khối `specials` ở frontmatter file này; cột "Đặc tính / đặc năng" của §3.1 chỉ ghi tên. Đổi một đặc năng thì sửa frontmatter rồi chạy `--write`; bảng §3.2 tự tính lại trục.
 
-<!-- sinh:dac-nang · nguồn: frontmatter specials, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:dac-nang · nguồn: frontmatter specials, sinh bằng tools/balance-sim.ts --write -->
 | ID | Đặc năng | Hiệu ứng | Giá trị theo §5.1 | Chi phí khai báo |
 |---|---|---|---|---|
 | WPN-S01-B | *Lưu Vân* (hồi 5 s) | cứ mỗi chuỗi 5 đòn (khoảng 5 s), đòn thứ năm phóng kiếm khí thêm 0,5 đòn chuẩn | 10 | 10 |
@@ -213,9 +213,9 @@ Chi phí đặc năng **không cố định 10%** mà bằng giá trị chấm t
 
 ### 3.5. Kiểm tra cân bằng bằng mô phỏng (Linh, Bảo, Thánh)
 
-Cùng mô hình với cấp Thần ([power-balance §5](power-balance.md)), cho 11 dòng tông môn ở bậc 2. Tiêu chí cấp dưới Thần ở [power-balance §5.4](power-balance.md). Chạy: `node story/tools/balance-sim.mjs --tier linh|bao|thanh`. Profile tông người chơi kiểm bằng `--candidate` (ví dụ `story/tools/examples/profile-tien-tong.json`).
+Cùng mô hình với cấp Thần ([power-balance §5](power-balance.md)), cho 11 dòng tông môn ở bậc 2. Tiêu chí cấp dưới Thần ở [power-balance §5.4](power-balance.md). Chạy: `node story/tools/balance-sim.ts --tier linh|bao|thanh`. Profile tông người chơi kiểm bằng `--candidate` (ví dụ `story/tools/examples/profile-tien-tong.json`).
 
-<!-- sinh:mo-phong-linh · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:mo-phong-linh · sinh bằng tools/balance-sim.ts --write -->
 **Linh-2:** 11/11 dòng đạt.
 
 | Dòng | TB đơn | Kém nhất | Đấu đơn | Quần chiến | Công/thủ thành | Đánh boss | Hỗ trợ đội | Thám hiểm | Truy/thoát | Tổng hợp | Đạt |
@@ -233,7 +233,7 @@ Cùng mô hình với cấp Thần ([power-balance §5](power-balance.md)), cho 
 | S11 | 48,6% | 45% (S06) | 97 (8) | 91 (10) | 95 (9) | 95 (11) | 95 (11) | 109 (2) | 109 (2) | 98,4 | đạt |
 <!-- /sinh:mo-phong-linh -->
 
-<!-- sinh:mo-phong-bao · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:mo-phong-bao · sinh bằng tools/balance-sim.ts --write -->
 **Bảo-2:** 11/11 dòng đạt.
 
 | Dòng | TB đơn | Kém nhất | Đấu đơn | Quần chiến | Công/thủ thành | Đánh boss | Hỗ trợ đội | Thám hiểm | Truy/thoát | Tổng hợp | Đạt |
@@ -251,7 +251,7 @@ Cùng mô hình với cấp Thần ([power-balance §5](power-balance.md)), cho 
 | S11 | 50,4% | 42% (S06) | 101 (5) | 86 (10) | 91 (10) | 91 (11) | 90 (11) | 113 (2) | 112 (3) | 96,9 | đạt |
 <!-- /sinh:mo-phong-bao -->
 
-<!-- sinh:mo-phong-thanh · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:mo-phong-thanh · sinh bằng tools/balance-sim.ts --write -->
 **Thánh-2:** 11/11 dòng đạt.
 
 | Dòng | TB đơn | Kém nhất | Đấu đơn | Quần chiến | Công/thủ thành | Đánh boss | Hỗ trợ đội | Thám hiểm | Truy/thoát | Tổng hợp | Đạt |

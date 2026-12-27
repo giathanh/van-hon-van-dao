@@ -5,7 +5,7 @@ import { worldClock } from './clock.js';
 import { isRain, weatherAt } from './weather.js';
 import { ANIMALS, CROPS, FARM_MAP, FARM_PRICES, FERTILIZE_BONUS, FERTILIZE_COST, FERTILIZE_SPEEDUP, MILK_TASK_GOAL, MILK_TASK_REWARD, PEN_SIZE, PLOTS, WATER_SPEEDUP, animalSellValue, beastStage, cropStage, expandCost, todayKey, type Farm, type Plot } from './farm-rules.js';
 
-export const farmRouter = Router();
+export const farmRouter: Router = Router();
 farmRouter.use(authMiddleware);
 
 /** Every visit in the rain finds the growing crops watered. */

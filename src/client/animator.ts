@@ -26,7 +26,8 @@ export class Animator {
   private met = new Set<string>(); // figures whose drawn frames were requested
   private specks = new Set<Phaser.GameObjects.Arc>();
   private bakes = 0; private now = 0;
-  constructor(private scene: Host) {}
+  private scene: Host;
+  constructor(scene: Host) { this.scene = scene; }
 
   /** Once per update, before any show(). */
   tick(now: number) {

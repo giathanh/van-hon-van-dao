@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { usedSprites } from './design/sprite-dung.mjs';
+import { usedSprites } from './design/sprite-dung.ts';
 
 /** public/assets holds every sprite ever drawn for the project; players get only those the game can ask for. */
 const dropUnusedSprites = (): Plugin => ({

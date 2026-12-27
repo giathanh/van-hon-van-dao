@@ -58,12 +58,12 @@ SEC-04 từ HL 0. Đỉnh đặt giữa **Lò Thiên Công** ở trung tâm thà
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: PT 114 (hạng 2/12), HT 118 (hạng 1/12). Trục thấp: ST 74 (hạng 11/12), TĐ 20 (hạng 12/12), TH 3 (hạng 12/12). Trục lớn nhất chiếm 21,1% ngân sách (trần 35%). Chi phí đặc năng 118 (hạng 1/12), hoàn trả nhược điểm 22.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Đỉnh Luyện Vạn Vật** (hồi 45 s): mở nắp 8 s, hút đạn, ám khí và hồn kỹ **tầm xa** trong 12 trượng phía trước; luyện thành +12% sát thương cho tối đa 5 đồng minh trong 20 s.
 
 **Nhược điểm – Định Đỉnh:** khi đặc năng hoặc *Tam Túc Trấn Địa* đang hoạt động, người cầm không di chuyển được.
@@ -87,7 +87,7 @@ Trục nổi bật: PT 114 (hạng 2/12), HT 118 (hạng 1/12). Trục thấp: S
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: luyện được vật liệu cấp Thần, tức tự tạo Ngụy Thần Binh mà không cần cộng minh với cốt khác. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở quần chiến (hạng 2, 124), công/thủ thành (hạng 3, 145); **yếu** ở thám hiểm (hạng 12, 73), truy kích/đào thoát (hạng 12, 61). Điểm tổng hợp 98,4 (trung bình nhóm 100). Đấu đơn thắng trung bình 47,8%; thuận lợi nhất trước D06 Huyền Quy Thuẫn (57/43), bất lợi nhất trước D11 Diệt Hồn Liêm (39/61).
 <!-- /sinh:xep-hang -->
 

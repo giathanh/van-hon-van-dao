@@ -1,6 +1,6 @@
 # LIÊN KẾT SỰ KIỆN
 
-> **File sinh tự động** bởi `tools/build-map.mjs` từ frontmatter. Không chỉnh tay; sửa nguồn rồi chạy lại script.
+> **File sinh tự động** bởi `tools/build-map.ts` từ frontmatter. Không chỉnh tay; sửa nguồn rồi chạy lại script.
 
 Sự kiện ảnh hưởng nhiều tuyến truyện được đánh dấu ★ (≥ 3 thế lực hoặc ≥ 6 nhân vật tham gia).
 

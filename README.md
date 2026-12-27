@@ -63,7 +63,7 @@ Có thể ghi đè biến môi trường khi cần, ví dụ `AUTH_SECRET="$(ope
 
 ## Phát triển
 
-Cần Node.js 22 trở lên và pnpm. Node 22 và 24 có sẵn corepack: chạy `corepack enable`. Node 25 trở lên: `npm install -g corepack` rồi `corepack enable`. Corepack tự dùng đúng phiên bản pnpm ghi trong `package.json`.
+Cần Node.js 22.18 trở lên (bản đầu tiên của dòng 22 chạy thẳng file `.ts`) và pnpm. Node 22 và 24 có sẵn corepack: chạy `corepack enable`. Node 25 trở lên: `npm install -g corepack` rồi `corepack enable`. Corepack tự dùng đúng phiên bản pnpm ghi trong `package.json`.
 
 ```bash
 pnpm install
@@ -80,9 +80,9 @@ PowerShell dùng `$env:DATABASE_URL = "..."` thay cho `export`.
 ## Kiểm tra
 
 ```bash
-pnpm run typecheck
+pnpm run typecheck        # client, server, rồi test và script viết bằng .ts
 pnpm test                 # cần PostgreSQL đang chạy, mỗi file test tự tạo rồi xóa database riêng
-node test/load.mjs        # LOAD_CLIENTS=50 để đổi số người chơi giả lập
+node test/load.ts         # LOAD_CLIENTS=50 để đổi số người chơi giả lập
 ```
 
 Test dùng PostgreSQL thật vì khóa hàng và transaction là phần dễ sai nhất. Đặt `TEST_DATABASE_URL` nếu PostgreSQL không ở địa chỉ mặc định.

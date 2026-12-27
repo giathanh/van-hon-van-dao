@@ -60,12 +60,12 @@ Không thế lực nào được giữ D12 để dùng. Huyền Thuẫn Tông ch
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó. Phân bố đều; vai trò người dẫn nghi thức không tính vào chi phí chiến đấu ([divine-weapons §2](../../systems/divine-weapons.md)).
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: SS 85 (hạng 3/12). Trục lớn nhất chiếm 15,2% ngân sách (trần 35%). Chi phí đặc năng 67 (hạng 11/12), hoàn trả nhược điểm 10.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Cộng Minh Vạn Hồn** (hồi 60 s): vùng 20 trượng, 20 s, hồn kỹ của tối đa 5 người trong vùng (kể cả người cầm) +30% uy lực. Chức năng nghi thức (khuếch đại, định hướng cộng minh của 11 cốt) thuộc chế độ Cộng Minh, không tính chi phí.
 
 **Nhược điểm – Vô Chủ Chi Cốt:** mỗi lần dùng đặc năng phải qua thử ý chí, 20% thất bại thì 10 s mất kiểm soát (không dùng được hồn kỹ, không phân biệt bạn thù). Ngoài trận: thì thầm Hồi Quy gấp ba (không hoàn trả).
@@ -94,7 +94,7 @@ Trục nổi bật: SS 85 (hạng 3/12). Trục lớn nhất chiếm 15,2% ngân
 Không thể cường hóa. Tiến hóa Thần-2/3 về lý thuyết đòi hỏi Thần Hoàn từ chính Nguyên Tâm. **Không có trong phiên bản đầu.** Móc nối: phần cốt tủy dư vẫn gắn với Nguyên Tâm có thể là chìa khóa để hiểu Hồn Triều trong các bản mở rộng.
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở hỗ trợ đội (hạng 2, 120); **yếu** ở đấu đơn (hạng 12, 94). Điểm tổng hợp 99,1 (trung bình nhóm 100). Đấu đơn thắng trung bình 46,9%; thuận lợi nhất trước D06 Huyền Quy Thuẫn (52/48), bất lợi nhất trước D11 Diệt Hồn Liêm (40/60).
 <!-- /sinh:xep-hang -->
 

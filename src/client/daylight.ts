@@ -1,4 +1,4 @@
-// The light of a moment: colour, sun shadow and lamps from the game clock. Pure numbers, no Phaser (test/daylight.test.mjs).
+// The light of a moment: colour, sun shadow and lamps from the game clock. Pure numbers, no Phaser (test/daylight.test.ts).
 import type { Season } from '../server/rules';
 
 export type Rgb = [number, number, number];

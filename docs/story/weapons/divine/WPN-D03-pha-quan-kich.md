@@ -60,12 +60,12 @@ Thuộc gia tộc Mạnh từ HL 0, thuộc SEC-03 từ 1722. Kích treo trong *
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó. Phân bố cân đối, thiên về công kích và khống chế; chi phí đặc năng cao vì Phá Áp và phá trận pháp nằm ở đặc năng.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: KC 112 (hạng 3/12). Trục lớn nhất chiếm 20% ngân sách (trần 35%). Chi phí đặc năng 105 (hạng 3/12), hoàn trả nhược điểm 21.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Phá Trận (nhãn **Phá Áp**)** (hồi 90 s, khởi thế): đòn kích 4 đòn chuẩn, tối đa 3 mục tiêu, bỏ qua 50% PT; **phá trận pháp, khiên và tường** trong bán kính 5 trượng. Không tác động lên Lĩnh Vực.
 
 **Nhược điểm – Khởi Thế Trì Trệ:** đặc năng và hai kỹ năng đầu cần 1,5 s vận lực; bị cắt ngang thì hồi chiêu vẫn tính.
@@ -89,7 +89,7 @@ Phá Trận mang nhãn Phá Áp ([cultivation-realms §4.2](../../systems/cultiv
 Chỉ tiến hóa ở chí cực Hồn Triều ([power-balance §6](../../systems/power-balance.md)). Hướng dự kiến: giảm thời gian khởi thế và mở rộng Phá Trận thành một trận địa lôi. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở công/thủ thành (hạng 2, 146); **yếu** ở thám hiểm (hạng 11, 81). Điểm tổng hợp 100 (trung bình nhóm 100). Đấu đơn thắng trung bình 50,2%; thuận lợi nhất trước D04 Thiên Công Đỉnh (55/45), bất lợi nhất trước D02 Huyết Nguyệt Đao (39/61).
 <!-- /sinh:xep-hang -->
 

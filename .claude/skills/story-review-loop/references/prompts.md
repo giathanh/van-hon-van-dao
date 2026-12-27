@@ -223,7 +223,7 @@ Khi xong, trả lời dưới 200 từ: số thay đổi đã kiểm, số vấn
 Thêm vào lời giao việc của agent sửa P8:
 
 ```
-Bạn **được phép** sửa `docs/story/tools/build-map.mjs`, `docs/story/tools/balance-sim.mjs` và `docs/story/tools/story-map.template.html`.
+Bạn **được phép** sửa `docs/story/tools/build-map.ts`, `docs/story/tools/balance-sim.ts` và `docs/story/tools/story-map.template.html`.
 
 Template sơ đồ đã được người dùng duyệt giao diện. Có bốn góc nhìn: Trọng tâm, Cốt truyện, Thế lực, Quan hệ. Thanh trên sơ đồ chỉ có ô Thời kỳ và nút "Bộ lọc" (góc nhìn Cốt truyện thêm ô "Đến chương…"); các nút Loại và nhóm nằm trong bảng mở ra từ nút đó (người dùng yêu cầu gọn lại, 2026-12-24). Chỉ sửa lỗi, **giữ nguyên thiết kế và cách tương tác**.
 

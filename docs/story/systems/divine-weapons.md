@@ -39,9 +39,9 @@ Hệ quả đã ghi trong cốt truyện:
 
 Cột "chi phí" là **chi phí đặc năng** theo [power-balance §3](power-balance.md): giá trị của đặc năng **cộng 3 kỹ năng chủ động** (§4), chấm theo bảng giá trị hiệu ứng ([power-balance §5.1](power-balance.md)). Cột "hoàn" là giá trị nhược điểm trên cùng thang.
 
-**Nguồn số liệu duy nhất** là frontmatter của 12 file `weapons/divine/WPN-D##-*.md`: trục (`axes`), chi phí (`special_cost`), hoàn trả (`drawback_refund`), phong cách (`style`) và khối `kit` (thông số mô phỏng cùng câu mô tả của đặc năng, 3 kỹ năng và nhược điểm). Bảng §2, kết quả §3, bảng §4 và mục §5, §6, §9 của từng file D đều **sinh tự động** bằng `node story/tools/balance-sim.mjs --write`; đừng sửa tay giữa hai dấu `<!-- sinh:… -->`. `node story/tools/build-map.mjs --check` báo lỗi `DOCS_STALE` nếu khối sinh lệch nguồn. Thêm hoặc đổi một cốt chỉ cần sửa frontmatter của file đó rồi chạy `--write`.
+**Nguồn số liệu duy nhất** là frontmatter của 12 file `weapons/divine/WPN-D##-*.md`: trục (`axes`), chi phí (`special_cost`), hoàn trả (`drawback_refund`), phong cách (`style`) và khối `kit` (thông số mô phỏng cùng câu mô tả của đặc năng, 3 kỹ năng và nhược điểm). Bảng §2, kết quả §3, bảng §4 và mục §5, §6, §9 của từng file D đều **sinh tự động** bằng `node story/tools/balance-sim.ts --write`; đừng sửa tay giữa hai dấu `<!-- sinh:… -->`. `node story/tools/build-map.ts --check` báo lỗi `DOCS_STALE` nếu khối sinh lệch nguồn. Thêm hoặc đổi một cốt chỉ cần sửa frontmatter của file đó rồi chạy `--write`.
 
-<!-- sinh:chi-so · nguồn: frontmatter WPN-D, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:chi-so · nguồn: frontmatter WPN-D, sinh bằng tools/balance-sim.ts --write -->
 | ID | Tên | Hình thái | Thuộc tính | ST | PT | TĐ | KC | SS | HT | TH | Σ trục | Đặc năng (chi phí) | Nhược điểm (hoàn) | Phong cách |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | [WPN-D01](../weapons/divine/WPN-D01-thien-phong-kiem.md) | Thiên Phong Kiếm | Kiếm | Phong | 173 | 27 | 145 | 46 | 15 | 0 | 87 | 493 | **Đoạn Vực** (83) | Kiếm Tâm Bất Loạn (16) | Công kích tốc độ |
@@ -67,14 +67,14 @@ Chức năng nghi thức (Cộng Minh) của mọi cốt, kể cả vai trò "ch
 Phương pháp, bảng giá trị hiệu ứng và 7 tiêu chí ở [power-balance §5](power-balance.md). Chạy lại từ thư mục gốc dự án:
 
 ```
-node story/tools/balance-sim.mjs              # tóm tắt + tiêu chí, mã thoát 1 nếu có cốt trượt
-node story/tools/balance-sim.mjs --matrix     # thêm ma trận thắng/thua và điểm tình huống
-node story/tools/balance-sim.mjs --values     # thêm điểm từng đặc năng, kỹ năng, nhược điểm
-node story/tools/balance-sim.mjs --write      # sinh lại các bảng §2–§4 và mục §5, §6, §9 của file D
-node story/tools/balance-sim.mjs --candidate story/tools/examples/nguy-than-hop-le.json   # kiểm một Ngụy Thần Binh (§6)
+node story/tools/balance-sim.ts              # tóm tắt + tiêu chí, mã thoát 1 nếu có cốt trượt
+node story/tools/balance-sim.ts --matrix     # thêm ma trận thắng/thua và điểm tình huống
+node story/tools/balance-sim.ts --values     # thêm điểm từng đặc năng, kỹ năng, nhược điểm
+node story/tools/balance-sim.ts --write      # sinh lại các bảng §2–§4 và mục §5, §6, §9 của file D
+node story/tools/balance-sim.ts --candidate story/tools/examples/nguy-than-hop-le.json   # kiểm một Ngụy Thần Binh (§6)
 ```
 
-<!-- sinh:mo-phong · nguồn: tools/balance-sim.mjs --write -->
+<!-- sinh:mo-phong · nguồn: tools/balance-sim.ts --write -->
 Kết quả của lần chạy ứng với số liệu hiện hành: **12/12 cốt đạt cả 7 tiêu chí** (a)–(g), điều kiện ngân sách và quy tắc (luật).
 
 ### 3.1. Đấu đơn (cùng UL, chế độ Chiến Đấu)
@@ -128,7 +128,7 @@ Các cặp khắc chế có lý do: thuẫn phản chấn và giáp dày chặn 
 
 Kỹ năng chủ động là **biểu hiện của trục và đặc năng** trong chế độ Chiến Đấu (R8+), chi phí đã gộp vào cột "chi phí" ở §2 ([power-balance §3.7](power-balance.md)). "Đòn chuẩn" = sát thương một đòn thường của chính cốt đó (tỉ lệ với ST). Bảng dưới sinh từ khối `kit` trong frontmatter file D; mục §6 của file D sinh từ cùng nguồn nên không thể lệch.
 
-<!-- sinh:ky-nang · nguồn: frontmatter kit của WPN-D, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:ky-nang · nguồn: frontmatter kit của WPN-D, sinh bằng tools/balance-sim.ts --write -->
 | ID | Đặc năng | 3 kỹ năng chủ động | Nhược điểm |
 |---|---|---|---|
 | D01 | **Đoạn Vực** (hồi 40 s): nhát chém 5 đòn chuẩn **xuyên qua Lĩnh Vực** (Lĩnh Vực của đối thủ không giảm, không chặn, không làm chậm được nhát này) và vô hiệu Lĩnh Vực trúng phải 4 s. **Không** phá khiên, trận pháp hay tường (phá trận pháp và tường là phần riêng của D03) | *Thiên Phong Lưu Ảnh* (hồi 18 s): lướt tối đa 2 lần liên tiếp, mỗi lần để lại một kiếm ảnh chém trễ, tổng cộng 1,5 đòn chuẩn · *Cửu Tiêu Phong Toàn* (hồi 25 s): lốc kiếm khí bán kính 8 trượng, 3 đòn chuẩn, đẩy lùi tối đa 4 mục tiêu 1 s · *Chỉ Lộ* (hồi 15 s): đòn kế tiếp (1 đòn chuẩn) bỏ qua 30% PT; kiếm chỉ ra điểm yếu nhất trong phòng tuyến đối thủ | **Kiếm Tâm Bất Loạn:** bị khống chế (choáng, trói, câm lặng) thì mất toàn bộ thưởng TĐ của kiếm trong 5 s |
@@ -171,7 +171,7 @@ Lịch sử chủ sở hữu chi tiết: [relationships/weapon-ownership.md](../
 ## 6. Ngụy Thần Binh – con đường cấp Thần cho mọi người chơi
 
 Vì chỉ có 12 Nguyên Cốt và chúng mang vai trò cốt truyện, người chơi đạt cấp Thần bằng **Ngụy Thần Binh**:
-- **Ngân sách 560**, cùng khung với Nguyên Cốt. Ngang sức không tự nhiên mà có: bộ kỹ năng mượn từ Nguyên Cốt đã cộng minh, trục phân bổ tự do, và thiết kế phải qua kiểm `node story/tools/balance-sim.mjs --candidate <file.json>` với mọi tiêu chí cấp Thần ([power-balance §3.8](power-balance.md), §5.4; mẫu đạt và mẫu trượt ở `story/tools/examples/`). Trong thế giới, Triều Tinh không kết tinh nếu thiết kế lệch Luật Đồng Lượng.
+- **Ngân sách 560**, cùng khung với Nguyên Cốt. Ngang sức không tự nhiên mà có: bộ kỹ năng mượn từ Nguyên Cốt đã cộng minh, trục phân bổ tự do, và thiết kế phải qua kiểm `node story/tools/balance-sim.ts --candidate <file.json>` với mọi tiêu chí cấp Thần ([power-balance §3.8](power-balance.md), §5.4; mẫu đạt và mẫu trượt ở `story/tools/examples/`). Trong thế giới, Triều Tinh không kết tinh nếu thiết kế lệch Luật Đồng Lượng.
 - **Điều kiện:** binh khí Thánh-3 bất kỳ dòng nào + 5 Triều Tinh + một lần cộng minh với một Nguyên Cốt (được tông sở hữu cho phép, hoặc qua sự kiện Thập Nhị Hội sau Tân Ước) + người rèn có tâm pháp luyện khí cấp Thiên hoặc Bí truyền. Mỗi Ngụy Thần Binh phải tự đủ các điều kiện này; không nhận được bằng Chuyển Hóa Ấn.
 - **Lò rèn:** SEC-04, **hoặc** lò của bất kỳ tông nào (kể cả tông người chơi) đạt cấp **Đại Tông** và có **Luyện Khí Phường cấp 5**. Không cần Thánh Mạch. Con số này là nguồn duy nhất; [sect-development](../player-progression/sect-development.md) chỉ tham chiếu.
 - **Nguồn Triều Tinh:** ngoài lượng lớn trong thoái triều, Cốt Mạch dưới Cốt Sơn sinh Triều Tinh **liên tục** ở mức thấp, khoảng 24 viên/năm cho cả đại lục. Thập Nhị Hội chia hạn ngạch: mỗi thế lực ký Tân Ước 1 viên/năm, phần còn lại (khoảng 13 viên) đem đấu giá công khai ở Thiên Công Thành ([LOC-08](../world/world-map.md)), nơi họp Thập Nhị Hội, mỗi quý. Tông người chơi tham gia đấu giá như mọi thế lực.

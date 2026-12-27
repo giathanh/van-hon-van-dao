@@ -60,12 +60,12 @@ Thái Hằng Tông giữ đến HL 1003; từ 1003 tới 1005 liêm chỉ thuộ
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó. HT = 0.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: ST 159 (hạng 2/12), TĐ 154 (hạng 1/12), TH 92 (hạng 1/12). Trục thấp: PT 0 (hạng 12/12), SS 15 (hạng 11/12). Trục lớn nhất chiếm 28,4% ngân sách (trần 35%). Chi phí đặc năng 70 (hạng 10/12), hoàn trả nhược điểm 23.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Đoạn Hoàn** (hồi 60 s): nhát liêm 2 đòn chuẩn, **phong ấn một hồn hoàn (một hồn kỹ)** do người cầm chọn trong **15 s**. **Không** khóa được đặc năng thần binh hay chiến pháp.
 
 **Nhược điểm – Hồn Phệ:** mỗi lần dùng Đoạn Hoàn, người cầm **−6% UL trong 90 s** (cộng dồn tối đa 2 tầng). Ngoài trận: mất 1 năm thọ và tích một tầng *xói mòn bản ngã* (không hoàn trả).
@@ -91,7 +91,7 @@ Hậu quả ngoài trận của Hồn Phệ: ở 100 tầng xói mòn bản ngã
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: Đoạn Hoàn có thể **trả lại** hồn hoàn đã bị Đoạt Hoàn cho nạn nhân, tức chuộc tội cho cấm thuật. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở đấu đơn (hạng 1, 108), thám hiểm (hạng 2, 129), truy kích/đào thoát (hạng 2, 150); **yếu** ở quần chiến (hạng 10, 74), công/thủ thành (hạng 11, 71), đánh boss (hạng 12, 83), hỗ trợ đội (hạng 11, 79). Điểm tổng hợp 95,4 (trung bình nhóm 100). Đấu đơn thắng trung bình 53,9%; thuận lợi nhất trước D07 Thanh Mộc Châm (63/37), bất lợi nhất trước D02 Huyết Nguyệt Đao (39/61).
 <!-- /sinh:xep-hang -->
 

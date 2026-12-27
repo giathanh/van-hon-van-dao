@@ -60,12 +60,12 @@ Gia tộc Cơ từ HL 0; SEC-08 từ HL 1010. Trận bàn đặt trên tầng ca
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: KC 158 (hạng 1/12). Trục lớn nhất chiếm 28,2% ngân sách (trần 35%). Chi phí đặc năng 92 (hạng 6/12), hoàn trả nhược điểm 27.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Thiên Cơ Biến Trận** (hồi 120 s): khắc sẵn 3 trận, đổi qua lại (8 s / lần) trên vùng 20 trượng trong tối đa 60 s. Tổng hiệu lực mỗi chu kỳ lên tối đa 5 địch: *Khốn Trận* giam 6 s và làm chậm 40% trong 30 s; *Mê Trận* 20% đánh nhầm trong 20 s; *Sát Trận* 6 đòn chuẩn và phá khiên (không phá trận pháp).
 
 **Nhược điểm – Bố Trận Cần Thời:** lần bố trí đầu cần 10 s đứng yên khắc trận, không ra đòn; bị phục kích thì phải khắc trận giữa giao tranh và trận chỉ còn 30% hiệu lực trong 20 s đầu.
@@ -90,7 +90,7 @@ Trục nổi bật: KC 158 (hạng 1/12). Trục lớn nhất chiếm 28,2% ngâ
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: khắc tới 5 trận và rút ngắn thời gian bố trận. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở đấu đơn (hạng 3, 102); **yếu** ở đánh boss (hạng 10, 93). Điểm tổng hợp 97 (trung bình nhóm 100). Đấu đơn thắng trung bình 51,1%; thuận lợi nhất trước D01 Thiên Phong Kiếm (56/44), bất lợi nhất trước D06 Huyền Quy Thuẫn (47/53).
 <!-- /sinh:xep-hang -->
 

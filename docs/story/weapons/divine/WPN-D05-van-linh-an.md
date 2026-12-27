@@ -59,12 +59,12 @@ SEC-05 từ HL 0. Khi làm lễ kết ước, ấn được đặt trong hốc k
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó. Phân bố đều nhất nhóm, đúng phong cách toàn diện.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: KC 95 (hạng 5/12). Trục lớn nhất chiếm 17% ngân sách (trần 35%). Chi phí đặc năng 103 (hạng 4/12), hoàn trả nhược điểm 12.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Vạn Linh Hô Ứng** (hồi 120 s): triệu tối đa 3 hư ảnh hồn thú đã kết ước, mỗi hư ảnh ≈ 20% chiến lực bản thể, tồn tại 30 s, chia sẻ giác quan với người cầm.
 
 **Nhược điểm – Ước Phản:** số hư ảnh bằng số giao ước với hồn thú ≥ 10 000 năm (tối đa 3); người cầm chuẩn trung bình chỉ có 83% số giao ước đó sẵn sàng. Mỗi hư ảnh bị diệt gây phản phệ 5% sinh lực.
@@ -91,7 +91,7 @@ Trục nổi bật: KC 95 (hạng 5/12). Trục lớn nhất chiếm 17% ngân s
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: ước văn tự sinh khi hồn thú tự nguyện kết ước, nâng số hư ảnh tối đa. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở đánh boss (hạng 3, 107); **yếu** ở đấu đơn (hạng 10, 95). Điểm tổng hợp 99,5 (trung bình nhóm 100). Đấu đơn thắng trung bình 47,3%; thuận lợi nhất trước D04 Thiên Công Đỉnh (51/49), bất lợi nhất trước D02 Huyết Nguyệt Đao (41/59).
 <!-- /sinh:xep-hang -->
 

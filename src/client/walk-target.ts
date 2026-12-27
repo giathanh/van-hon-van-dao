@@ -1,4 +1,4 @@
-// Where a click or a finger sends the hero. No Phaser or DOM at load time: test/walk-target.test.mjs loads this file directly.
+// Where a click or a finger sends the hero. No Phaser or DOM at load time: test/walk-target.test.ts loads this file directly.
 
 export type Point = { x: number; y: number };
 /** Where a character's centre may stand. The server clamps `move` to the same box. */

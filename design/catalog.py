@@ -34,7 +34,7 @@ def same(p, q):
     return None if not grey > .8 else 'trung' if np.abs(x[both] - y[both]).mean() < 20 else 'mau'
 
 if __name__ == '__main__':
-    use = json.loads(subprocess.run(['node', ROOT / 'design/sprite-dung.mjs'], capture_output=True, text=True, check=True).stdout); game = set(use['game'])
+    use = json.loads(subprocess.run(['node', ROOT / 'design/sprite-dung.ts'], capture_output=True, text=True, check=True).stdout); game = set(use['game'])
     keys = sorted((f.stem for f in SRC.glob('*.png')), key=lambda k: [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', k)])
     sheet = Image.new('RGBA', (COLS * THUMB, -(-len(keys) // COLS) * THUMB)); rows, looks = [], collections.defaultdict(list)
     for i, key in enumerate(keys):

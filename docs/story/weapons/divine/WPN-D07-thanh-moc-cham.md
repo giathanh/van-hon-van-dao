@@ -60,12 +60,12 @@ Dòng họ Ôn từ HL 0; SEC-07 từ HL 300. Châm cất trong **Bách Thảo V
 ## 5. Chỉ số
 Số liệu chuẩn (bảy trục, chi phí đặc năng, hoàn trả, khối `kit` của đặc năng và kỹ năng) nằm ở **frontmatter file này**, là nguồn duy nhất. Bảng [divine-weapons §2](../../systems/divine-weapons.md), bảng [§4](../../systems/divine-weapons.md) và các khối sinh tự động trong file này đều sinh từ đó.
 
-<!-- sinh:truc · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:truc · sinh bằng tools/balance-sim.ts --write -->
 Trục nổi bật: HT 105 (hạng 3/12). Trục thấp: TH 12 (hạng 11/12). Trục lớn nhất chiếm 18,8% ngân sách (trần 35%). Chi phí đặc năng 108 (hạng 2/12), hoàn trả nhược điểm 24.
 <!-- /sinh:truc -->
 
 ## 6. Kỹ năng đặc biệt
-<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:kit · nguồn: khối kit ở frontmatter, sinh bằng tools/balance-sim.ts --write -->
 **Đặc năng – Sinh Tử Nhất Niệm** (bị động, mỗi châm đổi trạng thái 1 lần / 6 s): châm *Tử* gây độc 0,15 đòn chuẩn/giây và giảm 30% hồi phục của mục tiêu; châm *Sinh* hồi 0,12% sinh lực mỗi giây cho tối đa 3 người.
 
 **Nhược điểm – Châm Tận:** 9 châm phải thu hồi; châm bị chặn, rơi xa hay bị giữ thì mất chức năng tương ứng tới khi thu lại.
@@ -89,7 +89,7 @@ Mỗi châm đổi trạng thái Sinh / Tử tức thì bằng ý niệm, kể c
 Chỉ tiến hóa ở chí cực Hồn Triều. Hướng dự kiến: thêm trạng thái thứ ba "Hóa", chuyển độc trên địch thành hồi phục cho đồng minh. **Không có trong phiên bản đầu.**
 
 ## 9. Điểm mạnh và điểm yếu
-<!-- sinh:xep-hang · sinh bằng tools/balance-sim.mjs --write -->
+<!-- sinh:xep-hang · sinh bằng tools/balance-sim.ts --write -->
 Theo mô phỏng ([divine-weapons §3](../../systems/divine-weapons.md)): **mạnh** ở đánh boss (hạng 1, 110), hỗ trợ đội (hạng 3, 114); **yếu** ở đấu đơn (hạng 11, 95), công/thủ thành (hạng 10, 78). Điểm tổng hợp 97,9 (trung bình nhóm 100). Đấu đơn thắng trung bình 47,3%; thuận lợi nhất trước D04 Thiên Công Đỉnh (56/44), bất lợi nhất trước D11 Diệt Hồn Liêm (37/63).
 <!-- /sinh:xep-hang -->
 

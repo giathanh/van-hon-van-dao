@@ -1,5 +1,5 @@
 // Whether the chat frame is open, kept on the player's machine. Pure on purpose (no DOM at load time):
-// test/chat-state.test.mjs loads this file directly. Open is the default, so damaged or missing data means open.
+// test/chat-state.test.ts loads this file directly. Open is the default, so damaged or missing data means open.
 
 export const CHAT_KEY = 'cuutieu-chat-open';
 

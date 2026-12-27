@@ -9,7 +9,7 @@ import {
   Character, GameError, amount, cooldown, giveItem, onlineCharacters, periodStamps, pick, season, spendStones, takeItem, text, uuid, withMyCharacter,
 } from './character.js';
 
-export const extrasRouter = Router();
+export const extrasRouter: Router = Router();
 extrasRouter.use(authMiddleware);
 export const ENCOUNTER_COOLDOWN_MS = 60_000;
 export const GATHER_COOLDOWN_MS = 5_000;

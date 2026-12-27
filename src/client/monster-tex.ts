@@ -1,4 +1,4 @@
-// No Phaser import here: test/monster-tex.test.mjs loads this file directly.
+// No Phaser import here: test/monster-tex.test.ts loads this file directly.
 // Whole words only: "Hồn" (soul) starts with "Hồ" (fox).
 const REGULAR: [RegExp, string][] = [
   [/(^|\s)Thỏ(\s|$)/, 'mob-rabbit'],

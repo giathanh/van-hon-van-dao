@@ -1,4 +1,4 @@
-// Which movement keys are held down. No Phaser or DOM at load time: test/held-keys.test.mjs loads this file directly.
+// Which movement keys are held down. No Phaser or DOM at load time: test/held-keys.test.ts loads this file directly.
 
 type KeyLike = { code: string; metaKey?: boolean };
 type EventSource = Pick<EventTarget, 'addEventListener'>;

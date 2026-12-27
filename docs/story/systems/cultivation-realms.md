@@ -138,7 +138,7 @@ Dòng của bảng xác định theo **tỉ lệ UL** (UL mục tiêu / UL ngư�
 ### 4.4. Ràng buộc cho người viết cốt truyện
 - Nhân vật cảnh giới thấp đánh bại nhân vật cảnh giới cao phải nêu **ít nhất 2 nguồn B** hoặc một hệ số tình huống rõ ràng.
 - Nhân vật R4–R5 **không** đánh tay đôi thắng R8–R9. Vai trò của họ trong các trận lớn là nghi thức, trinh sát, phá trận, cứu người, trong khi trưởng bối giao chiến.
-- Script [build-map](../tools/build-map.mjs) **báo lỗi** khi `realm_end` thấp hơn `realm_start` mà không có `realm_drop_reason` (`REALM_DROP`), hoặc khi tuổi lúc mất (hay ở HL 2001) thấp hơn tuổi tối thiểu của cảnh giới `realm_end` (`REALM_AGE`).
+- Script [build-map](../tools/build-map.ts) **báo lỗi** khi `realm_end` thấp hơn `realm_start` mà không có `realm_drop_reason` (`REALM_DROP`), hoặc khi tuổi lúc mất (hay ở HL 2001) thấp hơn tuổi tối thiểu của cảnh giới `realm_end` (`REALM_AGE`).
 - **Tuổi tối thiểu theo cảnh giới** (thiên tài sớm hơn tối đa 40%, nên lấy 60% cận dưới của tuổi điển hình ở §2, làm tròn lên). Bảng này là nguồn của hằng `MIN_AGE` trong build-map, không áp cho nhân vật người chơi ([world-time §5.4](../player-progression/world-time.md)):
 
   | Cảnh giới | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 |

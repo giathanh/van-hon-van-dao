@@ -1,5 +1,5 @@
 // Decisions of the auto-farm: whom to walk to, which skill to use, when to heal and when to stop.
-// Pure on purpose (no Phaser, no DOM at load time): test/auto-farm.test.mjs loads this file directly.
+// Pure on purpose (no Phaser, no DOM at load time): test/auto-farm.test.ts loads this file directly.
 // The server still decides every hit, cooldown and reward; this only presses the same buttons a player would.
 
 /** Attacks the player may allow. The plain attack is free and always allowed. */

@@ -1,5 +1,5 @@
 // Hides the browser's own bars while playing on a phone. The Fullscreen API also works on plain http, where the game cannot be installed as an app.
-// No DOM at load time: test/fullscreen.test.mjs loads this file directly.
+// No DOM at load time: test/fullscreen.test.ts loads this file directly.
 
 /** Phones in either direction: the login form may be filled in upright. */
 export const PHONE = '(pointer:coarse) and (max-height:600px), (pointer:coarse) and (max-width:600px)';

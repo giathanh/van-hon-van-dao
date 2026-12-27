@@ -70,7 +70,7 @@ function credentials(body: any) {
 }
 const conflict = (message: string) => (e: any) => { throw e?.code === '23505' || /unique|duplicate/i.test(e?.message) ? new GameError(message, 409) : e; };
 
-export const authRouter = Router();
+export const authRouter: Router = Router();
 authRouter.post('/register', async (req, res) => {
   const { email, password } = credentials(req.body);
   limit(`signup|${req.ip}`, 100, WINDOW);
