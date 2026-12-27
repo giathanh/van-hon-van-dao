@@ -1,3 +1,4 @@
+import { maskBannedWords } from './text-filter.js';
 import { FASHION } from './fashion-rules.js';
 import { GEAR, gearRefusal, pieceOf, type Gear } from './shop-rules.js';
 import { Router } from 'express';
@@ -335,7 +336,7 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
 extrasRouter.post('/mail/send', async (req, res) => {
   const stones = amount(req.body?.stones ?? 0, 0);
   const to = text(req.body?.to, 'Tên người nhận', 24);
-  const body = text(req.body?.body ?? '', 'Nội dung', 200, stones ? 0 : 1);
+  const body = maskBannedWords(text(req.body?.body ?? '', 'Nội dung', 200, stones ? 0 : 1));
   const receiver = await characterIdByName(to);
   const me = await myCharacterId((req as any).userId);
   // Locking the receiver too: stones cannot be sent to a character being deleted.
