@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import { APPEARANCE, PARTS, appearanceOf, isChoice, type Part } from './appearance.js';
 import { pool } from './db.js';
 import { GameError, text, tx } from './character.js';
 
@@ -104,6 +105,7 @@ authRouter.post('/upgrade', authMiddleware, async (req, res) => {
 });
 
 const WEAPONS = ['Kiếm', 'Đao', 'Thương', 'Trượng', 'Quyền', 'Cung', 'Quạt', 'Bút'];
+const PART_NAMES: Record<Part, string> = { hair: 'Kiểu tóc', face: 'Khuôn mặt', robe: 'Màu áo' };
 authRouter.post('/character', authMiddleware, async (req, res) => {
   const userId = (req as any).userId;
   const { gender, weapon } = req.body ?? {};
@@ -112,13 +114,17 @@ authRouter.post('/character', authMiddleware, async (req, res) => {
   const g = gender === 'male' ? 'nam' : gender === 'female' ? 'nữ' : gender;
   if (!['nam', 'nữ'].includes(g)) throw new GameError('Giới tính phải là nam hoặc nữ');
   if (!WEAPONS.includes(weapon)) throw new GameError('Vũ khí phải là một trong: ' + WEAPONS.join(', '));
+  for (const part of PARTS) {
+    const value = req.body[part];
+    if (value !== undefined && !isChoice(part, value)) throw new GameError(`${PART_NAMES[part]} phải là một trong: ${APPEARANCE[part].join(', ')}`);
+  }
   const character = await tx(async (client) => {
     // Locking the user row makes "one character per account" hold for simultaneous requests too.
     const user = await client.query('select id from users where id=$1 for update', [userId]);
     if (!user.rows[0]) throw new GameError('Tài khoản không tồn tại', 401);
     if ((await client.query('select id from characters where user_id=$1', [userId])).rows[0]) throw new GameError('Tài khoản đã có nhân vật', 409);
     const r = await client.query('insert into characters(user_id,name,gender,weapon,state) values($1,$2,$3,$4,$5) returning *',
-      [userId, name, g, weapon, JSON.stringify({ inventory: { 'Linh Thảo': 1 }, daoAnh: ['Lâm Nghịch', 'Uyển Nhi'] })])
+      [userId, name, g, weapon, JSON.stringify({ inventory: { 'Linh Thảo': 1 }, daoAnh: ['Lâm Nghịch', 'Uyển Nhi'], appearance: appearanceOf(req.body) })])
       .catch(conflict('Tên nhân vật đã có người dùng'));
     return r.rows[0];
   });
@@ -127,6 +133,7 @@ authRouter.post('/character', authMiddleware, async (req, res) => {
 authRouter.get('/character', authMiddleware, async (req, res) => {
   const userId = (req as any).userId;
   const r = await pool.query('select * from characters where user_id=$1 order by created_at limit 1', [userId]);
+  if (r.rows[0]) r.rows[0].state.appearance = appearanceOf(r.rows[0].state.appearance); // made before there was a choice
   const u = await pool.query('select is_guest,email from users where id=$1', [userId]);
   res.json({ character: r.rows[0] ?? null, guest: u.rows[0]?.is_guest ?? true, email: u.rows[0]?.email ?? null });
 });
