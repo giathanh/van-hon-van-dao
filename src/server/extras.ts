@@ -7,6 +7,7 @@ import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { REALMS } from './stats.js';
+import { bridgeLack } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
@@ -238,10 +239,9 @@ extrasRouter.post('/cultivation/encounter', async (req, res) => {
 // Nine bridges are the only way from Đại Thiên Tôn to the final realm Đạp Thiên.
 extrasRouter.post('/cultivation/bridge', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
-    const next = (c.state.bridge || 0) + 1;
-    if (next > 9) throw new GameError('Đã vượt đủ 9 cầu Đạp Thiên');
-    if (next === 9 && c.realm !== 'Đại Thiên Tôn') throw new GameError('Cầu thứ 9 cần cảnh giới Đại Thiên Tôn');
-    if (c.cultivation < next * 1000) throw new GameError(`Cần ${next * 1000} tu vi để vượt cầu ${next}`);
+    const crossed = c.state.bridge || 0, next = crossed + 1;
+    const lack = bridgeLack(c.realm, crossed, c.cultivation);
+    if (lack) throw new GameError(lack);
     c.cultivation -= next * 1000;
     c.state.bridge = next;
     const reward = next * 100;
@@ -392,10 +392,11 @@ extrasRouter.post('/mail/claim', async (req, res) => {
   }));
 });
 extrasRouter.get('/leaderboard', async (_req, res) => {
+  // Bridges used to be open to every realm: those crossed too early are kept, but count only from Đại Thiên Tôn on.
   const r = await pool.query(`select name, realm, layer, cultivation, spirit_stones,
-      coalesce((state->>'bridge')::int, 0) as bridge, coalesce((state->>'honor')::int, 0) as honor
+      case when realm = any($2) then coalesce((state->>'bridge')::int, 0) else 0 end as bridge, coalesce((state->>'honor')::int, 0) as honor
     from characters
     order by bridge desc, array_position($1::text[], realm) desc nulls last, layer desc, cultivation desc
-    limit 10`, [REALMS]);
+    limit 10`, [REALMS, REALMS.slice(-2)]);
   res.json({ leaderboard: r.rows });
 });

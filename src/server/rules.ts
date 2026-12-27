@@ -35,6 +35,14 @@ export function canStrike(a: Fighter, b: Fighter): boolean {
   return PVP_MAPS.includes(a.map) || (a.pvp && b.pvp);
 }
 
+/** What is still missing to cross the next of the nine bridges, or ''. They lead from Đại Thiên Tôn to Đạp Thiên. */
+export function bridgeLack(realm: string, crossed: number, cultivation: number): string {
+  const top = REALMS[REALMS.length - 2], need = (crossed + 1) * 1000;
+  if (crossed >= 9) return 'Đã vượt đủ 9 cầu Đạp Thiên';
+  if (realm !== top) return `Cần cảnh giới ${top} (hiện ${realm})`;
+  return cultivation >= need ? '' : `Cần ${need} tu vi để vượt cầu ${crossed + 1} (hiện ${cultivation})`;
+}
+
 /** What the character is working towards: `beads` out of TOP_LAYER for the ring, `goal` in words. */
 export function realmProgress(realm: string, layer: number, cultivation: number): { beads: number; goal: string } {
   const index = REALMS.indexOf(realm);
