@@ -46,5 +46,17 @@ export const flightAngle = (key: string, dx: number, dy: number) => Math.atan2(d
 /** Short enough that the hit still answers the key press, longer for a farther target. */
 export const flightMs = (dx: number, dy: number) => Math.round(Math.min(160, Math.max(80, Math.hypot(dx, dy) * 0.8)));
 
+/** The blow leaves the hand once the body has drawn back: the first attack frame of poses.ts lasts this long. */
+export const RELEASE_MS = 90;
+/** Where it leaves from: an arm's length towards the target and below the face, or halfway to a target that is closer. */
+export function handAt(x: number, y: number, tx: number, ty: number): { x: number; y: number } {
+  const dx = tx - x, dy = ty - y, reach = Math.min(34, Math.hypot(dx, dy) / 2), a = Math.atan2(dy, dx);
+  return { x: x + Math.cos(a) * reach, y: y - 4 + Math.sin(a) * reach };
+}
+
+/** Hit art drawn growing out of the ground. It stands at the target's feet; everything else hangs over the target. */
+const GROUND_FX = new Set(['fxwater-1', 'fxwater-14', 'fxfire-1', 'fxfire-7', 'fxfire-15', 'fx-earthspike', 'fx3-fire-7']);
+export const fromGround = (key: string) => GROUND_FX.has(key);
+
 /** The still image of a figure. Players and spirit forms are drawn mid-stride in frame 0, so they stand in frame 1, where the feet are together. */
 export const standFrame = (look: string) => look.replace(/^((?:ao\|.+\|)?(?:anim-.+|charf?-(?:down|left|right|up)))-0$/, '$1-1');
