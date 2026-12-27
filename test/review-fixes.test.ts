@@ -126,22 +126,61 @@ test('review round 2', async (t) => {
     await two.room.leave();
   });
 
+  await t.test('leaving the room and rejoining from the database preserves wounds and spent MP', async () => {
+    const a = await player({ map: 'battlefield', x: 800, y: 700 });
+    const b = await player({ map: 'battlefield', x: 830, y: 700 });
+    const one = await enter(a.token), two = await enter(b.token);
+    one.room.send('skill', 'r');
+    two.room.send('skill', 'normal');
+    await waitFor(() => one.self().mp < one.self().maxMp && one.self().hp < one.self().maxHp, 'both attacks land');
+    const { hp, mp } = one.self();
+    await one.room.leave();
+    // Wait for server-side removal so the next join cannot take over the live session.
+    await waitFor(() => !two.room.state.players.has(one.room.sessionId), 'old session removed');
+    const again = await enter(a.token);
+    assert.equal(again.self().hp, hp);
+    assert.ok([mp, mp + 2].includes(again.self().mp), 'only a normal MP tick can restore MP');
+    const beforeDrop = again.self().mp;
+    const token = again.room.reconnectionToken;
+    again.room.reconnection.enabled = false;
+    await again.room.leave(false);
+    await sleep(5500); // Long enough for a rest tick if the dropped player were still active.
+    const dropped = two.room.state.players.get(again.room.sessionId);
+    assert.equal(dropped.hp, hp);
+    assert.ok([beforeDrop, beforeDrop + 2].includes(dropped.mp));
+    const back = await new Client(ws).reconnect(token);
+    back.onMessage('*', () => {});
+    await waitFor(() => back.state.players?.get(back.sessionId)?.hp > hp, 'rest resumes after reconnect');
+    await two.room.leave();
+    await back.leave();
+  });
+
   await t.test('a defeated player lies where they fell, cannot act, and gets up in the village', async () => {
     const [a, b] = [await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 }), await player({ map: 'battlefield', x: 830, y: 700 })];
     const [one, two] = [await enter(a.token), await enter(b.token)];
     const strike = async (who: { self: () => any }) => waitFor(() => { one.room.send('skill', 'normal'); return who.self().hp <= 0; }, 'the fall');
+    two.room.send('skill', 'r');
+    await waitFor(() => two.self().mp < two.self().maxMp, 'spent MP before defeat');
     await strike(two);
     assert.deepEqual([two.self().hp, two.self().map], [0, 'battlefield'], 'still on the battlefield');
     two.room.send('move', { x: 900, y: 700 }); two.room.send('artifact'); // walking away or healing would cancel the defeat
     await sleep(300);
     assert.deepEqual([two.self().hp, Math.round(two.self().x)], [0, 830]);
-    await waitFor(() => two.self().map === 'village' && two.self().hp === two.self().maxHp, 'revived in the village');
+    await waitFor(() => two.self().map === 'village', 'revived in the village');
+    const revivedAt = Date.now();
+    assert.equal(two.self().hp, 1);
+    assert.ok(two.self().mp < two.self().maxMp, 'death does not refill MP');
 
     // Logging in again while down moves the player to a new session, which has to get up as well.
     const c = await player({ map: 'battlefield', x: 830, y: 700 }), three = await enter(c.token);
     await strike(three);
     const again = await enter(c.token);
-    await waitFor(() => again.self().map === 'village' && again.self().hp === again.self().maxHp, 'the new session revived');
+    await waitFor(() => again.self().map === 'village', 'the new session revived');
+    assert.equal(again.self().hp, 1);
+
+    await waitFor(() => two.self().hp > 1, 'resting in the village heals a new player', 6500);
+    assert.ok(Date.now() - revivedAt >= 3800, 'no healing during the four-second delay, allowing for network patches');
+    assert.equal(two.self().hp, 1 + Math.ceil(two.self().maxHp / 10));
     for (const { room } of [one, two, again]) await room.leave();
   });
 

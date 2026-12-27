@@ -29,6 +29,7 @@ const PVP_REWARD_COOLDOWN_MS = 10 * 60_000; // cùng một đối thủ chỉ ch
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
 const MOB_RESPAWN_MS = 12000;
 const BOSS_RESPAWN_MS = 60_000;
+const REST_DELAY_MS = 4000;
 const DOWN_MS = 1200; // ngã xuống (hp = 0) rồi mới hồi sinh, đủ cho client diễn khung chết
 const BOSS_HONOR = 10;
 const WORLD_BOSS_HONOR = 30;
@@ -74,6 +75,7 @@ export class Player extends Schema {
   @type('string') hair: string = APPEARANCE.hair[0]; @type('string') face: string = APPEARANCE.face[0]; @type('string') robe: string = APPEARANCE.robe[0]; // chosen when the character was made
   @type('number') bonus = 0; @type('number') power = 2; // the skill tooltip adds them to the base damage
   // Không có @type nên chỉ tồn tại phía server
+  lastCombatAt = 0;
   kills = 0; lastMove = 0; moveBudget = 0;
   friends: string[] = []; guildId: string | null = null;
   guildLevel = 0; partyId = '';
@@ -171,7 +173,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private revive(sessionId: string, p: Player) {
     if (p.map.startsWith('bicanh:')) this.clearDungeon(sessionId, p.map);
-    p.hp = p.maxHp; p.mp = p.maxMp; p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
+    p.hp = 1; p.lastCombatAt = Date.now(); p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
   }
   private clearDungeon(sessionId: string, map: string) {
     for (let i = this.state.monsters.length - 1; i >= 0; i--) {
@@ -250,7 +252,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const hasFoe = !!foe && foeDist <= range;
       if (!hasFoe && (!target || best > range)) { this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }
       if (!payCost()) return;
+      p.lastCombatAt = now;
       if (hasFoe && foe) {
+        foe.lastCombatAt = now;
         const pvpDmg = dmgBase + Math.floor(p.bonus / 2); // nửa bonus để trang bị có ích mà không hạ gục trong 1-2 chiêu
         foe.hp -= pvpDmg;
         this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, target: foe.name, dmg: pvpDmg, pvp: true, x: p.x, y: p.y, tx: foe.x, ty: foe.y });
@@ -343,7 +347,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // bãi (nhanh hơn tốc đuổi, hồi máu dần, không đánh trả) tới khi gần bãi
     // mới hoạt động lại — chống kéo quái/boss ra khỏi bãi để farm an toàn.
     this.clock.setInterval(() => {
-      this.state.players.forEach(pl => { pl.mp = Math.min(pl.maxMp, pl.mp + 2); });
+      const now = Date.now();
+      this.state.players.forEach((pl, id) => {
+        if (this.isDown(pl) || this.disconnectedAt.has(id)) return;
+        pl.mp = Math.min(pl.maxMp, pl.mp + 2);
+        if (pl.hp < pl.maxHp && now - pl.lastCombatAt >= REST_DELAY_MS) {
+          pl.hp = Math.min(pl.maxHp, pl.hp + Math.ceil(pl.maxHp / 10));
+        }
+      });
       this.state.monsters.forEach(m => {
         if (!m.alive) return;
         if (typeof (m as any).spawnX !== 'number') markSpawn(m); // quái tạo ngoài các đường đã đánh dấu spawn
@@ -369,6 +380,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (!prey) return;
         if (best > 64) { m.x += (prey.x - m.x) / best * 14; m.y += (prey.y - m.y) / best * 14; }
         else {
+          prey.lastCombatAt = now;
           prey.hp -= 4 + m.level * 2;
           this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: prey.name, dmg: 4 + m.level * 2, x: m.x, y: m.y, tx: prey.x, ty: prey.y });
           if (prey.hp <= 0) { this.defeat(preyId, prey);
@@ -401,6 +413,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: BOSS_ULT.damage });
           this.state.players.forEach((pl, id) => {
             if (pl.map !== map || this.isDown(pl) || this.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= BOSS_ULT.radius) return;
+            pl.lastCombatAt = Date.now();
             pl.hp -= BOSS_ULT.damage;
             if (pl.hp <= 0) this.defeat(id, pl);
           });
@@ -595,15 +608,16 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const deltaStones = p.spiritStones - base.spiritStones;
       const deltaCultivation = p.cultivation - base.cultivation;
       const items = { ...p.pendingItems };
-      const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN } : p;
       const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
-      const position = [at.map, Math.round(at.x), Math.round(at.y)];
       try {
         await tx(async (client) => {
           const c = (await lockCharacters(client, [characterId])).get(characterId)!;
           this.adoptRealm(p, c);
           c.state.stats.kills = Math.max(c.state.stats.kills, kills);
           c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
+          const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN } : p;
+          const position = [at.map, Math.round(at.x), Math.round(at.y)];
+          c.state.vitals = { hp: p.hp, mp: p.mp, lastCombatAt: p.lastCombatAt };
           c.state.artifact = artifact;
           c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
           for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
@@ -644,7 +658,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         artifact: c.state.artifact || p.artifact,
       });
       Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
-      this.applyStats(p, c.state); p.hp = p.maxHp; p.mp = p.maxMp;
+      this.applyStats(p, c.state);
+      const vitals = c.state.vitals;
+      p.hp = Math.max(0, Math.min(vitals?.hp ?? p.maxHp, p.maxHp));
+      p.mp = Math.max(0, Math.min(vitals?.mp ?? p.maxMp, p.maxMp));
+      p.lastCombatAt = vitals?.lastCombatAt ?? 0;
       let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
       talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
       const oldSession = this.sessionByCharacter.get(characterId);
@@ -658,6 +676,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems } = oldPlayer;
         Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingItems });
         this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
+        p.lastCombatAt = oldPlayer.lastCombatAt;
         p.hp = this.isDown(oldPlayer) ? 0 : Math.min(oldPlayer.hp, p.maxHp); p.mp = Math.min(oldPlayer.mp, p.maxMp);
         talked = new Set([...talked, ...(this.npcTalked.get(oldSession) || [])]);
         dbBase = this.savedBase.get(oldSession) ?? dbBase;
