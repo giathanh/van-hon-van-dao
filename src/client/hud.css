@@ -300,6 +300,9 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .err{color:var(--chu-son);font-weight:700}
 .err::before{content:"⚠ "}
 .the{margin:8px 0 14px}
+.the.thu-ban{margin:0;padding-block:4px;position:sticky;top:0;z-index:2;background:var(--men)}
+.thu-ban button:not([aria-pressed]){margin-left:auto}
+#sysrows:has(.thu-ban){scroll-padding-top:48px}
 .luoi{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:3px}
 .o{position:relative;aspect-ratio:1;background:var(--men-toi);border-radius:3px;box-shadow:0 1px 3px #15302f66 inset;padding:8px}
 .o img{width:100%;height:100%;object-fit:contain;display:block;image-rendering:pixelated}

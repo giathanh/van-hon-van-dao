@@ -18,14 +18,17 @@ import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_
 /** `act` sends a room message instead of calling the API. `quiet` is a secondary button, `on` marks the choice already taken,
  *  `run` stays on this machine; it returns true when the list has to be drawn again.
  *  `off` disables it and `why` tells the player what is missing. Set `off` only when the data at hand proves the server would refuse. */
-type Action = { label: string; body?: Record<string, unknown>; quiet?: boolean; on?: boolean; off?: boolean; why?: string }
+type Action = { label: string; body?: Record<string, unknown>; quiet?: boolean; on?: boolean; off?: boolean; why?: string; confirm?: string }
   & ({ path: string; act?: undefined; run?: undefined } | { path?: undefined; act: [string, string?]; run?: undefined } | { path?: undefined; act?: undefined; run: (press: (action: string) => void) => boolean | void });
 type Field = { name: string; label: string; type?: 'number' | 'email' | 'password'; options?: string[]; optional?: boolean };
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; actions?: Action[] };
+type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text. */
 type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
 type Row =
   | { bag: Record<string, Item[]> }
+  | { mailTabs: number }
+  | { contacts: Friends }
   | { keys: KeyRow[] }
   | { wardrobe: Wardrobe }
   | { head: string; note?: string }
@@ -78,7 +81,7 @@ const BEASTS: Record<string, string> = { 'Bò': 'bo', 'Gà': 'ga', 'Heo': 'heo',
 const menuArt = (name: string) => MENU_ART[`./menu/${MENU_ICONS[name]}.webp`];
 const itemIcon = (name: string) => ICONS[name] ?? ITEM_ART[name] ?? 'item4-10';
 
-const TABS: Record<string, () => Promise<Row[]>> = {
+const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
   'Nhiệm vụ': async () => {
     const [q, story, c] = await Promise.all([get('/extras/quests'), get('/progression/story'), me()]);
     const quest = (title: string, kind: 'daily' | 'weekly'): Row => {
@@ -277,18 +280,17 @@ const TABS: Record<string, () => Promise<Row[]>> = {
       ...trades,
     ];
   },
-  'Thư & bạn': async () => {
-    const [m, c] = await Promise.all([get('/extras/mail'), me()]);
-    const friends: string[] = c.state.friends ?? [];
+  'Thư & bạn': async friendsOpen => {
+    const [contacts, m] = await Promise.all([get('/extras/friends') as Promise<Friends>, friendsOpen ? null : get('/extras/mail')]);
+    const tabs = { mailTabs: contacts.incoming.length };
+    if (friendsOpen) return [tabs, { contacts }];
     return [
-      { head: 'Hộp thư' },
-      ...(m.mails.length ? m.mails.map((x: any): Row => ({ title: x.from_name, text: x.body, tag: x.spirit_stones ? `+${x.spirit_stones} LT` : undefined, on: !x.claimed_at,
-        actions: x.claimed_at ? [] : [{ label: 'Nhận', path: '/extras/mail/claim', body: { id: x.id } }] })) : [{ title: 'Chưa có thư' }]),
+      tabs,
       { form: 'Gửi thư', path: '/extras/mail/send', submit: 'Gửi', fields: [{ name: 'to', label: 'Tên người nhận' },
         { name: 'body', label: 'Nội dung', optional: true }, { name: 'stones', label: 'Linh Thạch kèm', type: 'number', optional: true }] },
-      { head: 'Bạn bè', note: `${friends.length}/50` },
-      { title: friends.join(', ') || 'Chưa có bạn' },
-      { form: 'Kết bạn', path: '/extras/friends/add', submit: 'Thêm bạn', fields: [{ name: 'name', label: 'Tên' }] },
+      { head: 'Thư đến' },
+      ...(m.mails.length ? m.mails.map((x: any): Row => ({ title: x.from_name, text: x.body, tag: x.spirit_stones ? `+${x.spirit_stones} LT` : undefined, on: !x.claimed_at,
+        actions: x.claimed_at ? [] : [{ label: 'Nhận', path: '/extras/mail/claim', body: { id: x.id } }] })) : [{ title: 'Chưa có thư' }]),
     ];
   },
   'Tông & bang': async () => {
@@ -355,6 +357,7 @@ const LABELS: Record<string, string> = {
   bridge: 'cầu', bodyStar: 'sao', activeMount: 'thú cưỡi', activeWing: 'cánh', caveLevel: 'cấp động phủ', insight: 'ngộ', title: 'danh hiệu', message: '',
 };
 export function summarize(data: any): string {
+  if (data?.incoming === true) return 'người này đã gửi lời mời cho bạn';
   if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`; // tribulation
   const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
   if (typeof data?.reward === 'number') parts.push(`thưởng ${data.reward}`);
@@ -387,6 +390,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') 
 export function mountPanel(stones: () => number, press: (action: string, ask: Ask) => void, send: (type: string, payload: string | undefined, ask: Ask) => void) {
   const root = document.getElementById('system')!, title = document.getElementById('sysname')!, more = document.getElementById('more')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!;
   let current = 'Nhiệm vụ', loadId = 0, shelf = 'Vật phẩm', picked = 0, reasonId = 0, shown = ''; // shelf and picked keep the bag where it was after an action
+  let friendsOpen = false, viewId = 0;
 
   const report: Report = (label, text, ok) => {
     status.className = ok ? '' : 'loi';
@@ -402,7 +406,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     title.replaceChildren(art, tabName(current));
     let nodes: Node[], data = '';
     try {
-      const rows = await TABS[current]();
+      const rows = await TABS[current](friendsOpen);
       data = JSON.stringify(rows);
       if (quiet && data === shown) return;
       nodes = rows.map(renderRow);
@@ -418,8 +422,22 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const run = async (label: string, path: string, body: Record<string, unknown>, button: HTMLButtonElement) => {
     const restore = keepFocus(list); // taken before the button turns itself off and drops the focus
     button.disabled = true; waiting(label);
-    const ok = await runAction(label, path, body, report);
-    if (ok) await load(false, restore);
+    // Concurrent actions can redraw the same view while this request is pending.
+    const view = viewId;
+    const ok = await runAction(label, path, body, (...args) => {
+      if (view === viewId) report(...args);
+    });
+    if (view !== viewId) return;
+    if (ok && path === '/extras/friends/add' && current === 'Thư & bạn' && friendsOpen) {
+      await load(false, () => {
+        const invitation = [...list.querySelectorAll<HTMLElement>('[data-invite]')].find(row => row.dataset.invite === String(body.name).normalize('NFC').trim());
+        if (!invitation) return restore();
+        invitation.classList.add('sang');
+        invitation.tabIndex = -1;
+        invitation.focus({ preventScroll: true });
+        invitation.scrollIntoView({ block: 'nearest' });
+      });
+    } else if (ok) await load(false, restore);
     button.disabled = false;
     if (!ok) restore(); // the list was not rebuilt: give the focus back to the button
   };
@@ -428,6 +446,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     const label = subject && subject !== a.label ? `${subject} · ${a.label}` : a.label;
     const b = el('button', a.label, a.quiet ? 'phu' : 'lam'); b.type = 'button'; b.disabled = !!a.off;
     b.onclick = () => {
+      if (a.confirm && !window.confirm(a.confirm)) return;
       if (a.run) { if (a.run(action => press(action, { label, report }))) { report(label, 'đã lưu', true); void load(true); } }
       else if (a.act) {
         waiting(label); send(a.act[0], a.act[1], { label, report });
@@ -500,7 +519,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     bar.append(el('span', label), el('b', `${shown}/${need}`));
     return bar;
   };
-  const renderCard = (card: Card): Node => {
+  const renderCard = (card: Card) => {
     const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
     if (card.icon) box.append(picture(card.icon));
     if (card.tag) name.append(el('em', card.tag));
@@ -515,7 +534,69 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     }
     return box;
   };
+  const openMailTab = (friends: boolean, recipient?: string) => {
+    viewId++;
+    friendsOpen = friends;
+    list.replaceChildren();
+    clearStatus();
+    void load(false, () => {
+      list.scrollTop = 0;
+      const to = list.querySelector<HTMLInputElement>('input[name="to"]');
+      if (recipient && to) {
+        to.value = recipient;
+        list.querySelector<HTMLInputElement>('input[name="body"]')?.focus();
+      } else list.querySelector<HTMLButtonElement>('.the [aria-pressed=true]')?.focus({ preventScroll: true });
+    });
+  };
+  const renderMailTabs = (count: number) => {
+    const tabs = el('div', '', 'the thu-ban');
+    for (const friends of [false, true]) {
+      const button = el('button', friends ? `Bạn bè · ${count} lời mời` : 'Hộp thư');
+      button.setAttribute('aria-pressed', String(friends === friendsOpen));
+      if (friends) button.title = `${count} lời mời đến`;
+      button.onclick = () => { if (friends !== friendsOpen) openMailTab(friends); };
+      tabs.append(button);
+    }
+    if (friendsOpen) {
+      const refresh = el('button', 'Làm mới');
+      refresh.onclick = () => void load();
+      tabs.append(refresh);
+    }
+    return tabs;
+  };
+  const renderFriends = ({ friends, incoming, outgoing, saved }: Friends) => {
+    const content = document.createDocumentFragment();
+    const action = (name: string, verb: string, label: string, quiet = false): Action =>
+      ({ label, path: '/extras/friends/' + verb, body: { name }, quiet });
+    content.append(renderRow({ form: 'Kết bạn', path: '/extras/friends/add', submit: 'Gửi lời mời', fields: [{ name: 'name', label: 'Tên nhân vật' }] }));
+    for (const [title, names, received] of [['Lời mời đến', incoming, true], ['Đã gửi', outgoing, false]] as const) {
+      content.append(renderRow({ head: title, note: String(names.length) }));
+      if (!names.length) content.append(el('p', received ? 'Chưa có lời mời đến.' : 'Chưa gửi lời mời nào.'));
+      for (const name of names) {
+        const card = renderCard({ title: name, actions: received
+          ? [action(name, 'accept', 'Đồng ý'), action(name, 'decline', 'Từ chối', true)]
+          : [action(name, 'cancel', 'Thu hồi', true)] });
+        card.dataset.invite = name;
+        content.append(card);
+      }
+    }
+    content.append(renderRow({ head: 'Bạn bè', note: `${friends.length}/50` }));
+    if (!friends.length) content.append(el('p', 'Chưa có bạn.'));
+    for (const { name, online } of friends) {
+      content.append(renderCard({ title: name, tag: online ? 'Trực tuyến' : 'Ngoại tuyến', on: online, actions: [
+        { label: 'Gửi thư', run: () => openMailTab(false, name) },
+        { ...action(name, 'remove', 'Hủy kết bạn', true), confirm: `Hủy kết bạn với ${name}?` },
+      ] }));
+    }
+    if (saved.length) content.append(renderRow({ head: 'Tên đã lưu', note: String(saved.length) }));
+    for (const name of saved) {
+      content.append(renderCard({ title: name, actions: [action(name, 'add', 'Kết bạn'), action(name, 'forget', 'Bỏ tên', true)] }));
+    }
+    return content;
+  };
   const renderRow = (row: Row): Node => {
+    if ('mailTabs' in row) return renderMailTabs(row.mailTabs);
+    if ('contacts' in row) return renderFriends(row.contacts);
     if ('bag' in row) return renderBag(row.bag);
     if ('wardrobe' in row) return renderWardrobe(row.wardrobe, (label, path, id, subject, quiet) => actionButton({ label, path, body: { id }, quiet }, subject));
     if ('keys' in row) return renderKeys(row.keys);
@@ -559,7 +640,9 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
 
   const show = (tab: string) => {
     more.hidePopover();
-    if (tab !== current) list.replaceChildren(); // the old rows must not sit under the new title while loading
+    viewId++;
+    friendsOpen = false;
+    if (tab !== current || tab === 'Thư & bạn') list.replaceChildren(); // the old rows must not sit under the new title while loading
     if (root.hidden) clearStatus();
     document.getElementById('to')!.hidden = true; // the character sheet stands in the same place
     root.classList.toggle('tui', tab === 'Túi đồ'); // the bag has its own size (hud.css)
@@ -581,6 +664,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   return {
     toggle(tab: string) { if (!root.hidden && current === tab) root.hidden = true; else show(tab); },
     /** Forgets everything the last player saw. */
-    reset() { loadId++; forgetTrying(); root.hidden = true; if (more.matches(':popover-open')) more.hidePopover(); list.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; },
+    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; if (more.matches(':popover-open')) more.hidePopover(); list.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; },
   };
 }
