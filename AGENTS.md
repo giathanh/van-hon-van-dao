@@ -73,6 +73,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/lop/`, `trang-suc/` | Bản đồ lớp của 32 khung đi mặc định và các món cắt từ ảnh mẫu; sinh bằng `design/tach-lop.py` |
 | `src/client/daylight.ts`, `lighting.ts` | Ánh sáng, bóng đổ và đèn theo giờ, theo mùa (số liệu thuần và phần vẽ) |
 | `src/server/village-life.ts`, `src/client/village-view.ts` | Lịch sinh hoạt của người Sơn Thôn (luật thuần theo giờ, dùng chung) và phần vẽ: dân làng, khói bếp, thuyền, cá, hạc, người ngự kiếm |
+| `src/client/lobby.ts` | Cảnh Sương Khẩu sống động sau màn đăng nhập: cỡ khung phủ kín cửa sổ, máy quay lướt, sương, hạt linh khí. Dùng chung `renderWorld('village')` khi chưa có phòng (`test/lobby.test.mjs`) |
 | `src/server/weather.ts`, `src/client/weather-view.ts` | Thời tiết từng vùng (luật thuần theo giờ, dùng chung) và phần vẽ mưa, giông, bão tuyết, sao băng, tro lửa |
 | `src/server/world-clock.ts`, `clock.ts`, `src/client/world-time.ts` | Đồng hồ thế giới theo giờ Việt Nam, chung cho mọi người chơi |
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |

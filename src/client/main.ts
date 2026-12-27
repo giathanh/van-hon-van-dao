@@ -22,6 +22,7 @@ import { figureCode, isRare, itemsOf, parseLook } from '../server/fashion-rules'
 import { WorldLighting, type Actor, type Pond } from './lighting';
 import { SEASON_DRIFT } from './daylight';
 import { VillageView, type Body } from './village-view';
+import { LobbyView, lobbySize } from './lobby';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
 import { WEATHER_NAMES } from '../server/weather';
@@ -104,7 +105,7 @@ class WorldScene extends Phaser.Scene {
   storyInfo?: { chapter: number; total: number; current: string; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
-  life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
+  life = new VillageView(this); sky = new WeatherView(this); lobby = new LobbyView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
   farm = new FarmView(this); farmBusy = false;
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
@@ -295,8 +296,14 @@ class WorldScene extends Phaser.Scene {
     this.startTimers();
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
-    window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
+    window.addEventListener('resize', () => this.fitView());
+    this.renderWorld('village'); // behind the login form
     void this.connect();
+  }
+  /** The login scene covers the whole window; the game keeps its own view, the same for every player. */
+  fitView() {
+    const { width, height } = this.lobby.on ? lobbySize(window.innerWidth, window.innerHeight) : { width: viewWidth(), height: 800 };
+    if (width !== this.scale.width || height !== this.scale.height) this.scale.setGameSize(width, height);
   }
   /** Sends the hero to the clicked ground: the feet arrive there, so the centre goes FOOT higher. */
   walkTo(page: Point, steering = false) {
@@ -343,6 +350,7 @@ class WorldScene extends Phaser.Scene {
     this.life.leave(); this.bodies.clear();
     this.lighting.create();
     this.startTimers();
+    this.renderWorld('village');
     window.dispatchEvent(new Event('cuutieu-left')); // the login form reads __auth, then clears it
     void this.connect();
   }
@@ -441,15 +449,17 @@ class WorldScene extends Phaser.Scene {
   async countPills() {
     try { this.pills = Number((await loadMe()).state.inventory?.['Hồi Xuân Đan'] ?? 0); this.hud.pills(this.pills); } catch { /* the next successful action asks again */ }
   }
+  /** Without a room it draws the village behind the login form: no gates, no names, and nothing to click. */
   renderWorld(map: string) {
     this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
     this.switchAtlas(map);
+    this.lobby.on = !this.room; this.fitView();
     this.hud.place(MAP_NAMES[baseMap(map)] || (map.startsWith('bicanh:') ? 'Bí Cảnh' : map));
     this.farm.leave(); this.life.leave(); this.bodies.clear();
     this.sky.enter(map, this.clock.now()); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
     if (map === 'village') this.renderVillage(); else if (baseMap(map) === FARM_MAP) void this.farm.enter(); else this.renderScatter(map);
-    this.renderInhabitants(baseMap(map));
-    if (map === 'village') this.life.enter(this.bodies, village.pond as Pond);
+    if (this.room) this.renderInhabitants(baseMap(map)); else this.lobby.enter();
+    if (map === 'village') this.life.enter(this.bodies, village.pond as Pond, this.lobby.on);
     this.lighting.enter(this.clock.now(), map === 'village' ? village.pond as Pond : undefined);
     this.tickClock(); // the new map shows its own weather at once
   }
@@ -1027,7 +1037,7 @@ class WorldScene extends Phaser.Scene {
     const now = this.clock.now(), gameMin = Math.floor(this.clock.hour() * 60);
     const hh = Math.floor(gameMin / 60), mm = gameMin % 60;
     const phase = hh < 5 ? 'Đêm' : hh < 11 ? 'Sáng' : hh < 17 ? 'Chiều' : hh < 20 ? 'Hoàng hôn' : 'Đêm';
-    if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
+    if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
     this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now]);
     if (this.lighting.awake) this.lighting.awake = housesAwake(now);
     this.lighting.tick(now);
@@ -1347,6 +1357,7 @@ class WorldScene extends Phaser.Scene {
     }
   }
   update(_time: number, deltaMs: number) {
+    if (this.lobby.on) { this.lobby.update(this.time.now, Math.min(deltaMs, 100) / 1000); return; }
     if (!this.room) return;
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
@@ -1416,4 +1427,4 @@ class WorldScene extends Phaser.Scene {
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
 mountHeroPreview();
-void Promise.allSettled(['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))).then(() => new Phaser.Game({ type: Phaser.AUTO, width: viewWidth(), height: 800, scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));
+void Promise.allSettled(['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))).then(() => new Phaser.Game({ type: Phaser.AUTO, ...lobbySize(window.innerWidth, window.innerHeight), scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));

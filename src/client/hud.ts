@@ -83,7 +83,7 @@ export function mountHud(run: (action: string) => void) {
   };
   chatBtn.addEventListener('click', () => setChat(!chatOpen));
   new MutationObserver(list => {
-    // Lines logged on the login screen (weather) belong to no session, so they never raise the dot.
+    // Lines logged on the login screen belong to no session, so they never raise the dot.
     if (!hud.hidden && !chatOpen && !unread && list.some(r => r.addedNodes.length)) { unread = true; paintChat(); }
   }).observe(chatLog, { childList: true });
   setChat(loadChatOpen(store()), false);
