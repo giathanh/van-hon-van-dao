@@ -19,10 +19,10 @@ import { artUrl } from './repo-art';
 import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_REWARD, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost, todayKey, type Farm } from '../server/farm-rules';
 
 /** `act` sends a room message instead of calling the API. `quiet` is a secondary button, `on` marks the choice already taken,
- *  `run` stays on this machine; it returns true when the list has to be drawn again.
+ *  `run` stays on this machine; it returns true, or what to report, when the list has to be drawn again.
  *  `off` disables it and `why` tells the player what is missing. Set `off` only when the data at hand proves the server would refuse. */
 type Action = { label: string; body?: Record<string, unknown>; quiet?: boolean; on?: boolean; off?: boolean; why?: string; confirm?: string }
-  & ({ path: string; act?: undefined; run?: undefined } | { path?: undefined; act: [string, string?]; run?: undefined } | { path?: undefined; act?: undefined; run: (press: (action: string) => void, open: (tab: string) => void) => boolean | void });
+  & ({ path: string; act?: undefined; run?: undefined } | { path?: undefined; act: [string, string?]; run?: undefined } | { path?: undefined; act?: undefined; run: (press: (action: string) => void, open: (tab: string) => void) => boolean | string | void });
 type Field = { name: string; label: string; type?: 'number' | 'email' | 'password'; options?: string[]; optional?: boolean };
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; actions?: Action[] };
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
@@ -126,6 +126,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
 };
 const COUNTERS = Object.keys(SHOP) as Counter[];
 
+let mailPage = 0;
 const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
   'Nhiệm vụ': async () => {
     const [q, story, c] = await Promise.all([get('/extras/quests'), get('/progression/story'), me()]);
@@ -330,7 +331,7 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
     ];
   },
   'Thư & bạn': async friendsOpen => {
-    const [contacts, m] = await Promise.all([get('/extras/friends') as Promise<Friends>, friendsOpen ? null : get('/extras/mail')]);
+    const [contacts, m] = await Promise.all([get('/extras/friends') as Promise<Friends>, friendsOpen ? null : get('/extras/mail?page=' + mailPage)]);
     const tabs = { mailTabs: contacts.incoming.length };
     if (friendsOpen) return [tabs, { contacts: { ...contacts, blocked: (await get('/moderation/blocks')).blocked } }];
     return [
@@ -338,6 +339,9 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
       { form: 'Gửi thư', path: '/extras/mail/send', submit: 'Gửi', fields: [{ name: 'to', label: 'Tên người nhận' },
         { name: 'body', label: 'Nội dung', optional: true }, { name: 'stones', label: 'Linh Thạch kèm', type: 'number', optional: true }] },
       { head: 'Thư đến' },
+      ...(m.more || mailPage ? [{ title: `Trang ${mailPage + 1}`, text: 'Thư còn Linh Thạch chưa nhận luôn ở trang 1.', actions: [
+        { label: 'Mới hơn', quiet: true, off: !mailPage, run: () => `trang ${mailPage--}` },
+        { label: 'Cũ hơn', quiet: true, off: !m.more, run: () => `trang ${++mailPage + 1}` }] }] : []),
       ...(m.mails.length ? m.mails.map((x: any): Row => ({ title: x.from_name, text: x.body, tag: x.spirit_stones ? `+${x.spirit_stones} LT` : undefined, on: !x.claimed_at,
         actions: x.claimed_at ? [] : [{ label: 'Nhận', path: '/extras/mail/claim', body: { id: x.id } }] })) : [{ title: 'Chưa có thư' }]),
     ];
@@ -560,7 +564,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     const b = el('button', a.label, a.quiet ? 'phu' : 'lam'); b.type = 'button'; b.disabled = !!a.off;
     b.onclick = () => {
       if (a.confirm && !window.confirm(a.confirm)) return;
-      if (a.run) { if (a.run(action => press(action, { label, report }), open)) { report(label, 'đã lưu', true); void load(true); } }
+      if (a.run) { const done = a.run(action => press(action, { label, report }), open); if (done) { report(label, done === true ? 'đã lưu' : done, true); void load(true); } }
       else if (a.act) {
         waiting(label); send(a.act[0], a.act[1], { label, report });
         if (a.act[0] === 'equipArtifact') setTimeout(() => void load(), 250);
@@ -649,7 +653,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   };
   const openMailTab = (friends: boolean, recipient?: string) => {
     viewId++;
-    friendsOpen = friends;
+    friendsOpen = friends; mailPage = 0;
     list.replaceChildren();
     clearStatus();
     void load(false, () => {
@@ -795,7 +799,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const show = (tab: string) => {
     more.hidePopover();
     viewId++;
-    friendsOpen = false;
+    friendsOpen = false; mailPage = 0;
     if (tab !== current) forgetTrying();
     if (tab !== current || tab === 'Thư & bạn') list.replaceChildren(); // the old rows must not sit under the new title while loading
     clearStatus();

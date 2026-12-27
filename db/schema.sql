@@ -185,3 +185,6 @@ create table if not exists damage_checkpoints (
   mp integer not null check (mp >= 0),
   last_combat_at bigint not null
 );
+
+-- Both sending limits look up what a character sent lately.
+create index if not exists idx_mails_from on mails(from_name, created_at);
