@@ -58,7 +58,7 @@ test('concurrency', async (t) => {
   });
 
   await t.test('spending through the API while fighting loses nothing', async () => {
-    const a = await player({ x: 1200, y: 650, spirit_stones: 1000 }, { ...herbs(0), bodyStar: 9 });
+    const a = await player({ x: 569, y: 817, spirit_stones: 1000 }, { ...herbs(0), bodyStar: 9 });
     const room = await new Client(ws).joinOrCreate('world', { token: a.token });
     for (const type of ['vfx', 'toast', 'result', 'chat', 'syncState']) room.onMessage(type, () => {});
     const self = () => room.state?.players?.get(room.sessionId);

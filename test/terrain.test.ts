@@ -2,8 +2,10 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DUNGEON, MAPS, MONSTERS, NPCS, PORTALS } from '../dist-server/world.js';
+import { mapSize, VILLAGE_SPAWN, walkArea } from '../dist-server/map-size.js';
 import { PLACES } from '../dist-server/village-life.js';
 import { canStand, headFor, nearestGround, walk, type Point } from '../dist-server/terrain.js';
+import { WATER_CELLS } from '../dist-server/water-map.js';
 import { SCENERY, SOLID } from '../dist-server/scenery.js';
 import { PENS, PLOTS } from '../dist-server/farm-rules.js';
 import { layout, solids } from '../design/vat-can.ts';
@@ -13,12 +15,12 @@ import { boot, sleep, waitFor } from './helpers.ts';
 const { player, ws, close } = await boot();
 after(close);
 const FEET = 42, feet = (x: number, y: number) => ({ x, y: y - FEET });
-const NORTH = feet(960, 880), SOUTH = feet(960, 1030); // the two banks of the brook in Sơn Thôn
-const onBridge = (p: Point) => p.x >= 760 && p.x < 840;
+const NORTH = feet(1800, 1810), SOUTH = feet(1800, 2060), POND = feet(2790, 1980);
+const onBridge = (p: Point) => p.x >= 2140 && p.x < 2260;
 
 /** Follows headFor() the way main.ts does; returns every position on the way. */
 function travel(map: string, from: Point, to: Point, reach = 4) {
-  const target = new WalkTarget(), path = [from]; target.set(nearestGround(map, to));
+  const target = new WalkTarget(), path = [from]; target.set(nearestGround(map, to), walkArea(map));
   while (target.goal && path.length < 3000) {
     const at = path.at(-1)!, way = target.heading(at, reach, headFor(map, at, target.goal))!;
     path.push(walk(map, at, { x: at.x + way.x * reach, y: at.y + way.y * reach }, reach * Math.hypot(way.x, way.y)));
@@ -27,6 +29,21 @@ function travel(map: string, from: Point, to: Point, reach = 4) {
   return path;
 }
 
+test('the village alone uses the expanded map bounds', () => {
+  assert.deepEqual(mapSize('village'), { width: 4400, height: 2500 });
+  assert.deepEqual(walkArea('village'), { left: 40, right: 4360, top: 40, bottom: 2460 });
+  for (const [map, water] of Object.entries(WATER_CELLS)) {
+    const { width, height } = mapSize(map);
+    assert.equal(water.length, height / 10, map);
+    assert.ok(water.every(row => row.length === width / 40), map);
+  }
+  for (const name of ['sect', 'nongtrai:1', 'bicanh:x']) {
+    assert.deepEqual(mapSize(name), { width: 1600, height: 1100 });
+    assert.deepEqual(walkArea(name), { left: 40, right: 1560, top: 40, bottom: 1060 });
+    assert.ok(!canStand(name, VILLAGE_SPAWN));
+  }
+});
+
 test('gates, arrivals, people and monsters of every map can be reached from the spawn point', () => {
   for (const map of [...Object.keys(MAPS), 'bicanh:x']) {
     const places: Point[] = [...PORTALS, ...NPCS, ...MONSTERS].filter((o) => o.map === map);
@@ -34,30 +51,62 @@ test('gates, arrivals, people and monsters of every map can be reached from the 
     if (map === 'village') places.push(...Object.values(PLACES).map(([x, y]) => feet(x, y)));
     if (map === 'nongtrai') places.push(...[...PLOTS, ...Object.values(PENS)].map(({ x, y }) => feet(x, y)));
     if (map === 'bicanh:x') places.push(DUNGEON.arrival, ...DUNGEON.monsters);
-    assert.ok(canStand(map, { x: 800, y: 620 }), `${map}: spawn`);
+    const spawn = map === 'village' ? VILLAGE_SPAWN : { x: 800, y: 620 };
+    assert.ok(canStand(map, spawn), `${map}: spawn`);
     for (const { x, y } of places) {
       assert.ok(canStand(map, { x, y }), `${map} ${x},${y} is blocked`);
-      const end = travel(map, { x: 800, y: 620 }, { x, y }).at(-1)!;
+      const end = travel(map, spawn, { x, y }).at(-1)!;
       assert.ok(Math.hypot(end.x - x, end.y - y) < 1e-6, `${map} ${x},${y}`);
     }
   }
 });
 
-test('Sơn Thôn: the banks meet on the bridge and nowhere else', () => {
+test('the town walls block movement except at the four gates', () => {
+  for (const at of [feet(1040, 620), feet(3360, 620), feet(1760, 200), feet(1760, 1660)]) {
+    assert.ok(!canStand('village', at), JSON.stringify(at));
+  }
+  for (const at of [feet(1040, 1028), feet(3360, 1028), feet(2200, 200), feet(2200, 1660)]) {
+    assert.ok(canStand('village', at), JSON.stringify(at));
+  }
+  const outside = feet(820, 720), inside = feet(1250, 720);
+  assert.ok(walk('village', outside, inside, 600).x < 1040);
+  const crossing = travel('village', outside, inside).filter(p => Math.abs(p.x - 1040) < 5);
+  assert.ok(crossing.length && crossing.every(p => Math.abs(p.y + FEET - 1028) < 100));
+});
+
+test('a route to the same destination can be extended across the town from the other hunting area', () => {
+  const goal = feet(820, 720);
+  travel('village', feet(1250, 720), goal);
+  const path = travel('village', feet(3940, 780), goal);
+  for (const wall of [3360, 1040]) {
+    assert.ok(path.some(p => Math.abs(p.x - wall) < 5 && Math.abs(p.y + FEET - 1028) < 100));
+  }
+  const end = path.at(-1)!;
+  assert.ok(Math.hypot(end.x - goal.x, end.y - goal.y) < 1e-6);
+});
+
+test('Sương Khẩu: the banks meet on the bridge and nowhere else', () => {
   for (const [from, to] of [[NORTH, SOUTH], [SOUTH, NORTH]]) {
     const path = travel('village', from, to);
     assert.ok(path.every((p) => canStand('village', p)));
-    const crossing = path.filter((p) => p.y + FEET > 940 && p.y + FEET < 970);
+    const crossing = path.filter((p) => p.y + FEET > 1910 && p.y + FEET < 1950);
     assert.ok(crossing.length && crossing.every(onBridge), 'crossed beside the bridge');
   }
   // With the bridge taken away no cell of the south bank is connected to the north any more.
-  const shut = (c: number, r: number) => (c >= 76 && c < 84 && r >= 90 && r < 101) || !canStand('village', feet(c * 10 + 5, r * 10 + 5));
-  const seen = new Set(['80,66']);
-  for (const cell of seen) {
-    const [c, r] = cell.split(',').map(Number);
-    for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) if (x >= 4 && x <= 156 && y >= 8 && y < 110 && !shut(x, y)) seen.add(`${x},${y}`);
+  const { width, height } = mapSize('village');
+  const cols = width / 10, seen = new Uint8Array(cols * height / 10);
+  const cell = (p: Point) => Math.floor((p.y + FEET) / 10) * cols + Math.floor(p.x / 10);
+  const queue = [cell(NORTH)];
+  seen[queue[0]] = 1;
+  for (const here of queue) {
+    for (const next of [here - 1, here + 1, here - cols, here + cols]) {
+      if (seen[next]) continue;
+      const p = feet(next % cols * 10 + 5, Math.floor(next / cols) * 10 + 5);
+      if ((onBridge(p) && p.y + FEET === 1935) || !canStand('village', p)) continue;
+      seen[next] = 1; queue.push(next);
+    }
   }
-  assert.ok(!seen.has('96,103'), 'there is a way around the bridge');
+  assert.ok(!seen[cell(SOUTH)], 'there is a way around the bridge');
 });
 
 test('walking straight at a river stops at the bank, whatever the direction and the length of the step', () => {
@@ -65,14 +114,14 @@ test('walking straight at a river stops at the bank, whatever the direction and 
     let at = from;
     for (let i = 0; i < 400; i++) at = walk('village', at, { x: at.x, y: to.y }, reach);
     assert.ok(canStand('village', at));
-    assert.ok(from === NORTH ? at.y + FEET < 940 : at.y + FEET > 970, `reach ${reach} got to ${at.y + FEET}`);
+    assert.ok(from === NORTH ? at.y + FEET < 1910 : at.y + FEET > 1950, `reach ${reach} got to ${at.y + FEET}`);
   }
 });
 
 test('along a slanted shore the hero slides on instead of sticking', () => {
-  let at = feet(1040, 850); // only the right key is held, and the pond bulges up in front
+  let at = feet(2490, 1800); // only the right key is held, and the pond bulges up in front
   for (let i = 0; i < 120; i++) at = walk('village', at, { x: at.x + 4, y: at.y }, 4);
-  assert.ok(at.x > 1250 && canStand('village', at), JSON.stringify(at));
+  assert.ok(at.x > 2900 && at.y + FEET < 1790 && canStand('village', at), JSON.stringify(at));
 });
 
 test('scenery.ts was written again after the last change of the layout or of a sprite (node design/vat-can.ts)', () => {
@@ -82,11 +131,12 @@ test('scenery.ts was written again after the last change of the layout or of a s
 });
 
 test('nobody walks through a house or a trunk, but people pass behind roofs and under crowns', () => {
-  for (const [map, rows] of Object.entries(SCENERY)) for (const [key, x, foot, scale] of rows) {
-    if (x < 60 || x > 1540 || foot > 1050 || foot < 200) continue; // the rim of the map
+  for (const [map, rows] of Object.entries(SCENERY)) for (const [key, x, foot, scale, mirrored] of rows) {
+    const { width, height } = mapSize(map);
+    if (x < 60 || x > width - 60 || foot > height - 50 || foot < 200) continue; // the rim of the map
     const base = SOLID[key]; if (!base || base.length > 1) continue;
-    const [offset, half, depth] = base[0], cx = x + offset * scale;
-    assert.ok(!canStand(map, feet(cx, foot - depth * scale / 2)), `${map}: ${key} at ${x},${foot} is not solid`);
+    const [offset, , depth, lift] = base[0], cx = x + (mirrored ? -offset : offset) * scale;
+    assert.ok(!canStand(map, feet(cx, foot - (depth / 2 + lift) * scale)), `${map}: ${key} at ${x},${foot} is not solid`);
     if (!/building|house|pavilion/.test(key)) continue;
     let at = nearestGround(map, feet(cx, foot + 30)); // straight at the front door
     for (let i = 0; i < 100; i++) at = walk(map, at, { x: at.x, y: at.y - 4 }, 4);
@@ -97,8 +147,9 @@ test('nobody walks through a house or a trunk, but people pass behind roofs and 
 });
 
 test('a click on a lake leads to its shore; an unknown map has no obstacles', () => {
-  const shore = nearestGround('village', feet(1255, 902));
-  assert.ok(canStand('village', shore) && Math.hypot(shore.x - 1255, shore.y + FEET - 902) < 120);
+  assert.ok(!canStand('village', POND));
+  const shore = nearestGround('village', POND);
+  assert.ok(canStand('village', shore) && Math.hypot(shore.x - POND.x, shore.y - POND.y) < 240);
   assert.deepEqual(walk('nowhere', { x: 100, y: 100 }, { x: 130, y: 140 }, 25), { x: 115, y: 120 });
   assert.deepEqual(walk('nowhere', { x: 100, y: 100 }, { x: -50, y: 100 }, 500), { x: 40, y: 100 });
   assert.ok(canStand('__proto__', { x: 800, y: 620 }));
@@ -113,10 +164,10 @@ test('room: riders are stopped too, and a position saved in the middle of the po
     await waitFor(me, 'state sync');
     return { room, me };
   };
-  const [swimmer, rider] = await Promise.all([join({ x: 1255, y: 860 }), join({ x: SOUTH.x, y: SOUTH.y }, { activeMount: 'Tiên Hạc', activeWing: 'Hỏa Diễm Chi Dực' })]);
+  const [swimmer, rider] = await Promise.all([join(POND), join({ x: SOUTH.x, y: SOUTH.y }, { activeMount: 'Tiên Hạc', activeWing: 'Hỏa Diễm Chi Dực' })]);
   assert.ok(canStand('village', swimmer.me()));
   assert.ok(rider.me().mount);
   for (let i = 0; i < 30; i++) { rider.room.send('move', NORTH); await sleep(40); }
-  assert.ok(canStand('village', rider.me()) && rider.me().y + FEET > 970, `rider got to ${rider.me().y + FEET}`);
+  assert.ok(canStand('village', rider.me()) && rider.me().y + FEET > 1950, `rider got to ${rider.me().y + FEET}`);
   await Promise.all([swimmer.room.leave(), rider.room.leave()]);
 });

@@ -2,18 +2,18 @@
 Run: python design/dung-son-thon.py [preview.png] (needs Pillow, numpy, scipy and public/assets). The original art is only read.
 The result is kept in git, so a change here does not need a new asset release.
 Cast shadows and light are not painted: src/client/lighting.ts draws them from the game clock."""
-import json, math, random, re, sys
+import json, math, random, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as nd
 from chat_lieu import cloth, grade
 from lam_sach import SRC, clean, seamless
+from village_layout import WIDTH as W, HEIGHT as H, WALLS, BRIDGE, bank
 
 ROOT = SRC.parents[1]
 OUT = ROOT / 'src/client/son-thon/village'; OUT.mkdir(parents=True, exist_ok=True)
 SCENERY = json.loads((ROOT / 'src/client/village.json').read_text('utf8'))['scenery']
 LOTUS = {'tree4-7', 'tree3-11'}
-W, H = 1600, 1100
 rnd = random.Random(7).random
 
 def drop_specks(im):
@@ -54,28 +54,7 @@ def lantern_post():
     d.line((40, 60, 40, 72), fill='#c22a20', width=3); d.line((40, 60, 40, 63), fill='#e0a83c', width=3)
     return im.resize((112, 236), Image.NEAREST)
 
-def waterfall():
-    """Mossy cliff stacked from the boulder art, with a fall of the pond's own water down the middle."""
-    rock = clean('rock'); rock = rock.crop(rock.getbbox()); im = Image.new('RGBA', (330, 440))
-    def put(x, foot, w, flip=False, dark=0):
-        s = rock.resize((w, round(rock.height * w / rock.width)), Image.LANCZOS)
-        if flip: s = s.transpose(Image.FLIP_LEFT_RIGHT)
-        if dark: s = Image.merge('RGBA', (*Image.blend(s.convert('RGB'), Image.new('RGB', s.size, '#26303a'), dark).split(), s.getchannel('A')))
-        im.alpha_composite(s, (x - w // 2, foot - s.height))
-    for x, foot, w, flip, dark in ((165, 200, 180, 0, .4), (95, 235, 170, 1, .3), (235, 240, 170, 0, .3), (165, 300, 190, 1, .45), (75, 330, 150, 0, .15), (258, 335, 142, 1, .15)): put(x, foot, w, flip, dark)
-    fall = np.zeros((440, 330, 4), 'uint8'); g = np.random.default_rng(3); streak = np.repeat(g.random(33), 3)
-    for y in range(74, 416):
-        half = 20 + (y > 190) * 9 + int(4 * math.sin(y / 11) + 3 * math.sin(y / 4.3)) + (y - 74) // 30 - max(0, 90 - y) // 3
-        for x in range(165 - half, 165 + half):
-            v = streak[(x - 115) % 99] * .7 + .3 * g.random(); foam = y > 392 or 184 < y < 200
-            tone = (232, 250, 252) if foam and v > .25 or v > .78 else (150, 222, 232) if v > .45 else (72, 166, 190)
-            rim = min(x - 165 + half, 165 + half - x) < 4
-            fall[y, x] = (*((46, 112, 138) if rim else tone), 255)
-    im.alpha_composite(Image.fromarray(fall))
-    for x, foot, w, flip in ((58, 422, 120, 1), (276, 424, 112, 0), (112, 434, 64, 0), (222, 436, 60, 1), (128, 120, 74, 0), (206, 126, 78, 1), (120, 262, 66, 1), (214, 268, 62, 0)): put(x, foot, w, flip)
-    return im
-
-MADE = {'den-long': lantern_post, 'thac-nuoc': waterfall}
+MADE = {'den-long': lantern_post}
 def sprite(name):
     im = MADE[name]() if name in MADE else drop_specks(clean(name))
     if name in LOTUS: im = drop_specks(lift_lotus(im))
@@ -107,44 +86,63 @@ def road(d, w, *pts):
         t = i / 120; u = 1 - t; k = (u**3, 3*u*u*t, 3*u*t*t, t**3)
         x, y = (sum(c * p[j] for c, p in zip(k, pts)) for j in (0, 1))
         r = w + rnd() * 9; disc(d, x + rnd() * 8 - 4, y + rnd() * 8 - 4, r, r * .72)
-def blob(d, x, y, a, b, jitter=.06):
-    d.polygon([(x + math.cos(k) * a * r, y + math.sin(k) * b * r) for i in range(60) for k in [i / 60 * math.tau] for r in [1 + (rnd() - .5) * jitter]], fill=255)
 
-ground = grade(cloth('grass'), '#6f8a2c', '#95a83a', '#b8bf52', .35) # drawn grass of the terrain sheet, in low contrast: characters must win
-for i in range(34):
-    m = Image.new('L', (W, H)); r = 110 + rnd() * 170; disc(ImageDraw.Draw(m), rnd() * W, rnd() * H, r, r * .8)
-    ground.paste(Image.new('RGB', (W, H), '#d0bf62' if i % 2 else '#4a6a34'), (0, 0), m.filter(ImageFilter.GaussianBlur(60)).point(lambda v: int(v * .2)))
-edge = Image.new('L', (W, H), 255); ImageDraw.Draw(edge).rounded_rectangle((110, 100, W - 110, H - 80), 160, fill=0) # forest floor
-ground.paste(Image.new('RGB', (W, H), '#2a4a2c'), (0, 0), edge.filter(ImageFilter.GaussianBlur(60)).point(lambda v: int(v * .62)))
+def material(name, *tones):
+    """Mirror a quilt at its edges, keeping memory independent of the full map during quilting."""
+    patch = cloth(name, 768, 512)
+    if tones:
+        patch = grade(patch, *tones)
+    out = Image.new('RGB', (W, H))
+    for i, x in enumerate(range(0, W, patch.width)):
+        part = patch.transpose(Image.FLIP_LEFT_RIGHT) if i % 2 else patch
+        for j, y in enumerate(range(0, H, patch.height)):
+            out.paste(part.transpose(Image.FLIP_TOP_BOTTOM) if j % 2 else part, (x, y))
+    return out
 
-def dirt(d):
-    blob(d, 800, 625, 250, 122)
-    road(d, 24, (800, 120), (762, 260), (838, 400), (800, 560))       # portal
-    road(d, 24, (800, 700), (850, 830), (750, 960), (800, 1130))      # south gate
-    road(d, 20, (600, 640), (500, 720), (300, 590), (-30, 660))       # west
-    road(d, 19, (1000, 600), (1160, 600), (1420, 520), (1330, 250))   # shrine
-    road(d, 16, (930, 700), (1010, 750), (1050, 830), (1110, 850))    # pond
-    road(d, 14, (640, 690), (600, 740), (560, 780), (490, 800))       # field
-    road(d, 14, (795, 370), (740, 350), (640, 350), (510, 352))       # north houses
-    road(d, 14, (800, 370), (850, 345), (900, 336), (940, 328))
-    road(d, 14, (448, 575), (470, 600), (520, 622), (600, 630))       # smithy
-    for x, y in ((1040, 690), (1215, 500), (610, 580)): blob(d, x, y, 62, 30) # worn ground at doors
-def dirt_edge(d):
-    # trodden earth shows past the paving at the plaza and in front of the doors
-    blob(d, 800, 628, 278, 140)
-    for x, y in ((1040, 690), (1215, 500), (610, 580), (498, 350), (950, 328), (685, 304)): blob(d, x, y, 78, 36)
-stone, soil, water, field = grade(cloth('stone'), '#7d6846', '#c2a878', '#e6d09e', .1), grade(cloth('dirt'), '#80592e', '#b98a4c', '#dcb474', .2), cloth('water'), tiled('tile3-4', 96, '#5a4630', .25)
-sand = grade(cloth('dirt'), '#b58a50', '#e2bd7e', '#f6e0ac')
-def water_shape(d, grow=0):
-    blob(d, 1255, 902, 186 + grow, 94 + grow * .8)
-    blob(d, 1455, 868, 74 + grow, 44 + grow * .8)                    # basin under the waterfall
-    road(d, 21 + grow, (1100, 930), (980, 975), (900, 945), (800, 955)) # brook to the bridge
-    road(d, 21 + grow, (800, 955), (730, 962), (712, 1010), (716, 1130))
-region(ground, soil, lambda d: dirt_edge(d), 2, '#4a4a26')
-region(ground, stone, dirt, 1.2, '#4b3d28')
+
+ground = material('grass', '#6f8a2c', '#95a83a', '#b8bf52', .35)
+# Shade the forest border, leaving a clearing on each side of the town.
+shade = Image.new('L', (W, H), 115)
+brush = ImageDraw.Draw(shade)
+brush.rectangle((900, 180, 3500, H - 160), fill=0)
+for x in (540, 3860):
+    brush.ellipse((x - 450, 560, x + 450, 1530), fill=0)
+ground.paste('#243f27', (0, 0, W, H), shade.filter(ImageFilter.GaussianBlur(105)))
+
+def paths(d):
+    for east in (False, True):
+        def path(*points):
+            road(d, 28, *((3300 + x, 1856 - y) if east else (1100 - x, 200 + y) for x, y in points))
+        path((203, 828), (374, 826), (465, 672), (640, 787))
+        path((640, 787), (826, 913), (708, 1083), (925, 1150))
+        path((511, 741), (679, 694), (512, 504), (739, 380))
+
+region(ground, material('dirt', '#92683b', '#c3a263', '#dec188', .2), paths)
+stone = material('stone', '#7d6846', '#c2a878', '#e6d09e', .1)
+paving = Image.new('L', (W, H))
+brush = ImageDraw.Draw(paving)
+for x, y, w, h in [(2136, 0, 128, 1860), (890, 980, 2620, 96), (1294, 549, 1770, 76),
+                   (1401, 1430, 1730, 74), (2860, 625, 53, 355), (1829, 1076, 54, 354)]:
+    brush.rectangle((x, y, x+w, y+h), fill=255)
+ground.paste('#7d653f', (0, 0, W, H), paving.filter(ImageFilter.MaxFilter(13)))
+ground.paste('#e8cf99', (0, 0, W, H), paving.filter(ImageFilter.MaxFilter(9)))
+for x, y, w, h in [(1306, 457, 94, 105), (1803, 419, 163, 143), (2470, 414, 525, 148),
+                   (1267, 810, 715, 185), (2374, 869, 217, 126), (3048, 844, 80, 151),
+                   (1294, 1290, 442, 155), (2476, 1316, 115, 130), (3005, 1355, 116, 90),
+                   (2149, 2005, 102, 255), (1940, 2205, 286, 56)]:
+    brush.rounded_rectangle((x, y, x+w, y+h), 18, fill=255)
+ground.paste(stone, (0, 0), paving)
+sand = material('dirt', '#b58a50', '#e2bd7e', '#f6e0ac')
+water = material('water')
+
+def water_shape(d):
+    points = [(x, bank(x, side)) for side in (-1, 1) for x in range(0, W+1, 4)]
+    mid = len(points) // 2
+    d.polygon(points[:mid] + points[mid:][::-1], fill=255)
+
 def shore():
     """Sand, wet line, water, foam: one outline cut at several heights, so the bands follow each other round the pond and the brook."""
-    m = Image.new('L', (W, H)); water_shape(ImageDraw.Draw(m), 2)
+    m = Image.new('L', (W, H)); water_shape(ImageDraw.Draw(m))
     near = np.asarray(m.filter(ImageFilter.GaussianBlur(11)), float); field = near + NOISE * .5 * np.clip(np.minimum(near, 255 - near) / 60, 0, 1)
     def lay(tile, low, high=999, blur=.8, power=1):
         part = Image.fromarray((((field > low) & (field <= high)) * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(blur))
@@ -154,17 +152,20 @@ def shore():
     ground.paste(Image.new('RGB', (W, H), '#176c78'), (0, 0), Image.fromarray(np.clip((deep - 170) * 1.6, 0, 105).astype('uint8')))
     lay('#f2fff4', 118, 131, .6, .95); lay('#d8fbf0', 156, 163, .6, .45)
 shore()
-region(ground, field, lambda d: d.polygon([(228, 758), (492, 742), (482, 892), (210, 906)], fill=255), 1.5, '#26391f')
+region(ground, tiled('tile3-4', 96, '#5a4630', .25), lambda d: d.polygon([(1560,2140), (1970,2120), (1960,2340), (1550,2350)], fill=255), 1.5, '#26391f')
 
 d = ImageDraw.Draw(ground); open_grass = np.asarray(ground, int); open_grass = open_grass[..., 1] - open_grass[..., [0, 2]].max(axis=2) > 14
-for i in range(90): # small flower patches on open grass
+for i in range(480): # small flower patches on open grass
     x, y = 130 + rnd() * (W - 260), 130 + rnd() * (H - 230); tone = ('#f3ead0', '#f0c14b', '#e79ab0')[int(rnd() * 3)]
     for j in range(5):
         a, b = int(x + rnd() * 34 - 17), int(y + rnd() * 20 - 10)
         if open_grass[b, a]: d.rectangle((a, b, a + 1, b + 1), fill=tone); d.point((a, b + 2), fill='#2f5c33')
 
-def bridge(d, x=800, y=952, half=41, reach=39):
+def bridge(d):
     """Plank bridge that carries the south road over the brook, painted flat: players walk on it."""
+    left, top, right, bottom = BRIDGE
+    x, y = (left+right) // 2, (top+bottom) // 2
+    half, reach = x-left, y-top
     d.rectangle((x - half - 5, y - reach + 6, x + half + 9, y + reach + 9), fill='#123038')
     for i, top in enumerate(range(y - reach, y + reach, 8)):
         d.rectangle((x - half, top, x + half, top + 7), fill='#3b2314'); d.rectangle((x - half, top, x + half, top + 5), fill=('#a4703c', '#95642f', '#ad7a45')[i * 7 % 3]); d.line((x - half, top, x + half, top), fill='#c9965a')
@@ -173,11 +174,41 @@ def bridge(d, x=800, y=952, half=41, reach=39):
         for post in (y - reach - 12, y - 6, y + reach - 6): d.rectangle((side - 2, post, side + 10, post + 13), fill='#2c190e'); d.rectangle((side, post + 1, side + 8, post + 9), fill='#96602f'); d.line((side, post + 1, side + 8, post + 1), fill='#d3a062')
 bridge(d)
 
-for name, x, y, s, *_ in SCENERY: # contact shadow only: the sun's shadow moves with the clock
+def wall(rect):
+    x, y, right, bottom = rect
+    vertical = bottom-y > right-x
+    length = max(bottom-y, right-x)
+    strip = Image.new('RGB', (length, 110), '#323536')
+    pen = ImageDraw.Draw(strip)
+    def brick(u, v, w, h, color):
+        pen.rectangle((u+1, v+1, u+w-1, v+h-1), fill=color)
+        pen.line((u+1, v+1, u+w-1, v+1), '#c1c0aa', 2)
+        pen.line((u+1, v+h-2, u+w-1, v+h-2), '#4a4d47', 2)
+    for row in range(4):
+        for i in range(-1, length//40+1):
+            brick(40*i+20*(row%2), 36+row*16, 40, 16, ('#777971','#777e7b','#696f70','#87887e','#686e6c')[(i+row*3)%5])
+    for u in range(0, length, 38):
+        brick(u, 18, 38, 18, '#96998b')
+        brick(u, 0, 24, 22, '#787e78')
+        strip.paste(ground.crop((x+u+24, y, x+u+38, y+18)), (u+24, 0))
+    brick(0, 100, length, 10, '#4f5552')
+    for u in range(146, length-60, 216):
+        brick(u, 18, 32, 92, '#545962')
+        brick(u-5, 12, 42, 12, '#999988')
+    if vertical:
+        strip = strip.transpose(Image.ROTATE_90 if x < W//2 else Image.ROTATE_270)
+    ground.paste(strip, (x,y))
+
+for rect in WALLS:
+    wall(rect)
+for name, x, y, s, *_ in SCENERY:
     if name in LOTUS: continue
-    w = sprites[name].width * s * .42; m = Image.new('L', (W, H)); disc(ImageDraw.Draw(m), x, y - 5, w * .8, w * .24)
-    ground.paste(Image.new('RGB', (W, H), '#0c241a'), (0, 0), m.filter(ImageFilter.GaussianBlur(max(3, w * .1))).point(lambda v: int(v * .5)))
-ground.save(OUT / 'ground.jpg', quality=86, optimize=True, progressive=True)
+    w = round(sprites[name].width * s * .42)
+    m = Image.new('L', (2*w, 2*w))
+    disc(ImageDraw.Draw(m), w, w, w * .8, w * .24)
+    ground.paste('#0c241a', (x-w, y-w-5, x+w, y+w-5), m.filter(ImageFilter.GaussianBlur(max(3, w * .1))).point(lambda v: int(v * .5)))
+for x, filename in [(0, 'ground.jpg'), (W//2, 'ground-east.jpg')]:
+    ground.crop((x, 0, x+W//2, H)).save(OUT / filename, quality=86, optimize=True, progressive=True)
 
 if len(sys.argv) > 1: # quick look without starting the game
     for name, x, y, s, *flip in sorted(SCENERY, key=lambda o: o[2]):

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SteeringFinger, WalkTarget, isWalkClick, pageToMap } from '../src/client/walk-target.ts';
+import { walkArea } from '../src/server/map-size.ts';
 
 /** Moves the way update() in main.ts does, until the goal is done. */
 function walk(target: any, from: any, reach = 3.7, maxFrames = 2000) {
@@ -46,6 +47,14 @@ test('a goal outside the walkable box ends at its edge', () => {
 test('a cancelled goal gives no direction any more', () => {
   const t = new WalkTarget(); t.set({ x: 900, y: 300 }); t.cancel();
   assert.equal(t.heading({ x: 300, y: 300 }, 4), undefined);
+});
+
+test('the expanded town accepts clicks on the far bank and eastern forest, then returns to farm bounds', () => {
+  const t = new WalkTarget();
+  for (const spot of [{ x: 1800, y: 2200 }, { x: 3900, y: 1000 }])
+    assert.deepEqual(t.set(spot, walkArea('village')), spot);
+  assert.deepEqual(t.set({ x: 4480, y: 2500 }, walkArea('village')), { x: 4360, y: 2460 });
+  assert.deepEqual(t.set({ x: 1800, y: 2200 }, walkArea('nongtrai:123')), { x: 1560, y: 1060 });
 });
 
 test('a frame without time keeps the goal', () => {

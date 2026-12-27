@@ -166,7 +166,7 @@ test('features', async (t) => {
   });
 
   await t.test('room: realm and gear decide HP, and damage scales with the realm', async () => {
-    const a = await player({ realm: 'Kết Đan', x: 1200, y: 650 });
+    const a = await player({ realm: 'Kết Đan', x: 569, y: 817 });
     const { room, self } = await enter(a.token);
     assert.equal(self().maxHp, 288 + 2 * 80 + 20);
     const mob = () => [...room.state.monsters].find((m) => m.id === 'mob-0');
@@ -204,8 +204,8 @@ test('features', async (t) => {
 
   await t.test('room: PvP rewards one win per real opponent, guests give no honor', async () => {
     const [a, b] = [
-      await player({ realm: 'Không Kiếp', x: 800, y: 620, spirit_stones: 0 }),
-      await player({ x: 800, y: 620 }),
+      await player({ realm: 'Không Kiếp', x: 2200, y: 986, spirit_stones: 0 }),
+      await player({ x: 2200, y: 986 }),
     ];
     const [{ room, self }, other, guest] = [await enter(a.token), await enter(b.token), await enter()];
     room.send('pvp', true); other.room.send('pvp', true);

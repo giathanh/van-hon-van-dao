@@ -139,11 +139,11 @@ export class VillageView {
   }
   /** A loose line of cranes from right to left, as the art looks left. */
   private cranes(now: number) {
-    const y0 = 180 + Math.random() * 420, count = 5;
+    const y0 = 540 + Math.random() * 720, count = 5;
     for (let i = 0; i < count; i++) {
       const side = i % 2 ? 1 : -1, rank = Math.ceil(i / 2), img = this.scene.lazyImg(0, 0, CRANES[0]).setScale(0.44 - rank * 0.03), beat = 150 + i * 9;
       for (const c of CRANES) this.scene.lazyImg(-900, -900, c).destroy(); // ask for every frame before the flock is in view
-      this.fly([img], now, 21_000, 150, t => ({ x: 1720 + rank * 95 - t * 2100, y: y0 + side * rank * 46 - t * 170 + Math.sin(now / 900 + t * 9 + i) * 10 }), at => {
+      this.fly([img], now, 44_000, 150, t => ({ x: 4520 + rank * 95 - t * 4900, y: y0 + side * rank * 46 - t * 170 + Math.sin(now / 900 + t * 9 + i) * 10 }), at => {
         const glide = Math.floor(at / 2400 + i * 0.37) % 3 === 0, key = CRANES[glide ? 0 : Math.floor(at / beat + i) % CRANES.length];
         if (this.scene.textures.exists(key) && img.texture.key !== key) img.setTexture(key);
         img.setOrigin(0.5, 0.5);
@@ -152,14 +152,14 @@ export class VillageView {
   }
   /** A disciple of the sect on patrol: seen from the side, feet on the blade, the point of the sword leading. */
   private rider(now: number) {
-    const way = Math.random() < 0.5 ? 1 : -1, y0 = 200 + Math.random() * 500, art = `${Math.random() < 0.5 ? 'char' : 'charf'}-${way > 0 ? 'right' : 'left'}-1`;
+    const way = Math.random() < 0.5 ? 1 : -1, y0 = 510 + Math.random() * 770, art = `${Math.random() < 0.5 ? 'char' : 'charf'}-${way > 0 ? 'right' : 'left'}-1`;
     // The art points up and to the left (150 degrees); the shift puts the middle of the blade, not the hilt, under the feet.
     const sword = this.scene.lazyImg(-way * 11, -9, 'fx-sword').setScale(0.46).setFlipX(way > 0).setAngle(way * 30);
     const body = this.scene.lazyImg(0, -36, art).setScale(0.3);
     const wake = this.scene.add.graphics(); // thin streaks of sword light that taper off behind the hilt
     for (const [y, near, far, wide, alpha] of [[2, 40, 150, 5, 0.5], [-5, 48, 104, 3, 0.4], [9, 44, 118, 3, 0.35]]) wake.fillStyle(0xa8e6ff, alpha).fillTriangle(-way * near, y - wide / 2, -way * near, y + wide / 2, -way * far, y);
-    this.fly([wake, sword, body], now, 13_000, 130, t => ({ x: 800 + way * (t * 2 - 1) * 1000, y: y0 + Math.sin(t * 5) * 46 }), (at, box, t) => {
-      box.setRotation(way * Math.atan(Math.cos(t * 5) * 0.115)); // nose along the path: its slope is 46 * 5 over 2000 px
+    this.fly([wake, sword, body], now, 28_000, 130, t => ({ x: 2200 + way * (t * 2 - 1) * 2400, y: y0 + Math.sin(t * 5) * 46 }), (at, box, t) => {
+      box.setRotation(way * Math.atan(Math.cos(t * 5) * 0.048)); // nose along the path: its slope is 46 * 5 over 4800 px
       this.scene.animator.play(body, art, 'idle', at, way);
     });
   }

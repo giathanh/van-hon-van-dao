@@ -11,8 +11,8 @@ after(close);
 // One parent test: --test-force-exit ends the process as soon as no known test is left.
 test('WorldRoom', async (t) => {
 const check = (name: any, fn: any) => t.test(name, fn);
-// --- tạo nhân vật, đặt cạnh mob-0 (Linh Thỏ lv1 hp55 ở village 1250,650) --
-const { name: NAME, token } = await player({ x: 1200, y: 650 }); // cách mob-0 50px, trong tầm skill 190
+// --- tạo nhân vật, đặt cạnh mob-0 (Linh Thỏ lv1 hp55 ở village 619,817) --
+const { name: NAME, token } = await player({ x: 569, y: 817 }); // cách mob-0 50px, trong tầm skill 190
 
 const { Client } = await import('@colyseus/sdk');
 const client = new Client(ws);
@@ -34,8 +34,8 @@ await waitFor(() => me() && room.state.monsters.length > 0, 'state sync sau join
 await check('join: tải nhân vật từ DB (tên/map/tọa độ/layer/Linh Thạch)', async () => {
   assert.equal(me().name, NAME);
   assert.equal(me().map, 'village');
-  assert.equal(Math.round(me().x), 1200);
-  assert.equal(Math.round(me().y), 650);
+  assert.equal(Math.round(me().x), 569);
+  assert.equal(Math.round(me().y), 817);
   assert.equal(me().layer, 1);
   assert.equal(Number(me().spiritStones), 50);
   assert.ok(mob('mob-0')?.alive, 'mob-0 phải sống lúc đầu');
@@ -127,18 +127,18 @@ await check('bonus bị kẹp trần 120 dù state DB cực đoan: syncState bon
 // --- move rate-limit: teleport bị chặn, burst bị giới hạn tốc độ ---------
 await check('move rate-limit: teleport 360px bị chặn, burst 20 move không vượt tốc độ cho phép', async () => {
   const x0 = me().x;
-  room.send('move', { x: 1560, y: 650 }); // move đầu tiên: lastMove chưa có -> bước 0
+  room.send('move', { x: 929, y: 817 }); // move đầu tiên: lastMove chưa có -> bước 0
   await sleep(350);
   assert.ok(Math.abs(me().x - x0) <= 1, `teleport đầu tiên đã dời ${me().x - x0}px, kỳ vọng ~0`);
   const t0 = Date.now();
-  for (let i = 0; i < 20; i++) { room.send('move', { x: 1560, y: 650 }); await sleep(5); }
+  for (let i = 0; i < 20; i++) { room.send('move', { x: 929, y: 817 }); await sleep(5); }
   await sleep(400);
   const elapsed = Date.now() - t0;
   const moved = me().x - x0;
   // server: mỗi move tối đa min(40, dt*0.24) px -> tổng <= 0.24*elapsed (+slack xử lý)
   assert.ok(moved < 300, `burst dời ${moved.toFixed(1)}px trong ${elapsed}ms, gần trọn quãng teleport 360px`);
   assert.ok(moved <= 0.24 * elapsed + 45, `burst dời ${moved.toFixed(1)}px/${elapsed}ms vượt trần 240px/giây`);
-  assert.ok(me().x < 1560, 'không được tới đích teleport');
+  assert.ok(me().x < 929, 'không được tới đích teleport');
   console.log(`      (burst 20 move/${elapsed}ms chỉ dời ${moved.toFixed(1)}px, x=${me().x.toFixed(1)})`);
 });
 
@@ -159,7 +159,7 @@ listener.onMessage('vfx', () => {});
 await waitFor(() => listener.state?.players?.size >= 2, 'listener thấy 2 người chơi');
 
 // --- không có mục tiêu: không trừ MP, không vào cooldown -------------------
-// Listener là khách ở spawn village (800,620), quái village gần nhất cách >400px.
+// Listener là khách ở spawn village (2200,986), quái village gần nhất cách >400px.
 await check('skill q không mục tiêu: MP giữ nguyên 80 và gửi lại ngay vẫn được (không dính CD)', async () => {
   const listenerMe = () => listener.state.players.get(listener.sessionId);
   assert.equal(Math.round(listenerMe().mp), 80, `MP ban đầu ${listenerMe().mp}`);
@@ -213,7 +213,7 @@ await check('kills tăng và lưu DB: state.stats.kills=2, Linh Thạch/tu vi/t�
   assert.equal(saved.state?.stats?.kills, 2, `kills trong DB = ${saved.state?.stats?.kills}, kỳ vọng 2`);
   assert.ok(Number(saved.spirit_stones) >= 66, `Linh Thạch DB ${saved.spirit_stones}, kỳ vọng >=66 (50+8+8)`);
   assert.ok(Number(saved.cultivation) >= 70, `tu vi DB ${saved.cultivation}, kỳ vọng >=70 (35+35)`);
-  assert.ok(Number(saved.x) >= 1230, `x DB ${saved.x}, kỳ vọng >=1230 (vị trí sau move, không phải spawn 800)`);
+  assert.ok(Number(saved.x) >= 599, `x DB ${saved.x}, kỳ vọng >=599 (vị trí sau move, không phải spawn 2200)`);
   console.log(`      (DB: kills=${saved.state.stats.kills} stones=${saved.spirit_stones} cultivation=${saved.cultivation} x=${saved.x})`);
 });
 

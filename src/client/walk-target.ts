@@ -5,7 +5,7 @@ export type Point = { x: number; y: number };
 export const WALK_AREA = { left: 40, right: 1560, top: 40, bottom: 1060 };
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-export const clampToWalk = ({ x, y }: Point): Point => ({ x: clamp(x, WALK_AREA.left, WALK_AREA.right), y: clamp(y, WALK_AREA.top, WALK_AREA.bottom) });
+export const clampToWalk = ({ x, y }: Point, area = WALK_AREA): Point => ({ x: clamp(x, area.left, area.right), y: clamp(y, area.top, area.bottom) });
 
 type Press = Pick<PointerEvent, 'button' | 'ctrlKey'>;
 /** A finger, a pen or the left mouse button. Ctrl+click opens the context menu on macOS. */
@@ -49,7 +49,7 @@ export class WalkTarget {
   goal?: Point;
 
   /** A new goal replaces the old one. Outside the walkable box it moves to the edge, so it can always be reached. */
-  set(to: Point) { return (this.goal = clampToWalk(to)); }
+  set(to: Point, area = WALK_AREA) { return (this.goal = clampToWalk(to, area)); }
   cancel() { this.goal = undefined; }
 
   /**

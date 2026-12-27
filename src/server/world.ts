@@ -56,8 +56,8 @@ export const PORTALS = [
  {
   "id": "p-village-sect",
   "map": "village",
-  "x": 800,
-  "y": 150,
+  "x": 2200,
+  "y": 110,
   "to": "sect",
   "tx": 800,
   "ty": 900,
@@ -69,8 +69,8 @@ export const PORTALS = [
   "x": 800,
   "y": 980,
   "to": "village",
-  "tx": 800,
-  "ty": 240,
+  "tx": 2200,
+  "ty": 320,
   "label": "Sương Khẩu"
  },
  {
@@ -256,8 +256,8 @@ export const PORTALS = [
  {
   "id": "p-village-farm",
   "map": "village",
-  "x": 420,
-  "y": 810,
+  "x": 1820,
+  "y": 2190,
   "to": "nongtrai",
   "tx": 1360,
   "ty": 650,
@@ -269,8 +269,8 @@ export const PORTALS = [
   "x": 1490,
   "y": 650,
   "to": "village",
-  "tx": 515,
-  "ty": 800,
+  "tx": 2040,
+  "ty": 2190,
   "label": "Sương Khẩu"
  }
 ];
@@ -290,8 +290,8 @@ export const NPCS = [
   "name": "Ôn Dư",
   "role": "Y sư Thanh Hà Dược Cốc",
   "map": "village",
-  "x": 525,
-  "y": 800,
+  "x": 1407,
+  "y": 486,
   "color": "#bfe7c8",
   "dialogue": "Thuốc này cứu được người, ta không hỏi người đó thuộc phe nào. Linh thảo quanh ruộng đang vào mùa, ta hái một ít rồi lại đi."
  },
@@ -300,8 +300,8 @@ export const NPCS = [
   "name": "Tàn Niệm",
   "role": "Hồn trong Cổ Hoàn",
   "map": "village",
-  "x": 1330,
-  "y": 290,
+  "x": 2840,
+  "y": 473,
   "color": "#bfe7df",
   "dialogue": "Ngươi đến rồi. Ta gọi tên ngươi suốt đêm qua, dù ta và ngươi chưa từng gặp nhau."
  },
@@ -310,20 +310,20 @@ export const NPCS = [
   "name": "Trưởng Thôn",
   "role": "Sương Khẩu",
   "map": "village",
-  "x": 712,
-  "y": 585,
+  "x": 1915,
+  "y": 484,
   "color": "#d8b078",
-  "dialogue": "Đêm qua hồn thú tràn xuống, đúng lúc miếu cổ sau thôn phát sáng. Bầy thỏ còn quanh bìa rừng phía đông, ngươi đuổi bớt giúp bà con."
+  "dialogue": "Đêm qua hồn thú tràn xuống, đúng lúc miếu cổ sau thôn phát sáng. Bầy thỏ còn quanh bìa rừng ngoài cổng Tây, ngươi đuổi bớt giúp bà con."
  },
  {
   "id": "npc-thuong",
   "name": "Âu Dã Bình",
   "role": "Trưởng lão Thiên Công Lô Phủ",
   "map": "village",
-  "x": 470,
-  "y": 580,
+  "x": 1423,
+  "y": 1373,
   "color": "#f2d38a",
-  "dialogue": "Dựng lại cả một ngôi làng, thứ thiếu nhất là đinh chứ không phải thần binh. Ra bìa rừng thì tập với bầy thỏ trước, hồ ly khó đối phó hơn."
+  "dialogue": "Dựng lại cả một ngôi làng, thứ thiếu nhất là đinh chứ không phải thần binh. Tập với bầy thỏ ngoài cổng Tây trước, hồ ly ngoài cổng Đông khó đối phó hơn."
  },
  {
   "id": "npc-tudo",
@@ -526,49 +526,19 @@ export const NPCS = [
   "dialogue": "Đi săn thì phải nghe trước khi nhìn. Dưới kia có tiếng gì đó, ngươi nghe thấy không?"
  }
 ];
+const rabbit = { name: 'Linh Thỏ', level: 1, hp: 55, color: '#e8e2d4' };
+const fox = { name: 'Linh Hồ', level: 2, hp: 85, color: '#e59a5a' };
+function villageMob(id: string, kind: typeof rabbit, x: number, y: number) {
+  return { id, map: 'village', ...kind, maxHp: kind.hp, x, y, alive: true, respawnAt: 0, boss: false };
+}
+
 export const MONSTERS = [
- {
-  "id": "mob-0",
-  "map": "village",
-  "name": "Linh Thỏ",
-  "level": 1,
-  "hp": 55,
-  "maxHp": 55,
-  "color": "#e8e2d4",
-  "x": 1250,
-  "y": 650,
-  "alive": true,
-  "respawnAt": 0,
-  "boss": false
- },
- {
-  "id": "mob-1",
-  "map": "village",
-  "name": "Linh Thỏ",
-  "level": 1,
-  "hp": 55,
-  "maxHp": 55,
-  "color": "#e8e2d4",
-  "x": 1330,
-  "y": 720,
-  "alive": true,
-  "respawnAt": 0,
-  "boss": false
- },
- {
-  "id": "mob-2",
-  "map": "village",
-  "name": "Linh Hồ",
-  "level": 2,
-  "hp": 85,
-  "maxHp": 85,
-  "color": "#e59a5a",
-  "x": 1400,
-  "y": 650,
-  "alive": true,
-  "respawnAt": 0,
-  "boss": false
- },
+ // The first three keep their original IDs. The two clearings are outside the west and east gates.
+ villageMob('mob-0', rabbit, 619, 817), villageMob('mob-1', rabbit, 420, 1165), villageMob('mob-2', fox, 3940, 947),
+ villageMob('mob-32', rabbit, 396, 778), villageMob('mob-33', rabbit, 230, 970), villageMob('mob-34', rabbit, 385, 921),
+ villageMob('mob-35', rabbit, 623, 1103), villageMob('mob-36', rabbit, 279, 1286), villageMob('mob-37', rabbit, 536, 1238),
+ villageMob('mob-38', fox, 3758, 850), villageMob('mob-39', fox, 4050, 821), villageMob('mob-40', fox, 4142, 1049),
+ villageMob('mob-41', fox, 3810, 1164), villageMob('mob-42', fox, 4058, 1286),
  {
   "id": "mob-3",
   "map": "sect",

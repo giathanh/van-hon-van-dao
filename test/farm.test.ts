@@ -218,7 +218,7 @@ test('farm', async (t) => {
   });
 
   await t.test('room: the edge of the field is enough to leave for the farm, the path beside it is not', async () => {
-    const on = await enter((await player({ map: 'village', x: 250, y: 740 })).token), beside = await enter((await player({ map: 'village', x: 515, y: 800 })).token);
+    const on = await enter((await player({ map: 'village', x: 1575, y: 2110 })).token), beside = await enter((await player({ map: 'village', x: 2040, y: 2190 })).token);
     try {
       on.room.send('travel'); beside.room.send('travel');
       await waitFor(() => on.self().map.startsWith('nongtrai:'), 'on the farm');

@@ -94,14 +94,14 @@ test('review round 2', async (t) => {
 
   await t.test('system bonuses: active beast, title, guild level and party boost stats and rewards', async () => {
     const a = await player({
-      realm: 'Kết Đan', x: 1250, y: 650, spirit_stones: 1000, cultivation: 0,
+      realm: 'Kết Đan', x: 619, y: 817, spirit_stones: 1000, cultivation: 0,
     }, {
       title: 'Chiến Thần',
       beasts: [{ name: 'Văn Thú', stage: 'Trưởng thành', level: 3, intimacy: 100 }],
       activeBeast: 'Văn Thú',
       equipment: { weapon: { name: 'Thanh Phong Kiếm', grade: 'Phàm Khí', plus: 0, atk: 5 } },
     });
-    const b = await player({ map: 'village', x: 800, y: 620 });
+    const b = await player({ map: 'village', x: 2200, y: 986 });
     const { data: { guild } } = await a.post('/api/social/guild/create', { name: 'Bang Bonus' });
     await pool.query('update guilds set level=3 where id=$1', [guild.id]); // +10%
     const { data: { party } } = await a.post('/api/social/party/create');
@@ -180,4 +180,24 @@ test('review round 2', async (t) => {
     assert.deepEqual(others, [], 'nobody else hears the answers');
     await one.room.leave(); await two.room.leave();
   });
+});
+
+test('village layout migration relocates only legacy villagers and only once', async () => {
+  const { ensureSchema } = await import('../dist-server/db.js');
+  const { VILLAGE_SPAWN } = await import('../dist-server/map-size.js');
+  const local = await player({ x: 325, y: 445 });
+  const away = await player({ map: 'sect', x: 723, y: 504 });
+  const position = async (account: any) => {
+    const { x, y } = await account.me();
+    return { x, y };
+  };
+  await pool.query('alter table characters alter column x set default 800, alter column y set default 620');
+  await ensureSchema(1);
+  assert.deepEqual(await position(local), VILLAGE_SPAWN);
+  assert.deepEqual(await position(away), { x: 723, y: 504 });
+  const newcomer = await player();
+  assert.deepEqual(await position(newcomer), VILLAGE_SPAWN);
+  await pool.query('update characters set x=530, y=910 where name=$1', [local.name]);
+  await ensureSchema(1);
+  assert.deepEqual(await position(local), { x: 530, y: 910 });
 });

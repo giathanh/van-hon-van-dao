@@ -5,10 +5,12 @@
 import Phaser from 'phaser';
 import { seasonAt } from '../server/rules';
 import { hourAt } from '../server/world-clock';
+import { mapSize } from '../server/map-size';
+import { HOUSES } from '../server/village-life';
 import type { Ambient } from './motion';
 import { daylight, lampsOf, shearAsRotations, type Daylight } from './daylight';
 
-const MAP_W = 1600, MAP_H = 1100, SHADOW_SCALE = 3, LIGHT_SCALE = 2;
+const VILLAGE = mapSize('village');
 const SHADOW_DEPTH = -1.5, LIGHT_DEPTH = 8, GLOW_DEPTH = 8.1; // names are at 8.5
 const SHADOWS = 'light/shadows', LIGHT = 'light/map', GLOW = 'light/glow';
 const css = (c: number, a = 1) => `rgba(${c >> 16 & 255},${c >> 8 & 255},${c & 255},${a})`;
@@ -24,7 +26,7 @@ export class WorldLighting {
   private lamps: Lit[] = [];
   private glows: Img[] = [];
   private nightOnly: { o: Phaser.GameObjects.Components.AlphaSingle & Phaser.GameObjects.GameObject; alpha: number }[] = [];
-  private shadowImg!: Img; private aura!: Img;
+  private shadowImg!: Img; private lightImg!: Img; private aura!: Img;
   private actors = new Map<object, { box: Phaser.GameObjects.Container; img: Img }>();
   private drawn = '';
   /** What the weather does to the light of the map. */
@@ -32,28 +34,35 @@ export class WorldLighting {
   /** Houses with somebody home. Undefined: every lamp of the map burns at night. */
   awake?: Set<string>;
   constructor(private scene: Host) {}
-  private burns(o: Img) { const key = o.texture.key.replace(/^village\/|~hd$/g, ''); return !this.awake || !key.startsWith('building') || this.awake.has(key); }
+  private burns(o: Img) { const key = o.texture.key.replace(/^village\/|~hd$/g, ''); return !this.awake || !Object.hasOwn(HOUSES, key) || this.awake.has(key); }
 
   /** Runs again after a logout, which empties the scene but keeps its textures. */
   create() {
     const { scene } = this, { textures } = scene;
     this.actors.clear(); this.lamps = []; this.glows = []; this.nightOnly = []; this.drawn = '';
     if (!textures.exists(GLOW)) this.makeTextures();
-    this.shadowImg = scene.add.image(0, 0, SHADOWS).setOrigin(0).setScale(SHADOW_SCALE).setDepth(SHADOW_DEPTH);
-    scene.add.image(0, 0, LIGHT).setOrigin(0).setScale(LIGHT_SCALE).setDepth(LIGHT_DEPTH).setBlendMode(Phaser.BlendModes.MULTIPLY);
+    this.shadowImg = scene.add.image(0, 0, SHADOWS).setOrigin(0).setDepth(SHADOW_DEPTH);
+    this.lightImg = scene.add.image(0, 0, LIGHT).setOrigin(0).setDepth(LIGHT_DEPTH).setBlendMode(Phaser.BlendModes.MULTIPLY);
     this.aura = this.glow(0, 0, 230, 0x9fb8ff).setDepth(GLOW_DEPTH); // keeps our own character readable at night
-    this.tick(Date.now());
   }
   private makeTextures() {
     const { textures } = this.scene;
-    textures.createCanvas(SHADOWS, Math.ceil(MAP_W / SHADOW_SCALE), Math.ceil(MAP_H / SHADOW_SCALE));
-    textures.createCanvas(LIGHT, MAP_W / LIGHT_SCALE, MAP_H / LIGHT_SCALE);
+    textures.createCanvas(SHADOWS, 1, 1);
+    textures.createCanvas(LIGHT, 1, 1);
     const glow = textures.createCanvas(GLOW, 128, 128)!, ctx = glow.context, g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128); glow.refresh();
   }
   /** After a map was drawn. Its objects are destroyed together with the map, so nothing is cleaned up here. */
-  enter(ms: number, pond?: Pond) {
+  enter(map: string, ms: number, pond?: Pond) {
+    const { width, height } = mapSize(map);
+    // Downsample the large town so both layers stay smaller than the viewport.
+    const fit = (image: Img, scale: number) => {
+      (image.texture as Phaser.Textures.CanvasTexture).setSize(Math.ceil(width / scale), Math.ceil(height / scale));
+      image.setSizeToFrame().setScale(scale);
+    };
+    fit(this.shadowImg, map === 'village' ? 4 : 3);
+    fit(this.lightImg, map === 'village' ? 4 : 2);
     this.glows = []; this.nightOnly = []; this.drawn = '';
     if (pond) this.shine(pond);
     this.tick(ms);
@@ -96,7 +105,7 @@ export class WorldLighting {
     return src instanceof HTMLImageElement || src instanceof HTMLCanvasElement ? src : undefined;
   }
   private drawShadows(still: Img[]) {
-    const tex = this.scene.textures.get(SHADOWS) as Phaser.Textures.CanvasTexture, ctx = tex.context, k = 1 / SHADOW_SCALE;
+    const tex = this.shadowImg.texture as Phaser.Textures.CanvasTexture, ctx = tex.context, k = 1 / this.shadowImg.scaleX;
     const { x, y, alpha } = this.now.shadow;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, tex.width, tex.height);
     for (const o of still) {
@@ -121,7 +130,7 @@ export class WorldLighting {
     this.glows.forEach((g, i) => { const l = this.lamps[i]; g.setPosition(l.x, l.y).setTint(l.colour).setAlpha(l.on ? 0.5 * this.now.lamp : 0); });
   }
   private drawLight(still: Img[]) {
-    const tex = this.scene.textures.get(LIGHT) as Phaser.Textures.CanvasTexture, ctx = tex.context, k = 1 / LIGHT_SCALE;
+    const tex = this.lightImg.texture as Phaser.Textures.CanvasTexture, ctx = tex.context, k = 1 / this.lightImg.scaleX;
     const { lamp } = this.now, [r, g, b] = this.now.ambient.map((c, i) => Math.round(c * this.tint[i]));
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(0, 0, tex.width, tex.height);
@@ -168,7 +177,7 @@ export class WorldLighting {
       scene.ambient.add({ targets: streak, x: streak.x + 12, scaleX: streak.scaleX * 0.35, duration: 1300 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     }
     for (let i = 0; i < 34; i++) {
-      const fly = this.glow(rnd(130, 1470), rnd(230, 1010), 15, 0xffe35a).setDepth(GLOW_DEPTH);
+      const fly = this.glow(rnd(130, VILLAGE.width - 130), rnd(230, VILLAGE.height - 90), 15, 0xffe35a).setDepth(GLOW_DEPTH);
       add(fly, 1);
       scene.ambient.add({ targets: fly, x: fly.x + rnd(-70, 70), y: fly.y + rnd(-50, 30), scale: fly.scale * 0.25, duration: rnd(1800, 3600), yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: rnd(0, 1500) });
     }

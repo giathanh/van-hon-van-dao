@@ -1,5 +1,5 @@
-// Who is where in Sơn Thôn at any moment: a pure function of the world clock. The server uses it to place the people players can
-// talk to, the client to walk them smoothly and to add the nameless villagers. All coordinates are feet on the map (1600x1100).
+// Who is where in Sương Khẩu at any moment: a pure function of the world clock. The server uses it to place the people players can
+// talk to, the client to walk them smoothly and to add the nameless villagers. All coordinates are feet on the map (4400x2500).
 import { HOUR_MS, hourAt, midnightOf } from './world-clock.js';
 
 /** A figure is drawn 42 px above its feet; Npc.x/y in the room is that middle point. */
@@ -9,25 +9,37 @@ type P = readonly [x: number, y: number];
 
 /** Crossings and doorsteps. People walk along these, not through houses. */
 export const PLACES = {
-  nhaDanSu: [522, 354], nhaTruongThon: [700, 314], tapHoa: [906, 340], nhaTro: [1218, 512], loRen: [470, 622],
-  ngaTay: [610, 356], ngaBac: [800, 368], dauQuang: [800, 520], quangTruong: [770, 640], bangGo: [712, 627], gieng: [655, 600],
-  ngaRen: [530, 652], congTay: [240, 652], doRuong: [600, 745], bienRuong: [510, 812], ruongTren: [240, 812], ruongGiua: [300, 852], ruongDuoi: [318, 905],
-  dongQuang: [940, 640], choTrai: [950, 728], choPhai: [1080, 722], choGiua: [1015, 742], banDa: [1165, 612], gocDa: [905, 560],
-  duongMieu: [1290, 500], mieu: [1340, 350], namQuang: [800, 800], cau: [800, 950], bo: [1085, 800], boAo: [1118, 812],
+  // North street and shrine
+  nhaDanSu: [1407, 528], gieng: [1485, 567], ngaTay: [1530, 586], nhaTruongThon: [1915, 526], ngoNha: [1915, 586],
+  ngaBac: [2200, 586], duongMieu: [2886, 586], mieu: [2720, 527],
+  // Market street, inn and main square
+  congTay: [1145, 1028], choTrai: [1370, 1028], sapTrai: [1460, 984], choGiua: [1615, 1028], tapHoa: [1654, 872],
+  quayThuoc: [1525, 1070], sapPhai: [1730, 991], choPhai: [1855, 1028], bangGo: [2080, 1035], dauQuang: [2200, 870], quangTruong: [2200, 1028],
+  dongQuang: [2410, 1028], nhaTro: [2410, 952], banDa: [2605, 980], ngoDong: [2886, 1028],
+  // Workshops and southern avenue
+  loRen: [1423, 1415], phoRen: [1423, 1464], ngaRen: [1855, 1464], namQuang: [2200, 1464],
+  ngoDa: [2792, 1464], gocDa: [2792, 1334], banTra: [2700, 1390],
+  // The bridge is the only way to the southern bank
+  congNam: [2200, 1760], bo: [2270, 1760], boAo: [2355, 1760], cau: [2200, 1940], doRuong: [2200, 2230],
+  bienRuong: [2020, 2230], ruongTren: [1620, 2180], ruongGiua: [1700, 2265], ruongDuoi: [1930, 2290],
 } satisfies Record<string, P>;
 export type Place = keyof typeof PLACES;
-const ROADS: [Place, Place][] = [
-  ['nhaDanSu', 'ngaTay'], ['nhaTruongThon', 'ngaTay'], ['ngaTay', 'ngaBac'], ['tapHoa', 'ngaBac'], ['ngaBac', 'dauQuang'], ['dauQuang', 'quangTruong'], ['dauQuang', 'gocDa'], ['gocDa', 'dongQuang'],
-  ['quangTruong', 'bangGo'], ['bangGo', 'gieng'], ['bangGo', 'ngaRen'], ['bangGo', 'doRuong'], ['ngaRen', 'loRen'], ['ngaRen', 'congTay'], ['doRuong', 'bienRuong'], ['bienRuong', 'ruongTren'], ['bienRuong', 'ruongDuoi'],
-  ['ruongTren', 'ruongGiua'], ['ruongDuoi', 'ruongGiua'], ['quangTruong', 'dongQuang'], ['dongQuang', 'choTrai'], ['choTrai', 'choGiua'], ['choGiua', 'choPhai'], ['choPhai', 'bo'], ['bo', 'boAo'],
-  ['dongQuang', 'banDa'], ['banDa', 'nhaTro'], ['banDa', 'duongMieu'], ['duongMieu', 'mieu'], ['quangTruong', 'namQuang'], ['namQuang', 'cau'],
+const STREETS: Place[][] = [
+  ['nhaDanSu', 'gieng', 'ngaTay', 'ngoNha', 'ngaBac', 'duongMieu', 'mieu'], ['ngoNha', 'nhaTruongThon'],
+  ['congTay', 'choTrai', 'choGiua', 'choPhai', 'bangGo', 'quangTruong', 'dongQuang', 'ngoDong'],
+  ['choTrai', 'sapTrai', 'choGiua', 'sapPhai', 'choPhai'], ['choGiua', 'tapHoa'], ['choGiua', 'quayThuoc'],
+  ['nhaTro', 'dongQuang', 'banDa'], ['duongMieu', 'ngoDong'],
+  ['loRen', 'phoRen', 'ngaRen', 'namQuang', 'ngoDa', 'gocDa'], ['choPhai', 'ngaRen'], ['ngoDa', 'banTra'],
+  ['ngaBac', 'dauQuang', 'quangTruong', 'namQuang', 'congNam', 'cau', 'doRuong'],
+  ['congNam', 'bo', 'boAo'], ['doRuong', 'bienRuong', 'ruongDuoi', 'ruongGiua', 'ruongTren'],
 ];
+const ROADS = STREETS.flatMap(street => street.slice(1).map((to, i) => [street[i], to] as const));
 
 /** Houses with a lamp, by their art in village.json. */
 export type House = 'building3-13' | 'building3-1' | 'building3-9' | 'building3-2' | 'building3-8';
 export const HOUSES: Record<House, { door: Place; chimney: P }> = {
-  'building3-13': { door: 'nhaDanSu', chimney: [427, 218] }, 'building3-1': { door: 'nhaTruongThon', chimney: [615, 124] }, 'building3-9': { door: 'tapHoa', chimney: [1002, 170] },
-  'building3-2': { door: 'nhaTro', chimney: [1262, 362] }, 'building3-8': { door: 'loRen', chimney: [463, 402] },
+  'building3-13': { door: 'nhaDanSu', chimney: [1308, 334] }, 'building3-1': { door: 'nhaTruongThon', chimney: [1828, 267] }, 'building3-9': { door: 'tapHoa', chimney: [1575, 675] },
+  'building3-2': { door: 'nhaTro', chimney: [2528, 753] }, 'building3-8': { door: 'loRen', chimney: [1424, 1151] },
 };
 
 /** From `hour` on: strolls between `at`, or stays. `home` is on the doorstep, `in` is indoors and out of sight. */
@@ -47,25 +59,25 @@ export const NEIGHBOURS: Person[] = [
 /** Nameless villagers: seen, not spoken to. */
 export const VILLAGERS: Person[] = [
   { id: 'nong-phu', art: 'npc-villager2-0', house: 'building3-9', day: [
-    stop(5.25, 'work', 'ruongTren', 'ruongGiua'), stop(11.25, 'rest', 'gieng'), stop(13.25, 'work', 'ruongGiua', 'ruongDuoi', 'ruongTren'), stop(17.75, 'in', 'tapHoa')] },
+    stop(5.25, 'work', 'ruongTren', 'ruongGiua'), stop(11.25, 'rest', 'ngaTay'), stop(13.25, 'work', 'ruongGiua', 'ruongDuoi', 'ruongTren'), stop(17.75, 'in', 'tapHoa')] },
   { id: 'ngu-ong', art: 'npc-villager2-1', house: 'building3-2', day: [
-    stop(5, 'work', 'boAo'), stop(10, 'market', 'choPhai'), stop(11.5, 'rest', 'banDa'), stop(14.5, 'work', 'boAo'), stop(18.25, 'in', 'nhaTro')] },
+    stop(5, 'work', 'boAo'), stop(10, 'market', 'choTrai'), stop(11.5, 'rest', 'banTra'), stop(14.5, 'work', 'bo'), stop(18.25, 'in', 'nhaTro')] },
   { id: 'co-ban-hoa', art: 'npc-villager2-3', house: 'building3-13', day: [
-    stop(6, 'market', 'choTrai', 'dongQuang', 'choGiua'), stop(10.5, 'in', 'nhaDanSu'), stop(15.5, 'market', 'choGiua', 'dongQuang'), stop(18.75, 'in', 'nhaDanSu')] },
+    stop(6, 'market', 'sapTrai', 'sapPhai'), stop(10.5, 'in', 'nhaDanSu'), stop(15.5, 'market', 'choGiua', 'sapPhai'), stop(18.75, 'in', 'nhaDanSu')] },
   { id: 'chu-quan', art: 'npc-villager2-4', house: 'building3-2', day: [
-    stop(6.25, 'work', 'nhaTro'), stop(8, 'market', 'choPhai', 'banDa'), stop(9.5, 'work', 'nhaTro', 'banDa'), stop(20, 'in', 'nhaTro')] },
+    stop(6.25, 'work', 'nhaTro'), stop(8, 'market', 'choPhai', 'dongQuang'), stop(9.5, 'work', 'nhaTro', 'dongQuang'), stop(20, 'in', 'nhaTro')] },
   { id: 'tho-may', art: 'npc-villager2-6', house: 'building3-9', day: [
-    stop(6.5, 'market', 'choGiua', 'choTrai'), stop(9, 'work', 'tapHoa'), stop(12, 'in', 'tapHoa'), stop(16.25, 'market', 'choTrai', 'choPhai'), stop(18.5, 'in', 'tapHoa')] },
+    stop(6.5, 'market', 'choGiua', 'tapHoa'), stop(9, 'work', 'tapHoa'), stop(12, 'in', 'tapHoa'), stop(16.25, 'market', 'sapTrai', 'tapHoa'), stop(18.5, 'in', 'tapHoa')] },
   { id: 'tho-san', art: 'npc-villager2-8', house: 'building3-8', day: [
-    stop(5.5, 'work', 'congTay', 'ngaRen'), stop(8, 'market', 'dongQuang', 'choTrai'), stop(10, 'work', 'cau', 'namQuang'), stop(16.5, 'market', 'choPhai', 'dongQuang'), stop(18, 'in', 'loRen')] },
+    stop(5.5, 'work', 'congTay', 'ngaRen'), stop(8, 'market', 'congTay', 'choTrai'), stop(10, 'work', 'cau', 'namQuang'), stop(16.5, 'market', 'congTay', 'ngaRen'), stop(18, 'in', 'loRen')] },
   { id: 'cu-gia', art: 'npc-villager2-10', house: 'building3-1', day: [
-    stop(6.75, 'rest', 'banDa'), stop(10.5, 'rest', 'gocDa'), stop(16, 'market', 'dongQuang', 'gocDa'), stop(18, 'in', 'nhaTruongThon')] },
+    stop(6.75, 'rest', 'banDa'), stop(10.5, 'rest', 'ngoDa'), stop(16, 'market', 'banDa', 'ngoDong'), stop(18, 'in', 'nhaTruongThon')] },
   { id: 'be-gai', art: 'npc-villager2-11', house: 'building3-1', day: [
-    stop(7, 'rest', 'namQuang', 'quangTruong', 'cau'), stop(11.5, 'in', 'nhaTruongThon'), stop(14.5, 'rest', 'quangTruong', 'namQuang', 'dauQuang'), stop(18, 'in', 'nhaTruongThon')] },
+    stop(7, 'rest', 'ngaBac', 'dauQuang'), stop(11.5, 'in', 'nhaTruongThon'), stop(14.5, 'rest', 'quangTruong', 'dauQuang'), stop(18, 'in', 'nhaTruongThon')] },
   { id: 'lang-y', art: 'npc-villager2-13', house: 'building3-13', day: [
-    stop(7, 'market', 'choPhai', 'choGiua'), stop(9, 'work', 'mieu', 'duongMieu'), stop(12, 'in', 'nhaDanSu'), stop(16, 'market', 'choGiua', 'choPhai'), stop(18.25, 'in', 'nhaDanSu')] },
+    stop(7, 'market', 'quayThuoc'), stop(9, 'work', 'mieu', 'duongMieu'), stop(12, 'in', 'nhaDanSu'), stop(16, 'market', 'quayThuoc'), stop(18.25, 'in', 'nhaDanSu')] },
   { id: 'linh-tuan', art: 'npc-villager2-12', house: 'building3-8', day: [ // sleeps by day, walks the rounds at night
-    stop(5.5, 'in', 'loRen'), stop(18.5, 'work', 'dauQuang', 'quangTruong', 'cau', 'dongQuang', 'congTay')] },
+    stop(5.5, 'in', 'loRen'), stop(18.5, 'work', 'dauQuang', 'quangTruong', 'cau', 'ngoDong', 'congTay')] },
 ];
 
 const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);

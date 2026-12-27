@@ -57,6 +57,7 @@ test('monsters, props and players share one Y depth scale on every map', async (
   // a monster standing south of a prop's foot is drawn in front of it, north of it behind
   assert.ok(monsterDepth(620) > depthAt(600 - FOOT) && monsterDepth(400) < depthAt(600 - FOOT));
   assert.ok(monsterDepth(1100) < 8, 'never above the light layer');
+  assert.ok(monsterDepth(2500) < 6.2, 'the southern bank stays under the clouds and flight effects');
 });
 
 test('farm bubbles sit above the light (8) and weather (8.2) layers but under names (8.4)', async () => {
