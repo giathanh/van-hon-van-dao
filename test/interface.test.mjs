@@ -110,3 +110,12 @@ test('the login screen shows the live village backdrop without a fake player aur
   assert.match(lighting, /follow\(actors: Map<object, Actor>, self\?:/);
   assert.match(lighting, /else this\.aura\.setVisible\(false\)/);
 });
+
+test('in small windows the four lines of the character frame end above the boss bar', () => {
+  const css = source('hud.css'), start = css.indexOf('@media(max-width:1000px),(max-height:560px){\n  .minh{');
+  assert.ok(start >= 0);
+  const small = css.slice(start, css.indexOf('\n}\n', start));
+  // the bar starts at 104px; the bars and paddings of the full size would end the frame at 109px
+  assert.match(small, /\.than\{padding-block:4px 6px\}\.do\{height:13px;margin-top:3px;line-height:13px\}\.lt\{margin-top:2px;line-height:1\.15\}/);
+  assert.match(small, /\.boss\{top:104px/);
+});
