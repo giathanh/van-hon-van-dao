@@ -313,7 +313,10 @@ h1{margin:0;text-align:center;font-size:var(--co-28);line-height:1.15}
 .hero-fields>div:first-child{flex:1.7}
 .name-row{display:flex;gap:6px;margin-top:3px}
 .name-row input{flex:1;min-width:0;height:40px;margin-top:0}
-.btn2.name-suggest{width:auto;flex:none;margin-top:0;padding:0 10px;height:40px;white-space:nowrap}
+.btn2.name-suggest{width:40px;height:40px;flex:none;margin-top:0;padding:0;display:grid;place-items:center}
+.btn2.name-suggest svg{width:22px;height:22px;display:block}
+@keyframes dice-spin{from{transform:rotate(0deg) scale(1)}50%{transform:rotate(180deg) scale(1.12)}to{transform:rotate(360deg) scale(1)}}
+.btn2.name-suggest svg.spin{animation:dice-spin .35s cubic-bezier(.22,.61,.36,1)}
 .hero-actions .btn,.hero-actions .btn2{margin-top:12px}
 label{display:block;margin:8px 0 0}
 .card label+input,.card label+select{margin-top:3px;height:40px}
@@ -341,6 +344,8 @@ label{display:block;margin:8px 0 0}
   .card label{margin-top:4px}
   .card label+input,.card label+select{height:34px;padding:4px 8px}
   .name-row input,.btn2.name-suggest{height:34px}
+  .btn2.name-suggest{width:34px}
+  .btn2.name-suggest svg{width:19px;height:19px}
   .che-do{margin-top:6px}.che-do button{padding:5px 4px 6px}
   .btn,.btn2{margin-top:8px;padding:6px 10px 7px}
   .hero-actions .btn,.hero-actions .btn2{margin-top:8px}
@@ -514,7 +519,7 @@ label{display:block;margin:8px 0 0}
   .chieu .thu{width:44px;height:44px;box-shadow:0 0 0 1px var(--kim) inset}
   .bai :is(.hinh,.hoi){inset:0}.ban-do i{display:none}
 }
-@media(prefers-reduced-motion:reduce){body,:is(.do i,.mau-boss i){transition:none}}
+@media(prefers-reduced-motion:reduce){body,:is(.do i,.mau-boss i){transition:none}.btn2.name-suggest svg.spin{animation:none}}
 /* Wardrobe: four views on top, then slots, then the pieces */
 #sysrows>.tudo{grid-column:1/-1}
 .tudo-soi{position:sticky;top:-10px;z-index:1;display:grid;justify-items:center;gap:6px;padding:6px;border-radius:4px;background:radial-gradient(circle at 50% 60%,#8fb08a,#5c7f63)}
