@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { derivedStats } from './stats.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { GameError, giveItem, onlineCharacters, pick, season, spendStones, takeItem, withMyCharacter } from './character.js';
@@ -84,7 +83,7 @@ lifeRouter.post('/alchemy/use', async (req, res) => {
   const recipe = pick(RECIPES, req.body?.pill, 'Đan dược');
   const healFull = req.body.pill === 'Hồi Xuân Đan';
   let applyPill: () => boolean;
-  let interrupted: string | undefined;
+  let interrupted = false;
   const out = await withMyCharacter(req, (c) => {
     if (healFull) {
       const player = onlineCharacters.get(c.id);
@@ -93,15 +92,14 @@ lifeRouter.post('/alchemy/use', async (req, res) => {
       if (c.state.vitals?.pillId) throw new GameError('Đang đồng bộ lần dùng đan trước, hãy thử lại');
       const pillId = randomUUID();
       applyPill = player.preparePill(pillId);
-      const { maxHp, maxMp } = derivedStats(c.realm, c.layer, c.state);
-      c.state.vitals = { ...c.state.vitals, pillId, hp: maxHp, mp: maxMp };
+      // Reserve the pill without persisting a heal until the room confirms the outcome.
+      c.state.vitals = { ...c.state.vitals, pillId, pillReserved: true };
     }
     takeItem(c, req.body.pill);
     c.cultivation += recipe.cultivation;
     return { used: req.body.pill, cultivation: c.cultivation, healFull };
-  }, healFull ? id => { if (!applyPill()) interrupted = id; } : undefined);
+  }, healFull ? () => { interrupted = !applyPill(); } : undefined);
   if (interrupted) {
-    await onlineCharacters.get(interrupted)?.flush();
     throw new GameError('Đã trọng thương trước khi dùng đan, Hồi Xuân Đan được giữ lại');
   }
   res.json(out);

@@ -7,7 +7,7 @@ import { DUNGEON, MAPS, PORTALS, NPCS, MONSTERS } from './world.js';
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
-import { lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
+import { lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
@@ -605,42 +605,43 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   async savePlayer(sessionId: string) {
     const characterId = this.characterIds.get(sessionId);
     if (!characterId || !this.state.players.has(sessionId)) return;
-    await this.withCharacterLock(characterId, async () => {
-      const p = this.state.players.get(sessionId);
-      if (!p || this.characterIds.get(sessionId) !== characterId) return; // đã bị session mới tiếp quản
-      const base = this.savedBase.get(sessionId) ?? { spiritStones: p.spiritStones, cultivation: p.cultivation };
-      const deltaStones = p.spiritStones - base.spiritStones;
-      const deltaCultivation = p.cultivation - base.cultivation;
-      const items = { ...p.pendingItems };
-      const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
-      try {
-        await tx(async (client) => {
-          const c = (await lockCharacters(client, [characterId])).get(characterId)!;
-          this.adoptRealm(p, c);
-          c.state.stats.kills = Math.max(c.state.stats.kills, kills);
-          c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
-          const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN } : p;
-          const position = [at.map, Math.round(at.x), Math.round(at.y)];
-          // A lost COMMIT acknowledgement leaves the outcome unknown until this locked read.
-          // Clearing the receipt and returning an interrupted pill share the same row update.
-          if (p.pendingPill && p.pendingPill.id === c.state.vitals?.pillId) {
-            if (p.pendingPill.defeats !== p.defeats) giveItem(c, 'Hồi Xuân Đan');
-            else { this.refill(p); p.pendingPill = undefined; }
-          }
-          c.state.vitals = { hp: p.hp, mp: p.mp, lastCombatAt: p.lastCombatAt };
-          c.state.artifact = artifact;
-          c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
-          for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
-          await client.query(
-            `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8`,
-            [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
-        });
-        // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
-        p.pendingPill = undefined;
-        for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
-        this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
-      } catch (e) { console.error('[room] save failed, will retry:', characterId, e); } // giữ savedBase, lần sau cộng dồn
+    try {
+      await this.withCharacterLock(characterId, () => this.saveLocked(sessionId, characterId));
+    } catch (e) { console.error('[room] save failed, will retry:', characterId, e); }
+  }
+  private async saveLocked(sessionId: string, characterId: string) {
+    const p = this.state.players.get(sessionId);
+    if (!p || this.characterIds.get(sessionId) !== characterId) return; // đã bị session mới tiếp quản
+    const base = this.savedBase.get(sessionId) ?? { spiritStones: p.spiritStones, cultivation: p.cultivation };
+    const deltaStones = p.spiritStones - base.spiritStones;
+    const deltaCultivation = p.cultivation - base.cultivation;
+    const items = { ...p.pendingItems };
+    const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
+    await tx(async (client) => {
+      const c = (await lockCharacters(client, [characterId])).get(characterId)!;
+      this.adoptRealm(p, c);
+      c.state.stats.kills = Math.max(c.state.stats.kills, kills);
+      c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
+      const at = p.map.startsWith('bicanh:') ? this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN } : p;
+      const position = [at.map, Math.round(at.x), Math.round(at.y)];
+      // A lost COMMIT acknowledgement leaves the outcome unknown until this locked read.
+      // Clearing the receipt and returning an interrupted pill share the same row update.
+      if (p.pendingPill && p.pendingPill.id === c.state.vitals?.pillId) {
+        if (p.pendingPill.defeats !== p.defeats) giveItem(c, 'Hồi Xuân Đan');
+        else { this.refill(p); p.pendingPill = undefined; }
+      }
+      c.state.vitals = { hp: p.hp, mp: p.mp, lastCombatAt: p.lastCombatAt };
+      c.state.artifact = artifact;
+      c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
+      for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
+      await client.query(
+        `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8`,
+        [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
     });
+    // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
+    p.pendingPill = undefined;
+    for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
+    this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
   }
   async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
     const p = new Player();
@@ -662,6 +663,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
       }
       const c = withDefaults((await pool.query('select * from characters where id=$1', [characterId])).rows[0]);
+      if (c.state.vitals?.pillReserved) await recoverReservedPill(characterId);
       Object.assign(p, {
         guildId: c.state.guildId ?? null,
         name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
@@ -734,7 +736,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       onlineCharacters.set(characterId!, {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
-        withLock: fn => this.withCharacterLock(characterId!, fn),
+        withLockAndSave: fn => this.withCharacterLock(characterId!, async () => {
+          if (this.state.players.get(sessionId) !== p) throw new GameError('Phiên chơi đã thay đổi');
+          const result = await fn();
+          await this.saveLocked(sessionId, characterId!);
+          return result;
+        }),
         preparePill: id => {
           const defeats = p.defeats;
           p.pendingPill = { id, defeats };

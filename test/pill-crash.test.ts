@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { resolve } from 'node:path';
+import { test } from 'node:test';
+import { Client } from '@colyseus/sdk';
+import { boot, waitFor } from './helpers.ts';
+
+test('a crash after pill deduction but before the defeat save returns the pill exactly once', async t => {
+  const { player, pool, close } = await boot();
+  const pill = 'Hồi Xuân Đan';
+  const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 });
+  const b = await player({ map: 'battlefield', x: 830, y: 700 }, {
+    inventory: { [pill]: 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() },
+  });
+  const socket = createServer().listen(0, '127.0.0.1');
+  await once(socket, 'listening');
+  const port = (socket.address() as { port: number }).port;
+  socket.close();
+  await once(socket, 'close');
+  const base = '127.0.0.1:' + port;
+  const entry = resolve(process.env.TEST_DIST || 'dist-server', 'index.js');
+  let server: ReturnType<typeof spawn> | undefined;
+  async function stop() {
+    if (!server || server.exitCode !== null || server.signalCode !== null) return;
+    const exited = once(server, 'exit');
+    server.kill('SIGKILL');
+    await exited;
+  }
+  t.after(async () => { await stop(); await close(); });
+  async function restart() {
+    await stop();
+    server = spawn(process.execPath, [entry], {
+      env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    await waitFor(() => fetch('http://' + base + '/health').then(r => r.ok, () => false), 'child server ready', 10000);
+  }
+  async function enter(token: string) {
+    const room = await new Client('ws://' + base).joinOrCreate('world', { token });
+    room.reconnection.enabled = false;
+    room.onMessage('*', () => {});
+    const self = () => room.state?.players?.get(room.sessionId);
+    await waitFor(self, 'player joined the child server');
+    return { room, self };
+  }
+  const use = () => fetch('http://' + base + '/api/life/alchemy/use', {
+    method: 'POST', headers: { authorization: 'Bearer ' + b.token, 'content-type': 'application/json' },
+    body: JSON.stringify({ pill }),
+  });
+
+  await restart();
+  const attacker = await enter(a.token), victim = await enter(b.token);
+  // Pause first the deduction, then the next update that sees the committed deduction.
+  await pool.query(`
+    create function pause_pill_save() returns trigger language plpgsql as $$
+      begin
+        if old.state #>> '{inventory,Hồi Xuân Đan}' = '0' then
+          perform pg_advisory_xact_lock(205, 2);
+        elsif new.state #>> '{inventory,Hồi Xuân Đan}' = '0' then
+          perform pg_advisory_xact_lock(205, 1);
+        end if;
+        return new;
+      end;
+    $$;
+    create trigger pause_pill_save before update on characters for each row execute function pause_pill_save();
+  `);
+  const gate = await pool.connect();
+  const blocked = (step: number) => waitFor(async () => (await gate.query(`
+    select 1 from pg_locks where locktype = 'advisory' and not granted
+      and classid = 205 and objid = $1 and pg_backend_pid() = any(pg_blocking_pids(pid))
+  `, [step])).rowCount, 'blocked pill update ' + step);
+  try {
+    await gate.query('select pg_advisory_lock(205, 1), pg_advisory_lock(205, 2)');
+    const request = use().catch(() => undefined); // SIGKILL can close the socket before a response.
+    await blocked(1);
+    attacker.room.send('skill', 'normal');
+    await waitFor(() => victim.self().hp === 0, 'lethal hit before commit');
+    await gate.query('select pg_advisory_unlock(205, 1)');
+    await blocked(2);
+    const reserved = (await b.me()).state;
+    assert.equal(reserved.inventory[pill], 0);
+    assert.equal(reserved.vitals.pillReserved, true);
+    await stop();
+    await request;
+  } finally {
+    gate.release(true);
+    await pool.query('drop trigger pause_pill_save on characters; drop function pause_pill_save()');
+  }
+
+  for (let i = 0; i < 2; i++) {
+    await restart();
+    const state = (await b.me()).state;
+    assert.equal(state.inventory[pill], 1);
+    assert.equal(state.vitals.pillId, undefined);
+    assert.equal(state.vitals.pillReserved, undefined);
+    const recovered = await enter(b.token);
+    await waitFor(() => recovered.self().hp > 0, 'normal revival after restart');
+    assert.ok(recovered.self().hp < recovered.self().maxHp);
+    assert.ok(recovered.self().mp < recovered.self().maxMp);
+  }
+  assert.equal((await use()).status, 200);
+  await restart();
+  const healed = await enter(b.token);
+  assert.equal(healed.self().hp, healed.self().maxHp);
+  assert.equal(healed.self().mp, healed.self().maxMp);
+  assert.equal((await b.me()).state.inventory[pill], 0);
+});

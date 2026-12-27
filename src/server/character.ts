@@ -30,7 +30,7 @@ export const onlineCharacters = new Map<string, {
   chatClient(): Client | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;
-  withLock<T>(fn: () => Promise<T>): Promise<T>;
+  withLockAndSave<T>(fn: () => Promise<T>): Promise<T>;
   preparePill(id: string): () => boolean;
   canHeal(): boolean;
   heal(): void;
@@ -120,15 +120,15 @@ export async function saveCharacter(client: PoolClient, c: Character) {
 }
 
 /** Runs fn with the player's row locked, then saves it. */
-export async function withMyCharacter<T>(req: Request, fn: (c: Character, client: PoolClient) => T | Promise<T>, afterCommit?: (id: string) => void): Promise<T> {
+export async function withMyCharacter<T>(req: Request, fn: (c: Character, client: PoolClient) => T | Promise<T>, afterCommit?: () => void): Promise<T> {
   const id = await myCharacterId((req as any).userId);
   // Serialize live effects with saves and session takeover, but never nest flush/reload locks.
   const run = afterCommit ? async (commit: () => Promise<T>) => {
     const player = onlineCharacters.get(id);
     if (!player) throw new GameError('Cần vào game để thực hiện thao tác này');
-    return player.withLock(async () => {
+    return player.withLockAndSave(async () => {
       const result = await commit();
-      afterCommit(id);
+      afterCommit();
       return result;
     });
   } : undefined;
@@ -203,4 +203,22 @@ export function cooldown(c: Character, action: string, ms: number) {
   const left = (c.state.cooldowns[action] ?? 0) - Date.now();
   if (left > 0) throw new GameError(`Còn ${Math.ceil(left / 1000)} giây mới làm lại được`, 429);
   c.state.cooldowns[action] = Date.now() + ms;
+}
+
+// Run before accepting connections. Legacy receipts already include a committed heal.
+export async function recoverReservedPills() {
+  const { rows } = await pool.query("select id from characters where state->'vitals'->>'pillReserved' = 'true'");
+  for (const { id } of rows) await recoverReservedPill(id);
+}
+
+export async function recoverReservedPill(id: string) {
+  if (onlineCharacters.has(id)) return;
+  await withCharacters([id], async chars => {
+    const c = chars.get(id)!;
+    const vitals = c.state.vitals;
+    if (!vitals?.pillReserved || !vitals.pillId) return;
+    giveItem(c, 'Hồi Xuân Đan');
+    delete vitals.pillId;
+    delete vitals.pillReserved;
+  });
 }

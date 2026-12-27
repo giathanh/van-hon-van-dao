@@ -126,6 +126,18 @@ test('review round 2', async (t) => {
     await two.room.leave();
   });
 
+  await t.test('fresh login recovers a reservation left by a failed logout save', async () => {
+    const a = await player({}, { inventory: { 'Hồi Xuân Đan': 0 },
+      vitals: { hp: 40, mp: 10, lastCombatAt: Date.now(), pillId: 'interrupted', pillReserved: true } });
+    const one = await enter(a.token);
+    assert.equal(one.self().hp, 40);
+    const { state } = await a.me();
+    assert.equal(state.inventory['Hồi Xuân Đan'], 1);
+    assert.equal(state.vitals.pillId, undefined);
+    assert.equal(state.vitals.pillReserved, undefined);
+    await one.room.leave();
+  });
+
   await t.test('the pill and full vitals commit together before logout during reload', async () => {
     const { onlineCharacters } = await import('../dist-server/character.js');
     const a = await player({}, { inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() } });
