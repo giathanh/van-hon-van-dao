@@ -105,6 +105,7 @@ test('review round 2', async (t) => {
     const { data: { guild } } = await a.post('/api/social/guild/create', { name: 'Bang Bonus' });
     await pool.query('update guilds set level=3 where id=$1', [guild.id]); // +10%
     const { data: { party } } = await a.post('/api/social/party/create');
+    assert.equal((await a.post('/api/social/party/invite', { name: b.name })).status, 200);
     await b.post('/api/social/party/join', { id: party.id }); // +10% cùng map (tổng +20%)
 
     const [one, two] = [await enter(a.token), await enter(b.token)];

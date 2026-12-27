@@ -39,6 +39,7 @@ test('a block is enforced on chat, mail, friend invitations and trade offers', a
   const [a, b, c] = [await player(), await player(), await player({}, { inventory: { 'Linh Thảo': 3 } })];
   const { data: { guild } } = await a.post('/api/social/guild/create', { name: 'Bang Chặn' });
   assert.equal((await c.post('/api/social/guild/join', { id: guild.id })).status, 200);
+  assert.equal((await a.post('/api/social/guild/approve', { id: guild.id, name: c.name })).status, 200);
   await befriend(a, c);
   assert.equal((await c.post('/api/extras/mail/send', { to: a.name, body: 'old words' })).status, 201);
   assert.equal((await c.post('/api/extras/mail/send', { to: a.name, body: 'gift words', stones: 5 })).status, 201);

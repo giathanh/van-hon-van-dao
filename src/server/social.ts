@@ -1,9 +1,11 @@
+import { inParty, leaveParty } from './party.js';
 import { containsBannedWord } from './text-filter.js';
-import { Router } from 'express';
+import { assertCanContact } from './moderation.js';
+import { Router, type Request } from 'express';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
 import { GUILD_HEIR } from './account-deletion.js';
-import { GameError, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, tx, uuid, withCharacters, withMyCharacter } from './character.js';
+import { GameError, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
 import { SECTS } from './sects.js';
 
 export const socialRouter: Router = Router();
@@ -34,9 +36,38 @@ socialRouter.post('/sect/task', async (req, res) => {
 });
 
 // Guild
-socialRouter.get('/guilds', async (_req, res) => {
-  const r = await pool.query('select * from guilds order by level desc, fund desc limit 100');
-  res.json({ guilds: r.rows });
+const GUILD_LIMIT = 50;
+const PARTY_LIMIT = 5;
+const online = (id: string) => !!onlineCharacters.get(id)?.chatClient();
+const person = ({ id, name }: { id: string; name: string }) => ({ name, online: online(id) });
+const myId = (req: Request) => myCharacterId((req as any).userId);
+
+async function pair(req: Request) {
+  const me = await myId(req);
+  const name = text(req.body?.name, 'Tên nhân vật', 24);
+  const target = (await pool.query('select id from characters where name=$1', [name])).rows[0]?.id as string | undefined;
+  if (!target) throw new GameError('Không tìm thấy nhân vật', 404);
+  if (target === me) throw new GameError('Không thể chọn chính mình');
+  return { me, target };
+}
+
+const guildSize = "select count(*)::int as size from characters where state->>'guildId'=$1";
+socialRouter.get('/guilds', async (req, res) => {
+  const me = await myId(req);
+  const mine = (await pool.query(`select g.* from guilds g join characters c on c.state->>'guildId'=g.id::text where c.id=$1`, [me])).rows[0];
+  if (!mine) {
+    const { rows } = await pool.query(`select g.id, g.name, g.level, g.fund,
+      (select count(*)::int from characters where state->>'guildId'=g.id::text) as size,
+      exists(select 1 from guild_applications where guild_id=g.id and applicant_id=$1) as pending
+      from guilds g order by level desc, fund desc, g.name limit 100`, [me]);
+    return res.json({ guilds: rows, limit: GUILD_LIMIT });
+  }
+  const members = await pool.query("select id,name from characters where state->>'guildId'=$1 order by name", [mine.id]);
+  const leader = mine.leader_character_id === me;
+  const applications = leader ? (await pool.query(`select c.id,c.name from guild_applications a join characters c on c.id=a.applicant_id
+    join guilds g on g.id=a.guild_id where g.id=$1 and g.leader_character_id=$2 order by c.name`, [mine.id, me])).rows.map(person) : [];
+  res.json({ mine, leader, limit: GUILD_LIMIT, applications,
+    members: members.rows.map(c => ({ ...person(c), leader: c.id === mine.leader_character_id })) });
 });
 socialRouter.post('/guild/create', async (req, res) => {
   const name = text(req.body?.name, 'Tên bang', 24, 2);
@@ -46,22 +77,57 @@ socialRouter.post('/guild/create', async (req, res) => {
     if ((await client.query('select id from guilds where name=$1', [name])).rows[0]) throw new GameError('Tên bang đã có người dùng', 409);
     spendStones(c, 50);
     const r = await client.query('insert into guilds(name,leader_character_id) values($1,$2) returning *', [name, c.id]);
+    await client.query('delete from guild_applications where applicant_id=$1', [c.id]);
     c.state.guildId = r.rows[0].id;
     return r.rows[0];
   });
   res.status(201).json({ guild });
 });
 socialRouter.post('/guild/join', async (req, res) => {
-  const id = uuid(req.body?.id);
-  res.json(await withMyCharacter(req, async (c, client) => {
-    if (c.state.guildId && c.state.guildId !== id) throw new GameError('Hãy rời bang hiện tại trước');
-    // The share lock keeps the guild from being closed under a player who is joining it.
-    const guild = (await client.query('select * from guilds where id=$1 for share', [id])).rows[0];
+  const id = uuid(req.body?.id), me = await myId(req);
+  const leader = (await pool.query('select leader_character_id from guilds where id=$1', [id])).rows[0]?.leader_character_id;
+  if (!leader) throw new GameError('Không tìm thấy bang', 404);
+  await withCharacters([me, leader], async (chars, client) => {
+    if (chars.get(me)!.state.guildId) throw new GameError('Hãy rời bang hiện tại trước');
+    const guild = (await client.query('select leader_character_id from guilds where id=$1 for update', [id])).rows[0];
     if (!guild) throw new GameError('Không tìm thấy bang', 404);
-    c.state.guildId = id;
-    return { guild };
-  }));
+    if (guild.leader_character_id !== leader) throw new GameError('Bang đã đổi chủ, hãy thử lại', 409);
+    await assertCanContact(me, leader, client);
+    if ((await client.query(guildSize, [id])).rows[0].size >= GUILD_LIMIT) throw new GameError('Bang đã đầy');
+    await client.query('insert into guild_applications(guild_id,applicant_id) values($1,$2) on conflict do nothing', [id, me]);
+  });
+  res.json({ message: 'Đã gửi đơn xin vào bang' });
 });
+
+for (const action of ['approve', 'reject', 'kick', 'transfer']) {
+  socialRouter.post('/guild/' + action, async (req, res) => {
+    const { me, target } = await pair(req);
+    const id = uuid(req.body?.id);
+    await withCharacters([me, target], async (chars, client) => {
+      const guild = (await client.query('select leader_character_id from guilds where id=$1 for update', [id])).rows[0];
+      if (chars.get(me)!.state.guildId !== id || guild?.leader_character_id !== me) throw new GameError('Chỉ bang chủ được quản lý bang', 403);
+      const member = chars.get(target)!;
+      if (action === 'approve' || action === 'reject') {
+        const removed = await client.query('delete from guild_applications where guild_id=$1 and applicant_id=$2', [id, target]);
+        if (!removed.rowCount) throw new GameError('Đơn không còn hiệu lực', 409);
+        if (action === 'reject') return;
+        await assertCanContact(me, target, client);
+        if (member.state.guildId) throw new GameError('Người này đã có bang');
+        if ((await client.query(guildSize, [id])).rows[0].size >= GUILD_LIMIT) throw new GameError('Bang đã đầy');
+        member.state.guildId = id;
+        await client.query('delete from guild_applications where applicant_id=$1', [target]);
+        return;
+      }
+      if (member.state.guildId !== id) throw new GameError('Người này không thuộc bang');
+      if (action === 'kick') member.state.guildId = null;
+      else {
+        await assertCanContact(me, target, client);
+        await client.query('update guilds set leader_character_id=$2 where id=$1', [id, target]);
+      }
+    });
+    res.json({ ok: true });
+  });
+}
 socialRouter.post('/guild/contribute', async (req, res) => {
   const guild = await withMyCharacter(req, async (c, client) => {
     if (!c.state.guildId) throw new GameError('Chưa vào bang');
@@ -100,48 +166,79 @@ socialRouter.post('/guild/leave', async (req, res) => {
   res.json({ ok: true });
 });
 
-// Party: one per character, five members at most.
-socialRouter.get('/parties', async (_req, res) => {
-  const r = await pool.query(`select p.id, array_agg(c.name) as members from parties p
-    join party_members pm on pm.party_id=p.id join characters c on c.id=pm.character_id group by p.id limit 100`);
-  res.json({ parties: r.rows });
+// Party
+const partySize = 'select 1 from party_members where party_id=$1';
+socialRouter.get('/parties', async (req, res) => {
+  const me = await myId(req);
+  const { rows } = await pool.query(`select p.id as party_id, p.leader_character_id, c.id, c.name from parties p
+    join party_members m on m.party_id=p.id join characters c on c.id=m.character_id
+    where p.id=(${inParty}) order by c.name`, [me]);
+  if (rows.length) return res.json({ id: rows[0].party_id, limit: PARTY_LIMIT, leader: rows[0].leader_character_id === me,
+    members: rows.map(c => ({ ...person(c), leader: c.id === c.leader_character_id })) });
+  const invites = await pool.query(`select p.id, c.name from party_invites i join parties p on p.id=i.party_id
+    join characters c on c.id=p.leader_character_id where i.invitee_id=$1 order by c.name`, [me]);
+  res.json({ invites: invites.rows, limit: PARTY_LIMIT });
 });
-const inParty = 'select party_id from party_members where character_id=$1';
 socialRouter.post('/party/create', async (req, res) => {
   const { party, charId } = await withMyCharacter(req, async (c, client) => {
     if ((await client.query(inParty, [c.id])).rows[0]) throw new GameError('Hãy rời tổ đội hiện tại trước', 409);
     const r = await client.query('insert into parties(leader_character_id) values($1) returning *', [c.id]);
     await client.query('insert into party_members(party_id,character_id) values($1,$2)', [r.rows[0].id, c.id]);
+    await client.query('delete from party_invites where invitee_id=$1', [c.id]);
     return { party: r.rows[0], charId: c.id };
   });
   await onlineCharacters.get(charId)?.reload();
   res.status(201).json({ party });
 });
-socialRouter.post('/party/join', async (req, res) => {
-  const id = uuid(req.body?.id);
-  const memberIds = await withMyCharacter(req, async (c, client) => {
-    if ((await client.query(inParty, [c.id])).rows[0]) throw new GameError('Hãy rời tổ đội hiện tại trước', 409);
-    // Locking the party row keeps the member count correct while several players join.
-    if (!(await client.query('select id from parties where id=$1 for update', [id])).rows[0]) throw new GameError('Không tìm thấy tổ đội', 404);
-    const members = await client.query('select character_id from party_members where party_id=$1', [id]);
-    if (members.rows.length >= 5) throw new GameError('Tổ đội đã đủ 5 người');
-    await client.query('insert into party_members(party_id,character_id) values($1,$2)', [id, c.id]);
-    return [...members.rows.map((r: any) => r.character_id), c.id];
+
+for (const action of ['invite', 'kick']) {
+  socialRouter.post('/party/' + action, async (req, res) => {
+    const { me, target } = await pair(req);
+    await withCharacters([me, target], async (_chars, client) => {
+      const id = (await client.query(inParty, [me])).rows[0]?.party_id;
+      const party = id && (await client.query('select leader_character_id from parties where id=$1 for update', [id])).rows[0];
+      if (party?.leader_character_id !== me) throw new GameError('Chỉ đội trưởng được quản lý đội', 403);
+      if (action === 'kick') {
+        const removed = await client.query('delete from party_members where party_id=$1 and character_id=$2', [id, target]);
+        if (!removed.rowCount) throw new GameError('Người này không thuộc đội');
+      } else {
+        await assertCanContact(me, target, client);
+        if ((await client.query(inParty, [target])).rows.length) throw new GameError('Người này đã có đội');
+        if ((await client.query(partySize, [id])).rows.length >= PARTY_LIMIT) throw new GameError('Đội đã đầy');
+        await client.query('insert into party_invites(party_id,invitee_id) values($1,$2) on conflict do nothing', [id, target]);
+      }
+    });
+    if (action === 'kick') await onlineCharacters.get(target)?.reload();
+    res.json({ message: action === 'invite' ? 'Đã gửi lời mời' : 'Đã đưa thành viên ra khỏi đội' });
   });
-  for (const mid of memberIds) await onlineCharacters.get(mid)?.reload();
-  res.json({ ok: true });
-});
-socialRouter.post('/party/leave', async (req, res) => {
-  const me = await myCharacterId((req as any).userId);
-  await tx(async (client) => {
-    const mine = (await client.query(inParty, [me])).rows[0];
-    if (!mine) throw new GameError('Bạn không ở trong tổ đội');
-    await client.query('select id from parties where id=$1 for update', [mine.party_id]);
-    await client.query('delete from party_members where party_id=$1 and character_id=$2', [mine.party_id, me]);
-    const left = await client.query('select character_id from party_members where party_id=$1', [mine.party_id]);
-    if (left.rows.length) await client.query('update parties set leader_character_id=$1 where id=$2 and leader_character_id=$3', [left.rows[0].character_id, mine.party_id, me]);
-    else await client.query('delete from parties where id=$1', [mine.party_id]);
+}
+
+socialRouter.post('/party/join', async (req, res) => {
+  const id = uuid(req.body?.id), me = await myId(req);
+  const leader = (await pool.query('select leader_character_id from parties where id=$1', [id])).rows[0]?.leader_character_id;
+  if (!leader) throw new GameError('Không tìm thấy tổ đội', 404);
+  await withCharacters([me, leader], async (_chars, client) => {
+    if ((await client.query(inParty, [me])).rows.length) throw new GameError('Hãy rời tổ đội hiện tại trước', 409);
+    const party = (await client.query('select leader_character_id from parties where id=$1 for update', [id])).rows[0];
+    const invite = await client.query('select 1 from party_invites where party_id=$1 and invitee_id=$2', [id, me]);
+    if (party?.leader_character_id !== leader || !invite.rows.length) throw new GameError('Cần lời mời của đội trưởng', 403);
+    await assertCanContact(me, leader, client);
+    if ((await client.query(partySize, [id])).rows.length >= PARTY_LIMIT) throw new GameError('Đội đã đầy');
+    await client.query('insert into party_members(party_id,character_id) values($1,$2)', [id, me]);
+    await client.query('delete from party_invites where invitee_id=$1', [me]);
   });
   await onlineCharacters.get(me)?.reload();
+  res.json({ ok: true });
+});
+
+socialRouter.post('/party/decline', async (req, res) => {
+  await withMyCharacter(req, async (c, client) => {
+    await client.query('delete from party_invites where party_id=$1 and invitee_id=$2', [uuid(req.body?.id), c.id]);
+  });
+  res.json({ ok: true });
+});
+
+socialRouter.post('/party/leave', async (req, res) => {
+  await leaveParty(await myId(req));
   res.json({ ok: true });
 });

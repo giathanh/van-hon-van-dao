@@ -195,3 +195,17 @@ delete from guilds where leader_character_id is null;
 
 -- Both sending limits look up what a character sent lately.
 create index if not exists idx_mails_from on mails(from_name, created_at);
+
+create index if not exists idx_characters_guild on characters ((state->>'guildId'));
+create table if not exists guild_applications (
+  guild_id uuid references guilds(id) on delete cascade,
+  applicant_id uuid references characters(id) on delete cascade,
+  primary key (guild_id, applicant_id)
+);
+create index if not exists idx_guild_applicant on guild_applications(applicant_id);
+create table if not exists party_invites (
+  party_id uuid references parties(id) on delete cascade,
+  invitee_id uuid references characters(id) on delete cascade,
+  primary key (party_id, invitee_id)
+);
+create index if not exists idx_party_invitee on party_invites(invitee_id);

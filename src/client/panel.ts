@@ -354,14 +354,10 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
       { head: 'Tông môn' },
       c.state.sect ? { title: currentSect(c.state.sect), icon: 'ui4-3', tag: 'Đã bái nhập', on: true }
         : { title: 'Chưa có tông môn', text: 'Chọn một tông môn để bái nhập.', chips: SECTS.map(sect => ({ label: sect, path: '/social/sect/join', body: { sect } })) },
+      { head: 'Tổ đội', note: '+10% mỗi đồng đội cùng bản đồ · Rời game hẳn sẽ rời đội' },
+      ...partyRows(p),
       { head: 'Bang hội', note: '+5% Linh Thạch, tu vi mỗi cấp trên cấp 1' },
-      { title: 'Bang của bạn', actions: [{ label: 'Góp 20 LT', path: '/social/guild/contribute' }, { label: 'Rời bang', path: '/social/guild/leave', quiet: true }] },
-      ...g.guilds.map((x: any): Row => ({ title: x.name, tag: `Cấp ${x.level}`, text: `Quỹ ${x.fund}`, actions: [{ label: 'Vào', path: '/social/guild/join', body: { id: x.id } }] })),
-      { form: 'Lập bang mới', path: '/social/guild/create', submit: 'Lập bang', fields: [{ name: 'name', label: 'Tên bang' }] },
-      { head: 'Tổ đội', note: '+10% mỗi đồng đội cùng bản đồ' },
-      { title: 'Đội của bạn', actions: [{ label: 'Lập đội', path: '/social/party/create' }, { label: 'Rời đội', path: '/social/party/leave', quiet: true }] },
-      ...p.parties.map((x: any): Row => ({ title: x.members.join(', '), on: x.members.includes(c.name),
-        actions: x.members.includes(c.name) ? [] : [{ label: 'Vào', path: '/social/party/join', body: { id: x.id } }] })),
+      ...guildRows(g),
     ];
   },
   'Xếp hạng': async () => {
@@ -414,6 +410,67 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
 };
 
 const LOG_ACTIONS: Record<string, string> = { mute: 'cấm chat', unmute: 'bỏ cấm chat', ban: 'khóa', unban: 'mở khóa', resolve: 'đóng báo cáo về' };
+type Person = { name: string; online: boolean };
+type Member = Person & { leader: boolean };
+type PartyView = { limit: number } & (
+  { id: string; members: Member[]; leader: boolean } | { id?: undefined; invites: { id: string; name: string }[] }
+);
+type Guild = { id: string; name: string; level: number; fund: string };
+type GuildView = { limit: number } & (
+  { mine: Guild; members: Member[]; leader: boolean; applications: Person[] } |
+  { mine?: undefined; guilds: (Guild & { size: number; pending: boolean })[] }
+);
+function roster(members: Member[], leader: boolean, guildId?: string): Card[] {
+  const group = guildId ? 'bang' : 'đội';
+  return members.map(({ name, online, leader: chief }) => {
+    const actions: Action[] = [];
+    if (leader && !chief) {
+      if (guildId) actions.push({ label: 'Chuyển chức', path: '/social/guild/transfer', body: { id: guildId, name },
+        confirm: `Trao chức bang chủ cho ${name}? Bạn sẽ trở thành thành viên.` });
+      actions.push({ label: 'Đuổi', quiet: true, path: guildId ? '/social/guild/kick' : '/social/party/kick',
+        body: { id: guildId, name }, confirm: `Đuổi ${name} khỏi ${group}?` });
+    }
+    return { title: name, text: chief ? (guildId ? 'Bang chủ' : 'Đội trưởng') : 'Thành viên',
+      tag: online ? 'Đang online' : 'Ngoại tuyến', actions };
+  });
+}
+
+function partyRows(p: PartyView): Row[] {
+  if (p.id === undefined) return [
+    ...p.invites.map(({ id, name }: { id: string; name: string }): Card => ({ title: `${name} mời bạn vào đội`, actions: [
+      { label: 'Nhận lời', path: '/social/party/join', body: { id } },
+      { label: 'Từ chối', path: '/social/party/decline', quiet: true, body: { id } },
+    ] })),
+    { title: 'Chưa có đội', tag: `Tối đa ${p.limit} người`, actions: [{ label: 'Lập đội', path: '/social/party/create' }] },
+  ];
+  const rows: Row[] = [{ title: 'Đội của bạn', tag: `${p.members.length}/${p.limit}`, actions: [
+    { label: 'Rời đội', path: '/social/party/leave', quiet: true, confirm: 'Rời tổ đội hiện tại?' },
+  ] }];
+  if (p.leader && p.members.length < p.limit) rows.push({ form: 'Mời vào đội', path: '/social/party/invite', submit: 'Mời', fields: [{ name: 'name', label: 'Tên nhân vật' }] });
+  return rows.concat(roster(p.members, p.leader));
+}
+
+function guildRows(g: GuildView): Row[] {
+  if (!g.mine) return [
+    { form: 'Lập bang mới · 50 LT', path: '/social/guild/create', submit: 'Lập bang', fields: [{ name: 'name', label: 'Tên bang' }] },
+    ...g.guilds.map((x): Card => ({ title: x.name, tag: `${x.size}/${g.limit}`, text: `Cấp ${x.level} · Quỹ ${x.fund} LT`,
+      actions: [{ label: x.pending ? 'Đã gửi đơn' : x.size >= g.limit ? 'Đã đầy' : 'Xin vào', off: x.pending || x.size >= g.limit,
+        path: '/social/guild/join', body: { id: x.id } }] })),
+  ];
+  const { id, name, level, fund } = g.mine;
+  const rows: Row[] = [{ title: name, tag: `${g.members.length}/${g.limit}`, text: `Cấp ${level} · Quỹ ${fund} LT`, actions: [
+    { label: 'Góp 20 LT', path: '/social/guild/contribute' },
+    { label: 'Rời bang', path: '/social/guild/leave', quiet: true, confirm: `Rời bang ${name}?` +
+      (g.leader ? (g.members.length === 1 ? ' Bang sẽ giải tán.' : ' Chức bang chủ sẽ tự chuyển cho thành viên khác.') : '') },
+  ] }];
+  if (g.applications.length) rows.push({ head: 'Đơn xin vào bang' },
+    ...g.applications.map((a): Card => ({ title: a.name, tag: a.online ? 'Đang online' : 'Ngoại tuyến', actions: [
+      { label: 'Duyệt', path: '/social/guild/approve', body: { id, name: a.name }, off: g.members.length >= g.limit },
+      { label: 'Từ chối', path: '/social/guild/reject', body: { id, name: a.name }, quiet: true },
+    ] })), { head: 'Thành viên bang' });
+  return rows.concat(roster(g.members, g.leader, id));
+}
+
 const CHANNELS: Record<string, string> = { world: 'Thế giới', guild: 'Bang', friend: 'Riêng', mail: 'Thư' };
 const at = (time: string | number) => new Date(time).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 /** Only drawn for admins; the server checks every one of these calls again. */
@@ -517,6 +574,9 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       if (quiet || (keepFriendDraft && list.childElementCount)) return;
       const p = el('p', (e as Error).message, 'err'); p.setAttribute('role', 'alert'); nodes = [p];
     }
+    // Keep invitation and guild name drafts intact while membership changes.
+    if (quiet && current === 'Tông & bang' && (list.contains(document.activeElement) ||
+      Array.from(list.querySelectorAll('input')).some(input => input.value))) return;
     if (id !== loadId) return; // another tab was opened meanwhile
     const draft = keepFriendDraft ? list.querySelector<HTMLInputElement>('input[name="name"]')?.value : undefined;
     shown = data;
@@ -821,7 +881,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     more.append(b);
   }
   // Kills, herbs and Linh Thạch count up while the panel is open (redrawing the fitting room would make it flicker), and a disabled button cannot be pressed to find out.
-  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Nhiệm vụ' || current === 'Tu luyện' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
+  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   document.getElementById('sysclose')!.onclick = () => { root.hidden = true; };
   return {

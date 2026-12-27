@@ -136,8 +136,10 @@ test('account deletion', async (t) => {
     const [leader, member, alone] = [await rich(), await rich(), await rich()];
     const { guild } = await ok(leader.post('/api/social/guild/create', { name: 'Bang Kế Thừa' }));
     await ok(member.post('/api/social/guild/join', { id: guild.id }));
+    assert.equal((await leader.post('/api/social/guild/approve', { id: guild.id, name: member.name })).status, 200);
     const { guild: empty } = await ok(alone.post('/api/social/guild/create', { name: 'Bang Một Người' }));
     const { party } = await ok(leader.post('/api/social/party/create'));
+    assert.equal((await leader.post('/api/social/party/invite', { name: member.name })).status, 200);
     await ok(member.post('/api/social/party/join', { id: party.id }));
     await ok(alone.post('/api/social/party/create'));
     const heir = (await member.me()).id;
@@ -241,6 +243,7 @@ test('account deletion', async (t) => {
       // Joins after the rows to lock were collected, then is halfway out when the heir is chosen.
       await between(sql => sql.includes('highest_bidder_id as id from auctions'), async () => {
         await ok(joiner.post('/api/social/guild/join', { id: guild.id }));
+        assert.equal((await leader.post('/api/social/guild/approve', { id: guild.id, name: joiner.name })).status, 200);
         await leaving.query('begin');
         await leaving.query('select 1 from characters where id=$1 for update', [joinerId]);
         await leaving.query("update characters set state = state - 'guildId' where id=$1", [joinerId]);

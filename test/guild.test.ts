@@ -10,7 +10,10 @@ after(close);
 type Hero = Awaited<ReturnType<typeof player>>;
 const found = async (name: string, members: Hero[]) => {
   const { data: { guild } } = await members[0].post('/api/social/guild/create', { name });
-  for (const m of members.slice(1)) assert.equal((await m.post('/api/social/guild/join', { id: guild.id })).status, 200);
+  for (const m of members.slice(1)) {
+    assert.equal((await m.post('/api/social/guild/join', { id: guild.id })).status, 200);
+    assert.equal((await members[0].post('/api/social/guild/approve', { id: guild.id, name: m.name })).status, 200);
+  }
   return guild.id as string;
 };
 const leaderOf = async (id: string) => (await pool.query('select leader_character_id as leader from guilds where id=$1', [id])).rows[0]?.leader;
@@ -63,4 +66,83 @@ test('the schema gives leaderless guilds of the past a leader and closes the emp
   await pool.query(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
   assert.equal(await leaderOf(id), (await a.me()).id);
   assert.equal(await leaderOf(empty), undefined);
+});
+
+test('only the current leader manages applications, membership and succession', async () => {
+  const [a, b, c] = [await player(), await player(), await player()];
+  const id = await found('Bang Phân Quyền', [a, b]);
+  const act = (who: Hero, action: string, target: Hero) => who.post('/api/social/guild/' + action, { id, name: target.name });
+  await c.post('/api/social/guild/join', { id });
+  assert.equal((await c.me()).state.guildId ?? null, null);
+  assert.deepEqual((await b.get('/api/social/guilds')).data.applications, []);
+  assert.deepEqual((await a.get('/api/social/guilds')).data.applications, [{ name: c.name, online: false }]);
+  for (const action of ['approve', 'reject', 'kick', 'transfer']) {
+    assert.equal((await act(b, action, c)).status, 403);
+  }
+  assert.equal((await act(a, 'transfer', c)).status, 400);
+  assert.equal((await act(a, 'kick', a)).status, 400);
+  assert.equal((await act(a, 'transfer', b)).status, 200);
+  assert.equal((await act(a, 'approve', c)).status, 403);
+  const results = await Promise.all([act(b, 'approve', c), act(b, 'approve', c)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await act(b, 'kick', c)).status, 200);
+  assert.equal((await c.me()).state.guildId, null);
+  assert.equal((await act(b, 'approve', c)).status, 409);
+});
+
+test('two approvals competing for the last guild seat admit one applicant', async () => {
+  const [a, b, c] = [await player(), await player(), await player()];
+  const id = await found('Bang Năm Mươi', [a]);
+  await pool.query(`insert into characters(user_id,name,gender,weapon,state)
+    select user_id,'Seat '||n,gender,weapon,state from characters cross join generate_series(1,48) n where name=$1`, [a.name]);
+  for (const hero of [b, c]) assert.equal((await hero.post('/api/social/guild/join', { id })).status, 200);
+  const results = await Promise.all([b, c].map(hero => a.post('/api/social/guild/approve', { id, name: hero.name })));
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+  assert.equal((await a.get('/api/social/guilds')).data.members.length, 50);
+});
+
+test('kicking an online member revokes the guild bonus on the next kill', async () => {
+  const a = await player(), b = await player({ realm: 'Không Kiếp', x: 569, y: 817 });
+  const id = await found('Bang Thu Hồi', [a, b]);
+  await pool.query('update guilds set level=6 where id=$1', [id]);
+  const room = await new Client(ws).create('world', { token: b.token });
+  const gains: { stones: number }[] = [];
+  room.onMessage('*', () => {});
+  room.onMessage('gain', m => gains.push(m));
+  await waitFor(() => (room.state as any)?.players?.get(room.sessionId)?.guildId === id, 'guild loaded');
+  const { members } = (await a.get('/api/social/guilds')).data;
+  assert.equal(members.find((m: MemberStatus) => m.name === b.name).online, true);
+  assert.equal((await a.post('/api/social/guild/kick', { id, name: b.name })).status, 200);
+  room.send('skill', 'normal');
+  await waitFor(() => gains.length, 'kill after kick');
+  assert.equal(gains[0].stones, 8);
+  await room.leave();
+});
+
+type MemberStatus = { name: string; online: boolean };
+test('party invitations are personal, single use and controlled by the leader', async () => {
+  const [a, b, c] = [await player(), await player(), await player()];
+  const { party: { id } } = (await a.post('/api/social/party/create')).data;
+  const invite = (who: Hero, target: Hero) => who.post('/api/social/party/invite', { name: target.name });
+  const join = (who: Hero) => who.post('/api/social/party/join', { id });
+  assert.equal((await invite(a, b)).status, 200);
+  assert.equal((await join(c)).status, 403);
+  assert.equal((await join(b)).status, 200);
+  assert.equal((await invite(b, c)).status, 403);
+  assert.equal((await b.post('/api/social/party/kick', { name: a.name })).status, 403);
+  assert.equal((await a.post('/api/social/party/kick', { name: b.name })).status, 200);
+  assert.equal((await join(b)).status, 403);
+  await invite(a, c);
+  await c.post('/api/moderation/block', { name: a.name });
+  assert.deepEqual((await c.get('/api/social/parties')).data.invites, []);
+  assert.equal((await invite(a, c)).status, 403);
+  assert.equal((await join(c)).status, 403);
+  assert.equal((await invite(a, b)).status, 200);
+  assert.equal((await join(b)).status, 200);
+  const room = await new Client(ws).create('world', { token: a.token });
+  room.onMessage('*', () => {});
+  await waitFor(() => (room.state as any)?.players?.get(room.sessionId)?.partyId === id, 'party loaded');
+  await room.leave();
+  await waitFor(async () => (await b.get('/api/social/parties')).data.leader, 'successor');
+  assert.equal((await b.get('/api/social/parties')).data.members.length, 1);
 });

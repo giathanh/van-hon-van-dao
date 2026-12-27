@@ -1,3 +1,4 @@
+import { leaveParty } from './party.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { containsBannedWord, maskBannedWords } from './text-filter.js';
@@ -843,7 +844,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (this.isDown(p)) this.defeat(client.sessionId, p); // hẹn giờ hồi sinh của phiên cũ không còn tác dụng
       const sessionId = client.sessionId;
       onlineCharacters.set(characterId!, {
-        sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
+        sessionId, contacts: p, chatClient: () => this.disconnectedAt.has(sessionId) ? undefined : this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
         waitForHits: () => this.waitForCombat(p),
         withLockAndSave: fn => withCharacterLock(characterId!, async () => {
@@ -960,5 +961,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       perBoss.delete(sessionId);
       if (!perBoss.size) this.bossDamage.delete(bossId);
     });
+    // Only final departure reaches here. A replacement session keeps its party.
+    if (characterId && left?.partyId && !onlineCharacters.has(characterId)) {
+      await leaveParty(characterId, left.partyId).catch(error => console.error('Party departure failed', error));
+    }
   }
 }
