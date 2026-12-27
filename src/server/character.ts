@@ -2,6 +2,7 @@ import { seasonAt } from './rules.js';
 import type { Request } from 'express';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
+import { appearanceOf } from './appearance.js';
 import { newFarm } from './farm-rules.js';
 import { currentSect } from './sects.js';
 
@@ -64,6 +65,7 @@ export function withDefaults(c: Character): Character {
     { name: 'Lôi Oa', stage: 'Ấu niên', level: 1, intimacy: 10 },
   ];
   s.activeBeast ??= 'Văn Thú';
+  s.appearance = appearanceOf(s.appearance);
   s.fashion ??= { owned: [], worn: {} };
   s.cave ??= { level: 1, plots: [null, null, null, null] };
   s.farm ??= newFarm();
