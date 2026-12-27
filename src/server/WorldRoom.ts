@@ -9,6 +9,7 @@ import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
 import { ACCOUNT_DELETED, lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
+import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
@@ -597,7 +598,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
         for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
         this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
-      } catch (e) { console.error('[room] save failed, will retry:', characterId, e); } // giữ savedBase, lần sau cộng dồn
+      } catch (e) {
+        countSaveError();
+        console.error('[room] save failed, will retry:', characterId, e); // giữ savedBase, lần sau cộng dồn
+      }
     });
   }
   async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
