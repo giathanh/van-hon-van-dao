@@ -33,7 +33,7 @@ export const onlineCharacters = new Map<string, {
   heal(): void;
   isFull(): boolean;
   /** Drops the session without saving: the character no longer exists. */
-  remove(reason: string): void;
+  remove(): void;
 }>();
 
 export async function tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -142,6 +142,9 @@ export async function withCharacters<T>(ids: string[], fn: (chars: Map<string, C
   for (const id of changed) await onlineCharacters.get(id)?.reload();
   return out;
 }
+
+/** Why a session of a deleted character is closed; the client shows it as it is. */
+export const ACCOUNT_DELETED = 'Tài khoản đã được xóa';
 
 /** Seller receives 95%; the 5% tax leaves the economy. */
 export const afterTax = (price: number) => Math.floor(price * 0.95);

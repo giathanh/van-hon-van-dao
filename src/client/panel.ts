@@ -389,8 +389,8 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
     const remove: Row[] = deleteAt ? [{ title: 'Tài khoản đang chờ xóa', on: true,
       text: `Sẽ xóa vĩnh viễn sau ${new Date(deleteAt).toLocaleString('vi')}. Trước lúc đó vẫn chơi và hủy được.${guest ? ' Đăng xuất là không hủy được nữa.' : ''}`,
       actions: [{ label: 'Hủy xóa tài khoản', path: '/auth/delete-account/cancel' }] }] : [
-      { title: 'Xóa tài khoản', text: `Sau 7 ngày, nhân vật, vật phẩm và email bị xóa hẳn. Trong 7 ngày đó hủy được. ${guest ? `Gõ đúng tên ${character.name} để xác nhận.` : 'Nhập lại mật khẩu để xác nhận.'}` },
-      { form: 'Xóa tài khoản', path: '/auth/delete-account', submit: 'Xóa sau 7 ngày', fields: [
+      { title: 'Xóa tài khoản', text: `Sau 7 ngày, ${guest ? 'nhân vật và vật phẩm' : 'nhân vật, vật phẩm và email'} bị xóa hẳn. Trong 7 ngày đó hủy được. ${guest ? `Gõ đúng tên ${character.name} để xác nhận.` : 'Nhập lại mật khẩu để xác nhận.'}` },
+      { form: '', path: '/auth/delete-account', submit: 'Xóa sau 7 ngày', fields: [
         guest ? { name: 'name', label: 'Tên nhân vật' } : { name: 'password', label: 'Mật khẩu', type: 'password' }] },
     ];
     return guest ? [

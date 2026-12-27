@@ -73,7 +73,8 @@ async function settle(c: Character, chars: Map<string, Character>, client: PoolC
     const heir = (await client.query(
       `select m.id from characters m join users u on u.id = m.user_id where m.state->>'guildId' = $1 and m.id <> $2
        order by u.delete_after is not null, m.created_at, m.id limit 1`, [id, c.id])).rows[0];
-    if (heir) await client.query('update guilds set leader_character_id=$2 where id=$1', [id, heir.id]);
+    // other(): one who joined after the rows were locked could be halfway out of the guild again.
+    if (heir) await client.query('update guilds set leader_character_id=$2 where id=$1', [id, other(heir.id).id]);
     else await client.query('delete from guilds where id=$1', [id]);
   }
 
@@ -102,14 +103,20 @@ export async function purgeAccount(userId: string): Promise<boolean> {
       return true;
     });
   }
+  let friends: string[] = [];
   const gone = await withCharacters(await involved(c.id, c.name), async (chars, client) => {
     if (!(await client.query(DUE, [userId])).rows[0]) return false;
     await settle(chars.get(c.id)!, chars, client);
+    friends = (await client.query<{ id: string }>(
+      `select case when sender_id=$1 then receiver_id else sender_id end as id from friendships
+       where accepted and $1 in (sender_id, receiver_id)`, [c.id])).rows.map(r => r.id);
     await client.query('delete from users where id=$1', [userId]); // takes the character and friendships with it
     return true;
   });
-  if (gone) onlineCharacters.get(c.id)?.remove('Tài khoản đã được xóa');
-  return gone;
+  if (!gone) return false;
+  onlineCharacters.get(c.id)?.remove();
+  for (const id of friends) await onlineCharacters.get(id)?.reload(); // their chat contacts still list the name
+  return true;
 }
 
 export async function purgeDueAccounts(): Promise<void> {

@@ -7,7 +7,7 @@ import { DUNGEON, MAPS, PORTALS, NPCS, MONSTERS } from './world.js';
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { verifyToken } from './auth.js';
-import { lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
+import { ACCOUNT_DELETED, lockCharacters, myCharacterId, onlineCharacters, GameError, giveItem, tx, withDefaults } from './character.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
@@ -111,6 +111,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private chatTimes = new Map<string, number[]>(); // sessionId -> các mốc gửi chat trong cửa sổ rate-limit
   private syncTimes = new Map<string, number>(); // sessionId -> mốc syncState gần nhất (chống spam DB)
   private disconnectedAt = new Map<string, number>(); // sessionId đang trong grace period reconnect
+  private removed = new Set<string>(); // sessionIds of deleted characters that may still try to reconnect
   private dungeonReturn = new Map<string, { map: string; x: number; y: number }>(); // sessionId -> chỗ đứng trước khi vào bí cảnh
   private dungeonClaimed = new Set<string>(); // sessionId đã mở rương bí cảnh lượt này
   private pvpRewardAt = new Map<string, number>(); // 'người thắng|người thua' -> mốc được thưởng lại
@@ -636,7 +637,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
         throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
       }
-      const c = withDefaults((await pool.query('select * from characters where id=$1', [characterId])).rows[0]);
+      const row = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
+      if (!row) throw new Error(ACCOUNT_DELETED);
+      const c = withDefaults(row);
       Object.assign(p, {
         guildId: c.state.guildId ?? null,
         name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
@@ -703,8 +706,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         sessionId, contacts: p, chatClient: () => this.clients.getById(sessionId),
         flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
         heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
-        remove: (reason) => this.removeCharacter(sessionId, reason),
+        remove: () => this.removeCharacter(sessionId),
       });
+      // A deletion that committed while this join was reading found no session to remove.
+      if (!(await pool.query('select 1 from characters where id=$1', [characterId])).rows[0]) {
+        this.forgetCharacter(sessionId);
+        throw new Error(ACCOUNT_DELETED);
+      }
       });
     } else {
       this.npcTalked.set(client.sessionId, talked);
@@ -713,8 +721,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
     this.sendContacts(client, p);
   }
-  /** The character was deleted: drop it without saving. onLeave clears what is left of the session. */
-  private removeCharacter(sessionId: string, reason: string) {
+  /** Drops a character that no longer exists, without saving it. onLeave clears what is left of the session. */
+  private forgetCharacter(sessionId: string) {
     const characterId = this.characterIds.get(sessionId); if (!characterId) return;
     const p = this.state.players.get(sessionId);
     if (p?.map.startsWith('bicanh:')) this.clearDungeon(sessionId, p.map);
@@ -722,7 +730,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.characterIds.delete(sessionId);
     this.sessionByCharacter.delete(characterId);
     onlineCharacters.delete(characterId);
-    try { this.kickClient(sessionId, 4000, reason); } catch { /* đã rớt mạng */ }
+  }
+  private removeCharacter(sessionId: string) {
+    this.forgetCharacter(sessionId);
+    this.removed.add(sessionId);
+    this.kickClient(sessionId, 4000, ACCOUNT_DELETED); // does nothing while the line is down, see onReconnect
   }
   // Rớt mạng (không chủ động rời): lưu ngay nhưng giữ nguyên player trong
   // room suốt grace period để reconnect bằng reconnection token của Colyseus
@@ -741,10 +753,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.disconnectedAt.delete(client.sessionId);
     const p = this.state.players.get(client.sessionId);
     const id = this.characterIds.get(client.sessionId);
+    // The reason travels with the close: a message sent now would not arrive before it.
+    if (this.removed.has(client.sessionId)) { client.leave(4000, ACCOUNT_DELETED); return; }
     if (!p || (id && onlineCharacters.get(id)?.sessionId !== client.sessionId)) {
       // Trong lúc chờ, nhân vật đã được session mới join bằng token tiếp quản
-      client.send('toast', 'Nhân vật đã đăng nhập ở phiên khác');
-      client.leave(4000);
+      client.leave(4000, 'Nhân vật đã đăng nhập ở phiên khác');
       return;
     }
     if (!id) chatGuests.add(client);
@@ -768,6 +781,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.chatTimes.delete(sessionId);
     this.syncTimes.delete(sessionId);
     this.disconnectedAt.delete(sessionId);
+    this.removed.delete(sessionId);
     this.npcTalked.delete(sessionId);
     this.savedBase.delete(sessionId);
     this.dungeonReturn.delete(sessionId);

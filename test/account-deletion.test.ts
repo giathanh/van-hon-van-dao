@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { Client } from '@colyseus/sdk';
-import { boot, waitFor } from './helpers.ts';
+import { Client, CloseCode } from '@colyseus/sdk';
+import { boot, sleep, waitFor } from './helpers.ts';
 
 const { player, post, get, pool, totalStones, ws, close } = await boot();
 after(close);
 const { purgeDueAccounts } = await import('../dist-server/account-deletion.js');
+const { onlineCharacters } = await import('../dist-server/character.js');
 
 type Player = Awaited<ReturnType<typeof player>>;
 const rich = (state: object = {}) => player({ spirit_stones: 1000 }, { inventory: { 'Linh Thảo': 5 }, ...state });
@@ -22,6 +23,27 @@ async function expire(...who: Player[]) {
   await purgeDueAccounts();
 }
 const count = async (sql: string, ...params: unknown[]) => Number((await pool.query(`select count(*) from ${sql}`, params)).rows[0].count);
+/** Runs `action` right after the server's first query that `match` picks: the gap another request can land in. */
+async function between<T>(match: (sql: string, params: unknown[]) => boolean, action: () => Promise<unknown>, run: () => Promise<T>): Promise<T> {
+  const real = pool.query.bind(pool);
+  let done = false;
+  pool.query = async (sql: any, params?: any) => {
+    const out = await real(sql, params);
+    if (!done && typeof sql === 'string' && match(sql, params ?? [])) { done = true; await action(); }
+    return out;
+  };
+  try {
+    const result = await run();
+    assert.ok(done, 'the query to interleave with never ran');
+    return result;
+  } finally { delete (pool as any).query; }
+}
+const lookupOf = (name: string) => (sql: string, params: unknown[]) => sql === 'select id from characters where name=$1' && params[0] === name;
+const enter = async (who: Player) => {
+  const room = await new Client(ws).joinOrCreate('world', { token: who.token });
+  room.onMessage('*', () => {});
+  return room;
+};
 const herbs = async (who: Player) => (await who.me()).state.inventory['Linh Thảo'] ?? 0;
 
 test('account deletion', async (t) => {
@@ -137,5 +159,94 @@ test('account deletion', async (t) => {
     await waitFor(() => left, 'kicked');
     assert.equal(left, 4000);
     assert.equal(await count('characters where name=$1', a.name), 0);
+  });
+
+  await t.test('an online friend drops the deleted name from their contacts', async () => {
+    const [gone, friend] = [await rich(), await rich()];
+    await ok(gone.post('/api/extras/friends/add', { name: friend.name }));
+    await ok(friend.post('/api/extras/friends/accept', { name: gone.name }));
+    const id = (await friend.me()).id;
+    const room = await enter(friend);
+    assert.deepEqual(onlineCharacters.get(id)!.contacts.friends, [gone.name]);
+    await expire(gone);
+    assert.deepEqual(onlineCharacters.get(id)!.contacts.friends, []);
+    await room.leave();
+  });
+
+  await t.test('joining while the deletion runs leaves nobody behind in the world', async () => {
+    const gone = await rich();
+    const id = (await gone.me()).id;
+    await between((sql, params) => sql.startsWith('select party_id') && params[0] === id, () => expire(gone),
+      () => assert.rejects(enter(gone)));
+    assert.equal(onlineCharacters.has(id), false);
+    assert.equal(await count('characters where id=$1', id), 0);
+  });
+
+  await t.test('a player who reconnects after the deletion is told why', async () => {
+    const gone = await rich();
+    const room = await enter(gone);
+    // The same automatic reconnection the game relies on, held back long enough for the deletion to run.
+    Object.assign(room.reconnection, { minUptime: 0, minDelay: 2000, delay: 2000 });
+    let why = '';
+    room.onLeave((_code, reason) => { why = reason ?? ''; });
+    room.connection.close(CloseCode.MAY_TRY_RECONNECT);
+    await expire(gone);
+    await waitFor(() => why, 'told to leave');
+    assert.equal(why, 'Tài khoản đã được xóa');
+  });
+
+  await t.test('stones and items sent while the receiver is being deleted stay with the sender', async () => {
+    const [sender, mailed] = [await rich(), await rich()];
+    const sent = await between(lookupOf(mailed.name), () => expire(mailed),
+      () => sender.post('/api/extras/mail/send', { to: mailed.name, stones: 300, body: 'quà' }));
+    assert.equal(sent.status, 404, JSON.stringify(sent));
+    assert.equal(await count('mails where to_name=$1', mailed.name), 0);
+
+    const offered = await rich();
+    const offer = await between(lookupOf(offered.name), () => expire(offered),
+      () => sender.post('/api/economy/trade/offer', { item: 'Linh Thảo', to: offered.name, price: 5 }));
+    assert.equal(offer.status, 404, JSON.stringify(offer));
+    assert.equal(await count('trades where buyer_name=$1', offered.name), 0);
+
+    assert.equal((await sender.me()).spirit_stones, 1000);
+    assert.equal(await herbs(sender), 5);
+  });
+
+  await t.test('joining a guild that is being closed is refused', async () => {
+    const [leader, joiner] = [await rich(), await rich()];
+    const { guild } = await ok(leader.post('/api/social/guild/create', { name: 'Bang Sắp Tan' }));
+    const closing = await pool.connect();
+    try {
+      await closing.query('begin');
+      await closing.query('delete from guilds where id=$1', [guild.id]);
+      const joining = joiner.post('/api/social/guild/join', { id: guild.id });
+      await sleep(300); // long enough to have answered, had it not waited for the guild
+      await closing.query('commit');
+      assert.equal((await joining).status, 404);
+    } finally { closing.release(); }
+    assert.equal((await joiner.me()).state.guildId ?? null, null);
+  });
+
+  await t.test('a guild is not handed to a member who is just leaving it', async () => {
+    const [leader, joiner] = [await rich(), await rich()];
+    const { guild } = await ok(leader.post('/api/social/guild/create', { name: 'Bang Đổi Chủ' }));
+    const joinerId = (await joiner.me()).id;
+    const leaving = await pool.connect();
+    try {
+      // Joins after the rows to lock were collected, then is halfway out when the heir is chosen.
+      await between(sql => sql.includes('highest_bidder_id as id from auctions'), async () => {
+        await ok(joiner.post('/api/social/guild/join', { id: guild.id }));
+        await leaving.query('begin');
+        await leaving.query('select 1 from characters where id=$1 for update', [joinerId]);
+        await leaving.query("update characters set state = state - 'guildId' where id=$1", [joinerId]);
+        setTimeout(() => void leaving.query('commit'), 300);
+      }, () => expire(leader));
+    } finally {
+      await sleep(400);
+      leaving.release();
+    }
+    await purgeDueAccounts(); // the first try gave up rather than pick somebody it had not locked
+    assert.equal(await count('characters where name=$1', leader.name), 0);
+    assert.equal(await count('guilds where id=$1', guild.id), 0);
   });
 });
