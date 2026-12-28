@@ -72,6 +72,12 @@ test('only successful fishing, sowing and crafting advance the assigned counters
   assert.deepEqual(await progress(), [1, 2, 1]);
 });
 
+test('sowing the whole herb garden counts every plot toward the daily quest', async () => {
+  const a = await player({}, { quests: rotation('fish') });
+  assert.equal((await a.post('/api/life/cave/plant', { all: true })).status, 200);
+  assert.deepEqual((await a.get(route)).data.daily.map((t: DailyQuest) => t.done), [0, 2, 0]);
+});
+
 test('room flush counts a regional kill and dungeon entry once, even after changing maps', async () => {
   const a = await player({ x: 569, y: 817, realm: 'Không Kiếp' }, { quests: rotation('dungeon') });
   const room = await new Client(ws).joinOrCreate('world', { token: a.token });
