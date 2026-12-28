@@ -1,7 +1,7 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, realmProgress } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress } from '../server/rules';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
@@ -123,8 +123,9 @@ export function mountHud(run: (action: string) => void) {
   const facts = (action: string): [string, string][] => {
     const s = SKILL_STATS[action], wait = COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
-    const rows: [string, string][] = s ? [s.heal ? ['Hồi khí huyết', String(s.heal)] : ['Sát thương', `${s.damage + (now?.power ?? 0) + (now?.bonus ?? 0)} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
-      : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`]];
+    const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
+    const rows: [string, string][] = s ? [s.healPct ? heals(s.healPct) : ['Sát thương', `${s.damage + (now?.power ?? 0) + (now?.bonus ?? 0)} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
+      : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
     if (s?.range) rows.push(['Tầm', String(s.range)]);
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm

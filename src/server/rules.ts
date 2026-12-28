@@ -12,11 +12,17 @@ export const SKILLS: Record<string, Record<string,string>> = {
   'Thương':{normal:'Phá Giáp Thứ',q:'Hồi Mã Thương',w:'Tuyết Lạc Liên Thứ',e:'Thiết Bích Trận',r:'Phá Quân Nhất Kích'}, // Phá Quân Thương Tông
   'Bút':{normal:'Tinh La',q:'Thiên La Võng',w:'Tử Môn',e:'Hưu Môn',r:'Bát Môn Kim Tỏa'} // Thiên Cơ Lâu
 };
-/** Base damage, spirit power spent and reach of each skill. `e` heals instead. Level and gear are added on the server. */
-export const SKILL_STATS: Record<string, { damage: number; mp: number; range: number; heal?: number }> = {
-  normal: { damage: 16, mp: 0, range: 190 }, q: { damage: 24, mp: 6, range: 190 }, w: { damage: 20, mp: 10, range: 190 }, e: { damage: 0, mp: 12, range: 0, heal: 25 }, r: { damage: 52, mp: 24, range: 260 },
+/** Base damage, spirit power spent and reach of each skill. `e` heals `healPct` percent of max health instead. Level and gear are added on the server. */
+export const SKILL_STATS: Record<string, { damage: number; mp: number; range: number; healPct?: number }> = {
+  normal: { damage: 16, mp: 0, range: 190 }, q: { damage: 24, mp: 6, range: 190 }, w: { damage: 20, mp: 10, range: 190 }, e: { damage: 0, mp: 12, range: 0, healPct: 18 }, r: { damage: 52, mp: 24, range: 260 },
 };
 export const COOLDOWN_MS: Record<string, number> = { normal: 450, q: 900, w: 1600, e: 5000, r: 9000, artifact: 5000 };
+// Recovery is a share of the maximum, so it keeps its worth at every realm. The percents give a new character
+// (140 health, 80 spirit power) what the old flat numbers did: 25 for `e`, about 30 or 45 for an artifact, 2 MP a tick.
+export const artifactHealPct = (artifact: string) => artifact === 'Nghịch Mệnh Châu' ? 22 : 32; // the first also gives cultivation
+export const healAmount = (maxHp: number, pct: number) => Math.round(maxHp * pct / 100);
+/** Spirit power regained on each tick of the room (1.1 s): from empty to full in about 44 seconds at any realm. */
+export const mpRegen = (maxMp: number) => Math.round(maxMp / 40);
 export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has them
 export const LAYER_CULTIVATION = 120; // total cultivation needed per layer
 export const tribulationNeed = (realmIndex: number) => (realmIndex + 1) * 500;

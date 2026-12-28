@@ -325,6 +325,36 @@ test('review round 2', async (t) => {
     await one.room.leave();
   });
 
+  await t.test('healing: the answer, the number on the map and the health gained agree at the first and last realm', async () => {
+    for (const [realm, e, artifact, tick] of [['Ngưng Khí', 25, 45, 2], ['Đạp Thiên', 329, 585, 21]] as const) {
+      const a = await player({ realm }, { artifact: 'Phá Hồn Tiên', vitals: { hp: 20, mp: 30, lastCombatAt: Date.now() + 60_000 } }); // no resting meanwhile
+      const one = await enter(a.token), answers: any[] = [], shown: any[] = [];
+      one.room.onMessage('result', (m) => answers.push(m)); one.room.onMessage('vfx', (m) => { if (m.from === a.name) shown.push(m); });
+      const cast = async (send: () => void, gained: number) => {
+        const { hp } = one.self(), n = shown.length;
+        send();
+        await waitFor(() => shown.length > n && answers.length > n && one.self().hp !== hp, 'the heal');
+        assert.equal(one.self().hp - hp, gained, realm);
+        assert.equal(shown.at(-1).dmg, -gained, realm);
+        assert.match(answers.at(-1).text, new RegExp(`hồi ${gained} HP`));
+      };
+      await cast(() => one.room.send('skill', 'e'), e);
+      await cast(() => one.room.send('artifact'), artifact);
+      const { mp } = one.self();
+      await waitFor(() => one.self().mp > mp, 'spirit power tick');
+      assert.equal(one.self().mp - mp, tick, realm);
+      await one.room.leave();
+    }
+    // Nearly full: only what was missing is reported.
+    const b = await player({}, { artifact: 'Phá Hồn Tiên', vitals: { hp: 130, mp: 80, lastCombatAt: Date.now() + 60_000 } });
+    const two = await enter(b.token), shown: any[] = [];
+    two.room.onMessage('vfx', (m) => { if (m.from === b.name) shown.push(m); });
+    two.room.send('skill', 'e');
+    await waitFor(() => shown.length > 0, 'the small heal');
+    assert.equal(shown[0].dmg, -10);
+    await two.room.leave();
+  });
+
   await t.test('room requests are answered to the asker with their outcome, not as chat lines', async () => {
     const [a, b] = [await player({ map: 'sea', x: 200, y: 200 }), await player()];
     const one = await enter(a.token), two = await enter(b.token);
