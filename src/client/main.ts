@@ -1588,7 +1588,7 @@ class WorldScene extends Phaser.Scene {
     const me = this.sprites.get(this.room!.sessionId);
     if (me) {
       this.dragonImg?.destroy();
-      this.dragonImg = this.lazyImg(me.x, me.y - 20, 'black-dragon').setDepth(7).setScale(0.34).setAlpha(0);
+      this.dragonImg = this.lazyImg(me.x, me.y - 20, 'black-dragon').setDepth(2.35).setScale(0.34).setAlpha(0);
       this.tweens.add({ targets: this.dragonImg, alpha: 0.96, scale: 0.42, duration: 700, ease: 'Back.Out' });
       const body = (me as any).figure as Phaser.GameObjects.Image;
       if (body) this.applyTexture(body, 'rage-shadow', 0.15);
