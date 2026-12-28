@@ -21,7 +21,7 @@ import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stat
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { COOLDOWN_MS, LAYER_CULTIVATION, SKILLS, SKILL_STATS, TOP_LAYER, canStrike, splitReward } from './rules.js';
+import { COOLDOWN_MS, LAYER_CULTIVATION, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canStrike, healAmount, mpRegen, splitReward } from './rules.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
@@ -227,6 +227,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private isDown(p: Player) { return p.hp <= 0; }
   /** Lên tầng, dùng đan: hồi đầy, trừ khi đang ngã (chỉ revive mới dựng dậy). */
   private refill(p: Player) { if (!this.isDown(p)) { p.hp = p.maxHp; p.mp = p.maxMp; } }
+  /** Heals a share of max health and returns what was really gained, for the answer and the number on the map. */
+  private heal(p: Player, pct: number): number {
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + healAmount(p.maxHp, pct));
+    return p.hp - before;
+  }
   // Password revocation also needs the character lock. Let pending hits retry outside it.
   private async waitForCombat(p: Player, includeAttacks = false) {
     if (!p.hits && !(includeAttacks && p.attacks.size)) return;
@@ -378,7 +384,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (p.mp < mpCost) { this.reply(client, skill, false, 'Không đủ linh lực (MP)'); return false; }
         p.mp -= mpCost; this.cooldowns.set(key, now); return true;
       };
-      if (skill === 'e') { if (!payCost()) return; p.hp = Math.min(p.maxHp, p.hp + SKILL_STATS.e.heal!); this.reply(client, skill, true, skillName + `: hồi ${SKILL_STATS.e.heal} HP`); this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, dmg: -25, x: p.x, y: p.y, tx: p.x, ty: p.y }); return; }
+      if (skill === 'e') {
+        if (!payCost()) return;
+        const healed = this.heal(p, SKILL_STATS.e.healPct!);
+        this.reply(client, skill, true, `${skillName}: hồi ${healed} HP`);
+        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
+        return;
+      }
       const range = SKILL_STATS[skill].range;
       const dmgBase = SKILL_STATS[skill].damage + p.power;
       let foe: Player | undefined; let foeId = ''; let foeDist = 1e9;
@@ -434,9 +446,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const now = Date.now(); const key = client.sessionId + 'artifact';
       if (now - (this.cooldowns.get(key) || 0) < COOLDOWN_MS.artifact) { this.reply(client, 'artifact', false, 'Pháp bảo đang hồi chiêu'); return; }
       this.cooldowns.set(key, now);
-      if (p.artifact === 'Nghịch Mệnh Châu') { p.cultivation += 10; p.hp = Math.min(p.maxHp, p.hp + 30); this.levelUp(client.sessionId, p); this.reply(client, 'artifact', true, 'Nghịch Mệnh Châu: +10 tu vi, hồi 30 HP'); }
-      else { p.hp = Math.min(p.maxHp, p.hp + 45); this.reply(client, 'artifact', true, p.artifact + ': hộ thể hồi 45 HP'); }
-      this.vfx(p.map, { skillName: p.artifact, skill: 'artifact', weapon: p.weapon, realm: p.realm, from: p.name, x: p.x, y: p.y, tx: p.x, ty: p.y });
+      const healed = this.heal(p, artifactHealPct(p.artifact));
+      if (p.artifact === 'Nghịch Mệnh Châu') { p.cultivation += 10; this.levelUp(client.sessionId, p); this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: +10 tu vi, hồi ${healed} HP`); }
+      else this.reply(client, 'artifact', true, `${p.artifact}: hộ thể hồi ${healed} HP`);
+      this.vfx(p.map, { skillName: p.artifact, skill: 'artifact', weapon: p.weapon, realm: p.realm, from: p.name, dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
     });
     this.onMessage('equipArtifact', (client, name: string) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
@@ -458,7 +471,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const now = Date.now();
       this.state.players.forEach((pl, id) => {
         if (this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id)) return;
-        pl.mp = Math.min(pl.maxMp, pl.mp + 2);
+        pl.mp = Math.min(pl.maxMp, pl.mp + mpRegen(pl.maxMp));
         if (pl.hp < pl.maxHp && now - pl.lastCombatAt >= REST_DELAY_MS) {
           pl.hp = Math.min(pl.maxHp, pl.hp + Math.ceil(pl.maxHp / 10));
         }

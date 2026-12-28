@@ -11,7 +11,7 @@ test('every weapon has its own row of skill icons and every skill its numbers', 
   const rows = source('skill-icons.ts').match(/WEAPON_ROWS = \[(.+?)\]/)![1].split(',').map((x) => x.trim().slice(1, -1));
   assert.deepEqual([...rows].sort(), Object.keys(SKILLS).sort());
   for (const skills of Object.values(SKILLS)) assert.deepEqual(Object.keys(skills), Object.keys(SKILL_STATS));
-  for (const [skill, s] of Object.entries(SKILL_STATS)) assert.ok(COOLDOWN_MS[skill] > 0 && (s.damage > 0 || s.heal! > 0), skill);
+  for (const [skill, s] of Object.entries(SKILL_STATS)) assert.ok(COOLDOWN_MS[skill] > 0 && (s.damage > 0 || s.healPct! > 0), skill);
 });
 
 test('every monster stands at a realm', () => {
