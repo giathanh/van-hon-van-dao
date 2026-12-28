@@ -131,11 +131,15 @@ export class SkillFx {
     const stop = () => {
       scene.events.off('update', grow); beat.destroy(); all.forEach(o => { scene.tweens.killTweensOf(o); o.destroy(); });
       this.warnings = this.warnings.filter(w => w.stop !== stop);
+      this.onWarnings?.(this.warnings.length > 0);
     };
     scene.events.on('update', grow);
     this.warnings.push({ x, y, stop });
+    this.onWarnings?.(true);
   }
   private warnings: { x: number; y: number; stop: () => void }[] = [];
+  /** Told whether any boss warning is on the map. */
+  onWarnings?: (on: boolean) => void;
   /** The blow has landed at this place, or everything ends (no place) when the map changes. */
   endWarning(x?: number, y?: number) { for (const w of [...this.warnings]) if (x === undefined || (w.x === x && w.y === y)) w.stop(); }
 }

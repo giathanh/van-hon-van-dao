@@ -16,6 +16,7 @@ import { assertNotBanned, verifyToken } from './auth.js';
 import { ACCOUNT_DELETED, periodStamps, lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withCharacters, withDefaults } from './character.js';
 import { ackEconomyNotices, openInbox } from './economy-notices.js';
 import { countSaveError } from './metrics.js';
+import { announcementState } from './announcement.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
@@ -124,6 +125,7 @@ export class WorldState extends Schema {
   @type('boolean') bossHere = false; // the world boss is alive: every map is told, though only its own receives the monster
   @type('string') events = ''; // what is going on or coming up, as the screen says it
   @type('boolean') nightHerb = false; // the midnight herb is growing
+  @type('string') announcement = ''; // the admins' announcement in force, as JSON (announcementState()): every map and every newcomer gets it
   @type('number') time = worldClock.now(); @type('number') timeSpeed = worldClock.speed; // the client counts on between updates
 }
 export class WorldRoom extends Room<{ state: WorldState }> {
@@ -187,6 +189,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** Every change of map, whoever makes it, reaches the views here, before anything of the new place is sent. */
   onBeforePatch() {
     this.state.bossHere = !!this.worldBoss()?.alive;
+    this.state.announcement = announcementState();
     let moved = false;
     const look = (e: Player | Monster) => { if (this.shownOn.get(e) !== e.map) { this.shownOn.set(e, e.map); moved = true; } };
     this.state.players.forEach(look); this.state.monsters.forEach(look);
@@ -761,6 +764,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const n of NPCS) { const npc = new Npc(); Object.assign(npc, n); state.npcs.push(npc); }
     for (const m of MONSTERS) { const mob = new Monster(); Object.assign(mob, m); markSpawn(mob); state.monsters.set(mob.id, mob); }
     for (const p of PORTALS) { const portal = new Portal(); Object.assign(portal, p, { realm: realmOfMap(p.to, MONSTERS) }); state.portals.push(portal); }
+    state.announcement = announcementState();
     this.setState(state);
     this.walkNpcs();
     this.clock.setInterval(() => this.walkNpcs(), 1000);

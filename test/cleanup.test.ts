@@ -57,6 +57,22 @@ test('logout stops every boss warning and removes its update listener', () => {
   assert.ok(objects.every((o: any) => o.destroyed));
 });
 
+test('the HUD hears when boss warnings begin and when the last one ends', () => {
+  const { scene, objects } = fakeScene();
+  const fx = new SkillFx(scene, () => { const o = thing(); objects.push(o); return o; }, () => {});
+  const heard: boolean[] = [];
+  fx.onWarnings = on => heard.push(on);
+  fx.warn(10, 10, 100, 5000, 'a', () => true, true, room);
+  fx.warn(50, 50, 100, 5000, 'b', () => true, true, room);
+  fx.endWarning(10, 10);
+  assert.equal(heard.at(-1), true);
+  fx.endWarning();
+  assert.equal(heard.at(-1), false);
+  const main = fs.readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /this\.skillFx\.onWarnings = on => this\.hud\.warning\(on\)/);
+  assert.match(main, /callbacks\.listen\('announcement', \(raw: string\) => \{ if \(this\.room === room\) this\.hud\.announce\(raw\); \}\)/);
+});
+
 test('a warning whose objects were destroyed by the scene stops instead of touching them', () => {
   const { scene, listeners, objects } = fakeScene();
   const fx = new SkillFx(scene, () => { const o = thing(); objects.push(o); return o; }, () => {});

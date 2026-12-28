@@ -117,6 +117,7 @@ export function mountChat() {
       clearTimeout(hideNews);
       hideNews = window.setTimeout(() => { news.hidden = true; newsRow = undefined; newsCount = 0; }, 5000);
     },
+    announce(label: string, text: string) { append('system', label, text); },
     toggle(value: boolean) { open = value; render(); },
     isFriend: (name: string) => contacts.friends.includes(name),
     /** Turns to the private conversation with a friend. */

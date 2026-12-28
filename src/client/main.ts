@@ -311,6 +311,7 @@ class WorldScene extends Phaser.Scene {
     });
     this.hud = mountHud(action => this.act(action));
     this.hud.onPersonClose(() => this.closePerson());
+    this.skillFx.onWarnings = on => this.hud.warning(on);
     const paper = document.getElementById('lon') as HTMLCanvasElement;
     paper.addEventListener('click', e => {
       const me = (this.room?.state as any)?.players.get(this.room!.sessionId);
@@ -1527,6 +1528,7 @@ class WorldScene extends Phaser.Scene {
       this.updateQuestTracker(); this.syncAllMonsters();
     };
     refreshHud(); this.hud.show(); this.drawMinimap(); callbacks.onChange(me, refreshHud);
+    callbacks.listen('announcement', (raw: string) => { if (this.room === room) this.hud.announce(raw); }); // also runs at once
     deliver();
     callbacks.listen(me, 'daoAnh', (name: string) => { if (this.room === room) this.wearSaved(name); }); // also runs at once, with the form saved before
     callbacks.onAdd('players', (player: any, id: any) => {

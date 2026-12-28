@@ -51,6 +51,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/world-events.ts` | Sự kiện theo giờ và thời tiết: Lôi Văn Thú khi giông, Dạ Linh Thảo lúc nửa đêm (luật thuần, dùng chung với client) |
 | `src/server/drops.ts`, `design/mo-phong-roi-do.ts` | Quái nào rơi bậc nào và tỉ lệ (server gieo, người chơi xem ở Cửa hàng → Đồ rơi), và mô phỏng số giờ để đủ bộ. Chỉ số từng món ở `DROP_GEAR` trong `shop-rules.ts` |
 | `src/server/moderation.ts`, `moderation-rules.ts` | Chặn, báo cáo và quản trị: API `/api/moderation/*`, giới hạn dùng chung với client |
+| `src/server/announcement.ts`, `src/client/announcement.ts`, `src/client/admin/announcement.ts` | Thông báo toàn server của quản trị viên: lưu trong `server_announcement` và gửi tới mọi bản đồ qua `state.announcement`, dải thông báo trên HUD cùng chỗ đặt nó, tab Thông báo của `/admin` (`test/announcement.test.ts`) |
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
 | `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
