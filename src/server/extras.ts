@@ -7,6 +7,7 @@ import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
+import { sendStones } from './transfer.js';
 import { REALMS } from './stats.js';
 import { bridgeLack } from './rules.js';
 import { worldClock } from './clock.js';
@@ -375,7 +376,7 @@ extrasRouter.post('/mail/send', async (req, res) => {
     if (stones > 0 && sent + stones > MAIL_DAILY_STONE_CAP) {
       throw new GameError(`Mỗi ngày gửi tối đa ${MAIL_DAILY_STONE_CAP} Linh Thạch, hôm nay còn ${MAIL_DAILY_STONE_CAP - sent}`);
     }
-    spendStones(c, stones);
+    await sendStones(c, chars.get(receiver)!, stones, stones, client);
     const r = await client.query('insert into mails(from_name,to_name,body,spirit_stones) values($1,$2,$3,$4) returning *', [c.name, to, body, stones]);
     return { mail: r.rows[0], dailySent: sent + stones, dailyCap: MAIL_DAILY_STONE_CAP, dailyRemaining: MAIL_DAILY_STONE_CAP - sent - stones };
   }));

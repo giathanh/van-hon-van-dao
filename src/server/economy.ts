@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
 import { assertCanContact } from './moderation.js';
+import { RECEIVE_DAILY_STONE_CAP, assertCanTransfer, sendStones } from './transfer.js';
 import { GameError, afterTax, amount, giveItem, myCharacterId, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
 
 // Lock order in every handler: character rows first (sorted by id), then the listing/auction/trade row.
@@ -43,6 +44,7 @@ economyRouter.post('/market/buy', async (req, res) => {
   if (sellerId === me) throw new GameError('Không thể tự mua hàng của mình');
   await withCharacters([me, sellerId], async (chars, client) => {
     const listing = await row(`${LISTING} for update`, id, 'Món hàng không còn trên chợ', client);
+    await assertCanTransfer(chars.get(me)!, client);
     spendStones(chars.get(me)!, listing.price);
     giveItem(chars.get(me)!, listing.item_name);
     chars.get(sellerId)!.spirit_stones += afterTax(listing.price);
@@ -113,6 +115,7 @@ economyRouter.post('/auction/bid', async (req, res) => {
     if (new Date(a.ends_at).getTime() <= Date.now()) throw new GameError('Phiên đấu giá đã kết thúc');
     if (bid <= a.current_bid) throw new GameError(`Phải trả cao hơn ${a.current_bid} linh thạch`);
     if (a.highest_bidder_id && !chars.has(a.highest_bidder_id)) throw new GameError('Vừa có người trả giá mới, hãy thử lại', 409);
+    await assertCanTransfer(chars.get(me)!, client);
     // Refund first: when raising your own bid, only the difference is needed.
     if (a.highest_bidder_id) chars.get(a.highest_bidder_id)!.spirit_stones += a.current_bid;
     spendStones(chars.get(me)!, bid);
@@ -138,6 +141,8 @@ economyRouter.get('/trades', async (req, res) => {
 });
 economyRouter.post('/trade/offer', async (req, res) => {
   const price = amount(req.body?.price, 0);
+  // Nobody could ever accept it.
+  if (afterTax(price) > RECEIVE_DAILY_STONE_CAP) throw new GameError(`Mỗi người nhận tối đa ${RECEIVE_DAILY_STONE_CAP} Linh Thạch mỗi ngày qua giao dịch riêng, giá cao hơn hãy bán ở chợ`);
   const to = text(req.body?.to, 'Tên người nhận', 24);
   const me = await myCharacterId((req as any).userId);
   const buyer = (await pool.query('select id from characters where name=$1', [to])).rows[0];
@@ -162,7 +167,7 @@ economyRouter.post('/trade/accept', async (req, res) => {
     const buyer = chars.get(me)!;
     if (buyer.name !== t.buyer_name) throw new GameError('Giao dịch này dành cho người khác', 403);
     const sellerReceived = afterTax(t.price);
-    spendStones(buyer, t.price);
+    await sendStones(buyer, chars.get(sellerId)!, t.price, sellerReceived, client);
     giveItem(buyer, t.item_name);
     chars.get(sellerId)!.spirit_stones += sellerReceived;
     await client.query("update trades set status='done' where id=$1", [id]);
