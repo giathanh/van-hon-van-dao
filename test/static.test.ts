@@ -47,4 +47,16 @@ test('static files of the client', { skip }, async (t) => {
     assert.equal(r.status, 200);
     assert.equal(r.headers.get('cache-control'), 'public, max-age=0');
   });
+
+  await t.test('the install manifest is served with the page', async () => {
+    const r = await load('/manifest.webmanifest');
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type') ?? '', /json|manifest/);
+    const manifest = await r.json() as { name: string; display: string };
+    assert.equal(manifest.name, 'Vạn Hồn Vấn Đạo');
+    assert.equal(manifest.display, 'fullscreen');
+    assert.equal((await load('/icon-192.png')).status, 200);
+    assert.equal((await load('/icon-512.png')).status, 200);
+    assert.equal((await load('/icon-maskable-512.png')).status, 200);
+  });
 });
