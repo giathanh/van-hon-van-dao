@@ -29,6 +29,28 @@ Mở **Nhiều hơn → Phím tắt** (trên điện thoại là **Hướng dẫ
 
 Nhạc nền có sẵn của game và bốn hiệu ứng mới khi ra chiêu, trúng đòn, lên tầng và boss báo vùng đỏ đều được tạo trực tiếp bằng Web Audio trong `src/client/game-audio.ts`. Các hiệu ứng được tổng hợp từ dao động âm, không dùng bản ghi hoặc mẫu âm thanh bên ngoài.
 
+### Tài khoản demo trên server hiện tại
+
+Trong giai đoạn phát triển, `DEMO_ENABLED=true` là mặc định. Khi có `DATABASE_URL`, server tự tạo **demo@test.local** trước khi nhận kết nối. Đăng nhập tại <http://localhost:2567> để dùng **Demo Kiếm**, quản trị viên Đạp Thiên với bộ Khởi Nguyên +10. Nhân vật dùng chung bản đồ, bảng xếp hạng và kinh tế với người chơi khác. Các giới hạn chiến đấu vẫn áp dụng. Chỉ dùng với dữ liệu phát triển.
+
+- Muốn tự đặt mật khẩu, đặt `DEMO_PASSWORD` dài 16–128 ký tự trước lần khởi động đầu. Với Compose có thể đặt trong `.env`. Khi chạy Node trực tiếp, xuất biến trong shell.
+- Nếu để trống, server sinh mật khẩu ngẫu nhiên một lần. Log chỉ ghi đường dẫn tệp `~/.vhvd-demo-<id>.password` của người chạy server. Với Docker, xem đường dẫn bằng `docker compose logs server | grep 'Generated password file'`, rồi chạy `docker compose exec server cat /home/node/.vhvd-demo-<id>.password` với ID tương ứng. Lưu mật khẩu ở nơi riêng trước khi thay container vì tệp nằm trong container. Với Apple container dùng `container logs cuutieu-server` và `container exec cuutieu-server cat <đường-dẫn>`.
+- Khởi động lại giữ nguyên nhân vật và mật khẩu. Nếu trùng email hoặc tên với tài khoản khác, server báo lỗi và giữ nguyên dữ liệu. Có thể tắt demo để khởi động tiếp.
+- Đặt `DEMO_ENABLED=false` rồi khởi động lại để thu hồi quyền, mật khẩu và phiên demo. `NODE_ENV=production` luôn thực hiện bước này. Dữ liệu nhân vật vẫn còn. Bật lại cờ sau khi thu hồi cần chạy `grant` để cấp mật khẩu mới.
+
+Để cấp lại quyền hoặc xử lý mất mật khẩu, bật demo trong môi trường phát triển, giữ PostgreSQL chạy và dừng dịch vụ game. Trong Bash hoặc Zsh, nhập mật khẩu mới sau lệnh `read`.
+
+```bash
+docker compose stop server
+read -rs DEMO_PASSWORD
+export DEMO_PASSWORD
+docker compose run --rm --no-deps server node dist-server/demo-cli.js grant
+unset DEMO_PASSWORD
+docker compose up -d --wait
+```
+
+Khi chạy trực tiếp, dùng `node dist-server/demo-cli.js grant` sau khi build và đặt `DATABASE_URL`. Thay `grant` bằng `reset` để khôi phục nhân vật hoặc `revoke` để thu hồi quyền. Hai lệnh này không cần mật khẩu. Xem [chi tiết các lệnh](test-server/README.md#chuẩn-bị-lại-hoặc-kết-thúc-buổi-demo).
+
 ### Server test không giới hạn
 
 Để kiểm tra đồ hoạ và animation trên máy hoặc staging, chạy cạnh bản chính ở cổng 2568. Xem [test-server/README.md](test-server/README.md).

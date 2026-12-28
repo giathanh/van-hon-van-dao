@@ -235,3 +235,9 @@ create table if not exists economy_notices (
   text text not null
 );
 create index if not exists idx_economy_notices_owner on economy_notices(character_id, id);
+
+-- Only this record identifies the managed account, never its public name or email.
+create table if not exists test_demo (
+  singleton boolean primary key default true check (singleton),
+  user_id uuid not null references users(id) on delete cascade,
+  character_id uuid not null references characters(id) on delete cascade);

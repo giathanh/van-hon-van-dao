@@ -17,6 +17,8 @@ services:
     environment:
       # Without AUTH_SECRET, development mode makes a random one: players must log in again after a restart.
       NODE_ENV: ${NODE_ENV:-development}
+      DEMO_ENABLED: ${DEMO_ENABLED:-true}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       AUTH_SECRET: ${AUTH_SECRET:-}
       # Password recovery and email confirmation, off while unset.
       BREVO_API_KEY: ${BREVO_API_KEY:-}

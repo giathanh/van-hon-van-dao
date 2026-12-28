@@ -1,13 +1,17 @@
+import { randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { PoolClient } from 'pg';
-import { hashPassword } from '../dist-server/auth.js';
-import { tx } from '../dist-server/character.js';
-import { MOUNTS, WINGS } from '../dist-server/extras.js';
-import { CROPS, FARM_PRICES } from '../dist-server/farm-rules.js';
-import { FASHION } from '../dist-server/fashion-rules.js';
-import { DAO_ANH } from '../dist-server/progression.js';
-import { DROP_GEAR } from '../dist-server/shop-rules.js';
-import { TITLE_BONUSES } from '../dist-server/stats.js';
-import { appearanceOf } from '../dist-server/appearance.js';
+import { hashPassword } from './auth.js';
+import { tx } from './character.js';
+import { MOUNTS, WINGS } from './extras.js';
+import { CROPS, FARM_PRICES } from './farm-rules.js';
+import { FASHION } from './fashion-rules.js';
+import { DAO_ANH } from './progression.js';
+import { DROP_GEAR } from './shop-rules.js';
+import { TITLE_BONUSES } from './stats.js';
+import { appearanceOf } from './appearance.js';
 
 const email = 'demo@test.local', name = 'Demo Kiếm';
 const pills = ['Ngưng Khí Đan', 'Trúc Cơ Đan', 'Kết Đan Hoàn', 'Nguyên Anh Đan', 'Hồi Xuân Đan'];
@@ -39,16 +43,11 @@ async function resetCharacter(db: PoolClient, id: string) {
     where id=$1`, [id, state]);
 }
 
-// Only the private test database has this record. Public names alone never prove ownership.
 async function findDemo(db: PoolClient) {
-  await db.query(`create table if not exists test_demo (
-    singleton boolean primary key default true check (singleton),
-    user_id uuid not null references users(id) on delete cascade,
-    character_id uuid not null references characters(id) on delete cascade)`);
-  return (await db.query<{ user_id: string; character_id: string }>(`
-    select d.user_id, d.character_id from test_demo d
+  return (await db.query<{ user_id: string; character_id: string; active: boolean }>(`
+    select d.user_id, d.character_id, (u.is_admin or u.password_hash is not null) as active from test_demo d
     join users u on u.id=d.user_id join characters c on c.id=d.character_id and c.user_id=u.id
-    where u.email=$1 and c.name=$2 for update of c`, [email, name])).rows[0];
+    for update of c`)).rows[0];
 }
 
 function passwordHash(password: string) {
@@ -56,15 +55,25 @@ function passwordHash(password: string) {
   return hashPassword(password);
 }
 
-export async function provisionDemo({ DEMO_ENABLED, DEMO_PASSWORD }: { DEMO_ENABLED?: string; DEMO_PASSWORD?: string }) {
-  if (DEMO_ENABLED !== '1') return;
-  if (!DEMO_PASSWORD) {
-    console.warn('Missing DEMO_PASSWORD, skipping demo creation');
-    return;
-  }
-  const hash = await passwordHash(DEMO_PASSWORD);
+async function setAccess(db: PoolClient, userId: string, hash: string | null) {
+  await db.query('update users set is_admin=$2,password_hash=$3,token_version=token_version+1 where id=$1',
+    [userId, hash !== null, hash]);
+  await db.query('delete from password_resets where user_id=$1', [userId]);
+}
+
+export async function provisionDemo(env: NodeJS.ProcessEnv) {
+  const flag = env.NODE_ENV === 'production' ? 'false' : (env.DEMO_ENABLED ?? 'true').trim().toLowerCase();
+  if (!['true', 'false', '1', '0'].includes(flag)) throw new Error('DEMO_ENABLED must be true, false, 1 or 0');
+  const enabled = flag === 'true' || flag === '1';
   await tx(async db => {
-    if (await findDemo(db)) return;
+    const demo = await findDemo(db);
+    if (!enabled) {
+      if (demo?.active) await setAccess(db, demo.user_id, null);
+      return;
+    }
+    if (demo) return;
+    const password = env.DEMO_PASSWORD || randomBytes(24).toString('base64url');
+    const hash = await passwordHash(password);
     const user = await db.query('insert into users(email,password_hash,is_admin) values($1,$2,true) on conflict do nothing returning id', [email, hash]);
     if (!user.rowCount) throw new Error('Demo email conflict');
     const userId = user.rows[0].id;
@@ -74,6 +83,11 @@ export async function provisionDemo({ DEMO_ENABLED, DEMO_PASSWORD }: { DEMO_ENAB
     const id = character.rows[0].id;
     await db.query('insert into test_demo(user_id,character_id) values($1,$2)', [userId, id]);
     await resetCharacter(db, id);
+    if (!env.DEMO_PASSWORD) {
+      const file = join(homedir(), `.vhvd-demo-${userId}.password`);
+      await writeFile(file, password + '\n', { mode: 0o600, flag: 'wx' });
+      console.info('[demo] Generated password file:', file);
+    }
   });
 }
 
@@ -84,8 +98,6 @@ export async function manageDemo(action: 'reset' | 'revoke' | 'grant') {
     if (!demo) throw new Error('No matching demo account');
     if (action === 'reset') return resetCharacter(db, demo.character_id);
     const hash = action === 'grant' ? await passwordHash(process.env.DEMO_PASSWORD ?? '') : null;
-    await db.query('update users set is_admin=$2,password_hash=$3,token_version=token_version+1 where id=$1',
-      [demo.user_id, action === 'grant', hash]);
-    await db.query('delete from password_resets where user_id=$1', [demo.user_id]);
+    await setAccess(db, demo.user_id, hash);
   });
 }

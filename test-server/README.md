@@ -19,7 +19,7 @@ Mở <http://localhost:2568>. Lần đầu phải tải thư viện và bộ hì
 | Tắt, giữ dữ liệu | `down` |
 | Mở lại, không build | `up -d --wait` |
 | Cập nhật theo code mới | `up -d --build --wait` |
-| Xoá sạch, tạo lại 8 tài khoản ở lần mở sau | `down -v` |
+| Xoá sạch, tạo lại 8 tài khoản test và tài khoản demo nếu bật ở lần mở sau | `down -v` |
 | Xem log | `logs -f server` |
 
 ## Chạy ở staging
@@ -58,11 +58,13 @@ docker compose -f test-server/docker-compose.yml up -d --build --wait
 
 ## Tài khoản demo riêng
 
-Tài khoản **demo@test.local** có nhân vật **Demo Kiếm** và toàn quyền quản trị trong game. Chỉ dùng trên server test với dữ liệu riêng. Tám tài khoản kiểm thử ở trên vẫn hoạt động như cũ.
+Tài khoản **demo@test.local** có nhân vật **Demo Kiếm** và toàn quyền quản trị trong game. Server test dùng cơ sở dữ liệu riêng với [server chính](../README.md#tài-khoản-demo-trên-server-hiện-tại). Tám tài khoản kiểm thử ở trên vẫn hoạt động như cũ.
 
 ### Tạo và đăng nhập
 
-Chạy từ thư mục gốc bằng Bash hoặc Zsh. Trên staging, giữ nguyên các biến bảo vệ máy chủ ở phần trên. Nhập mật khẩu riêng dài 16–128 ký tự khi chạy lệnh `read`. Lưu mật khẩu trong trình quản lý mật khẩu.
+Mặc định server tự tạo tài khoản ngay lần khởi động đầu. Nếu chưa đặt `DEMO_PASSWORD`, lấy đường dẫn tệp mật khẩu từ `docker compose -f test-server/docker-compose.yml logs server`, rồi dùng `docker compose -f test-server/docker-compose.yml exec server cat <đường-dẫn>` trước khi thay container.
+
+Nếu muốn đặt mật khẩu riêng ngay từ đầu, chạy các lệnh sau trong Bash hoặc Zsh trước lần khởi động đầu và nhập 16–128 ký tự sau lệnh `read`. Trên staging giữ nguyên các biến bảo vệ máy chủ. Lưu mật khẩu trong trình quản lý mật khẩu.
 
 ```bash
 export DEMO_ENABLED=1
@@ -72,11 +74,11 @@ docker compose -f test-server/docker-compose.yml up -d --build --wait
 unset DEMO_PASSWORD DEMO_ENABLED
 ```
 
-Mở <http://localhost:2568> hoặc địa chỉ staging đã mở khóa. Chọn đăng nhập bằng email **demo@test.local** và mật khẩu vừa nhập. Mở **Tài khoản** để xem báo cáo và quản lý xử phạt. Mọi thao tác xử phạt đều có nhật ký. Giữ kín cấu hình và thông tin môi trường của container vì chúng có thể chứa mật khẩu.
+Mở <http://localhost:2568> hoặc địa chỉ staging đã mở khóa. Chọn đăng nhập bằng email **demo@test.local** và mật khẩu đã lưu. Mở **Tài khoản** để xem báo cáo và quản lý xử phạt. Mọi thao tác xử phạt đều có nhật ký. Giữ kín cấu hình và thông tin môi trường của container vì chúng có thể chứa mật khẩu.
 
 Nhân vật ở Đạp Thiên tầng 1, đã vượt 9 cầu, Cổ Thần 9 sao, mặc đủ bộ Khởi Nguyên +10, cưỡi Thái Cổ Lôi Long và mang Thất Thải Tiên Dực. Văn Thú đã tiến hóa ở cấp 21. Chỉ số ban đầu là 3.548 máu, 860 linh lực, 572 sức mạnh và 378 công cộng thêm.
 
-Mặc định tắt tạo demo. Thiếu mật khẩu thì bỏ qua tạo mới. Nếu email hoặc tên thuộc người khác, quá trình khởi động báo lỗi và giữ nguyên dữ liệu. Tắt `DEMO_ENABLED` hoặc đổi biến mật khẩu **không thu hồi quyền, đổi mật khẩu hay đặt lại nhân vật đã tạo**.
+Khởi động lại giữ nguyên nhân vật và mật khẩu. Nếu email hoặc tên thuộc người khác, quá trình khởi động báo lỗi và giữ nguyên dữ liệu. Đặt `DEMO_ENABLED=false` rồi khởi động lại để thu hồi quyền và vô hiệu hóa mật khẩu cùng các phiên đăng nhập. Sau khi bật lại, dùng `grant` để cấp quyền mới.
 
 ### Chuẩn bị lại hoặc kết thúc buổi demo
 

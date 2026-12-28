@@ -6,14 +6,14 @@ import { boot, waitFor } from './helpers.ts';
 
 const { pool, get, post, player, ws, close } = await boot();
 after(close);
-const { provisionDemo, manageDemo } = await import('../test-server/demo.ts');
+const { provisionDemo, manageDemo } = await import('../dist-server/demo.js');
 const email = 'demo@test.local', name = 'Demo Kiếm', password = randomUUID();
 const config = { DEMO_ENABLED: '1', DEMO_PASSWORD: password };
 const admin = '/api/moderation/admin';
 
-test('demo requires opt-in and a password and never takes over an existing identity', async () => {
-  await provisionDemo({ DEMO_PASSWORD: password });
-  await provisionDemo({ DEMO_ENABLED: '1' });
+test('demo respects disabled and production settings and never takes over an existing identity', async () => {
+  await provisionDemo({ ...config, DEMO_ENABLED: '0' });
+  await provisionDemo({ ...config, NODE_ENV: 'production' });
   await assert.rejects(provisionDemo({ ...config, DEMO_PASSWORD: 'short' }), /DEMO_PASSWORD/);
   assert.equal((await pool.query('select id from users')).rowCount, 0);
 
@@ -107,4 +107,7 @@ test('demo login, room stats, moderation, persistent choices, reset and revocati
   const renewed = await post('/api/auth/login', undefined, { email, password: replacement });
   assert.equal((await get(admin + '/reports', renewed.data.token)).status, 200);
   assert.equal((await get(admin + '/reports', token)).status, 401);
+  await provisionDemo({ ...config, NODE_ENV: 'production' });
+  assert.equal((await get(admin + '/reports', renewed.data.token)).status, 401);
+  assert.equal((await post('/api/auth/login', undefined, { email, password: replacement })).status, 401);
 });

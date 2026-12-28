@@ -17,7 +17,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist-server ./dist-server
 COPY --from=build /app/db ./db
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/test-server/start.ts /app/test-server/demo.ts ./test-server/
+COPY --from=build /app/test-server/start.ts ./test-server/
 USER node
 EXPOSE 2567
 HEALTHCHECK --interval=3s --timeout=3s --start-period=20s CMD wget -qO- http://127.0.0.1:2567/health || exit 1

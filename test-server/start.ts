@@ -5,18 +5,13 @@ if (TEST_BIND !== '127.0.0.1' && TEST_KEY.length < 16) {
   console.error('Other machines can reach this server and it has no limits: set TEST_KEY to at least 16 characters (openssl rand -hex 16).');
   process.exit(1);
 }
-const { pool } = await import('../dist-server/db.js');
-const { manageDemo, provisionDemo, testLoadout } = await import('./demo.ts');
-const action = process.argv[2];
-if (action) {
-  if (action !== 'reset' && action !== 'revoke' && action !== 'grant') throw new Error('Expected reset, revoke or grant');
-  await manageDemo(action);
-  await pool.end();
-  console.log('Demo account:', action);
+if (process.argv[2]) {
+  await import('../dist-server/demo-cli.js');
   process.exit(0);
 }
+const { pool } = await import('../dist-server/db.js');
+const { testLoadout } = await import('../dist-server/demo.js');
 await import('../dist-server/index.js');
-await provisionDemo(process.env);
 const { REALMS } = await import('../dist-server/stats.js');
 const { SKILLS } = await import('../dist-server/rules.js');
 
