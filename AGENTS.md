@@ -63,6 +63,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/hud.ts`, `hud.css`, `index.html` | HUD bằng HTML/CSS đặt trên canvas |
 | `src/client/giao-dien/`, `skill-icons.ts` | Khung gỗ, khung boss và 42 icon chiêu, sinh bằng `design/giao-dien.py` |
 | `src/client/hud-fold.ts` | Trạng thái thu nhỏ của avatar, bảng nhiệm vụ, nhóm nút chiêu: đọc, lưu trên máy người chơi (luật thuần, `test/hud-fold.test.ts`) |
+| `src/client/chat.ts`, `chat-state.ts` | Khung chat: tab kênh, người nhận, tin chưa đọc, và luật thuần (`test/chat-state.test.ts`). Khung nền kính tối cả ngày lẫn đêm, có hai dạng: lúc nghỉ chỉ còn vài dòng tin, lớp `.mo` là mở đủ tab và ô nhập. Tự nghỉ sau 8 giây không dùng hoặc khi bấm vào bản đồ (`hud.ts`), không tự nghỉ khi đang gõ |
 | `src/client/fullscreen.ts` | Toàn màn hình trên điện thoại: tự bật khi vào game, nút Phóng to/Thu nhỏ cạnh bản đồ nhỏ (`test/fullscreen.test.ts`). Cài lên màn hình chính: `public/manifest.webmanifest` (`test/pwa.test.ts`) |
 | `src/client/map-sketch.ts` | Vẽ tay bản đồ nhỏ và bản đồ lớn từ cảnh vật thật, kèm ký hiệu và chú giải |
 | `src/client/village.json` | Bố cục vẽ tay của Sơn Thôn (kiểm tra tự động bởi `test/village.test.ts`) |

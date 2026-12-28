@@ -13,7 +13,7 @@ import { Cooldown } from './motion';
 import { MOOD_WORDS, portraitUrl } from './portraits';
 import type { Mood } from './story-lines';
 import { PARTS, loadFolded, questMoved, saveFolded, type Part, type Quest } from './hud-fold';
-import { loadChatOpen, saveChatOpen } from './chat-state';
+import { CHAT_REST_MS, loadChatOpen, mayRest, saveChatOpen } from './chat-state';
 import { keepFocus } from './keep-focus';
 import { placeMenu } from './player-menu';
 import { Banner, clearTop, findSpot, floorUnder, type Spot } from './announcement';
@@ -75,7 +75,17 @@ export function mountHud(run: (action: string) => void) {
   // The chat button keeps its place in both states. A hidden chat still receives lines, so the button says when one arrived.
   const chat = $('chat'), chatBtn = $('chattoggle'), emoBox = $('emo');
   const channels = mountChat();
-  let chatOpen = true;
+  let chatOpen = true, restTimer = 0;
+  // An open chat nobody uses rests: only its last lines stay (no .mo, see hud.css). A press on them brings the whole frame back.
+  const restChat = () => { clearTimeout(restTimer); chat.classList.remove('mo'); $('chatlog').scrollTop = $('chatlog').scrollHeight; };
+  const waitToRest = () => {
+    clearTimeout(restTimer);
+    restTimer = window.setTimeout(() => {
+      const hovered = matchMedia('(hover:hover)').matches && chat.matches(':hover'); // a finger leaves :hover behind
+      if (mayRest({ focused: chat.contains(document.activeElement), picking: emoBox.matches(':popover-open'), hovered })) restChat(); else waitToRest();
+    }, CHAT_REST_MS);
+  };
+  const wakeChat = () => { chat.classList.add('mo'); waitToRest(); };
   const store = () => { try { return localStorage; } catch { return undefined; } };
   const setChat = (open: boolean, save = true) => {
     chatOpen = open;
@@ -89,7 +99,17 @@ export function mountHud(run: (action: string) => void) {
     channels.toggle(open);
     if (save) saveChatOpen(store(), open);
   };
-  chatBtn.addEventListener('click', () => setChat(!chatOpen));
+  chatBtn.addEventListener('click', () => { setChat(!chatOpen); if (chatOpen) wakeChat(); });
+  // On click and not on pointerdown: the input appears under the finger, and the same tap would raise the keyboard.
+  chat.addEventListener('click', () => {
+    if (chat.classList.contains('mo')) return;
+    wakeChat();
+    if (matchMedia('(hover:hover)').matches) $('chatinput').focus();
+  });
+  chat.addEventListener('focusin', wakeChat);
+  for (const type of ['pointermove', 'pointerdown', 'wheel', 'input']) chat.addEventListener(type, () => { if (chat.classList.contains('mo')) waitToRest(); }, { passive: true });
+  // Back to the map, back to playing. A half-written line waits in the box.
+  document.addEventListener('pointerdown', e => { if (e.target instanceof HTMLCanvasElement && !emoBox.matches(':popover-open')) restChat(); });
   setChat(loadChatOpen(store()), false);
 
   const tablet = (action: string, key: string, name: string, big = false) => {
@@ -382,7 +402,7 @@ export function mountHud(run: (action: string) => void) {
     /** Opens the chat on the private conversation with a friend, with nothing standing over it. */
     chatWith(name: string) {
       $('system').hidden = sheetBox.hidden = true;
-      setChat(true); channels.talkTo(name);
+      setChat(true); wakeChat(); channels.talkTo(name);
     },
     realm: realmText,
     talk(t: Talk) {

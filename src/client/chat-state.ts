@@ -16,6 +16,19 @@ export function saveChatOpen(store: Store | undefined, open: boolean) {
   try { store?.setItem(CHAT_KEY, open ? '1' : '0'); } catch { /* the choice just lasts until the page closes */ }
 }
 
+/** An open chat nobody uses shrinks to its last lines after this long. */
+export const CHAT_REST_MS = 8000;
+
+/** Never while someone writes, picks an emoji or holds the mouse over it. */
+export const mayRest = (use: { focused: boolean; picking: boolean; hovered: boolean }) => !use.focused && !use.picking && !use.hovered;
+
+/** The tab an arrow key, Home or End leads to, or undefined for any other key. */
+export function nextTab(key: string, at: number, count: number): number | undefined {
+  if (key === 'ArrowRight') return (at + 1) % count;
+  if (key === 'ArrowLeft') return (at + count - 1) % count;
+  return key === 'Home' ? 0 : key === 'End' ? count - 1 : undefined;
+}
+
 /** State belongs to one character and is never persisted. */
 export class Conversations<T> {
   current = 'world';

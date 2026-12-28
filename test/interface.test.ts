@@ -143,3 +143,11 @@ test('private chat keeps the selected name outside the clipped native selector w
   assert.match(css, /#chat-name\{[^}]*overflow-wrap:anywhere/);
   assert.match(css, /#chat-friend\{[^}]*width:100%;height:100%/);
 });
+
+test('a resting chat keeps its lines and hides the tabs and the input, but never while someone writes', () => {
+  const css = source('hud.css'), hud = source('hud.ts');
+  assert.match(css, /#chat:not\(\.mo,\.go\)>:not\(#chatlog,#emo\)\{display:none\}/); // .go is on while the input has the focus
+  assert.match(css, /#chat:not\(\.mo,\.go\) #chatlog\{[^}]*pointer-events:none/); // the press opens the frame, not a name under the finger
+  assert.match(hud, /mayRest\(\{ focused: chat\.contains\(document\.activeElement\)/);
+  assert.match(hud, /chat\.addEventListener\('focusin', wakeChat\)/); // the keyboard reaches it too
+});
