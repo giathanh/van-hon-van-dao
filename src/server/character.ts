@@ -102,6 +102,7 @@ export function withDefaults(c: Character): Character {
   s.cave ??= { level: 1, plots: [null, null, null, null] };
   s.farm ??= newFarm();
   s.stats.kills ??= 0; s.stats.herbs ??= 0;
+  s.stats.boneShare ??= s.stats.kills % 3; // before kills were shared, every third one gave a Thú Cốt
   const stamps = periodStamps();
   if (s.shop?.day !== stamps.daily) s.shop = { day: stamps.daily, bought: {} };
   for (const kind of ['daily', 'weekly'] as const) {

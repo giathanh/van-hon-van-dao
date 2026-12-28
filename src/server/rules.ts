@@ -36,6 +36,17 @@ export function canStrike(a: Fighter, b: Fighter): boolean {
   return PVP_MAPS.includes(a.map) || (a.pvp && b.pvp);
 }
 
+/** Splits a whole reward by weight. The parts are whole and add up to exactly `total`: leftovers go to the largest remainders. */
+export function splitReward(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (!sum) return weights.map(() => 0);
+  const exact = weights.map(w => total * w / sum), parts = exact.map(Math.floor);
+  const left = total - parts.reduce((a, b) => a + b, 0);
+  const byRemainder = parts.map((_, i) => i).sort((a, b) => (exact[b] - parts[b]) - (exact[a] - parts[a]));
+  for (const i of byRemainder.slice(0, left)) parts[i]++;
+  return parts;
+}
+
 /** What is still missing to cross the next of the nine bridges, or ''. They lead from Đại Thiên Tôn to Đạp Thiên. */
 export function bridgeLack(realm: string, crossed: number, cultivation: number): string {
   const top = REALMS[REALMS.length - 2], need = (crossed + 1) * 1000;
