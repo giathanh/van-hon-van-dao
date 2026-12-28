@@ -115,9 +115,10 @@ test('review findings', async (t) => {
     await sleep(200);
     assert.equal(syncs, 0);
     await b.post('/api/extras/mail/send', { to: a.name, body: 'x', stones: 40 });
+    await waitFor(() => syncs === 1, 'sync after the gift is booked on the daily allowance');
     const { data } = await a.get('/api/extras/mail');
     assert.equal((await a.post('/api/extras/mail/claim', { id: data.mails[0].id })).status, 200);
-    await waitFor(() => syncs === 1, 'sync after claim');
+    await waitFor(() => syncs === 2, 'sync after claim');
     await room.leave();
   });
 

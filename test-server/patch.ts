@@ -32,6 +32,9 @@ sub('character.ts',
   ['  if (c.spirit_stones < cost) throw new GameError(`Không đủ linh thạch (cần ${cost})`);\n  c.spirit_stones -= cost;\n', ''],
   ['  c.state.cooldowns[action] = Date.now() + ms;\n', '']);
 sub('social.ts', ['SECT_TASKS_PER_DAY = 20', 'SECT_TASKS_PER_DAY = 1e9']);
+sub('transfer.ts',
+  ['RECEIVE_DAILY_STONE_CAP = 10_000', 'RECEIVE_DAILY_STONE_CAP = 1e9'],
+  ['if (REALMS.indexOf(c.realm) > 0) return;', 'if (true) return;']);
 sub('extras.ts',
   ['MAIL_DAILY_STONE_CAP = 10_000', 'MAIL_DAILY_STONE_CAP = 1e9'],
   ["    if (last.last === today) throw new GameError('Đã điểm danh hôm nay');\n", ''],

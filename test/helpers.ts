@@ -49,13 +49,15 @@ export async function boot() {
   const post = (route: string, token?: string, body = {}) => call('POST', route, token, body);
   const get = (route: string, token?: string) => call('GET', route, token);
   let n = 0;
-  /** A guest with a character; `set` writes columns directly, `state` replaces the state column. */
-  const player = async (set: Record<string, unknown> = {}, state?: unknown) => {
+  /** A guest with a character; `set` writes columns directly, `state` replaces the state column.
+   *  The account gets an email so it may give Linh Thạch away; it stays a guest otherwise. `newcomer` below has none. */
+  const player = async (set: Record<string, unknown> = {}, state?: unknown, email = true) => {
     const { data: { token } } = await post('/api/auth/guest');
     const charName = `Hero ${++n}`;
     const made = await post('/api/auth/character', token, { name: charName, gender: 'nam', weapon: 'Kiếm' });
     if (made.status !== 201) throw new Error('character: ' + JSON.stringify(made));
     const cols = { ...set, ...(state ? { state: JSON.stringify(state) } : {}) };
+    if (email) await pool.query('update users set email=$2 where id=(select user_id from characters where name=$1)', [charName, `${charName.replace(' ', '').toLowerCase()}@example.test`]);
     const keys = Object.keys(cols);
     if (keys.length) await pool.query(`update characters set ${keys.map((k, i) => `${k}=$${i + 2}`).join(',')} where name=$1`, [charName, ...Object.values(cols)]);
     const me = async () => {
@@ -64,7 +66,9 @@ export async function boot() {
     };
     return { token, name: charName, me, post: (route: string, body?: object) => post(route, token, body), get: (route: string) => get(route, token) };
   };
+  /** A guest as the game makes one: no email, so no Linh Thạch leaves it before Trúc Cơ. */
+  const newcomer = (set: Record<string, unknown> = {}, state?: unknown) => player(set, state, false);
   /** Total spirit stones held by characters: no player action may raise it unless it is meant to. */
   const totalStones = async () => Number((await pool.query('select coalesce(sum(spirit_stones),0) s from characters')).rows[0].s);
-  return { port, pool, post, get, player, totalStones, close, ws: `ws://127.0.0.1:${port}` };
+  return { port, pool, post, get, player, newcomer, totalStones, close, ws: `ws://127.0.0.1:${port}` };
 }
