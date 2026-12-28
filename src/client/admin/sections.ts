@@ -1,6 +1,7 @@
 import { MUTE_MAX_MINUTES } from '../../server/moderation-rules';
 import { icon } from './icons';
 import { actions, at, button, el, initialsAvatar } from './ui';
+import { overview } from './overview';
 import { players } from './players';
 type Icon = Parameters<typeof icon>[0];
 
@@ -118,6 +119,7 @@ function sanctionForm(api: AdminApi, action: 'mute' | 'ban') {
 }
 
 export const sections = {
+  'Tổng quan': overview,
   'Báo cáo': async (api: AdminApi): Promise<HTMLElement> => {
     const { reports } = await api.get<{ reports: Report[] }>('reports');
     const root = el('div', '', 'reports');

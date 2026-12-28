@@ -71,8 +71,10 @@ input:focus { outline:none; border-color:var(--jade); box-shadow:0 0 0 3px #1067
 #logout { margin-left:auto; background:#09292344; color:white; border-color:#ffffff59 }
 #logout:hover { background:#255c53 }
 .bar { background:#fffefa; box-shadow:0 2px 6px #13322905; border-bottom:1px solid var(--line) }
-nav { gap:32px }
-nav [data-tab] { position:relative; min-height:60px; padding:0 5px; background:none; border:none; color:var(--muted); font-size:15px }
+nav { gap:24px; overflow-x:auto; scrollbar-width:thin }
+nav [data-tab] { position:relative; flex:none; white-space:nowrap; min-height:60px; padding:0 5px; background:none; border:none; color:var(--muted); font-size:15px }
+nav button:focus-visible { outline-offset:-3px }
+#refresh { flex:none; white-space:nowrap }
 nav [aria-pressed=true],nav [data-tab]:hover { color:var(--jade) }
 nav [aria-pressed=true]::after { content:""; position:absolute; bottom:0; inset-inline:0; height:3px; background:currentColor; border-radius:3px 3px 0 0 }
 #refresh { margin-left:auto; padding:6px 12px; min-height:36px; color:var(--muted) }
@@ -134,6 +136,8 @@ blockquote p+p { margin-top:12px }
   #login { padding:36px 8% }
   #login h1 { font-size:29px }
   .wrap { width:calc(100% - 40px) }
+  nav { gap:14px }
+  nav [data-tab] { padding:0; font-size:14px }
   .forms { gap:14px }
   article,.forms form { padding:20px }
   .history { padding-inline:20px }
@@ -154,8 +158,9 @@ blockquote p+p { margin-top:12px }
   #top img { width:40px; height:40px }
   #top h1 { font-size:20px }
   #top span { font-size:10px; letter-spacing:2px }
-  nav { gap:16px }
-  nav [data-tab] { min-height:50px; padding:0; font-size:14px }
+  nav { gap:12px }
+  nav [data-tab] { min-height:50px; padding:0; font-size:13px; gap:4px }
+  nav [data-tab] svg { width:15px; height:15px }
   main.wrap { padding-block:20px 40px }
   h2 { font-size:25px; margin-bottom:14px }
   h3 { font-size:17px }
@@ -199,6 +204,13 @@ blockquote p+p { margin-top:12px }
   #top img { width:34px; height:34px }
 }
 @media(max-height:520px) and (min-width:570px) {
+  #top .wrap { min-height:52px }
+  #top img { width:34px; height:34px }
+  #top h1 { font-size:19px }
+  #logout { min-height:36px; padding-block:4px }
+  nav [data-tab] { min-height:42px }
+  #refresh { min-height:34px }
+  main.wrap { padding-block:12px 24px }
   #entry { padding:10px }
   .gate { max-width:550px; display:block }
   #login { padding:14px 24px; display:grid; grid-template-columns:1fr 1fr; gap:6px 14px }
