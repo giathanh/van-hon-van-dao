@@ -150,11 +150,9 @@ for (const [id, row] of registry) {
     continue;
   }
   if (row.__file) {
-    const expect = path.normalize(row.__file.startsWith('characters/') || row.__file.includes('/') ? row.__file : '');
     const actualRel = path.relative(ROOT, e.file);
     const regPath = row.__file.includes('/') ? row.__file : null;
     if (regPath && !actualRel.endsWith(path.basename(regPath))) warn('REG_PATH', `${id}: registry trỏ tới ${regPath} nhưng định nghĩa ở ${actualRel}`, e.file);
-    void expect;
   }
   if (e.type !== 'character') continue;
   const d = e.data;
@@ -247,7 +245,7 @@ function collectRefs(v: any, out: string[] = []) {
   return out;
 }
 for (const e of entities.values()) {
-  const { id, ...rest } = e.data;
+  const { id: _id, ...rest } = e.data;
   for (const ref of new Set(collectRefs(rest))) if (!exists(ref)) err('BROKEN_REF', `${e.id} tham chiếu ID không tồn tại: ${ref}`, e.file);
 }
 
@@ -662,7 +660,7 @@ for (const s of [...byType('sect'), ...byType('faction')]) {
 // ---- Khối bảng sinh bởi balance-sim (divine-weapons, power-balance, weapons, file WPN-D) phải khớp nguồn.
 try {
   const { syncDocs } = await import('./balance-sim.ts');
-  for (const x of syncDocs(ROOT, false)) err('DOCS_STALE', `${x.file} [sinh:${x.tag}] ${x.problem}; ${x.problem === 'lệch nguồn' ? 'chạy \`node docs/story/tools/balance-sim.ts --write\`' : 'sửa tay dấu mốc <!-- sinh:… -->'}`, path.join(ROOT, x.file));
+  for (const x of syncDocs(ROOT, false)) err('DOCS_STALE', `${x.file} [sinh:${x.tag}] ${x.problem}; ${x.problem === 'lệch nguồn' ? 'chạy `node docs/story/tools/balance-sim.ts --write`' : 'sửa tay dấu mốc <!-- sinh:… -->'}`, path.join(ROOT, x.file));
 } catch (e: any) { err('DOCS_STALE', `không chạy được balance-sim để kiểm khối sinh: ${e.message}`, null); }
 
 // world events
@@ -831,7 +829,7 @@ if (CHECK_ONLY) {
   const readIf = (rel: string) => (fs.existsSync(path.join(ROOT, rel)) ? readText(path.join(ROOT, rel)) : null);
   const stale = (rel: string, why: string) => warn('BUILD_STALE', `${rel} ${why}; chạy \`node docs/story/tools/build-map.ts\` không cờ để sinh lại`, path.join(ROOT, rel));
   // Bỏ thời điểm sinh và báo cáo trước khi so.
-  const comparable = (g: any) => { const { report: _, stats: s, ...rest } = g; const { generated, ...counted } = s || {}; return JSON.stringify({ stats: counted, ...rest }); };
+  const comparable = (g: any) => { const { report: _, stats: s, ...rest } = g; const { generated: _generated, ...counted } = s || {}; return JSON.stringify({ stats: counted, ...rest }); };
   for (const [rel, content] of [genCharRel(), genEventConn(), genWeaponOwn()]) {
     const disk = readIf(rel);
     if (disk === null) stale(rel, 'chưa có');

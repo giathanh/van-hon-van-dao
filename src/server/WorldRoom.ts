@@ -317,7 +317,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       timer = setTimeout(() => reject(new GameError('Đang lưu sát thương, hãy thử lại', 503)), 2000);
     });
     try {
-      while (p.hits) await Promise.race([timeout, p.hits]);
+      while (p.hits !== undefined) await Promise.race([timeout, p.hits]);
     } finally { clearTimeout(timer); }
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
@@ -932,7 +932,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast });
           this.state.players.forEach((pl, id) => {
             if (pl.map !== map || this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= BOSS_ULT.radius) return;
-            this.damage(id, pl, blast, undefined, m.hit ? map : undefined);
+            void this.damage(id, pl, blast, undefined, m.hit ? map : undefined);
           });
         }, BOSS_ULT.warningMs);
       });

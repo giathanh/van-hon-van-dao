@@ -1,6 +1,6 @@
 // The farm map: painted ground, plots, pens and animals, and what the player can do where they stand.
 import Phaser from 'phaser';
-import { ANIMALS, CROPS, FERTILIZE_COST, PENS, PEN_SIZE, PLOTS, PLOT_SIZE, animalSellValue, beastStage, cropStage, expandCost, type Farm } from '../server/farm-rules';
+import { ANIMALS, CROPS, FERTILIZE_COST, PENS, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost } from '../server/farm-rules';
 import layout from './farm.json';
 import { FARM_ART, ITEM_ART } from './farm-art';
 import { BUBBLE_DEPTH, FOOT, depthAt } from './fx';

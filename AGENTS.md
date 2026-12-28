@@ -21,6 +21,7 @@ pnpm run dev:server     # :2567 (tsx watch)
 pnpm run dev:client     # :5173 (vite.config.ts proxy REST + Colyseus WS sang :2567)
 
 pnpm run typecheck      # client, server (build ra dist-server/), rồi test và script .ts (tsconfig.tools.json)
+pnpm run lint           # oxlint (.oxlintrc.json): quên await, import và biến thừa; chạy sau typecheck vì test đọc kiểu từ dist-server/
 pnpm run build          # vite build && pnpm run build:server
 pnpm test               # build server rồi chạy test/*.test.ts trên PostgreSQL thật
 node test/load.ts       # load test 20 client (LOAD_CLIENTS=N để đổi số lượng)
@@ -101,6 +102,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Node chạy thẳng file `.ts` (`node test/x.test.ts`) nhưng chỉ bỏ kiểu, không kiểm tra kiểu: luôn chạy `pnpm run typecheck`. Trong test và script, import phải ghi đủ đuôi file, import kiểu bằng `import type`, không dùng `enum` hay parameter property.
 - Import tương đối trong `src/server/*` bắt buộc có đuôi `.js` (`moduleResolution: "NodeNext"`).
 - Giữ `useDefineForClassFields: false` ở cả `tsconfig.json` và `tsconfig.server.json` (cần cho decorator `@type` của Colyseus Schema).
+- Lint dùng `oxlint` với `oxlint-tsgolint`, không dùng `typescript-eslint` vì nó chưa hỗ trợ TypeScript 7. Lời gọi `async` không cần chờ thì ghi `void`, và hàm đó phải tự bắt lỗi. Luật nào tắt thì ghi lý do trong `.oxlintrc.json`. Không định dạng lại code hàng loạt.
 
 ### 2. PostgreSQL, Transaction & Đồng bộ online
 - **Thứ tự khóa chống deadlock**: luôn khóa hàng `characters` trước (đã sort theo `id` qua `lockCharacters`/`withCharacters`), sau đó mới khóa bảng khác (`market_listings`, `auctions`, `trades`, `parties`).
@@ -185,7 +187,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Đọc `FIXES.md` trước khi đổi tên nhân vật, địa danh, tông môn hoặc file ảnh (có danh sách tên/ảnh theo nguyên tác còn tồn đọng).
 - Không tự ý sửa bộ template trong `.claude/` trừ khi được yêu cầu.
 - Với sửa lỗi gameplay/kinh tế/bảo mật: bổ sung test hồi quy vào `test/review-fixes.test.ts` (hoặc file test tương ứng).
-- Trước khi hoàn tất: chạy `pnpm run typecheck && pnpm run build` và `pnpm test` (thêm `node test/load.ts` nếu chạm `WorldRoom.ts`, khóa DB hoặc giao dịch đồng thời).
+- Trước khi hoàn tất: chạy `pnpm run typecheck && pnpm run lint && pnpm run build` và `pnpm test` (thêm `node test/load.ts` nếu chạm `WorldRoom.ts`, khóa DB hoặc giao dịch đồng thời).
 - Không tự commit/push khi chưa được yêu cầu; khi làm theo PR thì tách nhánh riêng theo từng mục thay đổi và đặt tên nhánh theo Conventional Branch.
 
 ## Agent skills

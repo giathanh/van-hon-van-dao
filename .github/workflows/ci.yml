@@ -65,6 +65,10 @@ jobs:
       - name: Typecheck (client, server, then tests and scripts)
         run: pnpm run typecheck
 
+      # After the typecheck, which writes the dist-server types that the tests import.
+      - name: Lint
+        run: pnpm run lint
+
       - name: Build (client Vite + server tsc -> dist/ + dist-server/)
         run: pnpm run build
 
