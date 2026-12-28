@@ -235,3 +235,17 @@ create table if not exists economy_notices (
   text text not null
 );
 create index if not exists idx_economy_notices_owner on economy_notices(character_id, id);
+
+-- One row per thunderstorm whose rare beast was killed (`turn`: when the storm broke, ms on the world clock), written before
+-- anybody is paid: after a restart the beast neither comes back in that storm nor pays again.
+create table if not exists storm_beast_kills (
+  turn bigint primary key,
+  kill_id uuid not null,
+  killed_at timestamptz not null default now()
+);
+-- Who has picked the midnight herb of which night. Written in the transaction that hands out the herbs.
+create table if not exists night_herb_picks (
+  turn bigint not null,
+  character_id uuid not null references characters(id) on delete cascade,
+  primary key (turn, character_id)
+);

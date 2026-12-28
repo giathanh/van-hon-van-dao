@@ -771,3 +771,5 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .ban-lon h2{font-size:var(--co-18)}
   #lon{height:100%}
 }
+/* Events stay readable where the weather line is left out to save room. */
+.gio #hudsk:not([hidden]){display:block;white-space:normal}
