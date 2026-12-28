@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { GameError, giveItem, onlineCharacters, pick, season, spendStones, takeItem, withMyCharacter } from './character.js';
-import { CAVE_SEED_COST } from './rules.js';
+import { CAVE_SEED_COST, pillDailyCap, pillRefusal } from './rules.js';
 
 export const lifeRouter: Router = Router();
 lifeRouter.use(authMiddleware);
@@ -76,7 +76,9 @@ const RECIPES: Record<string, { herbs: number; fish: number; cultivation: number
   'Nguyên Anh Đan': { herbs: 20, fish: 3, cultivation: 1200 },
   'Hồi Xuân Đan': { herbs: 3, fish: 1, cultivation: 0 },
 };
-lifeRouter.get('/alchemy/recipes', (_req, res) => { res.json({ recipes: RECIPES }); });
+lifeRouter.get('/alchemy/recipes', async (req, res) => {
+  res.json(await withMyCharacter(req, (c) => ({ recipes: RECIPES, pillGain: { used: c.state.pills.gained, cap: pillDailyCap(c.realm) } })));
+});
 lifeRouter.post('/alchemy/craft', async (req, res) => {
   const recipe = pick(RECIPES, req.body?.pill, 'Đan phương');
   res.json(await withMyCharacter(req, (c) => {
@@ -104,6 +106,9 @@ lifeRouter.post('/alchemy/use', async (req, res) => {
       c.state.vitals = { ...c.state.vitals, pillId, pillReserved: true };
     }
     takeItem(c, req.body.pill);
+    const refusal = pillRefusal(c.realm, c.state.pills.gained, recipe.cultivation);
+    if (refusal) throw new GameError(refusal); // rolls back, so the pill stays
+    c.state.pills.gained += recipe.cultivation;
     c.cultivation += recipe.cultivation;
     return { used: req.body.pill, cultivation: c.cultivation, healFull };
   }, healFull ? () => { interrupted = !applyPill(); } : undefined);

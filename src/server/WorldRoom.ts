@@ -20,7 +20,7 @@ import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stat
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { COOLDOWN_MS, LAYER_CULTIVATION, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canStrike, healAmount, mpRegen } from './rules.js';
+import { COOLDOWN_MS, LAYER_CULTIVATION, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canStrike, healAmount, mpRegen, splitReward } from './rules.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
@@ -78,6 +78,7 @@ export class Player extends Schema {
   blocked = new Set<string>(); blockedNames: string[] = []; mutedUntil = 0;
   guildLevel = 0;
   pendingDaily: { stamp: string; id: 'hunt' | 'dungeon'; map?: string }[] = [];
+  boneShare = 0; // monsters counted towards the next Thú Cốt
   pendingItems: Record<string, number> = {}; // vật phẩm nhặt trong room, chưa ghi xuống DB
 }
 export class Npc extends Schema {
@@ -108,7 +109,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private characterIds = new Map<string, string>(); // sessionId -> characterId
   private sessionByCharacter = new Map<string, string>(); // characterId -> sessionId đang giữ nhân vật
   private cooldowns = new Map<string, number>(); // sessionId+skill -> mốc dùng chiêu gần nhất
-  private bossDamage = new Map<string, Map<string, number>>(); // bossId -> (sessionId -> sát thương)
+  private monsterDamage = new Map<string, Map<string, number>>(); // monsterId -> (sessionId -> damage since it last had full HP)
   private chatTimes = new Map<string, number[]>(); // sessionId -> các mốc gửi chat trong cửa sổ rate-limit
   private syncTimes = new Map<string, number>(); // sessionId -> mốc syncState gần nhất (chống spam DB)
   private disconnectedAt = new Map<string, number>(); // sessionId đang trong grace period reconnect
@@ -166,6 +167,53 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private earn(sessionId: string, p: Player, stones: number, cultivation: number, kill: boolean) {
     p.spiritStones += stones; p.cultivation += cultivation;
     this.clients.getById(sessionId)?.send('gain', { stones, cultivation, kill });
+  }
+  /** Shares the reward of a dead monster by damage. Every contributor gets the kill for their quests, in a party or not. */
+  private payKill(target: Monster, finisherId: string) {
+    const dealt = this.monsterDamage.get(target.id);
+    this.monsterDamage.delete(target.id);
+    const team = [...(dealt ?? [])].flatMap(([sid, damage]) => {
+      const p = this.state.players.get(sid);
+      return p ? [{ sid, p, damage }] : [];
+    });
+    const damages = team.map(t => t.damage);
+    const total = damages.reduce((a, b) => a + b, 0);
+    // Split before the guild and party bonus, so the shares add up to exactly what one player alone would get.
+    const stones = splitReward(target.level * 8, damages), cultivation = splitReward(25 + target.level * 10, damages);
+    const worldBoss = target.id === WORLD_BOSS_ID;
+    team.forEach(({ sid, p, damage }, i) => {
+      const share = damage / total;
+      p.kills += 1;
+      if (this.characterIds.has(sid)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'hunt', map: target.map });
+      let partySameMap = 0;
+      if (p.partyId) {
+        this.state.players.forEach((pl, id) => {
+          if (pl.partyId === p.partyId && pl.map === p.map && !this.disconnectedAt.has(id)) partySameMap++;
+        });
+      }
+      const extraPct = guildBonusPct(p.guildLevel) + partyBonusPct(partySameMap);
+      const mult = 1 + extraPct / 100;
+      const stoneReward = Math.round(stones[i] * mult);
+      this.earn(sid, p, stoneReward, Math.round(cultivation[i] * mult), true);
+      // The only source of Thú Cốt: one per 3 monsters, a shared monster counts as the fraction of damage dealt.
+      p.boneShare += share;
+      const bone = p.boneShare >= 3 - 1e-9; // thirds do not add up exactly
+      if (bone) {
+        p.boneShare = Math.max(0, p.boneShare - 3);
+        p.pendingItems['Thú Cốt'] = (p.pendingItems['Thú Cốt'] || 0) + 1;
+      }
+      const bossHonor = target.boss && !worldBoss && sid === finisherId ? BOSS_HONOR : 0;
+      p.honor += bossHonor;
+      this.toast(sid, 'Hạ ' + target.name + ': +' + stoneReward + ' Linh Thạch'
+        + (extraPct ? ` (+${extraPct}% bang/đội)` : '')
+        + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? ', +1 Thú Cốt' : ''));
+      if (worldBoss) { // thưởng 600/300 chỉ dành riêng cho boss thế giới
+        this.earn(sid, p, Math.round(600 * share), Math.round(300 * share), false);
+        p.honor += Math.max(1, Math.round(WORLD_BOSS_HONOR * share));
+      }
+      this.levelUp(sid, p);
+    });
+    if (worldBoss) this.broadcast('toast', '🏆 Boss thế giới bị hạ, thưởng chia theo sát thương!');
   }
   private levelUp(sessionId: string, p: Player) {
     while (p.realm === 'Ngưng Khí' && p.layer < TOP_LAYER && p.cultivation >= p.layer * LAYER_CULTIVATION) {
@@ -260,7 +308,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private clearDungeon(sessionId: string, map: string) {
     for (let i = this.state.monsters.length - 1; i >= 0; i--) {
       const m = this.state.monsters[i];
-      if (m.map === map) { this.bossDamage.delete(m.id); this.state.monsters.splice(i, 1); }
+      if (m.map === map) { this.monsterDamage.delete(m.id); this.state.monsters.splice(i, 1); }
     }
     this.dungeonReturn.delete(sessionId); this.dungeonClaimed.delete(sessionId);
   }
@@ -375,49 +423,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       if (!target) return; // không tới được đây: đã kiểm tra mục tiêu ở trên
       const dmg = dmgBase + p.bonus; // bonus server tự tính từ state DB, xem computeBonus
-      if (target.id === WORLD_BOSS_ID) { // chỉ boss thế giới mới chia thưởng thêm theo sát thương
-        let perBoss = this.bossDamage.get(target.id);
-        if (!perBoss) { perBoss = new Map(); this.bossDamage.set(target.id, perBoss); }
-        perBoss.set(client.sessionId, (perBoss.get(client.sessionId) || 0) + Math.min(dmg, Math.max(0, target.hp)));
-      }
+      let dealt = this.monsterDamage.get(target.id);
+      if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
+      dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + Math.min(dmg, target.hp));
       target.hp -= dmg;
       this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, target: target.name, dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) {
-        target.alive = false; p.kills += 1;
-        if (this.characterIds.has(client.sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'hunt', map: target.map });
-        let partySameMap = 0;
-        if (p.partyId) {
-          this.state.players.forEach((pl, sid) => {
-            if (pl.partyId === p.partyId && pl.map === p.map && !this.disconnectedAt.has(sid)) partySameMap++;
-          });
-        }
-        const extraPct = guildBonusPct(p.guildLevel) + partyBonusPct(partySameMap);
-        const mult = 1 + extraPct / 100;
-        const stoneReward = Math.round(target.level * 8 * mult);
-        const cultReward = Math.round((25 + target.level * 10) * mult);
-        this.earn(client.sessionId, p, stoneReward, cultReward, true);
-        const bone = p.kills % 3 === 0; // nguồn Thú Cốt duy nhất, dùng để luyện Cổ Thần thể
-        if (bone) p.pendingItems['Thú Cốt'] = (p.pendingItems['Thú Cốt'] || 0) + 1;
-        const bossHonor = target.boss && target.id !== WORLD_BOSS_ID ? BOSS_HONOR : 0;
-        if (bossHonor) p.honor += bossHonor;
-        client.send('toast', 'Hạ ' + target.name + ': +' + stoneReward + ' Linh Thạch'
-          + (extraPct ? ` (+${extraPct}% bang/đội)` : '')
-          + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? ', +1 Thú Cốt' : ''));
-        if (target.id === WORLD_BOSS_ID) { // thưởng 600/300 chỉ dành riêng cho boss thế giới
-          const perBoss = this.bossDamage.get(target.id);
-          if (perBoss?.size) {
-            const total = [...perBoss.values()].reduce((a,b)=>a+b,0) || 1;
-            perBoss.forEach((dmgDone, sid) => { const pl = this.state.players.get(sid);
-              if (pl) {
-                this.earn(sid, pl, Math.round(600 * dmgDone / total), Math.round(300 * dmgDone / total), false);
-                pl.honor += Math.max(1, Math.round(WORLD_BOSS_HONOR * dmgDone / total));
-                this.levelUp(sid, pl);
-              } });
-            this.broadcast('toast', '🏆 Boss thế giới bị hạ, thưởng chia theo sát thương!');
-          }
-          this.bossDamage.delete(target.id);
-        }
-        this.levelUp(client.sessionId, p);
+        target.alive = false;
+        this.payKill(target, client.sessionId);
         const mob = target;
         if (mob.id === WORLD_BOSS_ID) this.worldBossReadyAt = now + WORLD_BOSS_COOLDOWN_MS;
         else if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
@@ -468,12 +481,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const distSpawn = Math.hypot(spawnX - m.x, spawnY - m.y);
         if (distSpawn > MONSTER_LEASH_RANGE) (m as any).returning = true;
         if ((m as any).returning) {
-          if (distSpawn <= 30) { (m as any).returning = false; m.hp = m.maxHp; }
+          if (distSpawn <= 30) { (m as any).returning = false; m.hp = m.maxHp; this.monsterDamage.delete(m.id); }
           else {
             const step = Math.min(42, distSpawn);
             m.x += (spawnX - m.x) / distSpawn * step;
             m.y += (spawnY - m.y) / distSpawn * step;
             m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp * 0.1));
+            if (m.hp === m.maxHp) this.monsterDamage.delete(m.id); // back to full: earlier damage no longer counts
             return; // đang về bãi: không đuổi/đánh người chơi
           }
         }
@@ -533,7 +547,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!boss) { boss = new Monster(); boss.id = 'world-boss'; this.state.monsters.push(boss); }
       Object.assign(boss, { name:'Cổ Lôi Giao', map:'sea', level:18, hp:2500, maxHp:2500, x:800, y:500, alive:true, boss:true });
       markSpawn(boss);
-      this.bossDamage.delete('world-boss'); // chỉ reset boss thế giới, giữ nguyên các boss khác
+      this.monsterDamage.delete('world-boss'); // chỉ reset boss thế giới, giữ nguyên các boss khác
       const news = '🐉 Boss thế giới Cổ Lôi Giao xuất hiện ở Huyết Nham Hiệp!';
       this.reply(client, 'worldBoss', true, news);
       this.broadcast('toast', news, { except: client });
@@ -732,7 +746,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const deltaCultivation = p.cultivation - base.cultivation;
     const events = p.pendingDaily.slice();
     const items = { ...p.pendingItems };
-    const { kills, honor, artifact } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
+    const { kills, honor, artifact, boneShare } = p; const talked = [...(this.npcTalked.get(sessionId) || [])];
     const dungeonExit = this.dungeonReturn.get(sessionId);
     let savedHit: string | undefined;
     const write = () => tx(async (client) => {
@@ -742,6 +756,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (event.stamp === c.state.quests.daily.stamp) advanceDaily(c, event.id, 1, event.map);
       }
       c.state.stats.kills = Math.max(c.state.stats.kills, kills);
+      c.state.stats.boneShare = boneShare;
       c.state.honor = Math.max(Number(c.state.honor) || 0, honor);
       // A lost COMMIT acknowledgement leaves the outcome unknown until this locked read.
       // Clearing the receipt and returning an interrupted pill share the same row update.
@@ -818,7 +833,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       Object.assign(p, {
         guildId: c.state.guildId ?? null,
         name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
-        cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, honor: c.state.honor || 0,
+        cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, boneShare: c.state.stats.boneShare, honor: c.state.honor || 0,
         artifact: c.state.artifact || p.artifact,
       });
       if (Array.isArray(c.state.visitedMaps)) {
@@ -847,8 +862,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         for (const id of oldPlayer.visitedMaps) p.visitedMaps.add(id);
         p.hitId = oldPlayer.hitId;
         p.appliedPill = oldPlayer.appliedPill;
-        const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingDaily, pendingItems } = oldPlayer;
-        Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, lastMove, pendingDaily, pendingItems });
+        const { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, boneShare, lastMove, pendingDaily, pendingItems } = oldPlayer;
+        Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, pvp, honor, kills, boneShare, lastMove, pendingDaily, pendingItems });
         this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
         p.pendingPill = oldPlayer.pendingPill;
         p.defeats = oldPlayer.defeats;
@@ -869,11 +884,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
             this.cooldowns.delete(key);
           }
         }
-        this.bossDamage.forEach(perBoss => {
-          const dmg = perBoss.get(oldSession);
+        this.monsterDamage.forEach(dealt => {
+          const dmg = dealt.get(oldSession);
           if (dmg !== undefined) {
-            perBoss.set(client.sessionId, (perBoss.get(client.sessionId) || 0) + dmg);
-            perBoss.delete(oldSession);
+            dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + dmg);
+            dealt.delete(oldSession);
           }
         });
         this.state.players.delete(oldSession);
@@ -984,6 +999,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     chatGuests.delete(client);
     const sessionId = client.sessionId;
     const characterId = this.characterIds.get(sessionId);
+    // Drop this player's damage before the last save: a share paid after it would be lost,
+    // and one kept for somebody who is gone would shrink what the others get.
+    this.monsterDamage.forEach((dealt, monsterId) => {
+      dealt.delete(sessionId);
+      if (!dealt.size) this.monsterDamage.delete(monsterId);
+    });
     this.disconnectedAt.set(sessionId, Date.now());
     const leaving = this.state.players.get(sessionId);
     if (leaving) await Promise.all([leaving.hits, ...leaving.attacks]);
@@ -1006,12 +1027,6 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.dungeonClaimed.delete(sessionId);
     for (const key of [...this.cooldowns.keys()])
       if (key.startsWith(sessionId)) this.cooldowns.delete(key);
-    // Rời hẳn thì bỏ đóng góp sát thương boss (không còn nhận thưởng được,
-    // giữ lại sẽ làm loãng phần chia của người còn ở lại)
-    this.bossDamage.forEach((perBoss, bossId) => {
-      perBoss.delete(sessionId);
-      if (!perBoss.size) this.bossDamage.delete(bossId);
-    });
     // Only final departure reaches here. A replacement session keeps its party.
     if (characterId && left?.partyId && !onlineCharacters.has(characterId)) {
       await leaveParty(characterId, left.partyId).catch(error => console.error('Party departure failed', error));

@@ -32,6 +32,15 @@ export function tribulationReady(realm: string, layer: number, cultivation: numb
   const index = REALMS.indexOf(realm);
   return index >= 0 && index < REALMS.length - 2 && (index > 0 || layer >= TOP_LAYER) && cultivation >= tribulationNeed(index);
 }
+/** Cultivation that pills may give in one day: half of what the next tribulation needs, so they never buy realm after realm. */
+export const pillDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 2;
+/** Why a pill worth `gain` cultivation cannot be taken after `used` came from pills today, or ''. */
+export function pillRefusal(realm: string, used: number, gain: number): string {
+  const cap = pillDailyCap(realm), left = Math.max(0, cap - used);
+  if (!gain || gain <= left) return '';
+  if (gain > cap) return `Dược lực quá mạnh: ở ${realm}, mỗi ngày chỉ nhận được tối đa ${cap} tu vi từ đan`;
+  return left ? `Hôm nay chỉ còn nhận được ${left} tu vi từ đan, viên này cho ${gain}` : `Hôm nay đã nhận đủ ${cap} tu vi từ đan, mai hãy dùng tiếp`;
+}
 export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
 /** On these maps anybody can be struck; elsewhere both sides must have PvP on. */
 export const PVP_MAPS = ['battlefield', 'sea'];
@@ -40,6 +49,17 @@ type Fighter = { map: string; pvp: boolean; partyId?: string; guildId?: string |
 export function canStrike(a: Fighter, b: Fighter): boolean {
   if ((a.partyId && a.partyId === b.partyId) || (a.guildId && a.guildId === b.guildId)) return false;
   return PVP_MAPS.includes(a.map) || (a.pvp && b.pvp);
+}
+
+/** Splits a whole reward by weight. The parts are whole and add up to exactly `total`: leftovers go to the largest remainders. */
+export function splitReward(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (!sum) return weights.map(() => 0);
+  const exact = weights.map(w => total * w / sum), parts = exact.map(Math.floor);
+  const left = total - parts.reduce((a, b) => a + b, 0);
+  const byRemainder = parts.map((_, i) => i).sort((a, b) => (exact[b] - parts[b]) - (exact[a] - parts[a]));
+  for (const i of byRemainder.slice(0, left)) parts[i]++;
+  return parts;
 }
 
 /** What is still missing to cross the next of the nine bridges, or ''. They lead from Đại Thiên Tôn to Đạp Thiên. */
