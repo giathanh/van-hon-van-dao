@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AutoFarm, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, readSettings, stopReason, type Fighter, type Mob, type Point, type Settings, type View } from '../src/client/auto-farm.ts';
+import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, readSettings, stopReason, type Fighter, type Mob, type Settings, type View } from '../src/client/auto-farm.ts';
 import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, tribulationReady } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
@@ -8,9 +8,9 @@ const hero = (x = 0, more: Partial<Fighter> = {}): Fighter => ({ x, y: 0, map: '
 const mob = (id: string, x: number, more: Partial<Mob> = {}): Mob => ({ id, x, y: 0, map: 'village', alive: true, boss: false, ...more });
 const set = (more: Partial<Settings> = {}): Settings => ({ ...DEFAULTS, ...more });
 const REACH = SKILL_STATS.normal.range, always = (_skill: string) => true;
-const target = (me: Fighter, mobs: Mob[], s = set(), foes: Point[] = [], anchor = { x: 0, y: 0 }) => chooseTarget(me, mobs, foes, anchor, s, REACH)?.id;
+const target = (me: Fighter, mobs: Mob[], s = set(), anchor = { x: 0, y: 0 }) => chooseTarget(me, mobs, anchor, s)?.id;
 const start = (me = hero()) => new AutoFarm(me, 0, SKILL_STATS, COOLDOWN_MS);
-const view = (me: Fighter, mobs: Mob[], now: number, more: Partial<View> = {}): View => ({ me, mobs, foes: [], pills: 3, now, steering: false, ...more });
+const view = (me: Fighter, mobs: Mob[], now: number, more: Partial<View> = {}): View => ({ me, mobs, pills: 3, now, steering: false, ...more });
 
 test('target: the nearest living monster of this map, bosses only when asked for', () => {
   const mobs = [mob('dead', 10, { alive: false }), mob('away', 20, { map: 'sea' }), mob('boss', 50, { boss: true }), mob('far', 900), mob('near', 300)];
@@ -25,12 +25,8 @@ test('target: "around my spot" measures from the spot, not from where the hero i
   assert.equal(target(hero(SPOT_RADIUS + 10), mobs), 'out');
 });
 
-test('target: a monster beside somebody we could strike is left alone', () => {
-  assert.equal(target(hero(), [mob('a', 100), mob('b', 900)], set(), [{ x: 120, y: 0 }]), 'b');
-});
-
 test('skill: the strongest that is allowed, ready, affordable and in reach, otherwise the plain attack', () => {
-  const pick = (me: Fighter, s = set(), ready = always, dist = 100, foe = Infinity) => chooseSkill(me, dist, foe, s, ready, SKILL_STATS);
+  const pick = (me: Fighter, s = set(), ready = always, dist = 100) => chooseSkill(me, dist, s, ready, SKILL_STATS);
   assert.equal(pick(hero()), 'r');
   assert.equal(pick(hero(), set({ skills: ['q', 'w'] })), 'q');
   assert.equal(pick(hero(), set({ skills: [] })), 'normal');
@@ -41,8 +37,6 @@ test('skill: the strongest that is allowed, ready, affordable and in reach, othe
   assert.equal(pick(hero(0, { mp: 30 }), set({ healAt: 0 })), 'r');
   assert.equal(pick(hero(), set(), always, 230), 'r');
   assert.equal(pick(hero(), set(), always, 300), undefined);
-  assert.equal(pick(hero(), set(), always, 100, 230), 'q', 'the long skill would strike a player');
-  assert.equal(pick(hero(), set(), always, 100, 100), undefined);
   assert.equal(pick(hero(), set(), () => false), undefined);
 });
 
@@ -138,16 +132,53 @@ test('totals add up what the server paid', () => {
 });
 
 test('settings survive a round trip, and damaged ones fall back', () => {
-  const mine = { scope: 'spot', boss: true, skills: ['w'], healAt: 0, pillAt: 40, stopWhenReady: true };
+  const mine = { strike: false, scope: 'spot', boss: true, skills: ['w'], healAt: 0, pillAt: 40, stopWhenReady: true };
   assert.deepEqual(readSettings(JSON.stringify(mine)), mine);
-  for (const bad of [null, '', '{', 'null', '7', '{"scope":"all","boss":"yes","skills":3,"healAt":99,"pillAt":"x"}']) assert.deepEqual(readSettings(bad), DEFAULTS);
+  for (const bad of [null, '', '{', 'null', '7', '{"strike":0,"scope":"all","boss":"yes","skills":3,"healAt":99,"pillAt":"x"}']) assert.deepEqual(readSettings(bad), DEFAULTS);
+  const { strike: _new, ...old } = mine; // saved before auto-strike existed
+  assert.deepEqual(readSettings(JSON.stringify(old)), { ...mine, strike: true });
   assert.deepEqual(readSettings('{"skills":["r","constructor","q"]}').skills, ['q', 'r']);
 });
 
 test('with water in between the hero walks where headFor points, not straight at the monster', () => {
   const run = new AutoFarm(hero(0), 0, SKILL_STATS, COOLDOWN_MS), mobs = [mob('a', 600)];
-  const view = { me: hero(0), mobs, foes: [], now: 0, steering: false };
+  const view = { me: hero(0), mobs, now: 0, steering: false };
   assert.deepEqual([run.step(view, set()).dx, run.step(view, set()).dy], [1, 0]);
   const round = run.step({ ...view, headFor: (to) => ({ x: 0, y: to.y + 50 }) }, set());
   assert.deepEqual([round.dx, round.dy], [0, 1]);
+});
+
+const due = (mobs: Mob[], more: Partial<Parameters<AutoStrike['due']>[0]> = {}, strike = new AutoStrike()) => strike.due({ me: hero(), mobs, now: 1000, busy: false, ...more }, REACH);
+
+test('auto-strike: only at a living monster of this map well within reach, ordinary bosses too', () => {
+  assert.equal(due([mob('a', 100)]), true);
+  assert.equal(due([mob('b', 100, { boss: true })]), true);
+  assert.equal(due([]), false);
+  assert.equal(due([mob('edge', REACH - 5)]), false, 'the server may already see it out of reach');
+  assert.equal(due([mob('dead', 100, { alive: false }), mob('away', 100, { map: 'sea' })]), false);
+});
+
+test('auto-strike: never while busy or down', () => {
+  const near = [mob('a', 100)];
+  assert.equal(due(near, { busy: true }), false);
+  assert.equal(due(near, { me: hero(0, { hp: 0 }) }), false);
+});
+
+test('auto-strike: the world boss is left alone until the player has hit it', () => {
+  const boss = mob('world-boss', 80, { boss: true }), spared = 'world-boss';
+  assert.equal(due([boss], { spared }), false);
+  assert.equal(due([boss, mob('a', 100)], { spared }), false, 'the blow would land on the boss');
+  assert.equal(due([boss, mob('a', 60)], { spared }), false, 'too close to call');
+  assert.equal(due([{ ...boss, x: 170 }, mob('a', 60)], { spared }), true);
+  assert.equal(due([boss]), true);
+});
+
+test('auto-strike: keeps its pace and waits after a skill used by hand', () => {
+  const strike = new AutoStrike(), sent: number[] = [];
+  for (let now = 0; now < 10_000; now += 16) if (due([mob('a', 100)], { now }, strike)) { sent.push(now); strike.used(now); }
+  assert.ok(sent.length > 15);
+  sent.forEach((now, i) => { if (i) assert.ok(now - sent[i - 1] >= COOLDOWN_MS.normal); });
+  strike.used(20_000);
+  assert.equal(due([mob('a', 100)], { now: 20_100 }, strike), false);
+  assert.equal(due([mob('a', 100)], { now: 20_600 }, strike), true);
 });

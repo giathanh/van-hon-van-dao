@@ -21,6 +21,7 @@ const NAMED: Record<string, string> = {
   'Thanh Xà Đầm': 'mob3-forest-2', 'Lôi Vũ Ưng': 'mob-element-3', 'Cổ Hồn Thủ Vực': 'boss4-10',
   'Cửu Vĩ Tàn Hồn': 'mob4-ghost-15', 'Cổ Lôi Giao': 'boss4-11', 'Bí Cảnh Hồn Thú': 'mob4-ghost-8',
   'Bí Cảnh Khôi Lỗi': 'mob-element-4', 'Thạch Sư Thủ Môn': 'mob4-ghost-12',
+  'Lôi Văn Thú': 'mob-element-3',
 };
 
 /** Drawn size next to a person (0.34 is a grown-up): a rabbit reaches the knee, a fox the waist. */
@@ -30,6 +31,7 @@ export const monsterScale = (key: string, boss: boolean) => boss ? 0.55 : Object
 export function monsterTexKey(m: { name?: string; boss?: boolean }): string {
   const name = String(m.name || '');
   if (Object.hasOwn(NAMED, name)) return NAMED[name];
+  if (name.startsWith('Tháp Linh ')) return 'mob4-ghost-12'; // every tower floor, a sprite the secret realm atlas already holds
   const hash = [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
   if (m.boss) return `boss2-${hash % 16}`;
   return REGULAR.find(([re]) => re.test(name))?.[1] ?? `mob-forest-${hash % 16}`;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Conversations, CHAT_KEY, loadChatOpen, readChatOpen, saveChatOpen } from '../src/client/chat-state.ts';
+import { Conversations, CHAT_KEY, loadChatOpen, mayRest, nextTab, placePicker, readChatOpen, saveChatOpen } from '../src/client/chat-state.ts';
 
 const memory = (data: Record<string, string> = {}) => ({ getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = String(v); }, data });
 
@@ -31,6 +31,20 @@ test('chat state: blocked storage never throws', () => {
   assert.doesNotThrow(() => saveChatOpen(blocked, false));
   assert.equal(loadChatOpen(undefined), true);
   assert.doesNotThrow(() => saveChatOpen(undefined, false));
+});
+
+test('the chat rests only while nobody writes, picks an emoji or points at it', () => {
+  const idle = { focused: false, picking: false, hovered: false };
+  assert.equal(mayRest(idle), true);
+  for (const use of Object.keys(idle)) assert.equal(mayRest({ ...idle, [use]: true }), false, use);
+});
+
+test('arrow keys go round the channel tabs, other keys stay with the game', () => {
+  assert.equal(nextTab('ArrowRight', 2, 3), 0);
+  assert.equal(nextTab('ArrowLeft', 0, 3), 2);
+  assert.equal(nextTab('Home', 2, 3), 0);
+  assert.equal(nextTab('End', 0, 3), 2);
+  assert.equal(nextTab('w', 1, 3), undefined);
 });
 
 test('drafts, unread markers and history belong to their conversation and character', () => {
@@ -71,4 +85,21 @@ test('a closed conversation and a blocked sender leave no unread mark behind', (
   assert.deepEqual(chat.lines.get('world'), ['Binh']);
   assert.deepEqual([...chat.unread], ['friend:Chi', 'world']);
   assert.equal(chat.select('friend:An', ''), '');
+});
+
+test('emoji picker: opens right above its button, not above the whole chat', () => {
+  // The chat of a 1440x900 desktop: the frame starts at y 603, the row with the button at y 840.
+  assert.deepEqual(placePicker({ right: 406, top: 840, bottom: 874 }, 262, { width: 1440, height: 900 }), { left: 144, top: 604, height: 230 });
+});
+
+test('emoji picker: stays on screen and never covers the row, whichever side has room', () => {
+  for (const view of [{ width: 1440, height: 900 }, { width: 900, height: 500 }, { width: 667, height: 375 }, { width: 798, height: 275 }, { width: 360, height: 640 }])
+    for (let top = 40; top + 34 <= view.height - 8; top += 10)
+      for (const right of [150, 300, view.width]) {
+        const row = { right, top, bottom: top + 34 }, at = placePicker(row, 300, view), where = JSON.stringify({ view, row, at });
+        assert.ok(at.left >= 8 && at.left + 300 <= view.width - 8, where);
+        assert.ok(at.top >= 8 && at.top + at.height <= view.height - 8, where);
+        assert.ok(at.top + at.height < row.top || at.top > row.bottom, where);
+        assert.ok(at.height >= 80, where); // two rows of emoji to scroll
+      }
 });

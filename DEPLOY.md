@@ -7,6 +7,7 @@ Chưa có bước nào ở đây được chạy thử. Bản này mới chạy 
 | Biến | Yêu cầu |
 |---|---|
 | `NODE_ENV` | `production`. Khi đó server từ chối khởi động nếu `AUTH_SECRET` thiếu hoặc yếu |
+| `DEMO_ENABLED` | Đặt `false` khi triển khai. Mặc định bật ở môi trường phát triển. Chế độ production luôn thu hồi quyền và phiên của tài khoản demo, vẫn giữ dữ liệu nhân vật. Dùng cơ sở dữ liệu riêng cho production. |
 | `AUTH_SECRET` | Chuỗi ngẫu nhiên từ 32 ký tự, ví dụ `openssl rand -hex 32`. Đổi giá trị này sẽ đăng xuất mọi người |
 | `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
 | `TRUST_PROXY` | Số proxy đứng trước server, thường là `1`. Thiếu biến này, giới hạn số lần đăng nhập và giới hạn gọi API khi chưa đăng nhập sẽ tính chung cho mọi người chơi |
@@ -34,6 +35,18 @@ Xem lại giới hạn của gói miễn phí (server ngủ, database có hạn 
 2. Đặt `NODE_ENV`, `AUTH_SECRET`, `TRUST_PROXY` cho service `server`.
 3. Đặt Caddy hoặc Nginx phía trước để có HTTPS và WSS, trỏ vào `127.0.0.1:2567`.
 4. Bật sao lưu tự động (mục dưới) và thử khôi phục một lần.
+
+## Cách 3: VPS sau Cloudflare (đề xuất)
+
+Chưa triển khai: repo chưa có service `cloudflared` và file Compose cho production.
+
+![Kiến trúc: người chơi đi qua DNS, CDN và Tunnel của Cloudflare tới game trên VPS, database sao lưu sang R2, quản trị viên triển khai qua SSH](docs/cloudflare-architecture.svg)
+
+- **A. Người chơi**: Cloudflare lo HTTPS/WSS và CDN, rồi chuyển qua Tunnel tới `cloudflared` trên VPS. `cloudflared` tự kết nối ra ngoài nên VPS không cần mở cổng web.
+- **B. Sao lưu**: service `backup` gửi bản đã mã hoá lên R2, cài theo mục [Sao lưu tự động](#sao-lưu-tự-động).
+- **C. Quản trị**: vào VPS qua SSH để chạy Docker Compose, chỉ cho đăng nhập bằng khoá SSH.
+
+Vẫn làm bước 1, 2 và 4 của Cách 2; Tunnel thay cho Caddy hoặc Nginx ở bước 3. Đặt `TRUST_PROXY=1` khi Tunnel nối thẳng vào game, `2` nếu còn Caddy hoặc Nginx ở giữa. Tắt Rocket Loader và các tính năng tự chèn script của Cloudflare vì CSP của game có thể chặn chúng.
 
 ## Sao lưu tự động
 
@@ -121,6 +134,7 @@ Trả về số người đang trực tuyến, tổng Linh Thạch trong game v�
 - Linh Thạch chuyển giữa người chơi (thư, chợ, giao dịch, đấu giá) không tính; thuế thì tính là tiêu đi. Góp quỹ bang tính là tiêu đi vì quỹ không rút ra được.
 - Số được cộng và trừ gộp trong từng giao dịch database.
 - Số đếm ghi xuống database mỗi phút, server tắt đột ngột thì mất tối đa một phút.
+- Quản trị viên xem cùng số liệu này ở tab **Tổng quan** của trang `/admin`, không cần `METRICS_TOKEN`.
 
 ## Database đã có dữ liệu
 

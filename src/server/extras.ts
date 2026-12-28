@@ -1,6 +1,6 @@
 import { advanceDaily, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
-import { FASHION } from './fashion-rules.js';
+import { FASHION, notForSale } from './fashion-rules.js';
 import { DROP_GEAR, GEAR, SHARDS_PER_PIECE, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
 import { DROP_SOURCES } from './drops.js';
 import { Router } from 'express';
@@ -179,8 +179,8 @@ extrasRouter.post('/quests/claim', async (req, res) => {
 });
 
 // Mounts and wings
-const MOUNTS: Record<string, number> = { 'Tiên Hạc': 200, 'Cửu Vĩ Hồ Cưỡi': 350, 'Hỏa Phượng Linh Cưỡi': 600, 'Thái Cổ Lôi Long Cưỡi': 1000 };
-const WINGS: Record<string, number> = { 'Băng Lam Chi Dực': 250, 'Hỏa Diễm Chi Dực': 400, 'Thất Thải Tiên Dực': 800 };
+export const MOUNTS: Record<string, number> = { 'Tiên Hạc': 200, 'Cửu Vĩ Hồ Cưỡi': 350, 'Hỏa Phượng Linh Cưỡi': 600, 'Thái Cổ Lôi Long Cưỡi': 1000 };
+export const WINGS: Record<string, number> = { 'Băng Lam Chi Dực': 250, 'Hỏa Diễm Chi Dực': 400, 'Thất Thải Tiên Dực': 800 };
 extrasRouter.get('/mounts', (_req, res) => { res.json({ mounts: MOUNTS, wings: WINGS }); });
 extrasRouter.post('/mounts/buy', async (req, res) => {
   const name = req.body?.name;
@@ -199,6 +199,7 @@ extrasRouter.post('/mounts/buy', async (req, res) => {
 // Fashion: looks only, kept apart from equipment and stats
 extrasRouter.post('/fashion/buy', async (req, res) => {
   const id = req.body?.id, item = pick(FASHION, id, 'Thời trang');
+  if (notForSale(item)) throw new GameError(notForSale(item));
   res.json(await withMyCharacter(req, (c) => {
     if (c.state.fashion.owned.includes(id)) throw new GameError('Đã có ' + item.name);
     spendStones(c, item.price);
@@ -374,7 +375,7 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
       }
       return {};
     });
-    await Promise.all([...refresh].map(id => onlineCharacters.get(id)?.reload()));
+    await Promise.all([...refresh].map(async id => onlineCharacters.get(id)?.reload()));
     res.json(result);
   });
 }

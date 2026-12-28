@@ -3,6 +3,7 @@ import { mountChat } from './chat';
 // Every value goes through textContent, because names and talk come from other players and the server.
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress, tribulationText } from '../server/rules';
 import { REALMS, realmOfLevel } from '../server/stats';
+import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
 import { LEGEND, mapTransform, mark, type Mark } from './map-sketch';
@@ -12,7 +13,11 @@ import { Cooldown } from './motion';
 import { MOOD_WORDS, portraitUrl } from './portraits';
 import type { Mood } from './story-lines';
 import { PARTS, loadFolded, questMoved, saveFolded, type Part, type Quest } from './hud-fold';
-import { loadChatOpen, saveChatOpen } from './chat-state';
+import { CHAT_REST_MS, loadChatOpen, mayRest, placePicker, saveChatOpen } from './chat-state';
+import { keepFocus } from './keep-focus';
+import { placeMenu } from './player-menu';
+import { Banner, clearTop, findSpot, floorUnder, type Spot } from './announcement';
+import { ANNOUNCEMENT_KINDS } from '../server/moderation-rules';
 
 const icons = import.meta.glob<string>('./icon/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/dong-atlas.py
 export const hudIcon = (name: string) => icons[`./icon/${name}.webp`] ?? `assets/hud/${name}.webp`;
@@ -29,6 +34,8 @@ const make = (tag: string, text = '', cls = '') => { const n = document.createEl
 
 /** One line of a conversation. */
 export interface Talk { name: string; role: string; realm: string; line: string; reward: string; step: string; face?: string; mood: Mood; more: boolean }
+/** The menu of another player. `buttons` are actions, or with `list` the players to choose from. */
+export interface PersonView { title: string; facts?: [string, string][]; list?: boolean; buttons: { id: string; label: string; detail?: string; off?: boolean }[]; note?: string }
 /** `run` receives the action name of a pressed HUD button; keys go through the same names. */
 export function mountHud(run: (action: string) => void) {
   const hud = $('hud'), sheetBox = $('to'), talk = $('thoai'), prompt = $('goi');
@@ -68,7 +75,17 @@ export function mountHud(run: (action: string) => void) {
   // The chat button keeps its place in both states. A hidden chat still receives lines, so the button says when one arrived.
   const chat = $('chat'), chatBtn = $('chattoggle'), emoBox = $('emo');
   const channels = mountChat();
-  let chatOpen = true;
+  let chatOpen = true, restTimer = 0;
+  // An open chat nobody uses rests: only its last lines stay (no .mo, see hud.css). A press on them brings the whole frame back.
+  const restChat = () => { clearTimeout(restTimer); chat.classList.remove('mo'); $('chatlog').scrollTop = $('chatlog').scrollHeight; };
+  const waitToRest = () => {
+    clearTimeout(restTimer);
+    restTimer = window.setTimeout(() => {
+      const hovered = matchMedia('(hover:hover)').matches && chat.matches(':hover'); // a finger leaves :hover behind
+      if (mayRest({ focused: chat.contains(document.activeElement), picking: emoBox.matches(':popover-open'), hovered })) restChat(); else waitToRest();
+    }, CHAT_REST_MS);
+  };
+  const wakeChat = () => { chat.classList.add('mo'); waitToRest(); };
   const store = () => { try { return localStorage; } catch { return undefined; } };
   const setChat = (open: boolean, save = true) => {
     chatOpen = open;
@@ -82,8 +99,24 @@ export function mountHud(run: (action: string) => void) {
     channels.toggle(open);
     if (save) saveChatOpen(store(), open);
   };
-  chatBtn.addEventListener('click', () => setChat(!chatOpen));
+  chatBtn.addEventListener('click', () => { setChat(!chatOpen); if (chatOpen) wakeChat(); });
+  // On click and not on pointerdown: the input appears under the finger, and the same tap would raise the keyboard.
+  chat.addEventListener('click', () => {
+    if (chat.classList.contains('mo')) return;
+    wakeChat();
+    if (matchMedia('(hover:hover)').matches) $('chatinput').focus();
+  });
+  chat.addEventListener('focusin', wakeChat);
+  for (const type of ['pointermove', 'pointerdown', 'wheel', 'input']) chat.addEventListener(type, () => { if (chat.classList.contains('mo')) waitToRest(); }, { passive: true });
+  // Back to the map, back to playing. A half-written line waits in the box.
+  document.addEventListener('pointerdown', e => { if (e.target instanceof HTMLCanvasElement && !emoBox.matches(':popover-open')) restChat(); });
   setChat(loadChatOpen(store()), false);
+  // Runs after the listener in index.html, which first brings the chat back down on touch screens.
+  emoBox.addEventListener('beforetoggle', e => {
+    if ((e as ToggleEvent).newState !== 'open') return;
+    const at = placePicker($('chatrow').getBoundingClientRect(), parseFloat(getComputedStyle(emoBox).width), { width: innerWidth, height: innerHeight });
+    Object.assign(emoBox.style, { left: `${at.left}px`, top: `${at.top}px`, maxHeight: `${at.height}px` });
+  });
 
   const tablet = (action: string, key: string, name: string, big = false) => {
     const b = make('button', '', big ? 'bai lon' : 'bai') as HTMLButtonElement, icon = make('span', '', 'hinh');
@@ -168,7 +201,7 @@ export function mountHud(run: (action: string) => void) {
     const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Độ kiếp cần', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
     for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
-      ['Chiến công', me.honor], ['PvP', me.pvp ? 'Đang bật' : 'Tắt']]) {
+      ['Chiến công', me.honor]]) {
       if (value === '') continue; // no tribulation in the last two realms
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
@@ -177,26 +210,96 @@ export function mountHud(run: (action: string) => void) {
     }
     $('tobody').replaceChildren(list);
   };
+  // The menu of another player, or the list to pick from when several stand on one spot.
+  const personBox = $('nguoi'), personFacts = make('dl'), personSet = make('div'), personNote = make('p');
+  $('nguoithan').append(personFacts, personSet, personNote);
+  let factsKey = '', buttonsKey = '', onPerson: (id: string) => void = () => {};
   const realmText = (me: any) => me.realm === REALMS[0] ? `${me.realm}, tầng ${me.layer}` : me.realm;
+
+  // The admins' announcement: a strip under whatever stands at the top, and one line in the system chat.
+  const banner = $('announce'), live = $('announce-live'), body = $('announce-body'), more = $('announce-more');
+  const obstacles = [$('minh'), $('treo'), bossBar, hud.querySelector<HTMLElement>('.phai')!, chat, chatBtn];
+  const controls = [$('chieu'), hud.querySelector<HTMLElement>('.muc')!];
+  const boxesOf = (list: HTMLElement[]) => list.filter(o => !o.hidden && o.getClientRects().length).map(o => o.getBoundingClientRect());
+  let spot: Spot | undefined, spotKey = '';
+  const fitMore = () => {
+    more.hidden = true;
+    more.hidden = body.scrollHeight <= body.clientHeight + 1;
+  };
+  const placeBanner = () => {
+    if (banner.hidden || hud.hidden) return;
+    const above = boxesOf(obstacles), below = boxesOf(controls);
+    const key = JSON.stringify([innerWidth, innerHeight, body.textContent, ...[...above, ...below].map(b => [b.left, b.top, b.right, b.bottom].map(Math.round))]);
+    if (key === spotKey) return;
+    spotKey = key;
+    const opened = banner.classList.contains('mo'), scrolled = body.scrollTop;
+    banner.classList.remove('mo', 'gon');
+    banner.style.cssText = '';
+    const home = banner.getBoundingClientRect(), screen = { width: innerWidth, height: innerHeight };
+    const put = (s: { left: number; top: number; width: number }) => {
+      banner.style.left = s.left + 'px'; banner.style.top = s.top + 'px'; banner.style.width = s.width + 'px'; banner.style.transform = 'none';
+    };
+    const heightAt = (width: number) => { put({ left: home.left, top: home.top, width }); fitMore(); return banner.offsetHeight; };
+    spot = findSpot(home, screen, above, below, heightAt);
+    if (!spot) { banner.classList.add('gon'); spot = findSpot(home, screen, above, below, heightAt); }
+    if (!spot) {
+      // No free place at all: keep the boss bar and the skills clear.
+      const top = clearTop(home, home.top, boxesOf([bossBar]));
+      const floor = floorUnder(home, below, innerHeight);
+      spot = { left: home.left, width: home.width, top, room: Math.max(home.height, floor - 8 - top) };
+    }
+    put(spot);
+    fitMore();
+    banner.style.setProperty('--room', spot.room + 'px');
+    if (opened) { banner.classList.add('mo'); more.hidden = false; body.scrollTop = scrolled; }
+  };
+  const announcer = new Banner({
+    show(a, kind) {
+      banner.dataset.kind = a.kind;
+      $('announce-kind').textContent = kind; $('announce-text').textContent = a.text;
+      banner.hidden = false; spotKey = ''; placeBanner();
+      body.scrollTop = 0;
+    },
+    hide() {
+      if (banner.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      banner.hidden = true;
+    },
+    speak(text) { live.textContent = text; },
+    aside(on) { banner.classList.toggle('nhuong', on); },
+    expand(on) {
+      banner.classList.toggle('mo', on);
+      more.textContent = on ? 'Thu gọn' : 'Xem thêm';
+      more.setAttribute('aria-expanded', String(on));
+      body.scrollTop = 0;
+      if (on) body.tabIndex = 0; else body.removeAttribute('tabindex');
+    },
+  }, channels.announce, ANNOUNCEMENT_KINDS, store);
+  $('announce-close').onclick = () => announcer.close();
+  more.onclick = () => announcer.toggle();
+  window.addEventListener('resize', placeBanner);
+  void document.fonts?.ready.then(() => { spotKey = ''; placeBanner(); });
 
   return {
     channels,
     show() { hud.hidden = false; },
     /** Back to the state before the first player, for the login screen. */
     reset() {
-      hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = true;
+      hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = personBox.hidden = true;
       this.choices([]);
       quest = undefined; news(false);
       stopCooldowns();
       weapon = ''; beads = -1; // the next update() redraws both, which also drops running cooldowns
       channels.reset();
+      announcer.reset();
     },
+    /** WorldState.announcement: shows a new one, takes down one that ended. */
+    announce(raw: string | undefined) { announcer.update(raw); },
+    warning(on: boolean) { announcer.warning(on); },
     update(me: any) {
       now = me;
       const p = realmProgress(me.realm, me.layer, me.cultivation);
       put($('hudname'), me.name); put($('hudrealm'), realmText(me)); put($('hudgoal'), p.goal);
       put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
-      $('minh').classList.toggle('pvp', me.pvp);
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;
       for (const [id, value, max] of [['hp', me.hp, me.maxHp], ['mp', me.mp, me.maxMp]] as [string, number, number][]) {
@@ -227,6 +330,7 @@ export function mountHud(run: (action: string) => void) {
     pills(n: number) { put(pill.querySelector('em')!, String(n)); pill.classList.toggle('het', !n); },
     /** What the auto-farm is doing and has earned; nothing hides the strip. */
     auto(a?: { time: string; note: string; kills: number; cultivation: number; stones: number; perHour: number }) {
+      $('treo-nut').setAttribute('aria-pressed', String(!!a));
       $('treo').hidden = !a; if (!a) return;
       const n = (x: number) => x.toLocaleString('vi'), [time, note, gained, rate] = $('treo').children;
       put(time, `Treo máy ${a.time}`); put(note, a.note);
@@ -242,7 +346,7 @@ export function mountHud(run: (action: string) => void) {
     },
     /** `realm` is the one to have here, '' where nothing fights. */
     place(name: string, realm: string) { put($('hudmap'), name); put($('banten'), realm ? `${name} · nên có ${realm}` : name); $('hudmap').title = realm && `Nên có: ${realm}`; },
-    time(text: string, weather: string) { put($('hudtime'), text); put($('hudtroi'), weather); },
+    time(text: string, weather: string, events: string) { put($('hudtime'), text); put($('hudtroi'), weather); put($('hudsk'), events); $('hudsk').hidden = !events; },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
     /** A friend's call into the secret realm, with the seconds left. Without `c` it goes away. */
@@ -270,6 +374,42 @@ export function mountHud(run: (action: string) => void) {
         return b;
       }));
     },
+    /** Shows or refreshes the menu of another player beside `at` on the page; nothing closes it. Buttons are redrawn only when they change, so a refresh never swallows a press. */
+    person(v?: PersonView, at = { x: 0, y: 0 }, pick: (id: string) => void = () => {}) {
+      if (!v) { personBox.hidden = true; return; }
+      onPerson = pick;
+      const facts = JSON.stringify(v.facts ?? []), buttons = JSON.stringify([v.list, v.buttons]);
+      put($('nguoiten'), v.title);
+      if (facts !== factsKey) {
+        factsKey = facts;
+        personFacts.replaceChildren(...(v.facts ?? []).map(([label, value]) => { const row = make('div'); row.append(make('dt', label), make('dd', value)); return row; }));
+      }
+      if (buttons !== buttonsKey) {
+        buttonsKey = buttons;
+        const restore = keepFocus(personSet);
+        personSet.className = v.list ? 'muc-nguoi mot-cot' : 'muc-nguoi';
+        personSet.replaceChildren(...v.buttons.map(x => {
+          const b = make('button', x.label, 'phu') as HTMLButtonElement; b.type = 'button'; b.disabled = !!x.off;
+          if (x.detail) b.append(make('small', x.detail));
+          b.onclick = () => onPerson(x.id);
+          return b;
+        }));
+        restore();
+      }
+      personFacts.hidden = !v.facts; personNote.hidden = !v.note; put(personNote, v.note ?? '');
+      personBox.hidden = false;
+      const floor = Math.min(innerHeight, $('chieu').getBoundingClientRect().top); // never over the skills
+      personBox.style.maxHeight = `${Math.max(80, floor - 16)}px`;
+      const spot = placeMenu(at, { width: personBox.offsetWidth, height: personBox.offsetHeight }, { width: innerWidth, floor });
+      personBox.style.left = spot.left + 'px'; personBox.style.top = spot.top + 'px';
+    },
+    onPersonClose(close: () => void) { $('nguoidong').onclick = close; },
+    /** Opens the chat on the private conversation with a friend, with nothing standing over it. */
+    chatWith(name: string) {
+      $('system').hidden = sheetBox.hidden = true;
+      setChat(true); wakeChat(); channels.talkTo(name);
+    },
+    realm: realmText,
     talk(t: Talk) {
       put($('thoainame'), t.name); put($('thoairole'), t.role); put($('thoailine'), t.line);
       put($('thoaicanh'), t.realm); $('thoaicanh').hidden = !t.realm;
@@ -289,10 +429,14 @@ export function mountHud(run: (action: string) => void) {
     },
     closeSheet() { sheetBox.hidden = true; },
     /** The nearest boss that is awake on this map, or nothing. */
-    boss(m?: { name: string; level: number; hp: number; maxHp: number }) {
-      bossBar.hidden = !m; if (!m) return;
-      put($('bossten'), m.name); put($('bosscanh'), `${realmOfLevel(m.level)}, cấp ${m.level}`); put($('bosshp'), `${Math.max(0, Math.ceil(m.hp)).toLocaleString('vi')} / ${m.maxHp.toLocaleString('vi')}`);
-      $('bossmau').style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / m.maxHp))})`;
+    boss(m?: { name: string; map: string; level: number; hp: number; maxHp: number }) {
+      bossBar.hidden = !m;
+      if (m) {
+        put($('bossten'), m.name); put($('bosscanh'), isTower(m.map) ? `Tầng ${m.level}` : `${realmOfLevel(m.level)}, cấp ${m.level}`);
+        put($('bosshp'), `${Math.max(0, Math.ceil(m.hp)).toLocaleString('vi')} / ${m.maxHp.toLocaleString('vi')}`);
+        $('bossmau').style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / m.maxHp))})`;
+      }
+      placeBanner();
     },
     toggleMap(open = bigMap.hidden) {
       bigMap.hidden = !open; tip.hidden = true;

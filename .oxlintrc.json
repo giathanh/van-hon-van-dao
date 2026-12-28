@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Run through `pnpm run lint`: the promise rules need --type-aware.
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": [".claude/**", "dist/**", "dist-server/**"],
+  "rules": {
+    // node:test collects the promise of test() itself, so the call needs no await.
+    "typescript/no-floating-promises": ["error", {
+      "allowForKnownSafeCalls": [{ "from": "package", "name": ["test", "it", "describe", "suite"], "package": "node:test" }]
+    }],
+    // Timers, DOM listeners and Colyseus messages take async callbacks here, and those catch their own errors.
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
+    // Off: the copy is on purpose, the loop removes entries from the collection it walks.
+    "unicorn/no-useless-spread": "off",
+    // Off: [...text] is how names and words are split into whole characters.
+    "typescript/no-misused-spread": "off",
+    // Off: reports `body: method === 'POST' ? ... : undefined`, which is valid for GET.
+    "unicorn/no-invalid-fetch-options": "off",
+    // Off: the HUD channels are closures without `this`, declared with method syntax.
+    "typescript/unbound-method": "off",
+    // Off: arrays in cache keys and form values are turned into text on purpose.
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-base-to-string": "off",
+    // Off: style only.
+    "unicorn/prefer-string-starts-ends-with": "off"
+  },
+  "overrides": [
+    // Tests and the story tools sort names and ids, where the default order is the right one.
+    { "files": ["test/**", "docs/story/tools/**"], "rules": { "typescript/require-array-sort-compare": "off" } }
+  ]
+}

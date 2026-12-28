@@ -1,3 +1,6 @@
+import { gameAudio } from './game-audio';
+import { donateOpen } from './donate/status';
+import { noticeReceiver, type EconomyNotice } from './economy-notices';
 import Phaser from 'phaser';
 import { Client, Room, Callbacks } from '@colyseus/sdk';
 import { groundColour, makeTextures, themeOf } from './sprites';
@@ -7,9 +10,11 @@ import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
 import { KEY_ACTIONS, byDevice } from './keys';
 import { HeldKeys } from './held-keys';
+import { PlayerPress, figuresAt, menuFor, type Figure, type MenuAction } from './player-menu';
 import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from './walk-target';
 import { spreadTags, type Memory, type Tag } from './labels';
 import { monsterScale, monsterTexKey } from './monster-tex';
+import { isTower } from '../server/tower-rules';
 import { artUrl } from './repo-art';
 import { Atlases, COMMON } from './atlas';
 import { REGIONS, atlasOfMap } from './region';
@@ -18,14 +23,15 @@ import { Animator, GOLD, type Act, type Chore } from './animator';
 import { V4Preview, skillSet, v4Wanted } from './v4-preview';
 import { BOSS_SLOW, clipMs, type Pose } from './poses';
 import { composeFrame } from './dressing';
-import { dressedKey, plainFrame, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
+import { dressedKey, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
 import { figureCode, isRare, itemsOf, parseLook } from '../server/fashion-rules';
 import { WorldLighting, type Actor, type Pond } from './lighting';
 import { SEASON_DRIFT } from './daylight';
 import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
-import { WORLD_BOSS, bossTurn, minutesUntil } from '../server/world-boss';
+import { WORLD_BOSS, WORLD_BOSS_ID, bossTurn, minutesUntil } from '../server/world-boss';
+import { NIGHT_HERB } from '../server/world-events';
 import { WEATHER_NAMES } from '../server/weather';
 import { NEIGHBOURS, housesAwake, placeOf, whereIs } from '../server/village-life';
 import { FarmView, type FarmAction } from './farm';
@@ -40,14 +46,17 @@ import { daoAnhName } from '../server/dao-anh';
 import { linesFor, sceneOf, type Line } from './story-lines';
 import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
-import { Ambient } from './motion';
+import { Ambient, treeSway } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
 import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILLS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
-import { AutoFarm, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILLS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
+import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
+
+// The sign-in form keeps its donate link hidden until the server says the page is open.
+void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
 
 const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien']); // painted by design/dung-nen.py
 const MAP_NAMES: Record<string,string> = { village:'Sương Khẩu', sect:'Thiên Phong Sơn', battlefield:'Xích Sa Mạc', sea:'Huyết Nham Hiệp', chutuoc:'Thiên Công Thành', tuyetvuc:'Bắc Cương', thienvan:'Vạn Tượng Thành', lathien:'Diêu Quang Mộng Cảnh', dongphugioi:'Thái Hằng Di Chỉ', tiencuong:'Vạn Linh Cốc', dapthien:'Vực Khởi Nguyên', nongtrai:'Nông Trại' }; // same as MAPS in world.ts
@@ -64,11 +73,11 @@ const DAO_ANH_FORMS = [
 // mục tiêu chính tuyến khớp CHAPTERS phía server (progression.ts), chỉ để hiển thị tracker
 const CHAPTER_OBJECTIVES = [
   '', // depends on the device, see objective()
-  'Bái nhập một tông môn (Nhiều hơn > Tông & bang)',
+  'Bái nhập một tông môn (Nhân vật > Tông & bang)',
   'Hạ 5 quái trên đường tu luyện',
   'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
-  'Hái 6 linh thảo (Nhiều hơn > Hằng ngày)',
-  'Đạt 100 chiến công (PvP / boss)',
+  'Hái 6 linh thảo (Nhân vật > Hằng ngày)',
+  'Đạt 100 chiến công (hạ boss)',
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
@@ -92,9 +101,11 @@ class WorldScene extends Phaser.Scene {
   room?: Room;
   sprites = new Map<string, Phaser.GameObjects.Container>();
   worldObjects: Phaser.GameObjects.GameObject[] = [];
-  heldKeys = new HeldKeys(); walk = new WalkTarget(); finger = new SteeringFinger(); walkMark?: Phaser.GameObjects.Ellipse;
+  heldKeys = new HeldKeys(); walk = new WalkTarget(); finger = new SteeringFinger(); press = new PlayerPress(); walkMark?: Phaser.GameObjects.Ellipse;
   hud!: ReturnType<typeof mountHud>;
-  musicOn = false; autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this); audioCtx?: AudioContext; musicTimer?: number;
+  /** `bossJoined`: the appearance (BossTurn.at) of the world boss we have hit, `lastSkillAt`: scene time of the last skill sent. */
+  autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
+  autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
   // lazy-load: resolved key -> texture key giữ art vẽ tay (key hoặc key+'~hd' khi key đã có bản procedural)
   resolvedTex = new Map<string, string>(); failedTex = new Set<string>();
   lazyCbs = new Map<string, ((texKey: string) => void)[]>(); inflightTex = new Map<string, string>();
@@ -112,6 +123,8 @@ class WorldScene extends Phaser.Scene {
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
   farm = new FarmView(this); farmBusy = false; loginBg = false; loginAt = { ms: 0, now: 0 }; // loginAt: the moment the login backdrop shows, held with reduced motion
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
+  /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
+  person?: { ids: string[]; id: string; info: boolean; at: Point };
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
   preload() {
     // Only the shared atlas (players, gates). Everything else loads on demand through ensureTexture()/lazyImg(), mostly as the atlas of the current map.
@@ -274,6 +287,9 @@ class WorldScene extends Phaser.Scene {
     });
   }
   create() {
+    for (const event of ['pointerdown', 'touchend', 'keydown']) {
+      window.addEventListener(event, () => gameAudio.unlock(), { capture: true, passive: true });
+    }
     // A query of its own: the browser skips `change` on a list whose `matches` was already read, and update() reads reducedMotion all the time.
     this.ambient.follow(window.matchMedia(this.reducedMotion.media));
     if (v4) this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => v4.sweep(this));
@@ -289,11 +305,22 @@ class WorldScene extends Phaser.Scene {
     canvas.addEventListener('pointerdown', e => {
       if (!isWalkClick(e)) return;
       if (e.pointerType !== 'mouse') (document.activeElement as HTMLElement | null)?.blur(); // puts the keyboard of the chat away
-      this.finger.down(e, performance.now()); this.walkTo({ x: e.clientX, y: e.clientY });
+      const at = { x: e.clientX, y: e.clientY }, now = performance.now(), hit = this.playersUnder(at, e.pointerType !== 'mouse');
+      this.closePerson();
+      this.finger.down(e, now); this.press.down(e, hit, now);
+      if (!hit.length) this.walkTo(at);
     });
-    canvas.addEventListener('pointermove', e => this.finger.move(e));
-    for (const end of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(end, e => this.finger.up(e));
+    canvas.addEventListener('pointermove', e => { this.finger.move(e); this.press.move(e); });
+    canvas.addEventListener('pointercancel', e => { this.finger.up(e); this.press.up(e); });
+    canvas.addEventListener('pointerup', e => {
+      this.finger.up(e);
+      const ids = this.press.up(e); if (!ids) return;
+      this.person = { ids, id: ids.length === 1 ? ids[0] : '', info: false, at: { x: e.clientX, y: e.clientY } };
+      this.drawPerson();
+    });
     this.hud = mountHud(action => this.act(action));
+    this.hud.onPersonClose(() => this.closePerson());
+    this.skillFx.onWarnings = on => this.hud.warning(on);
     const paper = document.getElementById('lon') as HTMLCanvasElement;
     paper.addEventListener('click', e => {
       const me = (this.room?.state as any)?.players.get(this.room!.sessionId);
@@ -306,7 +333,7 @@ class WorldScene extends Phaser.Scene {
       this.finger.drop();
       this.walkOnMap(me.map, point);
     });
-    this.panel = mountPanel(() => (this.room?.state as any)?.players.get(this.room!.sessionId)?.spiritStones ?? 0, (action, ask) => this.act(action, ask), (type, payload, ask) => this.ask(type, payload, ask));
+    this.panel = mountPanel(() => (this.room?.state as any)?.players.get(this.room!.sessionId)?.spiritStones ?? 0, (action, ask) => this.act(action, ask), (type, payload, ask) => this.ask(type, payload, ask), () => (this.room?.state as any)?.players.get(this.room!.sessionId));
     for (const [key, action] of Object.entries(KEY_ACTIONS)) // holding a key repeats attacks only, never a toggle or a pill
       this.input.keyboard!.on('keydown-' + key, (e: KeyboardEvent) => { if (!e.repeat || action in COOLDOWN_MS) this.act(action); });
     this.updateQuestTracker();
@@ -327,6 +354,54 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
     window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
     void this.connect();
+  }
+  /** The other players drawn under a point of the page. */
+  playersUnder(page: Point, finger: boolean): string[] {
+    if (!this.room) return [];
+    const box = this.game.canvas.getBoundingClientRect(), view = this.cameras.main.worldView, figures: Figure[] = [];
+    this.sprites.forEach((c: any, id) => { if (id !== this.room!.sessionId && c.visible) figures.push({ id, x: c.x, y: c.y, lift: c.lift }); });
+    return figuresAt(pageToMap(page, box, view), figures, box.width / view.width, finger);
+  }
+  closePerson() { this.person = undefined; this.hud.person(); }
+  /** Draws the open menu from what is known right now, and closes it when the player has left. */
+  drawPerson() {
+    const { person } = this; if (!person) return;
+    const players = (this.room?.state as any)?.players, me: any = players?.get(this.room!.sessionId);
+    const here = person.ids.filter(id => me && players.get(id)?.map === me.map);
+    if (!here.length || (person.id && !here.includes(person.id))) { this.closePerson(); return; }
+    if (!person.id) {
+      this.hud.person({ title: 'Chọn người chơi', list: true, buttons: here.map(id => { const p = players.get(id); return { id, label: p.name, detail: this.hud.realm(p) }; }) },
+        person.at, id => { person.id = id; this.drawPerson(); });
+      return;
+    }
+    const other: any = players.get(person.id), { items, note } = menuFor(me, other, this.hud.channels.isFriend(other.name));
+    if (person.info) {
+      const ties = [other.partyId && other.partyId === me.partyId && 'cùng đội', other.guildId && other.guildId === me.guildId && 'cùng bang', this.hud.channels.isFriend(other.name) && 'bạn bè'].filter(Boolean).join(', ');
+      this.hud.person({ title: other.name, buttons: [{ id: 'back', label: 'Quay lại' }], facts: [['Cảnh giới', this.hud.realm(other)], ['Binh khí', other.weapon],
+        ['Khí huyết', `${Math.max(0, Math.ceil(other.hp))}/${other.maxHp}`], ...(ties ? [['Quan hệ', ties] as [string, string]] : [])] },
+        person.at, () => { person.info = false; this.drawPerson(); });
+      return;
+    }
+    this.hud.person({ title: other.name, buttons: items.map(({ action, label, off }) => ({ id: action, label, off })), note }, person.at, action => {
+      if (action === 'info') { person.info = true; this.drawPerson(); return; }
+      this.closePerson();
+      void this.meet(other.name, action as MenuAction);
+    });
+  }
+  /** Runs an entry of the menu through the same API and panels that take a typed name. */
+  async meet(name: string, action: MenuAction) {
+    const report: Report = (label, text, ok) => { logReport(label, text, ok); this.showToast(`${label}: ${text}`); };
+    const mine = () => (this.room?.state as any)?.players.get(this.room!.sessionId);
+    switch (action) {
+      case 'friend': await runAction(`Kết bạn với ${name}`, '/extras/friends/add', { name }, report); break;
+      case 'party': // only a party can invite, so the first invitation makes one
+        if (!mine()?.partyId && !await runAction('Lập đội', '/social/party/create', {}, (label, text, ok) => (ok ? logReport : report)(label, text, ok))) return;
+        await runAction(`Mời ${name} vào đội`, '/social/party/invite', { name }, report); break;
+      case 'trade': this.panel.writeTo(name, 'trade'); break;
+      case 'mail': this.panel.writeTo(name, 'mail'); break;
+      case 'chat': this.hud.chatWith(name); break;
+      case 'report': window.dispatchEvent(new CustomEvent('cuutieu-player', { detail: name })); break; // the panel fills the name into both forms
+    }
   }
   /** Sends the hero to the clicked ground: the feet arrive there, so the centre goes FOOT higher. */
   walkTo(page: Point, steering = false) {
@@ -353,14 +428,15 @@ class WorldScene extends Phaser.Scene {
     this.time.addEvent({ delay: 400, loop: true, callback: () => this.drawMinimap() });
     this.time.addEvent({ delay: 20000, loop: true, callback: () => { if (this.room) void this.fetchStory(); } }); // tracker theo kịp khi nhận thưởng chính tuyến
   }
+  private noticeEvents?: AbortController;
   /** Logs out: the server saves on leave, then the scene goes back to how create() left it and waits for the next login. */
   async leaveWorld() {
     const { room } = this; if (!room) return;
     this.room = undefined; // update() and every handler stop here
-    this.finger.drop(); this.stopWalk();
+    this.finger.drop(); this.press.drop(); this.closePerson(); this.stopWalk();
+    this.noticeEvents?.abort(); gameAudio.leave();
     room.removeAllListeners(); // leaving on purpose is not a lost connection
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
-    if (this.musicOn) this.toggleMusic();
     clearTimeout(this.asked?.timer); this.asked = undefined;
     this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
@@ -370,6 +446,8 @@ class WorldScene extends Phaser.Scene {
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined;
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
     this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
+    this.autoStrike = new AutoStrike(); this.bossJoined = this.lastSkillAt = 0; this.dropped = false;
+    this.hud?.auto(); // a new session starts with the button off
     this.autoFarm = this.pills = undefined; this.meditating = this.pendingSyncState = this.pillBusy = this.farmBusy = false;
     this.outfit = { kind: 'default', daoIdx: 0, donghuaKey: '' };
     this.castUntil = this.lastCastAt = this.rageUntil = 0; this.castId++;
@@ -413,15 +491,14 @@ class WorldScene extends Phaser.Scene {
       case 'meditate': { const was = this.meditating, text = this.toggleMeditate(); say(text, was !== this.meditating); break; }
       case 'farm': {
         if (this.autoFarm) { this.stopAuto(); say('đã tắt'); break; }
-        const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else (window as any).__sysLog?.('Treo máy: ' + text); break; }
+        const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
         this.autoFarm = new AutoFarm(me, performance.now(), SKILL_STATS, COOLDOWN_MS); this.nextAutoDraw = 0;
         void this.countPills();
         if (ask) say('đã bật'); else (window as any).__sysLog?.(byDevice('Bật treo máy đánh quái (T)', 'Bật treo máy đánh quái'));
         break;
       }
       case 'autoset': this.panel.toggle('Treo máy'); break;
-      case 'pvp': this.ask('pvp', undefined, ask); break;
-      case 'char': this.hud.toggleSheet(me); say('đã mở hoặc đóng bảng Nhân vật'); break;
+      case 'char': this.panel.toggle('Nhân vật'); say('đã mở hoặc đóng bảng Nhân vật'); break;
       case 'quest': this.panel.toggle('Nhiệm vụ'); say('đã mở'); break;
       case 'keys': this.panel.toggle('Phím tắt'); break;
       case 'bag': this.panel.toggle('Túi đồ'); say('đã mở'); break;
@@ -439,7 +516,7 @@ class WorldScene extends Phaser.Scene {
         break;
       case 'map': this.hud.toggleMap(); this.drawMinimap(); say('đã mở hoặc đóng bản đồ'); break;
       case 'cultivate': this.panel.toggle('Tu luyện'); say('đã mở'); break;
-      case 'music': this.toggleMusic(); say(this.musicOn ? 'đã bật nhạc' : 'đã tắt nhạc'); break;
+      case 'music': say(gameAudio.toggleMusic() ? 'đã bật nhạc' : 'đã tắt nhạc'); break;
       case 'effects': {
         const next = LEVELS[(LEVELS.findIndex(l => l.id === this.effects.level) + 1) % LEVELS.length];
         this.effects.level = next.id; localStorage.setItem(EFFECTS_KEY, next.id);
@@ -449,7 +526,7 @@ class WorldScene extends Phaser.Scene {
       case 'endtalk': this.closeDialogue(); break;
       case 'nexttalk': this.nextLine(); break;
       case 'closesheet': this.hud.closeSheet(); break;
-      case 'escape': this.closeDialogue(); this.hud.closeSheet(); this.hud.toggleMap(false); document.getElementById('system')!.hidden = true; break;
+      case 'escape': this.closePerson(); this.closeDialogue(); this.hud.closeSheet(); this.hud.toggleMap(false); document.getElementById('system')!.hidden = true; break;
       default: this.sendSkill(action, ask);
     }
   }
@@ -461,11 +538,17 @@ class WorldScene extends Phaser.Scene {
     (window as any).__sysLog?.(`Tắt treo máy${why ? ` vì ${STOP_TEXT[why]}` : ''}. Sau ${clockText(performance.now() - run.startedAt)}: hạ ${n(run.kills)} quái, +${n(run.cultivation)} tu vi, +${n(run.stones)} Linh Thạch`);
     if (why) this.showToast(`Tắt treo máy: ${STOP_TEXT[why]}`);
   }
+  /** One frame of auto-strike, whether the player walks or stands. */
+  runStrike(self: any) {
+    if (!loadSettings().strike) return;
+    const now = performance.now(), joined = this.bossJoined > 0 && this.bossJoined === bossTurn(this.clock.now())?.at;
+    const busy = this.meditating || self.meditating || this.hud.talking || this.dropped;
+    if (this.autoStrike.due({ me: self, mobs: [...(this.room!.state as any).monsters.values()], now, busy, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal');
+  }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
-    const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any, foes: any[] = [];
-    state.players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && canStrike(self, p)) foes.push(p); });
-    const step = run.step({ me: self, mobs: [...state.monsters.values()], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
+    const step = run.step({ me: self, mobs: [...state.monsters.values()], pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -529,7 +612,7 @@ class WorldScene extends Phaser.Scene {
   renderWorld(map: string) {
     this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
     this.switchAtlas(map);
-    this.hud.place(MAP_NAMES[baseMap(map)] || (map.startsWith('bicanh:') ? 'Bí Cảnh' : map), this.realmFor(map));
+    this.hud.place(MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map), this.realmFor(map));
     this.farm.leave(); this.life.leave(); this.bodies.clear();
     this.sky.enter(map, this.clock.now()); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
     if (map === 'village') this.renderVillage(); else if (baseMap(map) === FARM_MAP) void this.farm.enter(); else this.renderScatter(map);
@@ -538,13 +621,24 @@ class WorldScene extends Phaser.Scene {
     this.lighting.enter(map, this.clock.now(), map === 'village' ? village.pond as Pond : undefined);
     this.tickClock(); // the new map shows its own weather at once
   }
+  addCover(art: string, x: number, footY: number, scale: number, flip = false) {
+    const key = art.replace(/^village\//, '');
+    const img = this.lazyImg(x, footY, art).setOrigin(0.5, 1).setScale(scale).setFlipX(flip)
+      .setDepth(depthAt(footY - FOOT)).setData('cover', true).setData('flat', FLAT.has(key));
+    this.worldObjects.push(img);
+    const sway = treeSway(key, x, footY);
+    if (sway) {
+      img.setAngle(sway.angle.from);
+      this.ambient.add({ targets: img, ...sway });
+    }
+  }
   // Hand-placed scene: layout in village.json, art built by design/dung-son-thon.py from the same file.
   // A fifth value of true mirrors the sprite.
   renderVillage() {
     const { width, height } = mapSize('village');
     this.worldObjects.push(...VILLAGE_GROUND.map((key, i) => this.lazyImg(i * width / VILLAGE_GROUND.length, 0, key).setOrigin(0).setDepth(-3)), ...addAccents(this, 'village'));
     for (const [key, x, footY, scale, flip = false] of village.scenery as [string, number, number, number, boolean?][])
-      this.worldObjects.push(this.lazyImg(x, footY, `village/${key}`).setOrigin(0.5, 1).setScale(scale).setFlipX(flip).setDepth(depthAt(footY - FOOT)).setData('cover', true).setData('flat', FLAT.has(key)));
+      this.addCover(`village/${key}`, x, footY, scale, flip);
     const season = seasonAt(this.clock.now()), snow = season === 'Đông';
     const trees = village.scenery.filter(([key]) => key === 'tree3-3');
     for (let i = 0; i < (snow ? 90 : trees.length); i++) {
@@ -598,7 +692,7 @@ class WorldScene extends Phaser.Scene {
         const img = this.lazyImg(x, y - 123 * scale, key).setScale(scale).setDepth(depthAt(y - FOOT)).setData('shadow', true); // figures are 246 px high
         this.worldObjects.push(img); this.idlers.push({ img, art: key, from: x * 7 % 1000 });
       } else if (key === 'flowers' || key === 'herbs') this.worldObjects.push(this.lazyImg(x, y, key).setDepth(-1.6).setScale(scale));
-      else this.worldObjects.push(this.lazyImg(x, y, key).setOrigin(0.5, 1).setScale(scale).setDepth(depthAt(y - FOOT)).setData('cover', true));
+      else this.addCover(key, x, y, scale);
     }
 
     let seed = map.length * 7919 + 13;
@@ -719,7 +813,7 @@ class WorldScene extends Phaser.Scene {
   }
   sendSkill(skill: string, ask?: Ask) {
     this.stopMeditate(false);
-    this.room?.send('skill', skill);
+    this.room?.send('skill', skill); this.autoStrike.used(performance.now()); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
       this.asked = { ...ask, action: skill, timer: window.setTimeout(() => { this.asked = undefined; }, 1500) };
@@ -838,7 +932,7 @@ class WorldScene extends Phaser.Scene {
     const ratio = Math.max(0, Math.min(1, m.maxHp ? m.hp / m.maxHp : 0));
     v.hpBar.width = Math.max(0, (v.barW - 2) * ratio);
     v.hpBar.fillColor = ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a;
-    v.hpText.setText(`${realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
+    v.hpText.setText(`${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
     v.label.setText(`${m.boss ? '👑 ' : ''}${m.name} Lv${m.level}`);
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
@@ -868,7 +962,6 @@ class WorldScene extends Phaser.Scene {
   }
   /** Walks every visible monster to where the server has it, and shows the frame that fits what it is doing. */
   animateMonsters(now: number, dt: number) {
-    const map = (this.room!.state as any).players.get(this.room!.sessionId)?.map;
     for (const v of this.monsterViews.values()) {
       if (!v.c.visible) continue;
       const slow = v.barW > 100 ? BOSS_SLOW : 1;
@@ -1066,6 +1159,7 @@ class WorldScene extends Phaser.Scene {
   }
   interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; gần NPC (và gần hơn cổng) thì nói chuyện; còn lại qua cổng
     if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
+    if (this.atNightHerb()) { this.ask('pickHerb', undefined, ask); return; }
     const near = this.nearestNpc(), gate = this.portalHere();
     if (this.talksFirst(near, gate)) { this.openDialogue(near.npc); ask?.report(ask.label, `đang nói chuyện với ${near.npc.name}`, true); }
     else {
@@ -1078,6 +1172,25 @@ class WorldScene extends Phaser.Scene {
   /** F talks rather than travels: next to somebody, unless a gate is closer. A passage without a gate is wide enough to be used elsewhere. */
   talksFirst(near: { npc: any; dist: number } | null, gate: { portal: any; dist: number } | null): near is { npc: any; dist: number } {
     return !!near && near.dist <= 115 && (!gate || !hasGate(gate.portal) || near.dist <= gate.dist);
+  }
+  atNightHerb() {
+    const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId);
+    return !!me && st.nightHerb && me.map === NIGHT_HERB.map && Math.hypot(this.pos.x - NIGHT_HERB.x, this.pos.y - NIGHT_HERB.y) <= NIGHT_HERB.reach;
+  }
+  nightHerb: Phaser.GameObjects.GameObject[] = [];
+  /** The herb is there only while the server says it grows. */
+  drawNightHerb() {
+    const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId);
+    const want = !!me && st.nightHerb && me.map === NIGHT_HERB.map;
+    if (want === !!this.nightHerb[0]?.active) return;
+    this.nightHerb.forEach(o => o.destroy()); this.nightHerb = [];
+    if (!want) return;
+    const { x, y } = NIGHT_HERB;
+    this.nightHerb = [
+      this.add.circle(x, y, 30, 0x7be0c3, 0.35).setDepth(-1.7),
+      this.lazyImg(x, y, 'herbs').setDepth(-1.6).setScale(0.6).setTint(0x9be7ff),
+      this.add.text(x, y - 46, NIGHT_HERB.name, { ...TYPE, fontSize: '16px', color: '#bff3ff', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(8.5),
+    ];
   }
   farmSpot() {
     const me: any = this.room?.state.players.get(this.room.sessionId);
@@ -1118,7 +1231,7 @@ class WorldScene extends Phaser.Scene {
     if (this.talk.at >= this.talk.lines.length - 1) { this.closeDialogue(); return false; }
     this.talk.at++; this.drawTalk(); return true;
   }
-  npcById(id: string): any { let found: any; this.room?.state && (this.room.state as any).npcs.forEach((n: any) => { if (n.id === id) found = n; }); return found; }
+  npcById(id: string): any { let found: any; if (this.room?.state) (this.room.state as any).npcs.forEach((n: any) => { if (n.id === id) found = n; }); return found; }
   onNpcTalk(m: any) {
     if (!m) return;
     const open = this.hud.talking && m.npcId === this.dialogueNpcId;
@@ -1139,6 +1252,7 @@ class WorldScene extends Phaser.Scene {
       if (near && near.npc.id === this.dialogueNpcId && near.dist <= 175) { this.hud.choices([]); return; }
       this.closeDialogue();
     }
+    if (this.atNightHerb()) { this.hud.choices([]); this.hud.prompt(`Hái ${NIGHT_HERB.name}`); return; }
     const talk = this.talksFirst(near, gate), leave = gate && `${hasGate(gate.portal) ? 'Qua cổng' : 'Đi'} tới ${gate.portal.label}${this.realmFor(gate.portal.to) && `, nên có ${this.realmFor(gate.portal.to)}`}`;
     const spot = talk || gate ? undefined : this.farmSpot();
     if (talk && gate && !hasGate(gate.portal)) this.hud.choices([{ label: leave! }], () => this.ask('travel', undefined, undefined, 'interact')); // F is taken by the talk
@@ -1153,7 +1267,7 @@ class WorldScene extends Phaser.Scene {
     const hh = Math.floor(gameMin / 60), mm = gameMin % 60;
     const phase = hh < 5 ? 'Đêm' : hh < 11 ? 'Sáng' : hh < 17 ? 'Chiều' : hh < 20 ? 'Hoàng hôn' : 'Đêm';
     if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
-    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now] + this.bossNotice(now));
+    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now] + this.bossNotice(now), (this.room?.state as any)?.events ?? '');
     if (this.lighting.awake) this.lighting.awake = housesAwake(now);
     this.lighting.tick(now);
     document.body.classList.toggle('dem', this.lighting.now.lamp > 0.6); // the interface turns dark with the world
@@ -1174,28 +1288,6 @@ class WorldScene extends Phaser.Scene {
     const things = (this.worldObjects as any[]).filter(o => o.getData?.('art')).map((o): Thing => ({ art: o.getData('art').replace(/^\w+\//, ''), x: o.x, y: o.y }));
     this.hud.minimap(me, st, `${me.map} ${things.length} ${images.map(Boolean)}`, (w, h) => sketch(w, h, mapSize(me.map), groundColour(me.map), things, images));
   }
-  toggleMusic() {
-    if (this.musicOn) { this.musicOn = false; clearInterval(this.musicTimer); this.audioCtx?.close(); this.audioCtx = undefined; return; }
-    this.musicOn = true;
-    const ctx = new AudioContext(); this.audioCtx = ctx;
-    const scale = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3]; // ngũ cung
-    let step = 0;
-    const pluck = () => {
-      if (!this.musicOn) return;
-      const notes = [0, 2, 4, 3, 5, 4, 2, 1, 0, 4, 5, 7, 5, 4, 2, 0];
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.type = 'triangle'; osc.frequency.value = scale[notes[step % notes.length]];
-      gain.gain.setValueAtTime(0.14, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.4);
-      osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 1.5);
-      if (step % 4 === 0) { const bass = ctx.createOscillator(), bg = ctx.createGain();
-        bass.type = 'sine'; bass.frequency.value = 130.8; bg.gain.setValueAtTime(0.08, ctx.currentTime);
-        bg.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 2.2);
-        bass.connect(bg).connect(ctx.destination); bass.start(); bass.stop(ctx.currentTime + 2.3); }
-      step++;
-    };
-    pluck(); this.musicTimer = window.setInterval(pluck, 620);
-  }
   effects = new EffectBudget(savedEffects());
   skillFx = new SkillFx(this, (x, y, key) => this.lazyImg(x, y, key), (x, y, color, n) => this.burst(x, y, color, n));
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1210,15 +1302,18 @@ class WorldScene extends Phaser.Scene {
     const { main: color, pale } = ELEMENTS[elementOf(v.weapon)];
     const ult = v.skill === 'r';
     if (v.from && v.from === this.myName) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
+      gameAudio.play('cast');
       this.castAttack(['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : v.tx);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
+      if (v.target === WORLD_BOSS.name) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
       if (ult && !v4 && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (v.from !== this.myName) this.poseCaster(v);
     const wait = this.releaseIn(v);
-    if (v.dmg > 0 && !v.pvp && v.target) this.recordMonsterHit(v, wait);
+    if (v.dmg > 0 && v.target) this.recordMonsterHit(v, wait);
     if (v.skill === 'telegraph') {
+      gameAudio.play('warning');
       const duration = Math.max(500, Number(v.warningMs) || 2500), boss = this.monsterAt(v.from, v.x, v.y);
       this.skillFx.warn(v.x, v.y, v.radius, duration, v.skillName, () => !boss?.dyingAt, this.reducedMotion.matches, this.warnRoom);
       return;
@@ -1312,8 +1407,8 @@ class WorldScene extends Phaser.Scene {
     if (v.radius) for (let i = 0; i < 3; i++) this.shockwave(v.tx, v.ty, color, v.radius, i * 110, 1); // phủ đúng vùng đỏ đã báo
     else for (let i = 0; i < (ult ? 3 : 1); i++) this.shockwave(v.tx, v.ty + 18, color, 84, i * 110);
     // Quái đứng sát đánh mỗi 1,1 giây: ảnh nhỏ thôi, để còn thấy nhân vật.
-    const byMob = !ult && !v.pvp && !!this.room && [...(this.room.state as any).monsters.values()].some((m: any) => m.name === v.from);
-    const light = v.skill === 'normal' && !v.pvp; // small and short as well, so the target is seen flinching or falling
+    const byMob = !ult && !!this.room && [...(this.room.state as any).monsters.values()].some((m: any) => m.name === v.from);
+    const light = v.skill === 'normal'; // small and short as well, so the target is seen flinching or falling
     const bigFx = this.lazyImg(v.tx, v.ty - (byMob ? 4 : light ? 14 : 60), v.radius ? BOSS_FX : hitFx(v.weapon, v.skill)).setDepth(15).setScale(byMob ? 0.14 : (ult ? 0.95 : light ? 0.32 : 0.6) * scale).setAlpha(0.96);
     const stand = (art: Phaser.GameObjects.Image) => { // behind the target, which stays in view; a boss is large enough to hide it
       art.setOrigin(0.5, 1).setY(v.ty + 26);
@@ -1395,6 +1490,21 @@ class WorldScene extends Phaser.Scene {
       try { room = await client.joinOrCreate('world', { name: auth.name, weapon: auth.weapon, token: auth.token }); }
       catch (e) { window.dispatchEvent(new CustomEvent('cuutieu-join-error', { detail: 'Không vào được thế giới: ' + ((e as Error).message || 'máy chủ không phản hồi') })); }
     }
+    const receive = noticeReceiver((window as any).__auth.id);
+    let pending: EconomyNotice[] = [];
+    const deliver = () => {
+      if (!pending.length || this.room !== room || document.hidden || document.getElementById('rotate')!.getClientRects().length) return;
+      receive(pending, this.hud.channels.economy, ids => room.send('ackEconomyNotices', ids));
+      pending = [];
+    };
+    this.noticeEvents = new AbortController();
+    const { signal } = this.noticeEvents;
+    document.addEventListener('visibilitychange', deliver, { signal });
+    window.addEventListener('resize', deliver, { signal });
+    room.onMessage('economyNotices', (batch: EconomyNotice[]) => {
+      pending = batch; // The server waits for the ACK before sending the next batch.
+      deliver();
+    });
     room.onMessage('vfx', (v: any) => this.playVfx(v));
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
@@ -1409,10 +1519,12 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
-    room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
-    room.onReconnect(() => this.showToast('Đã kết nối lại'));
-    room.onLeave((_code: number, reason?: string) => {
-      this.stopAuto(); this.stopWalk(); this.hud.call();
+    room.onDrop(() => { this.dropped = true; this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
+    room.onReconnect(() => { this.dropped = false; this.showToast('Đã kết nối lại'); });
+    room.onLeave((code: number, reason?: string) => {
+      if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
+      this.noticeEvents?.abort(); gameAudio.leave();
+      this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
       this.room = undefined;
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
     });
@@ -1436,16 +1548,22 @@ class WorldScene extends Phaser.Scene {
     for (const name of Object.values(SKILLS[me.weapon] ?? {})) void v4?.load(skillSet(name));
     for (const key of [...Object.values(HIT_FX[me.weapon] ?? {}), HIT_FX['Quyền'].normal, BOSS_FX, ...SkillFx.ART]) this.ensureTexture(key); // chiêu của mình, đòn quái, tuyệt kỹ boss
     void this.fetchStory(); void this.countPills();
-    let lastMap = me.map;
+    gameAudio.enter();
+    let lastMap = me.map, lastHp = me.hp, lastLayer = me.layer;
     const refreshHud = () => {
       if (this.room !== room) return; // a last patch after logging out
+      if (me.hp < Math.min(lastHp, me.maxHp)) gameAudio.play('hit');
+      if (me.layer > lastLayer) gameAudio.play('level');
+      lastHp = me.hp; lastLayer = me.layer;
       if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
       if (me.map !== lastMap) { this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me); }
-      this.hud.update(me);
+      this.hud.update(me); this.panel.pulse();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();
     };
     refreshHud(); this.hud.show(); this.drawMinimap(); callbacks.onChange(me, refreshHud);
+    callbacks.listen('announcement', (raw: string) => { if (this.room === room) this.hud.announce(raw); }); // also runs at once
+    deliver();
     callbacks.listen(me, 'daoAnh', (name: string) => { if (this.room === room) this.wearSaved(name); }); // also runs at once, with the form saved before
     callbacks.onAdd('players', (player: any, id: any) => {
       const isMe = id === sessionId;
@@ -1506,7 +1624,7 @@ class WorldScene extends Phaser.Scene {
     const me = this.sprites.get(this.room!.sessionId);
     if (me) {
       this.dragonImg?.destroy();
-      this.dragonImg = this.lazyImg(me.x, me.y - 20, 'black-dragon').setDepth(7).setScale(0.34).setAlpha(0);
+      this.dragonImg = this.lazyImg(me.x, me.y - 20, 'black-dragon').setDepth(2.35).setScale(0.34).setAlpha(0);
       this.tweens.add({ targets: this.dragonImg, alpha: 0.96, scale: 0.42, duration: 700, ease: 'Back.Out' });
       const body = (me as any).figure as Phaser.GameObjects.Image;
       if (body) this.applyTexture(body, 'rage-shadow', 0.15);
@@ -1535,9 +1653,10 @@ class WorldScene extends Phaser.Scene {
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); }
+    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
-    const steer = this.finger.aim(performance.now()); if (steer) this.walkTo(steer, true);
+    const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
+    if (steer) { this.press.drop(); this.walkTo(steer, true); }
     if (dx || dy) this.stopWalk(); // keys win over a clicked spot
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
     if (way && !this.walk.goal) this.stopWalk(); // this step arrives
@@ -1547,6 +1666,7 @@ class WorldScene extends Phaser.Scene {
       const step = this.runAuto(self, Math.hypot(dx, dy) > 0.05); // no walking of its own while the player steers
       dx += step.dx; dy += step.dy;
     }
+    if (!this.autoFarm) this.runStrike(self); // the auto-farm strikes for itself
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
@@ -1586,7 +1706,7 @@ class WorldScene extends Phaser.Scene {
     }
     if (movingInput) { this.lastMoveAt = now; if (this.meditating) this.stopMeditate(false); }
     else if (!this.meditating && self.hp > 0 && !this.autoFarm
-      && now - this.lastMoveAt > 12000 && now >= this.castUntil && now >= this.rageUntil)
+      && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000 && now >= this.castUntil && now >= this.rageUntil)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {
       this.nextBreath = now + 700;

@@ -52,7 +52,7 @@ test('projectiles land within 160 ms', () => {
 });
 
 test('monsters, props and players share one Y depth scale on every map', async () => {
-  const { depthAt, monsterDepth, BUBBLE_DEPTH, FOOT } = await import('../src/client/fx.ts');
+  const { depthAt, monsterDepth, FOOT } = await import('../src/client/fx.ts');
   assert.ok(monsterDepth(700) > monsterDepth(300), 'south is in front');
   assert.equal(monsterDepth(500), depthAt(500));
   // a monster standing south of a prop's foot is drawn in front of it, north of it behind

@@ -21,7 +21,7 @@ test('every monster stands at a realm', () => {
 
 test('hot keys open panels that exist', () => {
   const opened = [...source('main.ts').matchAll(/panel\.toggle\('(.+?)'\)/g)].map((m) => m[1]);
-  assert.ok(['Chợ', 'Thư & bạn', 'Tông & bang', 'Đạo Ảnh'].every((x) => opened.includes(x)));
+  assert.ok(['Chợ', 'Thư & bạn', 'Tông & bang', 'Đạo Ảnh', 'Nhân vật'].every((x) => opened.includes(x)));
   for (const tab of opened) assert.ok(source('panel.ts').includes(`'${tab}': async`), tab);
 });
 
@@ -83,7 +83,7 @@ test('on desktop the skill bar is exactly as tall as the menu bar and stands on 
 test('on a phone held sideways the chat is left, the skills are in the middle and the menu is right', () => {
   const css = source('hud.css'), start = css.indexOf('@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){');
   const phone = css.slice(start, css.indexOf('\n}\n', start));
-  assert.match(phone, /#chattoggle\{left:2px;top:auto;bottom:2px;[^@]*#chat\{left:var\(--chat-l\);right:auto;top:auto/);
+  assert.match(phone, /#chattoggle\{left:calc\(var\(--chat-r\) \+ 4px\);top:auto;bottom:var\(--chat-b\);[^@]*#chat\{left:var\(--chat-l\);right:auto;top:auto/);
   assert.match(phone, /\.chieu\{left:min\(50%,[^}]*transform:translateX\(-50%\)/);
   assert.match(phone, /\.muc\{left:auto;right:8px;bottom:8px/);
   // the quest strip stays in the map column, so it falls under the map
@@ -142,4 +142,12 @@ test('private chat keeps the selected name outside the clipped native selector w
   assert.match(chat, /element\('chat-name'\)\.textContent = recipient\.hidden \? '' : friend\.value/);
   assert.match(css, /#chat-name\{[^}]*overflow-wrap:anywhere/);
   assert.match(css, /#chat-friend\{[^}]*width:100%;height:100%/);
+});
+
+test('a resting chat keeps its lines and hides the tabs and the input, but never while someone writes', () => {
+  const css = source('hud.css'), hud = source('hud.ts');
+  assert.match(css, /#chat:not\(\.mo,\.go\)>:not\(#chatlog,#emo\)\{display:none\}/); // .go is on while the input has the focus
+  assert.match(css, /#chat:not\(\.mo,\.go\) #chatlog\{[^}]*pointer-events:none/); // the press opens the frame, not a name under the finger
+  assert.match(hud, /mayRest\(\{ focused: chat\.contains\(document\.activeElement\)/);
+  assert.match(hud, /chat\.addEventListener\('focusin', wakeChat\)/); // the keyboard reaches it too
 });

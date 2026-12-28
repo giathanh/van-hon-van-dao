@@ -154,26 +154,112 @@ test('a mute that lands while its player is joining still holds', async () => {
 
 test('only admins reach the admin tools', async () => {
   const user = await player(), victim = await player(), admin = await makeAdmin(), otherAdmin = await makeAdmin();
-  const actions = ['mute', 'unmute', 'ban', 'unban', 'resolve'], pages = ['reports', 'sanctions', 'log'];
+  const { data: { token } } = await post('/api/auth/register', undefined, { email: 'player308@example.com', password: 'password123' });
+  assert.equal((await post('/api/auth/character', token, { name: 'Lam Vân', gender: 'nam', weapon: 'Kiếm' })).status, 201);
+  assert.equal((await get('/api/auth/character', token)).data.admin, false);
+  const actions = ['mute', 'unmute', 'ban', 'unban', 'resolve'];
+  const pages = ['overview', 'reports', 'sanctions', 'log', 'users', 'users/' + await userOf(victim)];
   for (const action of actions) {
     const body = { name: victim.name, minutes: 5, id: '00000000-0000-0000-0000-000000000000' };
     assert.equal((await post(`${api}/admin/${action}`, undefined, body)).status, 401, action);
+    assert.equal((await post(`${api}/admin/${action}`, token, body)).status, 403, action);
     assert.equal((await user.post(`${api}/admin/${action}`, body)).status, 403, action);
   }
   for (const page of pages) {
     assert.equal((await get(`${api}/admin/${page}`)).status, 401, page);
+    assert.equal((await get(`${api}/admin/${page}`, token)).status, 403, page);
     assert.equal((await user.get(`${api}/admin/${page}`)).status, 403, page);
     assert.equal((await admin.get(`${api}/admin/${page}`)).status, 200, page);
   }
   assert.equal((await user.get('/api/auth/character')).data.admin, false);
   assert.equal((await admin.get('/api/auth/character')).data.admin, true);
-  assert.equal((await admin.post(api + '/admin/ban', { name: otherAdmin.name })).status, 403);
+  assert.equal((await admin.post(api + '/admin/ban', { name: otherAdmin.name, userId: await userOf(otherAdmin) })).status, 403);
   assert.equal((await admin.post(api + '/admin/ban', { name: admin.name })).status, 403);
   // Appointed while muted and banned: no new sanction, but the old ones can still be lifted.
   await pool.query(`update users set banned_at=now(), muted_until=now() + interval '1 day' where id=$1`, [await userOf(otherAdmin)]);
   assert.equal((await admin.post(api + '/admin/mute', { name: otherAdmin.name, minutes: 1 })).status, 403);
   assert.equal((await admin.post(api + '/admin/unmute', { name: otherAdmin.name })).status, 200);
   assert.equal((await admin.post(api + '/admin/unban', { name: otherAdmin.name })).status, 200);
+});
+
+const directory = api + '/admin/users';
+
+test('the player directory pages accounts with tied creation dates and includes accounts without characters', async () => {
+  const admin = await makeAdmin();
+  const { rows } = await pool.query(`insert into users(email, created_at)
+    select 'directory' || n || '@example.test', now() - interval '1 day' from generate_series(1,21) n returning id`);
+  const newest = (await pool.query("insert into users(email) values ('directory-new@example.test') returning id")).rows[0].id;
+  const page = async (n: number) => (await admin.get(directory + '?q=directory&page=' + n + '&pageSize=100')).data;
+  const first = await page(1), second = await page(2);
+  assert.deepEqual([first.page, first.pageSize, first.total, first.users.length, second.page, second.users.length], [1, 20, 22, 20, 2, 2]);
+  assert.deepEqual(await page(1), first);
+  assert.equal(first.users[0].id, newest);
+  const ids = [...first.users, ...second.users].map(user => user.id);
+  assert.deepEqual(ids.sort(), [newest, ...rows.map((row: { id: string }) => row.id)].sort());
+  const { user, reportCount, history } = (await admin.get(directory + '/' + newest)).data;
+  assert.deepEqual(user, first.users[0]);
+  assert.deepEqual([user.name, user.realm, user.layer, user.stones, user.online, reportCount, history], [null, null, null, null, false, 0, []]);
+  for (const query of ['page=0', 'page=1.5', 'filter=constructor']) {
+    assert.equal((await admin.get(directory + '?' + query)).status, 400, query);
+  }
+});
+
+test('directory searches are literal and filter online, guest, active sanctions and scheduled deletion', async () => {
+  const admin = await makeAdmin(), guest = await player(), guestId = await userOf(guest);
+  await pool.query("update users set email='finder_live@example.test' where id=$1", [guestId]);
+  await pool.query(`insert into users(email, banned_at, muted_until, delete_after) values
+    ('finder%ban@example.test', now(), null, null),
+    ('finder-muted@example.test', null, now() + interval '1 hour', null),
+    ('finder-deleting@example.test', null, now() - interval '1 minute', now() + interval '1 day')`);
+  const search = async (q: string, filter = 'all') => (await admin.get(directory + '?' + new URLSearchParams({ q, filter }))).data.users;
+  assert.equal((await search('INdeR')).length, 4);
+  const banned = await search('finder%'), guests = await search('finder', 'guest');
+  assert.equal(banned.length, 1);
+  assert.equal(banned[0].banned, true);
+  assert.deepEqual(guests.map((u: any) => u.id), [guestId]);
+  assert.deepEqual(await search('finder_'), guests);
+  const deleting = await search('finder', 'deleting');
+  assert.equal(deleting.length, 1);
+  assert.ok(deleting[0].deleteAt);
+  assert.equal(deleting[0].mutedUntil, null);
+  const sanctioned = await search('finder', 'sanctioned');
+  assert.equal(sanctioned.length, 2);
+  assert.ok(sanctioned.some((u: any) => u.banned) && sanctioned.some((u: any) => u.mutedUntil));
+  assert.deepEqual(await search('finder', 'online'), []);
+  const live = await enter(guest.token);
+  try {
+    const online = await search('finder', 'online');
+    assert.equal(online.length, 1);
+    assert.equal(online[0].id, guestId);
+    assert.ok(online[0].online && online[0].guest);
+  } finally { await live.room.leave(); }
+});
+
+test('player details mask credentials and keep sanctions tied to the selected account', async () => {
+  const admin = await makeAdmin(), target = await player({ spirit_stones: 1234 }), userId = await userOf(target);
+  await pool.query("update users set email='private307@example.test', password_hash='secret-hash' where id=$1", [userId]);
+  assert.equal((await target.post('/api/social/guild/create', { name: 'Thanh Sơn' })).status, 201);
+  assert.equal((await admin.post(api + '/report', { name: target.name, reason: 'Quấy rối' })).status, 201);
+  const report = (await admin.get(api + '/admin/reports')).data.reports.find((r: any) => r.target_name === target.name);
+  assert.equal((await admin.post(api + '/admin/resolve', { id: report.id })).status, 200);
+  const body = { name: target.name, userId, minutes: 5, note: 'spam' }, wrongId = await userOf(admin);
+  for (const action of ['mute', 'unmute', 'ban', 'unban']) {
+    const path = api + '/admin/' + action;
+    assert.equal((await admin.post(path, { ...body, userId: wrongId })).status, 409);
+    assert.equal((await admin.post(path, body)).status, 200);
+  }
+  const list = (await admin.get(directory + '?q=' + encodeURIComponent(target.name.slice(1).toUpperCase()))).data;
+  const detail = (await admin.get(directory + '/' + userId)).data;
+  assert.doesNotMatch(JSON.stringify([list, detail]), /password|token|secret-hash|private307@example\.test/i);
+  assert.deepEqual(list.users.find((u: any) => u.id === userId), detail.user);
+  assert.equal(detail.user.stones, String((await target.me()).spirit_stones));
+  assert.deepEqual([detail.email, detail.emailVerified, detail.map, detail.guild, detail.reportCount],
+    ['pr***@example.test', true, 'Sương Khẩu', 'Thanh Sơn', 1]);
+  assert.deepEqual(detail.history.map((h: any) => h.action), ['unban', 'ban', 'unmute', 'mute']);
+  assert.equal(detail.history[3].note, 'spam');
+  assert.ok(detail.history[3].until);
+  await pool.query("update users set email='ab***@example.test' where id=$1", [userId]);
+  assert.equal((await admin.get(directory + '/' + userId)).data.email, 'ab****@example.test');
 });
 
 test('a muted account cannot chat or send mail, and a connection without a character only listens', async () => {

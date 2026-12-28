@@ -214,6 +214,8 @@ case "$CMD" in
     fi
     container run -d \
       --name "$SERVER_NAME" \
+      -e "DEMO_ENABLED=${DEMO_ENABLED:-true}" \
+      -e DEMO_PASSWORD \
       -e "NODE_ENV=${NODE_ENV}" \
       -e "AUTH_SECRET=${AUTH_SECRET}" \
       -e "PORT=${PORT}" \

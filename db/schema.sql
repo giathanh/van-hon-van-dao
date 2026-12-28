@@ -227,3 +227,59 @@ create table if not exists email_verifications (
   expires_at timestamptz not null
 );
 create index if not exists idx_email_verifications_user on email_verifications(user_id);
+
+-- Only unacknowledged notices survive a logout. Deleting the character discards its inbox.
+create table if not exists economy_notices (
+  id bigint generated always as identity primary key,
+  character_id uuid not null references characters(id) on delete cascade,
+  text text not null
+);
+create index if not exists idx_economy_notices_owner on economy_notices(character_id, id);
+
+-- Trial tower: the highest floor a character cleared in each season ('YYYY-MM', Vietnam time) and when.
+create table if not exists tower_records (
+  character_id uuid not null references characters(id) on delete cascade,
+  season text not null,
+  floor int not null,
+  reached_at timestamptz not null default now(),
+  primary key (character_id, season)
+);
+create index if not exists idx_tower_season on tower_records(season, floor desc, reached_at);
+
+-- Only this record identifies the managed account, never its public name or email.
+create table if not exists test_demo (
+  singleton boolean primary key default true check (singleton),
+  user_id uuid not null references users(id) on delete cascade,
+  character_id uuid not null references characters(id) on delete cascade);
+
+-- One row per thunderstorm whose rare beast was killed (`turn`: when the storm broke, ms on the world clock), written before
+-- anybody is paid: after a restart the beast neither comes back in that storm nor pays again.
+create table if not exists storm_beast_kills (
+  turn bigint primary key,
+  kill_id uuid not null,
+  killed_at timestamptz not null default now()
+);
+-- Who has picked the midnight herb of which night. Written in the transaction that hands out the herbs.
+create table if not exists night_herb_picks (
+  turn bigint not null,
+  character_id uuid not null references characters(id) on delete cascade,
+  primary key (turn, character_id)
+);
+
+-- The one server-wide announcement of the admins. A new one replaces the row; removing it keeps the row,
+-- so that created_at still limits how often one is sent.
+create table if not exists server_announcement (
+  singleton boolean primary key default true check (singleton),
+  id uuid not null,
+  kind text not null,
+  text text not null,
+  created_at timestamptz not null,
+  expires_at timestamptz not null,
+  removed_at timestamptz
+);
+
+-- The admins' switch for the public donate page. No row means the page is open.
+create table if not exists donate_page (
+  singleton boolean primary key default true check (singleton),
+  enabled boolean not null
+);

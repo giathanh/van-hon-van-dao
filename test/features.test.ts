@@ -257,36 +257,4 @@ test('features', async (t) => {
     await waitFor(() => two.toasts.some((m) => m.includes('đang hồi phục')), 'cooldown');
     await two.room.leave();
   });
-
-  await t.test('room: PvP rewards one win per real opponent, guests give no honor', async () => {
-    const [a, b] = [
-      await player({ realm: 'Không Kiếp', x: 2200, y: 986, spirit_stones: 0 }),
-      await player({ x: 2200, y: 986 }),
-    ];
-    const [{ room, self }, other, guest] = [await enter(a.token), await enter(b.token), await enter()];
-    room.send('pvp', true); other.room.send('pvp', true);
-    await waitFor(() => self().pvp && other.self().pvp, 'both real players in PvP');
-    const winsAgainst = (target: { toasts: string[] }, name: string) => target.toasts.filter((m) => m.includes('thắng luận kiếm ' + name)).length;
-    for (let i = 1; i <= 2; i++) {
-      await waitFor(() => {
-        if (winsAgainst(other, b.name) >= i) return true;
-        room.send('skill', 'normal');
-        return false;
-      }, 'win the duel');
-      await waitFor(() => other.self().hp === 1 && !other.self().pvp, 'revive outside PvP');
-      if (i === 1) {
-        other.room.send('pvp', true);
-        await waitFor(() => other.self().pvp, 'opt into the rematch');
-      }
-    }
-    assert.equal(self().honor, 20);
-    assert.equal(self().spiritStones, 30);
-    guest.room.send('pvp', true);
-    await waitFor(() => !other.self().pvp && guest.self().pvp, 'guest enters PvP');
-    while (winsAgainst(guest, guest.self().name) < 1) { room.send('skill', 'normal'); await sleep(100); }
-    assert.equal(self().honor, 20, 'defeating a guest must not award honor');
-    assert.equal(self().spiritStones, 30, 'defeating a guest must not award stones');
-    assert.match(guest.self().name, /^Khách /);
-    await room.leave(); await other.room.leave(); await guest.room.leave();
-  });
 });

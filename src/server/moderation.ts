@@ -2,10 +2,14 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { PoolClient } from 'pg';
 import { authMiddleware } from './auth.js';
+import { listUsers, userDetails } from './admin-users.js';
 import { recentChat } from './chat.js';
 import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
-import { BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS } from './moderation-rules.js';
+import { activeAnnouncement, removeAnnouncement, sendAnnouncement } from './announcement.js';
+import { donateOpen, setDonateOpen } from './donate.js';
+import { metricsReport } from './metrics.js';
+import { ANNOUNCEMENT_KINDS, BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS, type Announcement } from './moderation-rules.js';
 
 export const moderationRouter: Router = Router();
 moderationRouter.use(authMiddleware);
@@ -49,7 +53,7 @@ moderationRouter.post('/block', async (req, res) => {
     await client.query('delete from friendships where (sender_id=$1 and receiver_id=$2) or (sender_id=$2 and receiver_id=$1)', [me, other.id]);
   });
   // The character rows did not change, so the rooms have to be told to read the lists again.
-  await Promise.all([me, other.id].map(id => onlineCharacters.get(id)?.reload()));
+  await Promise.all([me, other.id].map(async id => onlineCharacters.get(id)?.reload()));
   res.json({ message: `đã chặn ${other.name}` });
 });
 moderationRouter.post('/unblock', async (req, res) => {
@@ -92,6 +96,13 @@ admin.use(async (req: Request, _res: Response, next: NextFunction) => {
   if (!rows.length) throw new GameError('Bạn không có quyền quản trị', 403);
   next();
 });
+admin.get('/overview', async (_req, res) => {
+  const metrics = await metricsReport();
+  const { rows } = await pool.query<{ count: number }>('select count(*) as count from reports where resolved_at is null');
+  res.json({ ...metrics, pendingReports: rows[0].count });
+});
+admin.get('/users', async (req, res) => { res.json(await listUsers(req.query)); });
+admin.get('/users/:id', async (req, res) => { res.json(await userDetails(req.params.id)); });
 
 type Target = Awaited<ReturnType<typeof target>>;
 const log = (db: Queryable, req: Request, action: string, who: { id: string | null; name: string }, note: string, until: Date | null = null) =>
@@ -100,6 +111,10 @@ const log = (db: Queryable, req: Request, action: string, who: { id: string | nu
 /** Changes the target's account and writes the log entry in one transaction. Admins cannot be punished from here, but a sanction from before the appointment can be lifted. */
 async function sanction(req: Request, action: string, sql: string, values: unknown[], note: string, until: Date | null = null): Promise<Target> {
   const who = await target(req.body?.name);
+  // A stale directory row must not sanction a new account that reused the name.
+  if (req.body.userId !== undefined && uuid(req.body.userId) !== who.user_id) {
+    throw new GameError('Tài khoản đã thay đổi, hãy tải lại danh sách', 409);
+  }
   if (who.is_admin && (action === 'mute' || action === 'ban')) throw new GameError('Không thể xử phạt tài khoản quản trị', 403);
   await tx(async (client) => {
     await client.query(sql, [who.user_id, ...values]);
@@ -155,4 +170,24 @@ admin.post('/ban', async (req, res) => {
 admin.post('/unban', async (req, res) => {
   const who = await sanction(req, 'unban', 'update users set banned_at=null where id=$1', [], note(req));
   res.json({ message: `đã mở khóa ${who.name}` });
+});
+
+const everyone = { id: null, name: 'toàn server' };
+const announced = (a: Announcement) => `${ANNOUNCEMENT_KINDS[a.kind] ?? a.kind}: ${a.text}`;
+admin.get('/announcement', (_req, res) => { res.json({ announcement: activeAnnouncement() }); });
+admin.post('/announcement', async (req, res) => {
+  const announcement = await sendAnnouncement(req.body, (db, a) => log(db, req, 'announce', everyone, announced(a), new Date(a.expiresAt)));
+  res.status(201).json({ message: 'đã gửi thông báo toàn server', announcement });
+});
+admin.post('/announcement/remove', async (req, res) => {
+  await removeAnnouncement(req.body?.id, (db, a) => log(db, req, 'unannounce', everyone, announced(a)));
+  res.json({ message: 'đã gỡ thông báo' });
+});
+
+admin.get('/donate', async (_req, res) => { res.json({ enabled: await donateOpen() }); });
+admin.post('/donate', async (req, res) => {
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean') throw new GameError('Trạng thái không hợp lệ');
+  await setDonateOpen(enabled, db => log(db, req, enabled ? 'donate_on' : 'donate_off', { id: null, name: 'trang Ủng hộ' }, ''));
+  res.json({ message: enabled ? 'đã bật trang Ủng hộ' : 'đã tắt trang Ủng hộ' });
 });

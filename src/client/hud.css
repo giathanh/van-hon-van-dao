@@ -88,7 +88,6 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .than{margin-left:-18px;padding:6px 12px 8px 28px;width:252px;font-size:var(--co-14)}
 .than .ten{font-size:var(--co-18)}
 .ten{font-size:var(--co-22);line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pvp .ten::after{content:"PvP";margin-left:8px;padding:0 6px 1px;border-radius:2px;background:var(--son);color:#fff;font:700 var(--co-14) "Alegreya Sans",sans-serif;vertical-align:3px}
 .minh .than p{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;white-space:nowrap}
 .do{position:relative;height:16px;margin-top:4px;background:var(--ngoc);border-radius:2px;color:#fff;font-size:var(--co-12);line-height:16px;padding:0 7px;display:flex;justify-content:space-between}
 .do i{position:absolute;inset:2px;border-radius:1px;transform-origin:0 0;transition:transform .2s}
@@ -148,7 +147,6 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .minh.gon :is(.ten,.than p,.do span,.lt),.viec.gon :is(span,em){display:none}
 .minh.gon .do{height:7px;margin-top:3px;padding:0}.minh.gon .do i{inset:1px}
 .minh.gon .thu{position:relative;inset:auto;margin-left:6px;background:var(--men);box-shadow:var(--vien)}
-.minh.gon.pvp .vong::after{content:"PvP";position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);padding:0 5px;border-radius:2px;background:var(--son);color:#fff;font-size:var(--co-12);font-weight:700;line-height:15px}
 .viec.gon b{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chieu.gon{padding:2px 8px 12px;min-width:120px;justify-content:center}
 .chieu.gon>:not(.thu){display:none}
@@ -173,7 +171,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #chu-giai li{display:flex;align-items:center;gap:8px;padding:4px 0}#chu-giai canvas{width:22px;height:22px;flex:none}
 /* carved cloud corners on the large surfaces */
 :is(#system,.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;box-shadow:0 8px 26px #0b1f1c99}
-:is(.viec,#chat,.than,.ru).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/34px/7px stretch;box-shadow:0 6px 16px #0b1f1c80}
+:is(.viec,.than,.ru).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/34px/7px stretch;box-shadow:0 6px 16px #0b1f1c80}
 .giai.men{border-image-width:34px}
 .goi{position:fixed;left:50%;bottom:142px;transform:translateX(-50%);padding:6px 16px 7px;white-space:nowrap}
 .goi b{margin-right:10px}
@@ -188,15 +186,25 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .ru p{flex:0 0 100%}
 .ru button{min-height:38px;padding:5px 16px 6px;border-radius:3px;font-weight:700}
 
+/* the menu of another player, beside them and above the skills (placeMenu() in player-menu.ts) */
+.nguoi{position:fixed;z-index:4;width:268px;max-width:calc(100vw - 16px);overflow-y:auto;padding:6px 12px 12px;font-size:var(--co-14)}
+.nguoi header{display:flex;align-items:center;gap:8px}.nguoi h2{flex:1;min-width:0;padding-bottom:3px;font-size:var(--co-18)}.nguoi .dong{margin-right:-8px}
+.nguoi .muc-nguoi{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nguoi .muc-nguoi>button{min-height:38px;padding:4px 8px 5px;border-radius:3px;font-weight:700}
+.nguoi .muc-nguoi>button:only-child,.nguoi .mot-cot>button{grid-column:1/-1}
+.nguoi .mot-cot>button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}.nguoi .mot-cot small{font-size:var(--co-12);font-weight:500;white-space:nowrap}
+.nguoi .phu:disabled{background:var(--men-toi);color:var(--muc);box-shadow:none;outline:1px dashed var(--muc);outline-offset:-1px;font-weight:500;cursor:not-allowed}
+.nguoi p{padding-top:8px}
+.nguoi dl{margin:0 0 8px}.nguoi dl>div{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border-top:1px solid var(--ke)}.nguoi dd{margin:0;font-weight:700;text-align:right}
+
 /* menu */
 .muc{position:fixed;right:24px;bottom:22px;display:flex;gap:4px;padding:7px 8px 5px}
 .muc button{width:60px;font-size:var(--co-16);padding:2px 0;border-radius:3px;white-space:nowrap}
-.muc button:hover{background:var(--men-sang)}
+.muc button:not([aria-pressed]):hover,.muc button[aria-pressed=false]:hover{background:var(--men-sang)}
 .muc :is(img,svg){display:block;width:36px;height:36px;object-fit:contain;margin:0 auto 1px}
 .muc svg{fill:#2c6f62;stroke:var(--kim);stroke-width:1.5}
 .muc #sysopen{width:auto;min-width:60px;padding-inline:4px}
-.muc .toan{display:none} /* full screen: phones only */
-.muc .toan svg{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.muc .thu,.toan{display:none} /* folding the menu and full screen: phones only */
+.toan svg{fill:none;stroke:var(--chu-ngoc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 #hud:has(#more:popover-open) #sysopen{background:var(--men-sang);box-shadow:0 0 0 2px var(--ngoc) inset}
 #more{position:fixed;inset:auto 24px 106px auto;margin:0;border:0;width:332px;max-height:calc(100vh - 126px);overflow-y:auto;padding:10px;color:inherit}
 #more:popover-open{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
@@ -230,27 +238,63 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .to dl{display:grid;grid-template-columns:auto 1fr;gap:3px 16px;margin:8px 0 0}.to dl>div{display:contents}.to dd{margin:0;font-weight:700;text-align:right}
 
 /* chat */
-#chat{position:fixed;left:74px;bottom:22px;width:300px;padding:8px 10px 10px}
+/* Dark glass by day and by night: light text on it reads the same over snow and over a cave. It takes the names of the night palette, so the controls inside follow.
+   Two shapes: at rest only the last lines on a thin shade, and with .mo (hud.ts) or .go the whole frame with tabs and input. */
+:is(#chat,#chattoggle){--men:#10231f;--men-sang:#21423a;--men-toi:#0a1815;--muc:#f4eedd;--ngoc:#2c6f62;--chu-ngoc:#93e2c6;--chu-son:#ff9d8a;--ke:#ffffff24;color:var(--muc)}
+#chat{position:fixed;left:74px;bottom:22px;width:300px;padding:6px 10px;border-radius:12px;background:#0c1c19a6;cursor:pointer;transition:background .2s,box-shadow .2s}
+#chat:is(.mo,.go){padding:6px 8px 8px;background:#0c1c19db;box-shadow:0 0 0 1px #d9a93f59,0 8px 24px #0006;cursor:auto}
+#chat:not(.mo,.go)>:not(#chatlog,#emo){display:none}
+#chat:not(.mo,.go) #chatlog{height:auto;max-height:calc(4lh + 6px);overflow:hidden;pointer-events:none;text-shadow:0 1px 2px #000,0 0 3px #000}
 /* The button stays on the chat's corner and the frame sits beside it, so neither covers the other. */
-#chattoggle{position:fixed;left:24px;bottom:22px;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;color:inherit}
-#chattoggle svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round}
+#chattoggle{position:fixed;left:24px;bottom:22px;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:12px;background:#0c1c19c4;box-shadow:0 0 0 1px #d9a93f59,0 4px 12px #0005}
+#chattoggle:hover{background:#21423ae6}
+#chattoggle svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 #chattoggle[aria-expanded=false] svg{fill:currentColor;fill-opacity:.18}
-#chatdot{position:absolute;right:4px;top:4px;width:11px;height:11px;border-radius:50%;background:var(--chu-son);box-shadow:0 0 0 2px var(--men)}
-#chatlog{height:84px;overflow-y:auto;font-size:var(--co-16);overflow-wrap:anywhere}
-#chatlog:empty{display:none}
+#chatdot{position:absolute;right:5px;top:5px;width:10px;height:10px;border-radius:50%;background:#ff6b57;box-shadow:0 0 0 2px var(--men)}
+#chat-tabs{display:flex;gap:2px;margin-bottom:5px;padding:2px;border-radius:9px;background:#0005}
+#chat-tabs button{position:relative;flex:1 1 auto;min-width:0;min-height:0;height:26px;padding:0 6px 1px;border-radius:7px;color:#c9d6cd;font-size:var(--co-14);font-weight:700;white-space:nowrap}
+#chat-tabs button:not([aria-selected=true]):hover{background:#ffffff14}
+#chat-tabs [aria-selected=true]{background:var(--ngoc);color:#fff}
+/* the chosen tab has a line as well as a colour; a border, because forced colours drop backgrounds */
+#chat-tabs [aria-selected=true]::after{content:"";position:absolute;inset:auto 30% 2px;border-bottom:2px solid var(--kim);border-radius:2px}
+#chat-tabs .moi::before{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#ff6b57}
+/* Keep the native picker and let the visible name wrap to distinguish similar recipients. */
+#chat-recipient{position:relative;display:flex;align-items:center;gap:5px;margin-bottom:4px;padding:2px 8px 3px;border-radius:7px;background:#ffffff14;font-size:var(--co-14);font-weight:700;line-height:1.15}
+#chat-recipient::before{content:"Tới";color:#c9d6cd;font-weight:500}
+#chat-name{overflow-wrap:anywhere;white-space:pre-wrap;color:var(--chu-ngoc)}
+#chat-recipient::after{content:"";margin:-3px 2px 0 auto;flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#chat-recipient:focus-within{outline:2px solid var(--kim)}
+#chat-friend{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;opacity:0;cursor:pointer}
+#chat-friend option{background:var(--men);color:var(--muc)}
+#chatlog{height:clamp(96px,calc(100vh - 560px),190px);overflow-y:auto;overscroll-behavior:contain;padding:0 2px;border-radius:4px;font-size:var(--co-16);line-height:1.35;overflow-wrap:anywhere;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000}
+/* older lines above fade out instead of being cut (.cuon: chat.ts sees the log scrolled down) */
+#chatlog.cuon:not(:focus-visible){mask:linear-gradient(#0000,#000 16px)}
+#chatlog:empty::before{content:"Chưa có tin nhắn";color:#c9d6cd}
+#chatlog>div{padding:1px 0}
 #chatlog b{color:var(--chu-ngoc)}
-#chatlog .ten-chat{display:inline;min-height:0;padding:0;border:0;background:none;box-shadow:none;font:inherit;font-weight:700;color:var(--chu-ngoc);cursor:pointer}
+#chatlog .cua-toi b{color:#f2cf7c}
+#chatlog .ten-chat{display:inline;min-width:0;min-height:0;padding:0;border:0;background:none;box-shadow:none;font:inherit;font-weight:700;color:var(--chu-ngoc);cursor:pointer}
+#chatlog .ten-chat:hover{text-decoration:underline}
+@keyframes tin-moi{from{background:#f2cf7c47}}
+#chatlog>.moi{border-radius:4px;animation:tin-moi 1.6s ease-out}
 .tam .chu p{white-space:pre-line;max-height:40vh;overflow-y:auto} /* a report can carry a long chat */
-/* system lines: a barred, tinted box with a tag; player lines stay plain "name: text" */
-.tin-he{margin:2px 0;padding:1px 6px 2px;border-left:4px solid var(--ngoc);background:var(--men-toi)}
-#chatlog .tin-he b{padding:0 5px 1px;border-radius:2px;background:var(--ngoc);color:#fff;font-size:var(--co-12)}
-#chatrow{display:flex;gap:6px;margin-top:6px}
-#chatinput{min-width:0;flex:1;padding:5px 10px 6px}
-#chatsend{padding:5px 12px 6px}
-#chatemo{flex:none;padding:0 4px;font-size:var(--co-22);line-height:1}
-#emo{position:fixed;inset:auto;margin:0;border:0;width:262px;max-height:min(230px,50vh);overflow-y:auto;padding:8px;color:inherit}
+/* system lines: a tag and a quieter colour; player lines stay plain "name: text" */
+#chatlog .tin-he{color:#e6d3a3}
+#chatlog .tin-he b{margin-right:2px;padding:0 5px 1px;border-radius:4px;background:#f2cf7c2e;color:#f7dfa2;font-size:var(--co-12)}
+/* one rounded field that holds the text, the emoji and the send button */
+#chatrow{display:flex;align-items:center;gap:2px;margin-top:6px;padding:2px;border-radius:10px;background:#0006;box-shadow:0 0 0 1px #ffffff2e inset}
+#chatrow:focus-within{box-shadow:0 0 0 2px var(--kim) inset}
+#chatinput{min-width:0;flex:1;height:30px;padding:0 8px 1px;border:0;background:none}
+:root #chatinput:focus-visible{outline:0;box-shadow:none} /* the ring is on the field around it */
+#chatinput::placeholder{color:#b9c8bf;opacity:1}
+#chatrow button{flex:none;display:grid;place-items:center;width:32px;height:30px;border-radius:8px}
+#chatrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#chatemo:hover{background:#ffffff1f}
+#chatsend{background:var(--ngoc);color:#fff}#chatsend:hover{background:#38897a}
+#chatrow button:disabled{opacity:.45;cursor:default}
+#emo{position:fixed;inset:auto;margin:0;border:0;border-radius:12px;background:#0c1c19f2;box-shadow:0 0 0 1px #d9a93f59,0 8px 24px #0006;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;cursor:auto;width:262px;overflow-y:auto;padding:8px;color:inherit}
 #emo:popover-open{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
-#emo button{height:38px;font-size:var(--co-22);line-height:1;border-radius:3px}
+#emo button{height:38px;font-size:var(--co-22);line-height:1;border-radius:8px}
 #emo button:hover{background:var(--men-sang)}
 
 /* touch */
@@ -305,6 +349,11 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .hang>b{flex:0 0 24px;text-align:center;font:700 var(--co-18) Alegreya,serif}
 .hang>span{font-weight:700}
 @container (max-width:300px){#sysrows>.nua{grid-column:1/-1}}
+#sale-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:5px;background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
+.am-luong{margin-bottom:8px;padding:4px 10px;background:var(--men-sang);border-radius:4px}
+.am-luong label{display:grid;grid-template-columns:6em minmax(0,1fr) 3em;align-items:center;gap:6px}
+.am-luong input{min-width:0;margin:0;padding:0;height:38px;accent-color:var(--chu-ngoc)}
+.am-luong span{text-align:right;font-variant-numeric:tabular-nums}
 .phim{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px 12px;margin-top:10px}
 .phim>*{display:flex;gap:12px;align-items:baseline;padding:4px 6px 5px;border-radius:3px;text-align:left}
 .phim button:hover{background:var(--men-sang)}
@@ -333,6 +382,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 /* Until the village has loaded, this plain colour covers what is still missing. */
 #login::before{content:"";position:fixed;inset:0;z-index:-1;transition:opacity 1.2s ease-out;background:radial-gradient(ellipse at 50% 24%,#d9a93f1f 0%,#d9a93f00 42%),radial-gradient(ellipse at 50% 30%,#2e6b5a 0%,#1d4a44 55%,#0b1f1c 100%)}
 body.login-ready #login::before{opacity:0}
+#login.resuming :is(#auth,#hero){display:none} /* a reload of a playing tab: straight back in, no form */
 @media(prefers-reduced-motion:reduce){#login::before{transition:none}}
 #lost{z-index:20;background:#0b1f1cb0}
 .card{width:min(440px,94vw);margin:auto;padding:22px 28px 24px}
@@ -368,6 +418,8 @@ label{display:block;margin:8px 0 0}
 #passrow{position:relative}
 .lien-ket{position:absolute;top:6px;right:0;min-width:0;min-height:0;padding:2px;line-height:1.3;background:none;border:0;color:var(--chu-ngoc);font:inherit;font-size:var(--co-14);text-decoration:underline;cursor:pointer}
 /* A finger needs a taller link: the label row grows with it, so it covers neither field. */
+/* A new tab: whatever is being typed or played here stays. */
+.ung-ho{display:block;width:fit-content;margin:10px auto 0;padding:4px 12px;color:var(--chu-ngoc);font-size:var(--co-14);font-weight:700}
 @media(pointer:coarse){#passrow label{margin-top:0;line-height:38px}.lien-ket{top:0;min-height:38px}}
 .card label{color:var(--chu-ngoc);font-weight:700;letter-spacing:.015em}
 .card label+input,.card label+select{margin-top:4px;height:40px}
@@ -489,14 +541,14 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .chieu .thu{order:1}
   .goi{bottom:92px;padding:4px 13px 5px;font-size:var(--co-16)}.chon{bottom:130px;font-size:var(--co-14)}
   .muc{bottom:18px;gap:2px;padding:5px 6px 4px}.muc button{width:50px;font-size:var(--co-12)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:50px}#more{bottom:88px}
-  #chattoggle{bottom:18px}#chat{bottom:18px;width:250px;padding:6px 8px 8px;font-size:var(--co-14)}#chatlog{height:74px;font-size:var(--co-14)}
-  #chatrow{margin-top:5px}#chatinput{padding:3px 8px 4px}#chatsend{padding:3px 10px 4px}
+  #chattoggle{bottom:18px}#chat{bottom:18px;width:clamp(170px,calc(50vw - 318px),340px);font-size:var(--co-14)}#chatlog{font-size:var(--co-14)}
   .thoai{bottom:92px;max-height:calc(100vh - 118px)}
 }
+@media(min-width:1001px) and (min-height:561px) and (pointer:coarse){#chat{width:clamp(170px,calc(50vw - 342px),340px)}#chat-tabs button{padding-inline:2px;font-size:var(--co-12)}} /* the skill bar has a 44px fold button here */
 /* narrow laptops: the panel ends above the talk prompt */
-@media(max-width:1250px){#chat{width:230px}#system{max-height:calc(100vh - 186px)}}
-/* chat, skills and all five menu buttons only just fit side by side here */
-@media(min-width:1001px) and (max-width:1060px){.chieu,.goi,.chon{left:calc(50% - 22px)}.muc{right:12px}#chat{width:170px}}
+@media(max-width:1250px){#system{max-height:calc(100vh - 186px)}}
+/* chat, skills and the four menu buttons only just fit side by side here */
+@media(min-width:1001px) and (max-width:1060px){.chieu,.goi,.chon{left:calc(50% - 22px)}.muc{right:12px}}
 @media(max-width:1100px){.thoai{width:600px}}
 /* With a mouse every panel of the menu bar stands on it, flush with its right edge: the bag (.tui) narrow with small slots, the others
    wide enough for a line of text beside its buttons. Touch screens show the panels full screen. */
@@ -527,13 +579,11 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
   .ban-lon{padding:8px 12px 12px;width:min(calc(100vw - 24px),calc((100vh - 80px) * 1.9))}.map-tools{flex-basis:156px;font-size:var(--co-14)}
-  .muc .them{display:none}
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}
   #more{inset:auto auto 80px 10px;width:min(332px,calc(100vw - 20px));max-height:calc(100vh - 90px)}
-  #chattoggle{left:312px;top:8px;bottom:auto}#chat{left:362px;right:172px;top:8px;bottom:auto;width:auto;padding:6px 8px}#chatlog{height:22px;font-size:var(--co-14)}
-  #chat .chat-target #chat-channel{height:22px}
-  #chatrow{margin-top:2px}#chatrow>*{min-height:0;height:28px}
+  #chattoggle{left:312px;top:8px;bottom:auto}#chat{left:362px;right:172px;top:8px;bottom:auto;width:auto}#chatlog{height:62px;font-size:var(--co-14)}#chat:not(.mo,.go) #chatlog{max-height:calc(3lh + 4px)}
+  #chatrow{margin-top:4px}#chatrow>*{min-height:0;height:28px}
   .goi{bottom:118px}.chon{bottom:160px}
   .thoai{bottom:116px;width:min(600px,calc(100vw - 20px));max-height:calc(100vh - 116px)}
   .to{left:10px;top:8px;max-height:calc(100vh - 100px);width:min(300px,calc(100vw - 20px))}
@@ -545,7 +595,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #more{bottom:170px;width:calc(100vw - 20px);max-height:calc(100vh - 180px)}
   .treo{top:236px}
   .phai{top:122px;width:120px}.ban-do{width:84px;height:84px}
-  #chattoggle{left:10px;top:122px}#chat{left:60px;right:140px;top:122px}
+  #chattoggle{left:10px;top:122px}#chat{left:60px;right:140px;top:122px}#chatlog{height:42px}
   .muc{bottom:100px}.goi{left:auto;right:10px;bottom:172px;transform:none}
   .chon{left:auto;right:10px;bottom:214px;transform:none;justify-content:flex-end;max-width:calc(100vw - 150px)}
   .thoai{bottom:160px;max-height:calc(100vh - 420px);gap:12px;padding:10px 12px}.mat{padding:5px}.mat img{width:80px;height:95px;image-rendering:auto}
@@ -569,9 +619,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 @media(max-width:420px){.chieu{gap:3px}.bai{width:40px}.cach{width:0}.bai kbd{font-size:var(--co-12)}}
 
 /* Phones held sideways, from 667x375 down to the 275px a phone has left under the bars of its browser.
-   Top: character, boss or idle strip, map with the quest strip under it. Bottom: chat button in the left corner, skills in the middle, menu right. The chat opens beside its button, up to the skills. No stick: a finger on the map steers. */
+   Top: character, boss or idle strip, map with the quest strip under it. Bottom: chat in the left corner with its tab up to the skills, skills in the middle, menu right with its tab. No stick: a finger on the map steers. */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
-  #hud{--chat-l:46px;--chat-r:min(280px,calc(50vw - 138px));--chat-b:8px} /* left and right edge of the chat frame, its distance from the bottom */
+  #hud{--chat-l:4px;--chat-r:min(280px,calc(50vw - 156px));--chat-b:4px} /* left and right edge of the chat frame, its distance from the bottom */
   .minh{left:8px;top:8px;transform:none}
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
   .minh:not(.gon) .than{width:max-content;min-width:138px;max-width:170px;margin-left:-8px;padding:1px 6px 4px 12px;font-size:var(--co-10);line-height:1.15}.than .ten{font-size:var(--co-12)}
@@ -586,30 +636,46 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .boss{left:50%;top:8px;width:min(260px,calc(100vw - 424px))}
   #hud:has(.treo:not([hidden])) .boss{top:56px}
   .phai{right:8px;top:8px;width:138px;pointer-events:none}.phai :is(button,.gio){pointer-events:auto}.ban-do{width:64px;height:64px;margin:6px 8px 0 auto;box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 14px #0b1f1c80}.gio em{display:none}.gio{width:max-content;max-width:100%;padding:0 6px 1px;margin:8px 4px 0 auto;font-size:var(--co-10);line-height:1.2;white-space:nowrap}
-  /* looks 32px and takes a finger on 44px */
-  #chattoggle{left:2px;top:auto;bottom:2px;background:none;box-shadow:none}#chattoggle::before{content:"";position:absolute;inset:6px;border-radius:4px;background:var(--men);box-shadow:var(--vien)}#chattoggle svg{position:relative;width:19px;height:19px}
-  #chat{left:var(--chat-l);right:auto;top:auto;bottom:var(--chat-b);width:calc(var(--chat-r) - var(--chat-l));padding:3px 6px 5px}
+  /* a narrow tab like the menu's: on the right of the open chat, at the screen edge once folded. It looks 22px wide and takes a finger on 30px */
+  #chattoggle{left:calc(var(--chat-r) + 4px);top:auto;bottom:var(--chat-b);width:30px;min-width:0;height:44px;justify-content:flex-start;padding-left:3px;background:none;box-shadow:none}#chattoggle[aria-expanded=false]{left:0}
+  #chattoggle::before{content:"";position:absolute;inset:0 8px 0 0;border-radius:7px;background:#0c1c19c4;box-shadow:0 0 0 1px #d9a93f59}
+  #chattoggle svg{position:relative;width:16px;height:16px;color:var(--chu-ngoc)}#chatdot{right:4px;top:-3px}
+  #hud:has(#chat.go:not([hidden])) #chattoggle{display:none}
+  #chat{left:var(--chat-l);right:auto;top:auto;bottom:var(--chat-b);width:calc(var(--chat-r) - var(--chat-l));padding:3px 7px;border-radius:10px}#chat:is(.mo,.go){padding:4px 5px 5px}
   #chat.go{left:50%;top:8px;bottom:auto;z-index:4;width:min(300px,calc(100vw - 424px));transform:translateX(-50%)} /* writing: the keyboard takes the lower half */
-  #chatlog{height:auto;max-height:66px;font-size:var(--co-12);line-height:1.3}#chatrow{margin-top:3px;gap:3px}#chatrow>*{min-width:0;min-height:34px;font-size:var(--co-12)}#chatinput{padding-inline:7px}#chatemo{width:32px}#chatsend{padding-inline:8px}
+  /* the open frame ends under the character, whose picture stands 76px down */
+  #chatlog{height:min(132px,calc(100dvh - 168px));font-size:var(--co-12);line-height:1.3}#chat.go #chatlog{height:62px}
+  #chat:has(#chat-recipient:not([hidden])).mo:not(.go) #chatlog{height:min(108px,calc(100dvh - 192px))}
+  #chat-tabs{margin-bottom:3px}#chat-tabs button{height:26px;padding-inline:3px;font-size:var(--co-12)}
+  #chat-recipient{margin-bottom:3px;font-size:var(--co-12)}#chat-friend{inset:-8px 0;height:auto} /* looks 20px, takes a finger on 36px */
+  #chatrow{margin-top:3px;padding:1px}#chatrow>*{min-width:0;min-height:34px;font-size:var(--co-12)}#chatinput{padding-inline:7px}#chatrow button{width:34px;height:34px}
   .thoai:not([hidden])~:is(#chat,#chattoggle){display:none}
-  .muc{left:auto;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(6,22px);gap:0;padding:3px}
-  .muc button,.muc #sysopen{grid-column:span 2;display:block;width:auto;min-width:0;min-height:38px;padding:1px 0;font-size:var(--co-10);line-height:1.2}.muc :is(img,svg){width:22px;height:22px;margin-bottom:0}
-  .muc :is(.them,.toan){display:block}
-  .muc:has(.toan[hidden]) :is([data-do=quest],#sysopen){grid-column:span 3}
-  .chieu{left:min(50%,calc(100vw - 294px));right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:0;padding:3px 4px 7px}.chieu::after{bottom:2px;height:3px}.cach{display:none}
+  .muc{left:auto;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(4,34px);gap:0;padding:2px 3px}
+  .muc button{grid-column:span 1;display:block;width:auto;min-width:0;min-height:38px;padding:1px 0;font-size:var(--co-10);line-height:1;white-space:normal}.muc :is(img,svg){width:22px;height:22px;margin-bottom:0}
+  .muc .them{display:block}
+  /* the tab on the left of the menu folds it away to the right edge, and brings it back */
+  .muc .thu{display:block;position:absolute;inset:0 100% 0 auto;width:18px;min-width:0;height:auto;min-height:0;padding:0;font-size:var(--co-22);background:var(--men);box-shadow:var(--vien)}
+  .muc .thu::after{content:"";position:absolute;inset:0 0 0 -12px} /* looks 18px, takes a finger on 30px */
+  .muc .thu::before{content:"›"}.muc .thu[aria-expanded=false]::before{content:"‹"}
+  .muc.gon{display:block;right:0;padding:0;border:0;background:none;box-shadow:none}.muc.gon>:not(.thu){display:none}.muc.gon .thu{position:static;height:44px}
+  /* an open panel or talk ends where the menu begins: the tab would lie on it */
+  body:has(:is(#system,.thoai):not([hidden])) .muc:not(.gon) .thu{display:none}
+  .toan:not([hidden]){display:grid;place-items:center;position:absolute;left:4px;top:4px;width:44px;height:44px;padding:0}.toan svg{width:22px;height:22px}
+  .chieu{left:min(50%,calc(100vw - 298px));right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:0;padding:3px 4px 7px}.chieu::after{bottom:2px;height:3px}.cach{display:none}
   .goi{left:50%;right:auto;bottom:62px;transform:translateX(-50%)}
   .chon{left:50%;right:auto;bottom:112px;transform:translateX(-50%);max-width:calc(100vw - 300px);flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;white-space:nowrap}
   .chon .lam{flex:none}
-  #hud:has(#chat:not([hidden])) :is(.chon,.goi){left:calc((100vw + var(--chat-r) - 146px)/2);max-width:calc(100vw - var(--chat-r) - 162px)}
+  #hud:has(#chat:not([hidden])) :is(.chon,.goi){left:calc((100vw + var(--chat-r) - 128px)/2);max-width:calc(100vw - var(--chat-r) - 180px)}
   .thoai{left:8px;right:154px;bottom:8px;width:auto;max-width:560px;margin:0 auto;transform:none;max-height:calc(100dvh - 64px);gap:12px;padding:8px 12px 10px}
   .mat{padding:5px}.mat img{width:80px;height:95px;image-rendering:auto}.tiep{position:sticky;bottom:0;min-height:36px}
   .thoai p{margin-top:3px;font-size:var(--co-16)}.thoai .buoc{padding-top:5px;font-size:var(--co-16)}
   .to{left:8px;top:8px;max-height:calc(100dvh - 16px)}
+  .nguoi{width:236px;padding:2px 10px 9px;font-size:var(--co-12)}.nguoi h2{font-size:var(--co-16)}.nguoi .muc-nguoi{gap:4px}.nguoi .dong{height:36px;min-height:0}
   #more{inset:auto 154px 8px auto;width:332px;max-height:calc(100dvh - 16px)}
 }
-/* too narrow for the chat between its button and the skills: it stands on the button */
+/* too narrow for the chat beside centred skills: they move right, towards the menu tab; 14px stay clear on both sides of them */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px) and (max-width:739px){
-  #hud{--chat-l:8px;--chat-r:224px;--chat-b:50px}
+  #hud{--chat-l:4px;--chat-r:min(280px,calc(100vw - 454px))}.chieu{left:calc(100vw - 298px)}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:339px){
   #hud:has(.chon:not([hidden])) .boss p{display:none} /* the choices need its line */
@@ -637,7 +703,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .chieu .thu{width:44px;height:44px;box-shadow:0 0 0 1px var(--kim) inset}
   .bai :is(.hinh,.hoi){inset:0}.ban-do i{display:none}
 }
-@media(prefers-reduced-motion:reduce){body,:is(.do i,.mau-boss i,.card input,.card select,.che-do button,.btn,.btn2,.weapons button,.hero-turn button){transition:none}.btn2.name-suggest svg.spin{animation:none}}
+@media(prefers-reduced-motion:reduce){body,:is(.do i,.mau-boss i,.card input,.card select,.che-do button,.btn,.btn2,.weapons button,.hero-turn button){transition:none}.btn2.name-suggest svg.spin{animation:none}#chat{transition:none}#chatlog>.moi{animation:none}}
 /* Wardrobe: four views on top, then slots, then the pieces */
 #sysrows>.tudo{grid-column:1/-1}
 .tudo-soi{position:sticky;top:-10px;z-index:1;display:grid;justify-items:center;gap:6px;padding:6px;border-radius:4px;background:radial-gradient(circle at 50% 60%,#8fb08a,#5c7f63)}
@@ -681,9 +747,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .o-viec .thu{position:relative;inset:auto;display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;width:auto;height:24px;min-height:0;margin-bottom:3px;padding:0 9px;background:var(--men);box-shadow:var(--vien);font-size:var(--co-16)}
   .o-viec .nhan{display:block;font-size:var(--co-12)}.o-viec .nhan::before{content:"";position:absolute;inset:-18px 0 -2px}
   .viec b{padding-right:0}.viec.gon{display:none}.viec.gon+.thu{margin:0}.o-viec .thu.moi::after{top:7px;right:auto;left:66px}
-  /* the tablet looks 30px wide and takes a finger on 36x40: the bar needs no gaps, and is lower than what it takes */
-  .bai,.bai.lon{width:36px;min-width:0;height:40px;min-height:0;margin-block:-5px;border-radius:0;background:none;box-shadow:none;overflow:visible}
-  .bai :is(.hinh,.hoi){inset:5px 3px;border-radius:5px}
+  /* the tablet looks 28px wide and takes a finger on 32x40: the bar needs no gaps, and is lower than what it takes */
+  .bai,.bai.lon{width:32px;min-width:0;height:40px;min-height:0;margin-block:-5px;border-radius:0;background:none;box-shadow:none;overflow:visible}
+  .bai :is(.hinh,.hoi){inset:6px 2px;border-radius:5px}
   .bai .hinh{box-shadow:0 0 0 1px var(--kim),0 0 0 2px var(--go-toi)}.bai.lon .hinh{box-shadow:0 0 0 2px var(--kim),0 0 0 3px var(--go-toi),0 0 10px #ffcf5a88}
   .bai .hoi{font-size:var(--co-16)}.bai em{right:5px;top:3px;font-size:var(--co-12)}
   /* small enough to stay: no fold button, and one folded earlier or on another screen is open here */
@@ -730,23 +796,13 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .ta{align-content:start;margin:0;padding:2px 0 0 10px;border:0;border-left:1px solid var(--ke)}
 }
 
-.chat-target{display:flex;gap:4px;margin-bottom:3px}
-.chat-target #chat-channel,#chat-recipient{min-width:0;flex:1;min-height:22px;padding:0 3px;border:1px solid #927445;border-radius:5px;background:#fff4d7;color:var(--chu-ngoc);font:700 var(--co-14) "Alegreya Sans",sans-serif}
-#chat-channel{height:28px}
-.chat-target #chat-channel:has(+ #chat-recipient:not([hidden])){flex:0 0 auto;max-width:42%}
-/* Keep the native picker and let the visible name wrap to distinguish similar recipients. */
-#chat-recipient{position:relative;display:flex;align-items:center;gap:3px;line-height:1.1;padding-block:2px}
-#chat-name{overflow-wrap:anywhere;white-space:pre-wrap}
-#chat-recipient::after{content:"";margin:0 3px 3px auto;flex:none;width:5px;height:5px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
-#chat-recipient:focus-within{outline:2px solid var(--ngoc)}
-#chat-friend{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-@media(max-width:1060px){.chat-target #chat-channel,#chat-recipient{font-size:var(--co-12)}}
-/* Leave room below a wrapped recipient in the top-mounted desktop chat. */
+/* Leave room below the whole frame of the top-mounted chat, and more below a wrapped recipient. */
 @media(min-width:701px) and (max-width:1000px) and (pointer:fine),(min-width:701px) and (max-height:560px) and (pointer:fine){
-  #hud:has(#chat:not([hidden]) #chat-recipient:not([hidden])) .boss{top:158px}
+  #hud:has(#chat.mo:not([hidden])) .boss{top:164px}
+  #hud:has(#chat.mo:not([hidden]) #chat-recipient:not([hidden])) .boss{top:192px}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
-  #chat.go:has(#chat-recipient:not([hidden])) #chatlog{max-height:32px}
+  #chat.go:has(#chat-recipient:not([hidden])) #chatlog{height:38px}
 }
 
 @media(max-height:560px){
@@ -754,4 +810,91 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .ban-lon>div{height:calc(100dvh - 86px);gap:12px}
   .ban-lon h2{font-size:var(--co-18)}
   #lon{height:100%}
+}
+/* The admins' announcement: a dark strip with a coloured tag at the top. placeBanner() in hud.ts moves it below the boss bar and the rest of the top. */
+.announce{--tone:#2c6f62;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2;width:min(560px,calc(100vw - 640px));display:flex;align-items:center;gap:6px;padding:5px 4px 5px 12px;border-radius:5px;background:var(--go-toi);color:var(--go-chu);box-shadow:0 0 0 1px var(--kim),0 0 0 3px var(--tone),0 6px 16px #0b1f1c99;font-size:var(--co-14);line-height:1.35}
+.announce[data-kind=maintenance]{--tone:var(--son)}.announce[data-kind=event]{--tone:#8a5a12}
+.announce p{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.announce.gon p{-webkit-line-clamp:1}
+.announce.mo{z-index:3;max-height:var(--room)}
+.announce.mo p{display:block;align-self:stretch;max-height:calc(var(--room) - 10px);overflow-y:auto}
+.them-chu{flex:none;padding:3px 8px 4px;border-radius:3px;box-shadow:0 0 0 1px var(--kim) inset;color:var(--go-chu);font-size:var(--co-12);font-weight:700;white-space:nowrap}
+.them-chu:hover{background:var(--go)}
+.announce b{display:inline-block;margin-right:4px;padding:0 7px 1px;border-radius:2px;background:var(--tone);color:#fff;font-size:var(--co-12);line-height:1.5}
+.announce .dong{width:30px;height:30px;font-size:var(--co-22);color:var(--go-chu)}
+.announce .dong:hover{color:var(--kim)}
+.announce.nhuong{visibility:hidden}
+@media(max-width:1000px),(max-height:560px){.announce{top:104px;width:min(420px,calc(100vw - 360px))}}
+@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.announce{left:10px;transform:none;width:calc(100vw - 150px)}}
+@media(pointer:coarse){.announce .dong{width:44px;height:44px}}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .announce{top:8px;width:min(300px,calc(100vw - 424px));gap:2px;padding:2px 0 2px 8px;font-size:var(--co-12);line-height:1.25}
+  .announce p{-webkit-line-clamp:2}
+  .announce.gon p{-webkit-line-clamp:1}
+  .announce.mo p{max-height:calc(var(--room) - 4px)}
+  .them-chu{min-width:0;min-height:0;height:28px;padding:0 6px;font-size:var(--co-10)}
+  .announce b{padding:0 5px;font-size:var(--co-10);line-height:1.4}
+  .announce .dong{width:38px;height:38px;min-width:0;min-height:0;margin-block:-5px;font-size:var(--co-18)}
+}
+/* Events stay readable where the weather line is left out to save room. */
+.gio #hudsk:not([hidden]){display:block;white-space:normal}
+
+/* One popup for every menu tab, centred, switching without closing. */
+#system.hoso{display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;inset:auto;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(920px,calc(100vw - 40px));max-height:min(720px,calc(100vh - 40px));min-height:min(460px,calc(100vh - 40px));padding:12px 16px 14px}
+#system.hoso.tui{width:min(920px,calc(100vw - 40px));min-height:min(460px,calc(100vh - 40px))}
+#system.hoso header{grid-column:1/-1}
+#system.hoso .hoso-the{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;padding:8px 8px 8px 0;overflow:auto}
+#system.hoso #sysrows{grid-column:2;grid-row:2;min-height:0}
+#system.hoso #sysstatus{grid-column:1/-1}
+.hoso-the button{display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;border-radius:4px;text-align:left;font-size:var(--co-14);font-weight:700}
+.hoso-the img{width:22px;height:22px;object-fit:contain;flex:none}
+#sysrows>.hoso-than{grid-column:1/-1;display:flex;flex-direction:column;gap:10px}
+.hoso-trang{display:grid;grid-template-columns:minmax(108px,1fr) minmax(132px,168px) minmax(108px,1fr);grid-template-areas:"weapon figure boots" "armor figure ring";gap:8px;align-items:stretch}
+.hoso-trang .weapon{grid-area:weapon}.hoso-trang .armor{grid-area:armor}.hoso-trang .boots{grid-area:boots}.hoso-trang .ring{grid-area:ring}
+.hoso-hinh{grid-area:figure;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 6px;border-radius:4px;background:radial-gradient(circle at 50% 42%,#8fb08a,#5c7f63);color:#f3e6c4;text-align:center}
+.hoso-hinh canvas{width:132px;height:144px;object-fit:contain}
+.hoso-hinh b{font-family:Charm,Alegreya,serif;font-size:var(--co-18);line-height:1.1}
+.hoso-hinh span,.hoso-hinh em{font-size:var(--co-12);font-style:normal}
+.hoso-hinh em{padding:1px 8px 2px;border-radius:9px;background:var(--ngoc);color:#fff}
+.hoso-trang .mon{aspect-ratio:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:88px;padding:8px 6px;text-align:center}
+.hoso-trang .mon img{width:48px;height:48px}
+.hoso-trang .mon span{display:flex;flex-direction:column;gap:1px;font-size:var(--co-12);line-height:1.25}
+.hoso-trang .mon strong{font-size:var(--co-12)}
+.hoso-so{display:flex;flex-direction:column;gap:6px}
+.hoso-do{position:relative;display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:var(--co-14)}
+.hoso-do i{display:block;height:12px;border-radius:6px;transform-origin:left center;background:var(--son)}
+.hoso-do.mp i{background:var(--lam)}
+.hoso-do b{font-weight:700;min-width:4ch;text-align:right}
+.hoso-so-luoi{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px;margin:0}
+.hoso-so-luoi>div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid var(--ke)}
+.hoso-so-luoi dd{margin:0;font-weight:700}
+.hoso-hieu .chips{margin-top:6px}
+.hoso-hieu>.lam{margin-top:8px}
+@media(min-width:1001px) and (min-height:561px) and (not (pointer:coarse)){
+  #system.hoso,#system.hoso.tui{inset:auto;left:50%;top:50%;right:auto;bottom:auto;width:min(920px,calc(100vw - 48px));max-height:min(720px,calc(100vh - 48px));min-height:min(480px,calc(100vh - 48px))}
+}
+@media(pointer:coarse){
+  #system.hoso,#system.hoso.tui{inset:8px;left:8px;top:8px;right:8px;bottom:8px;transform:none;width:auto;max-height:none;min-height:0}
+}
+@media(max-width:700px){
+  #system.hoso{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:6px 0;gap:4px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the button{width:auto;flex:none;white-space:nowrap}
+  #system.hoso #sysrows{grid-column:1;grid-row:3}
+  .hoso-trang{grid-template-columns:1fr 1fr;grid-template-areas:"figure figure" "weapon boots" "armor ring"}
+  .hoso-hinh canvas{width:108px;height:118px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  /* one swipeable row of tabs; the popup ends above the skills */
+  #system.hoso,#system.hoso.tui{--rong:min(560px,calc(100vw - 162px));--cao:min(300px,calc(100dvh - 64px));inset:8px max(154px,calc((100vw - var(--rong))/2)) 56px auto;left:auto;top:8px;right:max(154px,calc((100vw - var(--rong))/2));bottom:56px;transform:none;width:var(--rong);height:auto;max-height:calc(100dvh - 64px);min-height:0;padding:5px 10px 8px;grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:4px 0;gap:2px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the button{width:auto;flex:none;min-height:38px;padding:2px 8px;font-size:var(--co-12);white-space:nowrap}
+  #system.hoso .hoso-the img{width:18px;height:18px}
+  #system.hoso #sysrows{grid-column:1;grid-row:3}
+  #system.hoso #sysstatus{grid-column:1}
+  .hoso-trang{gap:4px;grid-template-columns:minmax(72px,1fr) 92px minmax(72px,1fr);grid-template-areas:"weapon figure boots" "armor figure ring"}
+  .hoso-hinh{padding:4px}.hoso-hinh canvas{width:72px;height:80px}.hoso-hinh b{font-size:var(--co-12)}.hoso-hinh span,.hoso-hinh em{font-size:var(--co-10)}
+  .hoso-trang .mon{min-height:0;padding:4px}.hoso-trang .mon img{width:28px;height:28px}.hoso-trang .mon span,.hoso-trang .mon strong{font-size:var(--co-10)}
+  .hoso-do{font-size:var(--co-10);grid-template-columns:58px minmax(0,1fr) auto}.hoso-do i{height:8px}
+  .hoso-so-luoi{gap:0 10px;font-size:var(--co-10)}
 }

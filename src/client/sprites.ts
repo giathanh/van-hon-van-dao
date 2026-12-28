@@ -56,33 +56,7 @@ export function makeTextures(scene: Phaser.Scene) {
   ground('tile-stone', 0x9aa3a8, 0x7e888e, 0xc4ccd0);
   ground('tile-water', 0x3a9ac2, 0x57b8d9, 0xbff3ff);
   ground('tile-farm', 0x7a5230, 0x66401f, 0x8aff7a);
-  // ---- character from pixel map (24x36, scaled x2 in game)
-  const charMap = [
-    '......hhhhhhhh......',
-    '....hhhhhhhhhhhh....',
-    '...hhhhhhhhhhhhhh...',
-    '...hhhssssssshhh....',
-    '...hhsssssssshh.....',
-    '...hhsesssses h.....'.replace(' ', 's'),
-    '...hhsssssssshh.....',
-    '....hhssssssh.......',
-    '.....hsssssh........',
-    '..rrrrrwwwwwrrrrr...',
-    '.rrrrrrwwwwwrrrrrr..',
-    '.rrrrrwwwwwwwrrrrr..',
-    '.rsrrrwwwwwrrr sr...'.replace(/ /g, 'r'),
-    '.rsrrrrrrrrrrrrsr...',
-    '..rrrrggggggrrrr....',
-    '..rrrrrrrrrrrrrr....',
-    '...rrrrrrrrrrrr.....',
-    '...rrrrrrrrrrrr.....',
-    '..rrrrrrrrrrrrrr....',
-    '..rrrrrrrrrrrrrr....',
-    '.rrrrrrrrrrrrrrrr...',
-    '.rrrrrrrrrrrrrrrr...',
-    '.rrrrrrrrrrrrrrrr...',
-    '..dddddddddddddd....',
-  ];
+  // ---- character (scaled x2 in game)
   const drawChar = (key: string, robe: number, hair: number, trim: number, frame = 0) => {
     g.clear();
     const dark = shade(robe, 0.62), mid = shade(robe, 0.82), light = shade(robe, 1.12);

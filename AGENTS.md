@@ -21,6 +21,7 @@ pnpm run dev:server     # :2567 (tsx watch)
 pnpm run dev:client     # :5173 (vite.config.ts proxy REST + Colyseus WS sang :2567)
 
 pnpm run typecheck      # client, server (build ra dist-server/), rồi test và script .ts (tsconfig.tools.json)
+pnpm run lint           # oxlint (.oxlintrc.json): quên await, import và biến thừa; chạy sau typecheck vì test đọc kiểu từ dist-server/
 pnpm run build          # vite build && pnpm run build:server
 pnpm test               # build server rồi chạy test/*.test.ts trên PostgreSQL thật
 node test/load.ts       # load test 20 client (LOAD_CLIENTS=N để đổi số lượng)
@@ -38,7 +39,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 | Đường dẫn | Vai trò |
 |---|---|
-| `src/server/WorldRoom.ts` | Phòng chơi Colyseus: di chuyển, chiêu thức, quái/boss, bí cảnh, PvP, reconnect, `savePlayer`/`reloadPlayer` |
+| `src/server/WorldRoom.ts` | Phòng chơi Colyseus: di chuyển, chiêu thức, quái/boss, bí cảnh, reconnect, `savePlayer`/`reloadPlayer` |
 | `src/server/character.ts` | Đọc, khóa hàng và ghi nhân vật (`withMyCharacter`, `withCharacters`, `lockCharacters`, `withDefaults`) |
 | `src/server/stats.ts` | Nguồn chân lý cho `REALMS`, `TITLE_BONUSES`, `beastBonus`, `gearBonus`, `computeBonus`, `derivedStats`, `guildBonusPct`, `partyBonusPct` |
 | `src/server/rules.ts` | Luật thuần dùng chung giữa server và client (`SKILLS`, `COOLDOWN_MS`, `TOP_LAYER`, `LAYER_CULTIVATION`, `tribulationNeed`, `realmProgress`) — không import module chỉ có ở server |
@@ -46,19 +47,25 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/world.ts` | Dữ liệu 12 bản đồ, cổng, NPC và quái (`bicanh:*` tạo động trong room, `nongtrai:<characterId>` là nông trại riêng) |
 | `src/server/farm.ts`, `farm-rules.ts` | Nông trại: API `/api/farm/*` và luật thuần dùng chung với client (giống cây, vật nuôi, giá, vị trí ô ruộng và chuồng, `baseMap`) |
 | `src/server/shop.ts`, `shop-rules.ts` | Cửa hàng: API `/api/shop` và luật thuần dùng chung với client (trang bị theo bậc `GRADES`, vật phẩm có lượt mua mỗi ngày). Giá trang phục vẫn ở `fashion-rules.ts`, thú cưỡi và cánh ở `extras.ts` |
+| `src/server/tower-rules.ts`, `tower.ts` | Tháp Thử Thách sau Đạp Thiên: máu và đòn của Tháp Linh theo tầng, danh hiệu tháp, mùa theo tháng (luật thuần, dùng chung), ghi thành tích và API `/api/tower` |
 | `src/server/world-boss.ts` | Lịch, máu và tên của boss thế giới (luật thuần, dùng chung với client) |
+| `src/server/world-events.ts` | Sự kiện theo giờ và thời tiết: Lôi Văn Thú khi giông, Dạ Linh Thảo lúc nửa đêm (luật thuần, dùng chung với client) |
 | `src/server/drops.ts`, `design/mo-phong-roi-do.ts` | Quái nào rơi bậc nào và tỉ lệ (server gieo, người chơi xem ở Cửa hàng → Đồ rơi), và mô phỏng số giờ để đủ bộ. Chỉ số từng món ở `DROP_GEAR` trong `shop-rules.ts` |
 | `src/server/moderation.ts`, `moderation-rules.ts` | Chặn, báo cáo và quản trị: API `/api/moderation/*`, giới hạn dùng chung với client |
+| `src/server/announcement.ts`, `src/client/announcement.ts`, `src/client/admin/announcement.ts` | Thông báo toàn server của quản trị viên: lưu trong `server_announcement` và gửi tới mọi bản đồ qua `state.announcement`, dải thông báo trên HUD cùng chỗ đặt nó, tab Thông báo của `/admin` (`test/announcement.test.ts`) |
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
 | `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
 | `src/server/account-deletion.ts` | Xóa tài khoản sau 7 ngày chờ: trả lại những gì người khác đang gửi gắm (đấu giá, giao dịch, thư), chuyển chức bang và đội, rồi xóa hẳn |
 | `src/client/main.ts` | Phaser scene, bản đồ, VFX, điều khiển |
+| `admin.html`, `src/client/admin/` | Trang `/admin` đăng nhập riêng, không nạp Phaser. Thêm tab quản trị trong `sections.ts`. |
+| `donate.html`, `src/client/donate/` | Trang `/donate` công khai, không nạp Phaser. Thông tin nhận tiền chỉ ở `info.ts`; để `null` thì trang báo chưa mở, `demo: true` thì trang cảnh báo đừng chuyển tiền (đang dùng số và QR giả, phải thay trước khi lên production). Lối vào: màn hình đăng nhập và thẻ Tài khoản. Quản trị viên bật, tắt ở tab Ủng hộ của `/admin` (`src/server/donate.ts`, mặc định bật); tắt thì ẩn lối vào và trang chỉ báo tạm đóng (`test/donate.test.ts`). |
 | `src/client/panel.ts` | Bảng của từng mục (17 mục: 3 trên thanh dưới, 14 trong lưới "Nhiều hơn") gọi REST API và gửi room message |
 | `src/client/hud.ts`, `hud.css`, `index.html` | HUD bằng HTML/CSS đặt trên canvas |
 | `src/client/giao-dien/`, `skill-icons.ts` | Khung gỗ, khung boss và 42 icon chiêu, sinh bằng `design/giao-dien.py` |
 | `src/client/hud-fold.ts` | Trạng thái thu nhỏ của avatar, bảng nhiệm vụ, nhóm nút chiêu: đọc, lưu trên máy người chơi (luật thuần, `test/hud-fold.test.ts`) |
-| `src/client/fullscreen.ts` | Toàn màn hình trên điện thoại: tự bật khi vào game, nút Phóng to/Thu nhỏ trong cụm nút (`test/fullscreen.test.ts`) |
+| `src/client/chat.ts`, `chat-state.ts` | Khung chat: tab kênh, người nhận, tin chưa đọc, và luật thuần (`test/chat-state.test.ts`). Khung nền kính tối cả ngày lẫn đêm, có hai dạng: lúc nghỉ chỉ còn vài dòng tin, lớp `.mo` là mở đủ tab và ô nhập. Tự nghỉ sau 8 giây không dùng hoặc khi bấm vào bản đồ (`hud.ts`), không tự nghỉ khi đang gõ |
+| `src/client/fullscreen.ts` | Toàn màn hình trên điện thoại: tự bật khi vào game, nút Phóng to/Thu nhỏ cạnh bản đồ nhỏ (`test/fullscreen.test.ts`). Cài lên màn hình chính: `public/manifest.webmanifest` (`test/pwa.test.ts`) |
 | `src/client/map-sketch.ts` | Vẽ tay bản đồ nhỏ và bản đồ lớn từ cảnh vật thật, kèm ký hiệu và chú giải |
 | `src/client/village.json` | Bố cục vẽ tay của Sơn Thôn (kiểm tra tự động bởi `test/village.test.ts`) |
 | `src/client/son-thon/`, `repo-art.ts` | Art của bản đồ đầu, nằm trong git và được ưu tiên hơn file cùng tên trong `public/assets`; sinh bằng `design/dung-son-thon.py` và `design/chuan-hoa-sprite.py` |
@@ -66,8 +73,9 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/quai/` | Quái, boss và thú cưỡi đã chuẩn hóa, cũng do `repo-art.ts` nạp; sinh bằng `design/chuan-hoa-sprite.py` |
 | `src/client/looks.ts`, `story-lines.ts`, `portraits.ts`, `chan-dung/` | Hội thoại: sprite và chân dung của từng NPC, lời thoại kèm biểu cảm theo 6 chương, ảnh sinh bằng `design/chan-dung.py` (`test/story-lines.test.ts`) |
 | `src/client/held-keys.ts` | Phím di chuyển đang giữ, tự nhả khi trình duyệt có thể nuốt mất `keyup` (Cmd trên macOS, menu chuột phải, mất focus) |
-| `src/client/auto-farm.ts` | Treo máy: chọn mục tiêu, chiêu, hồi máu, điểm dừng (luật thuần, `test/auto-farm.test.ts`) và cài đặt lưu trên máy người chơi |
+| `src/client/auto-farm.ts` | Tự ra chiêu (`AutoStrike`) và treo máy: chọn mục tiêu, chiêu, hồi máu, điểm dừng (luật thuần, `test/auto-farm.test.ts`) và cài đặt lưu trên máy người chơi |
 | `src/client/walk-target.ts` | Điểm đến khi click chuột hoặc chạm (`WalkTarget`), ngón tay giữ trên bản đồ để lái (`SteeringFinger`): hướng đi, dừng khi tới, giới hạn vùng đi được, đổi tọa độ trang sang bản đồ (luật thuần) |
+| `src/client/player-menu.ts` | Menu khi bấm vào người chơi khác: bấm trúng ai, thế nào là một cú chạm, các mục và chỗ đặt menu (luật thuần, `test/player-menu.test.ts`); phần vẽ là `person()` trong `hud.ts` |
 | `src/server/terrain.ts`, `water-map.ts`, `scenery.ts` | Nước, nhà, cây và đồ vật chặn mọi nhân vật, qua nước chỉ bằng cầu: luật dùng chung cho server và client, kèm tìm đường vòng cho click chuột và treo máy. `water-map.ts` do `design/vung-nuoc.py` sinh. `scenery.ts` do `design/vat-can.ts` sinh: vật gì đứng ở đâu trên mọi bản đồ (client vẽ các vùng ngoài làng từ đây) và phần chân không đi qua được |
 | `src/client/region.ts` | Cây, nhà, đạo cụ, người và thú nhỏ của từng bản đồ (`REGIONS`), chỗ đặt chúng (`dress`), art của NPC (`npcArt`) |
 | `src/client/atlas.ts`, `atlas/` | Nạp và giải phóng atlas theo bản đồ. Ảnh trong atlas vẫn gọi bằng tên sprite cũ; sinh bằng `design/dong-atlas.py` |
@@ -95,6 +103,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Node chạy thẳng file `.ts` (`node test/x.test.ts`) nhưng chỉ bỏ kiểu, không kiểm tra kiểu: luôn chạy `pnpm run typecheck`. Trong test và script, import phải ghi đủ đuôi file, import kiểu bằng `import type`, không dùng `enum` hay parameter property.
 - Import tương đối trong `src/server/*` bắt buộc có đuôi `.js` (`moduleResolution: "NodeNext"`).
 - Giữ `useDefineForClassFields: false` ở cả `tsconfig.json` và `tsconfig.server.json` (cần cho decorator `@type` của Colyseus Schema).
+- Lint dùng `oxlint` với `oxlint-tsgolint`, không dùng `typescript-eslint` vì nó chưa hỗ trợ TypeScript 7. Lời gọi `async` không cần chờ thì ghi `void`, và hàm đó phải tự bắt lỗi. Luật nào tắt thì ghi lý do trong `.oxlintrc.json`. Không định dạng lại code hàng loạt.
 
 ### 2. PostgreSQL, Transaction & Đồng bộ online
 - **Thứ tự khóa chống deadlock**: luôn khóa hàng `characters` trước (đã sort theo `id` qua `lockCharacters`/`withCharacters`), sau đó mới khóa bảng khác (`market_listings`, `auctions`, `trades`, `parties`).
@@ -117,10 +126,12 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - **Hạ quái**: `payKill` chia Linh Thạch và tu vi theo sát thương (`monsterDamage`, `splitReward`), tổng đúng bằng thưởng một người đánh; bonus bang/đội tính riêng cho từng người. Ai góp sát thương cũng được `+1` lượt hạ quái. Thú Cốt cộng dồn theo phần sát thương (`stats.boneShare`), đủ 3 thì được 1. Quái hồi đầy máu thì xóa sát thương đã ghi.
 - **Boss**: chỉ `world-boss` (`Thái Cổ Lôi Long`) chia thưởng thêm `600` Linh Thạch / `300` tu vi và chia `30` chiến công theo sát thương. Nó ra theo lịch trong `world-boss.ts` (12, 20, 22 giờ theo đồng hồ thế giới, báo trước 10 phút, ở lại 30 phút), không ai gọi được. Máu 20.000, mỗi nhân vật đánh thêm cộng 10.000 một lần cho mỗi lần ra (mọi khách không có nhân vật tính chung là một). Lần hạ ghi vào `world_boss_kills` trước khi trả thưởng, để khởi động lại không ra hay trả lần nữa. Boss thường thưởng theo cấp (`level * 8` LT, `25 + level * 10` tu vi), `+10` chiến công cho người kết liễu, hồi sinh sau `60s`.
 - **Quái đuổi**: tốc độ ở `chaseSpeed` (`rules.ts`): 60 px/giây ở Sương Khẩu, 120 ở bản đồ khác, 160 với boss; về bãi nhanh gấp `HOMING`. Boss không với tới ai thì phóng linh đạn (`BOSS_SHOT`, 2,5 giây một lần, tầm 340px, sát thương bằng đòn cận chiến). Đổi các số này thì chạy `test/boss-kite.test.ts`: người mới chạy vòng quanh không được hạ boss trên Lv20.
+- **Sự kiện** (`world-events.ts`, `tickEvents` trong `WorldRoom.ts`): Lôi Văn Thú ra ở Huyết Nham Hiệp khi trời giông trong khoảng 17–20 giờ (`STORM_HOURS`, báo trước 5 phút, khoảng 3 cơn mỗi ngày), thưởng như 5 người săn, mỗi cơn giông chỉ trả một lần (`storm_beast_kills`). Dạ Linh Thảo mọc ở Thiên Phong Sơn 30 phút từ nửa đêm (báo trước 10 phút), mỗi nhân vật hái một lần mỗi đêm, được 5 Linh Thảo (`night_herb_picks`). Client chỉ hiện theo `state.events` và `state.nightHerb`, không tự tính. Xem thử bằng `WORLD_CLOCK=2026-12-24T23:55`.
 - **Cảnh giới nên có** của bản đồ (`realmOfMap`) là cảnh giới của quái yếu nhất ở đó, client nhận qua `Portal.realm`. Chỉ để báo trên cổng, bản đồ và khi vào vùng quá sức, không chặn ai.
 - **Vùng đỏ boss (telegraph)**: giãn nhịp tối thiểu `4.5s` giữa hai boss cùng bản đồ (`mapUltReadyAt`), `12s` mỗi boss (`bossUltReadyAt`), chỉ báo khi có người trong tầm `650px`.
 - **Bí cảnh**: tính thời gian chờ (`DUNGEON_COOLDOWN_MS`) ngay khi vào (`dungeon enter`), không chờ tới lúc mở rương. Vào cùng đội (`dungeon party`): chỉ người nhận lời (`accept`) mới bị đưa vào, mỗi người tính thời gian chờ riêng; máu quái và thưởng hạ quái nhân theo số người vào (`Monster.crowd`), mỗi người mở rương một lần, đủ thưởng. Mỗi lượt có mã bản đồ riêng và chỉ bị xóa khi người cuối cùng rời (`leaveDungeon`).
-- **PvP**: đánh được ai do `canStrike` trong `rules.ts` quyết định (server và treo máy dùng chung), không đánh người cùng đội hoặc cùng bang. Chỉ thưởng chiến công và Linh Thạch khi **cả hai** đều có `characterId` (không tính khách). Khóa hồi chiêu theo `winnerId|loserId`, không dùng tên nhân vật.
+- **Tháp Thử Thách**: chỉ nhân vật Đạp Thiên, một mình, không giới hạn lượt, vì vậy hạ Tháp Linh không trả Linh Thạch, tu vi, đồ rơi hay lượt hạ quái; thêm phần thưởng lặp lại được thì phải thêm giới hạn lượt. Mỗi tầng là một bản đồ `bicanh:thap-*` riêng (không có rương bí cảnh), phải hạ trong 90 giây. Vào tầng thì đầy máu và linh lực, ra thì trả về số lúc bắt đầu leo; bại hay hết giờ về chỗ cũ, không phạt. Mùa là tháng giờ Việt Nam, ghi theo lúc hạ; chỉ mùa đã kết thúc mới phát thưởng cho 3 hạng đầu. Thưởng chỉ là ngoại hình (`floor`, `prize` trong `fashion-rules.ts`, cửa hàng không bán) và danh hiệu tháp hiện trên bảng xếp hạng, không chiếm ô danh hiệu đang đeo và không cộng chỉ số.
+- **Không có PvP**: đòn đánh chỉ tìm quái, không bao giờ trúng người chơi khác, ở mọi bản đồ. Chiến công chỉ có từ boss. Message `pvp` giữ một handler rỗng để trang cũ còn mở không bị ngắt kết nối (`test/allies.test.ts`).
 - **Tương thích chỉ số khởi đầu**: `test/worldroom.test.ts` kiểm tra sát thương/bonus khởi đầu chính xác (chưa danh hiệu, chưa bang, chưa đội, linh thú cấp 1). `beastBonus` chỉ cộng khi `level > 1` hoặc đã tiến hóa.
 - **Xóa tài khoản**: thêm bảng hoặc cột trỏ tới nhân vật (theo id hay theo tên) thì phải xử lý trong `account-deletion.ts`. API ghi một dòng trỏ tới nhân vật khác phải khóa cả hàng người đó bằng `withCharacters`, để không ghi vào người đang bị xóa. Đặt lại mật khẩu qua email thì hủy lệnh xóa đang chờ; đổi mật khẩu trong game thì không. Báo cáo và nhật ký quản trị giữ tên kèm `(đã xóa)`, để nút xử phạt theo tên không trúng người mới đặt lại tên đó.
 - **Nông trại**: mỗi nhân vật một bản đồ riêng; so tên bản đồ của người chơi với cổng/NPC phải qua `baseMap()`. Tiến độ nằm ở `state.farm`, thời gian chín do server tính. Phím F không bao giờ mua vật nuôi.
@@ -135,7 +146,8 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - **NPC Sơn Thôn đi lại**: vị trí lấy từ `state.npcs`, không lấy từ `NPCS`. Mọi điểm dừng trong `PLACES` phải thoáng, `test/village-life.test.ts` kiểm tra. NPC có tên không bao giờ vào trong nhà, để lúc nào cũng có người nói chuyện.
 - **Sông hồ, nhà, cây**: `terrain.ts` chặn cả người đi bộ, cưỡi thú và ngự kiếm; quái không bị chặn. Đổi nền bản đồ (`dung-nen.py`, `dung-son-thon.py`) thì chạy lại `python3 design/vung-nuoc.py`. Đổi `village.json`, `farm.json`, `region.ts`, vị trí trong `world.ts` hoặc ảnh vật cảnh thì chạy lại `node design/vat-can.ts`; phần tử thứ năm `true` của một dòng `scenery` là vật lật ngang. Chỉ phần chân (móng nhà, gốc cây) chặn đường, mái và tán thì không. `test/terrain.test.ts` kiểm tra mọi cổng, NPC, quái vẫn tới được và hai bờ Sơn Thôn chỉ nối nhau qua cầu.
 - **Mưa** tự tưới ruộng khi người chơi mở nông trại và tăng tu vi khi câu cá (mưa 1,5 lần, giông 2 lần).
-- **Treo máy** chỉ gửi đúng message và gọi đúng API như khi chơi tay; không tự bật PvP, qua cổng, vào bí cảnh hay độ kiếp. Server đánh mục tiêu gần nhất (người trước, quái sau), nên client phải kiểm tra mục tiêu đó trước khi ra chiêu. Tổng nhận được lấy từ message `gain`.
+- **Treo máy** chỉ gửi đúng message và gọi đúng API như khi chơi tay; không tự qua cổng, vào bí cảnh hay độ kiếp. Server đánh con quái gần nhất, nên client phải kiểm tra mục tiêu đó trước khi ra chiêu. Tổng nhận được lấy từ message `gain`.
+- **Tự ra chiêu** (`AutoStrike`, mặc định bật, tắt trong bảng Treo máy): người chơi tự đi, client tự gửi `normal` khi có quái trong tầm, không tự đi, hồi máu hay tốn linh lực. Không đánh khi đang thiền, nói chuyện hoặc mất kết nối, và không mở đầu với boss thế giới (đánh tay trúng một đòn thì mới đánh tiếp). Đang treo máy thì nhường treo máy.
 - **Xếp hạng**: luôn sắp theo `bridge desc` (cầu chỉ tính từ Đại Thiên Tôn trở lên, cảnh giới thấp hơn tính là 0), thứ tự cảnh giới trong `REALMS`, `layer desc`, rồi mới tới `cultivation desc`.
 - **Thành tựu**: mọi điều kiện danh hiệu phải đạt được trong dữ liệu hiện có (ví dụ `Đạo Tâm Kiên Định` = `4` khớp 4 trải nghiệm `HOA_PHAM`).
 
@@ -154,7 +166,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Thời trang không được đụng chỉ số. Đổi khung đi của `char`/`charf` thì chạy lại `design/tach-lop.py` để bản đồ lớp khớp từng điểm ảnh.
 - Chiêu 4 (`rageMode`) không được phủ tối hoặc đặt chân dung lớn che giữa màn hình trong lúc boss đánh.
 - Cửa sổ nhỏ dùng chuột (`@media(max-width:1000px),(max-height:560px)`): `#system` phải chừa khoảng trống phía dưới (`calc(100vh - 108px)` / `100dvh`) để không che hàng nút chiêu `.chieu`. Trên cảm ứng (`pointer: coarse`) `#system` chiếm toàn màn hình, cách mép 8px; riêng điện thoại cầm ngang thì `#system` là một cột ở giữa (khối cuối `hud.css`), chừa cụm nút bên phải để chuyển bảng.
-- Điện thoại chơi ngang: cầm dọc chỉ hiện `#rotate`; bố cục ngang thấp (từ 667×375, và 798×275 khi còn thanh địa chỉ) nằm trong khối `@media(pointer:coarse) and (orientation:landscape) and (max-height:560px)` của `hud.css`, kèm hai khối nhỏ cho màn hẹp (dưới 740px) và thấp (dưới 340px). Không có cần điều khiển trên màn hình: chạm vào bản đồ để đi. Nút chat ở góc trái dưới, khung chat mở cạnh nút đó (tự lên mép trên khi gõ chữ, vì bàn phím che nửa dưới), chiêu ở giữa, cụm nút bên phải, dưới bản đồ nhỏ là thanh "Nhiệm vụ" (bấm để gập, mở nội dung), rộng bằng cụm nút. Bảng Nhân vật ở đây bỏ các dòng khung avatar đã có (lớp `trung` trong `drawSheet`). Người dùng muốn giao diện ở đây thật nhỏ, nên riêng khối này: ô chiêu nhận chạm 36×40, nút trong cụm nút và trong bảng cao 38, chữ phụ 10px (`--co-10`, không dùng ở màn hình khác); vùng chiêu không có nút thu gọn.
+- Điện thoại chơi ngang: cầm dọc chỉ hiện `#rotate`; bố cục ngang thấp (từ 667×375, và 798×275 khi còn thanh địa chỉ) nằm trong khối `@media(pointer:coarse) and (orientation:landscape) and (max-height:560px)` của `hud.css`, kèm hai khối nhỏ cho màn hẹp (dưới 740px) và thấp (dưới 340px). Không có cần điều khiển trên màn hình: chạm vào bản đồ để đi. Khung chat ở góc trái dưới, mở và gập bằng tab icon chat ở cạnh phải khung (gập thì tab nằm sát góc trái dưới) (tự lên mép trên khi gõ chữ, vì bàn phím che nửa dưới), chiêu ở giữa, cụm nút bên phải (một hàng, gập vào mép phải bằng tab › bên trái), nút toàn màn hình cạnh bản đồ nhỏ, dưới bản đồ nhỏ là thanh "Nhiệm vụ" (bấm để gập, mở nội dung), rộng bằng cụm nút. Bảng Nhân vật ở đây bỏ các dòng khung avatar đã có (lớp `trung` trong `drawSheet`). Người dùng muốn giao diện ở đây thật nhỏ, nên riêng khối này: ô chiêu nhận chạm 32×40, nút trong cụm nút và trong bảng cao 38, chữ phụ 10px (`--co-10`, không dùng ở màn hình khác); vùng chiêu không có nút thu gọn.
 - Khi đổi tên quái trong `src/server/world.ts`, giữ khớp sprite mapping ở `src/client/monster-tex.ts` và chạy `test/monster-tex.test.ts`.
 
 ## Quy ước Git: Commit & Branch
@@ -176,7 +188,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Đọc `FIXES.md` trước khi đổi tên nhân vật, địa danh, tông môn hoặc file ảnh (có danh sách tên/ảnh theo nguyên tác còn tồn đọng).
 - Không tự ý sửa bộ template trong `.claude/` trừ khi được yêu cầu.
 - Với sửa lỗi gameplay/kinh tế/bảo mật: bổ sung test hồi quy vào `test/review-fixes.test.ts` (hoặc file test tương ứng).
-- Trước khi hoàn tất: chạy `pnpm run typecheck && pnpm run build` và `pnpm test` (thêm `node test/load.ts` nếu chạm `WorldRoom.ts`, khóa DB hoặc giao dịch đồng thời).
+- Trước khi hoàn tất: chạy `pnpm run typecheck && pnpm run lint && pnpm run build` và `pnpm test` (thêm `node test/load.ts` nếu chạm `WorldRoom.ts`, khóa DB hoặc giao dịch đồng thời).
 - Không tự commit/push khi chưa được yêu cầu; khi làm theo PR thì tách nhánh riêng theo từng mục thay đổi và đặt tên nhánh theo Conventional Branch.
 
 ## Agent skills

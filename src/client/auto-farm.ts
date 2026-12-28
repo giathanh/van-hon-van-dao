@@ -1,4 +1,4 @@
-// Decisions of the auto-farm: whom to walk to, which skill to use, when to heal and when to stop.
+// Decisions of the auto-farm and of the auto-strike: whom to walk to, which skill to use, when to heal and when to stop.
 // Pure on purpose (no Phaser, no DOM at load time): test/auto-farm.test.ts loads this file directly.
 // The server still decides every hit, cooldown and reward; this only presses the same buttons a player would.
 
@@ -6,6 +6,8 @@
 export const AUTO_SKILLS = ['q', 'w', 'r'] as const;
 export type AutoSkill = typeof AUTO_SKILLS[number];
 export type Settings = {
+  /** Auto-strike: the plain attack goes out by itself while the player walks (AutoStrike). Everything below is for the auto-farm. */
+  strike: boolean;
   scope: 'spot' | 'map'; boss: boolean; skills: AutoSkill[];
   /** Percent of health under which skill `e` or a pill is used, 0 for never. */
   healAt: number; pillAt: number;
@@ -13,7 +15,7 @@ export type Settings = {
   stopWhenReady: boolean;
 };
 export const HEAL_STEPS = [0, 35, 50, 70], PILL_STEPS = [0, 15, 25, 40];
-export const DEFAULTS: Settings = { scope: 'map', boss: false, skills: [...AUTO_SKILLS], healAt: 50, pillAt: 25, stopWhenReady: false };
+export const DEFAULTS: Settings = { strike: true, scope: 'map', boss: false, skills: [...AUTO_SKILLS], healAt: 50, pillAt: 25, stopWhenReady: false };
 export const SPOT_RADIUS = 380; // "around where I stood"
 const STAND_OFF = 130; // well inside the shortest reach (190), so a lagging position still hits
 const ACTION_GAP_MS = 500; // slower than the shortest cooldown (450 ms), so never faster than a player holding a key
@@ -24,6 +26,7 @@ export function readSettings(json: string | null): Settings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULTS, skills: [...DEFAULTS.skills] };
   const flag = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
   return {
+    strike: flag(raw.strike, DEFAULTS.strike),
     scope: raw.scope === 'spot' || raw.scope === 'map' ? raw.scope : DEFAULTS.scope, boss: flag(raw.boss, DEFAULTS.boss),
     skills: Array.isArray(raw.skills) ? AUTO_SKILLS.filter(s => raw.skills.includes(s)) : [...DEFAULTS.skills],
     healAt: HEAL_STEPS.includes(raw.healAt) ? raw.healAt : DEFAULTS.healAt, pillAt: PILL_STEPS.includes(raw.pillAt) ? raw.pillAt : DEFAULTS.pillAt,
@@ -42,15 +45,14 @@ const nearest = <T extends Point>(list: T[], to: Point): T | undefined => {
   return found;
 };
 
-/** `foes`: players the server would let us strike. It hits them before any monster, so targets next to one are left alone. */
-export function chooseTarget(me: Fighter, mobs: Mob[], foes: Point[], anchor: Point, s: Settings, reach: number): Mob | undefined {
+export function chooseTarget(me: Fighter, mobs: Mob[], anchor: Point, s: Settings): Mob | undefined {
   return nearest(mobs.filter(m => m.alive && m.map === me.map && (s.boss || !m.boss)
-    && (s.scope === 'map' || gap(m, anchor) <= SPOT_RADIUS) && foes.every(f => gap(f, m) > reach + STAND_OFF)), me);
+    && (s.scope === 'map' || gap(m, anchor) <= SPOT_RADIUS)), me);
 }
 
 /** The strongest allowed skill that is ready, affordable and in reach; the plain attack otherwise. Undefined when nothing may be sent now. */
-export function chooseSkill(me: Fighter, dist: number, foeDist: number, s: Settings, ready: (skill: string) => boolean, info: SkillInfo): string | undefined {
-  const usable = (skill: string) => ready(skill) && dist <= info[skill].range && foeDist > info[skill].range;
+export function chooseSkill(me: Fighter, dist: number, s: Settings, ready: (skill: string) => boolean, info: SkillInfo): string | undefined {
+  const usable = (skill: string) => ready(skill) && dist <= info[skill].range;
   const spare = s.healAt ? me.mp - info.e.mp : me.mp; // the next heal must stay affordable
   return [...s.skills].sort((a, b) => info[b].damage - info[a].damage).find(k => usable(k) && spare >= info[k].mp) ?? (usable('normal') ? 'normal' : undefined);
 }
@@ -70,7 +72,7 @@ export function stopReason(hp: number, tribulationReady: boolean, s: Settings): 
   return hp <= 0 ? 'down' : s.stopWhenReady && tribulationReady ? 'ready' : undefined;
 }
 
-export type View = { me: Fighter; mobs: Mob[]; foes: Point[]; pills?: number; now: number; steering: boolean;
+export type View = { me: Fighter; mobs: Mob[]; pills?: number; now: number; steering: boolean;
   /** Where to head to get to a point, when water lies in between. Straight on without it. */
   headFor?: (to: Point) => Point };
 export type Step = { dx: number; dy: number; action?: string; noPill?: boolean; note: string };
@@ -101,7 +103,7 @@ export class AutoFarm {
       if (heal === 'no-pill' && !this.warned) noPill = this.warned = true;
     }
     const walk = (goal: Point) => { const to = v.headFor?.(goal) ?? goal, d = gap(to, me) || 1; return { dx: (to.x - me.x) / d, dy: (to.y - me.y) / d }; };
-    const target = chooseTarget(me, v.mobs, v.foes, this.anchor, s, this.info.normal.range);
+    const target = chooseTarget(me, v.mobs, this.anchor, s);
     if (!target) {
       const here = v.mobs.filter(m => m.map === me.map);
       const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày' : !here.length ? 'Nơi này không có quái' : 'Đang chờ quái';
@@ -113,8 +115,27 @@ export class AutoFarm {
     const blocked = struck.boss && !s.boss;
     const move = dist > (blocked ? 16 : STAND_OFF) ? walk(target) : still, note = 'Đang cày';
     if (blocked || move !== still || now < this.nextAt) return { ...move, noPill, note };
-    const skill = chooseSkill(me, dist, Math.min(Infinity, ...v.foes.map(f => gap(f, me))), s, ready, this.info);
+    const skill = chooseSkill(me, dist, s, ready, this.info);
     return { ...still, noPill, note, action: skill && act(skill) };
+  }
+}
+
+// Positions here lag behind the server's, so the margins keep blows off the air and off the world boss.
+const STRIKE_MARGIN = 30, WORLD_BOSS_MARGIN = 60;
+/** `busy`: seated, talking or offline. `spared`: id of a monster only the player may strike first (the world boss). */
+export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean; spared?: string };
+/** The plain attack without a key: the player walks, this strikes whatever comes within reach. Never moves, heals or spends spirit power. */
+export class AutoStrike {
+  private nextAt = 0;
+  /** Any skill was sent or confirmed, by hand as well. */
+  used(now: number) { this.nextAt = now + ACTION_GAP_MS; }
+  /** Whether to send the plain attack now. The server strikes whatever stands nearest. */
+  due({ me, mobs, now, busy, spared }: StrikeView, reach: number): boolean {
+    if (busy || me.hp <= 0 || now < this.nextAt) return false;
+    const here = mobs.filter(m => m.alive && m.map === me.map), target = nearest(here.filter(m => m.id !== spared), me);
+    if (!target || gap(target, me) > reach - STRIKE_MARGIN) return false;
+    const boss = here.find(m => m.id === spared);
+    return !boss || gap(boss, me) > gap(target, me) + WORLD_BOSS_MARGIN;
   }
 }
 

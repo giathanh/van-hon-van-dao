@@ -6,7 +6,7 @@ Thư mục này là bản đã sửa của gói `cuu-tieu-tien-canh-production.z
 
 ## Chạy thử
 
-Cần Docker.
+Cần Docker. Để chơi ngay bằng nhân vật Đạp Thiên có quyền quản trị, xem [cách đăng nhập tài khoản demo](#tài-khoản-demo-trên-server-hiện-tại).
 
 ```bash
 docker compose up -d --build
@@ -20,6 +20,52 @@ Mở <http://localhost:2567>, bấm **Vào luôn** để vào màn **Chọn nhâ
 Nếu không đặt `AUTH_SECRET`, server tự sinh khóa mới mỗi lần khởi động và mọi người phải đăng nhập lại. Nhân vật khách khi đó không lấy lại được, nên hãy gắn email trong tab Tài khoản nếu muốn giữ.
 
 Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Nhân vật dưới Trúc Cơ phải xác nhận email (mở liên kết trong thư) mới chuyển được Linh Thạch cho người khác. Lấy lại mật khẩu và xác nhận email cần thêm `BREVO_API_KEY`, `MAIL_FROM` và `APP_URL` (xem [DEPLOY.md](DEPLOY.md)).
+
+### Thông báo giao dịch và âm thanh
+
+Khi bán được hàng, thắng đấu giá hoặc bị vượt giá, bạn sẽ thấy thông báo trên màn hình và trong khung chat. Nếu đang ngoại tuyến, bạn sẽ nhận tin khi vào lại nhân vật. Máy chủ tự chốt phiên hết giờ theo đợt tối đa 20 phiên mỗi 2 giây.
+
+Mở **Nhiều hơn → Phím tắt** (trên điện thoại là **Hướng dẫn**) để chỉnh riêng nhạc nền và âm thanh hiệu ứng. Kéo về 0 để tắt. Phím **M** bật hoặc tắt nhạc nền. Trình duyệt lưu lựa chọn trên thiết bị. Nếu trình duyệt tạm dừng âm thanh, chạm vào màn hình để nghe tiếp.
+
+Nhạc nền có sẵn của game và bốn hiệu ứng mới khi ra chiêu, trúng đòn, lên tầng và boss báo vùng đỏ đều được tạo trực tiếp bằng Web Audio trong `src/client/game-audio.ts`. Các hiệu ứng được tổng hợp từ dao động âm, không dùng bản ghi hoặc mẫu âm thanh bên ngoài.
+
+### Tài khoản demo trên server hiện tại
+
+Trong môi trường phát triển, `DEMO_ENABLED=true` là mặc định. Khi có `DATABASE_URL`, server tự tạo tài khoản quản trị **demo@test.local** trước khi nhận kết nối. Nhân vật **Demo Kiếm** ở cảnh giới Đạp Thiên, mặc đủ bộ Khởi Nguyên +10 và tuân theo luật chiến đấu bình thường. Nhân vật dùng chung bản đồ, bảng xếp hạng và kinh tế với người chơi khác. Chỉ dùng với dữ liệu phát triển.
+
+#### Đăng nhập lần đầu bằng Docker Compose
+
+1. Nếu muốn tự chọn mật khẩu, đặt `DEMO_PASSWORD` dài 16–128 ký tự trong `.env` trước lần khởi động đầu. Để trống nếu muốn server tự sinh mật khẩu.
+2. Chạy `docker compose up -d --build --wait` từ thư mục gốc. Nếu đã chạy ở bước **Chạy thử**, chuyển sang bước tiếp theo.
+3. Nếu server tự sinh mật khẩu, chạy hai lệnh dưới đây trong terminal riêng. Thay `<id>` ở lệnh thứ hai bằng ID trong đường dẫn mà lệnh đầu trả về. Lưu mật khẩu trước khi thay container vì tệp nằm trong container.
+
+   ```bash
+   docker compose logs server | grep 'Generated password file'
+   docker compose exec server cat '/home/node/.vhvd-demo-<id>.password'
+   ```
+
+4. Mở <http://localhost:2567> trong cửa sổ riêng tư để tránh mất nhân vật khách chưa gắn email. Nhập `demo@test.local` và mật khẩu rồi bấm **Đăng nhập**. Game sẽ mở thẳng nhân vật **Demo Kiếm**.
+
+Khi chạy Node trực tiếp, xuất `DEMO_PASSWORD` trong shell hoặc đọc tệp `~/.vhvd-demo-<id>.password` theo đường dẫn trong log. Với Apple container, dùng `container logs cuutieu-server` rồi `container exec cuutieu-server cat <đường-dẫn>`.
+
+#### Tắt demo hoặc lấy lại quyền truy cập
+
+- Khởi động lại giữ nguyên nhân vật và mật khẩu. Thay đổi `DEMO_PASSWORD` sau lần tạo đầu không đổi mật khẩu đã lưu. Nếu mất tệp mật khẩu hoặc không thấy đường dẫn trong log, dùng `grant` bên dưới.
+- Để tắt demo, đặt `DEMO_ENABLED=false` trong `.env` rồi chạy `docker compose up -d --wait`. Server thu hồi quyền quản trị, mật khẩu và phiên đăng nhập, đồng thời giữ dữ liệu nhân vật. `NODE_ENV=production` luôn thực hiện bước này.
+- Nếu email hoặc tên nhân vật đã thuộc người khác, server báo lỗi và giữ nguyên dữ liệu. Có thể tắt demo để khởi động tiếp.
+
+Để cấp lại quyền hoặc xử lý mất mật khẩu, đặt `DEMO_ENABLED=true` trong môi trường phát triển, giữ PostgreSQL chạy và dừng dịch vụ game. Trong Bash hoặc Zsh, nhập mật khẩu mới sau lệnh `read`.
+
+```bash
+docker compose stop server
+read -rs DEMO_PASSWORD
+export DEMO_PASSWORD
+docker compose run --rm --no-deps server node dist-server/demo-cli.js grant
+unset DEMO_PASSWORD
+docker compose up -d --wait
+```
+
+Khi chạy trực tiếp, dùng `node dist-server/demo-cli.js grant` sau khi build và đặt `DATABASE_URL`. Thay `grant` bằng `reset` để khôi phục nhân vật hoặc `revoke` để thu hồi quyền. Hai lệnh này không cần mật khẩu. Xem [chi tiết các lệnh](test-server/README.md#chuẩn-bị-lại-hoặc-kết-thúc-buổi-demo).
 
 ### Server test không giới hạn
 
@@ -83,6 +129,7 @@ PowerShell dùng `$env:DATABASE_URL = "..."` thay cho `export`.
 
 ```bash
 pnpm run typecheck        # client, server, rồi test và script viết bằng .ts
+pnpm run lint             # quên await, import và biến thừa; chạy sau typecheck
 pnpm test                 # cần PostgreSQL đang chạy, mỗi file test tự tạo rồi xóa database riêng
 node test/load.ts         # LOAD_CLIENTS=50 để đổi số người chơi giả lập
 ```
@@ -99,17 +146,21 @@ Quyền quản trị do người vận hành cấp thẳng trong cơ sở dữ l
 update users set is_admin = true where email = 'quan-tri@example.com';
 ```
 
-Tài khoản đó thấy thêm phần quản trị trong mục **Tài khoản**: xem báo cáo kèm đoạn chat, cấm chat, khóa và mở khóa tài khoản, xem nhật ký. Khi khóa, người chơi bị đưa ra khỏi game và token cũ hết dùng được. Đoạn chat kèm báo cáo là nguyên văn (chưa lọc từ; riêng thư được lưu sau khi đã lọc), lấy từ bộ nhớ của server (tối đa một giờ gần nhất), nên khởi động lại server thì mất; báo cáo đã gửi vẫn còn.
+Mở [trang quản trị](http://localhost:2567/admin) ở `/admin` trên máy chủ game (khi chạy Vite là [http://localhost:5173/admin](http://localhost:5173/admin)). Đăng nhập bằng email và mật khẩu của tài khoản đã được cấp quyền. Trang này không yêu cầu vào game hay tạo nhân vật. Phiên quản trị được lưu riêng trong tab trình duyệt. Đăng xuất ở đây không đăng xuất game.
+
+- **Báo cáo** hiện số báo cáo đang chờ và đoạn chat đi kèm. Server giữ tối đa một giờ chat gần nhất trong bộ nhớ. Báo cáo đã gửi vẫn còn sau khi khởi động lại, kèm nội dung chat nguyên văn và thư đã lọc từ.
+- **Người chơi** hiển thị 20 tài khoản mỗi trang, mới nhất trước. Tìm theo một phần tên nhân vật hoặc email, lọc theo trạng thái rồi chọn một dòng để xem chi tiết và xử phạt. Email được che một phần. Trạng thái trực tuyến được kiểm tra khi tải bảng, còn bản đồ và Linh Thạch lấy từ lần lưu gần nhất.
+- **Xử phạt** dùng để cấm chat, khóa tài khoản, xem danh sách đang bị phạt và gỡ hình phạt. Khi khóa, người chơi bị đưa ra khỏi game và token cũ hết dùng được.
+- **Nhật ký** ghi lại các thao tác quản trị.
 
 ## Phím
 
 | Phím | Việc |
 |---|---|
 | WASD | Di chuyển |
-| Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay |
-| Space, 1–4 | Đánh thường, kỹ năng |
+| Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay; bấm vào người chơi khác để mở menu |
+| Space, 1–4 | Đánh thường, kỹ năng. Tới gần quái thì tự đánh thường, tắt ở **Nhiều hơn > Treo máy** |
 | G, H | Pháp bảo, dùng Hồi Xuân Đan |
-| P | Bật/tắt PvP |
 | F | Nói chuyện, đóng hội thoại, qua cổng |
 | T, X | Treo máy (cài đặt ở **Nhiều hơn > Treo máy**), thiền |
 | V | Đổi tạo hình Đạo Ảnh |
@@ -130,7 +181,7 @@ Boss thế giới Cổ Lôi Giao ra ở Huyết Nham Hiệp lúc 12, 20 và 22 g
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `src/server/WorldRoom.ts` | Phòng chơi: di chuyển, chiến đấu, boss, bí cảnh, PvP |
+| `src/server/WorldRoom.ts` | Phòng chơi: di chuyển, chiến đấu, boss, bí cảnh |
 | `src/server/character.ts` | Đọc, khóa và ghi nhân vật. Mọi API đổi nhân vật đều đi qua đây |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | API theo từng hệ |
 | `src/server/stats.ts` | Cảnh giới, HP, sát thương, tốc độ |

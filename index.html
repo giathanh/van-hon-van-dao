@@ -1,5 +1,11 @@
 <!doctype html><html lang="vi"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>Vạn Hồn Vấn Đạo</title>
+<meta name="theme-color" content="#0b1f1c"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="Vạn Hồn Vấn Đạo"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<link rel="manifest" href="/manifest.webmanifest"/>
 <link rel="icon" type="image/png" href="/favicon.png"/>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
 <link rel="stylesheet" href="/src/client/hud.css"></head><body>
@@ -28,6 +34,7 @@
 </div>
 </div>
 <div id="msg" role="alert"></div>
+<a class="ung-ho" href="/donate" target="_blank" rel="noopener" hidden>Ủng hộ</a>
 </form></div>
 <script>
 const WEAPONS=['Kiếm','Đao','Thương','Trượng','Quyền','Cung','Quạt','Bút'];
@@ -57,12 +64,18 @@ $('suggest').onclick=()=>{
  const svg=$('suggest').querySelector('svg');
  svg.classList.remove('spin');void svg.getBoundingClientRect();svg.classList.add('spin')};
 const msg=(t,error=true)=>{$('msg').textContent=t;$('msg').className=t&&error?'err':''};
-async function api(method,path,body,token){
- const r=await fetch('/api/auth'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:method==='POST'?JSON.stringify(body||{}):undefined})
+async function api(method,path,body,token,signal){
+ const r=await fetch('/api/auth'+path,{method,signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:method==='POST'?JSON.stringify(body||{}):undefined})
   .catch(()=>{throw new Error('Không kết nối được máy chủ')});
  const data=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(data.error||('Lỗi '+r.status)),{status:r.status});return data}
 // shortcut: the token sits in localStorage, readable by any script on this origin; move to an httpOnly cookie before adding third-party scripts.
 const KEY='cuutieu-token';
+// Set while this tab plays, so a reload goes straight back in. Per tab: a new tab waits for a tap, or it would push the playing one out.
+const RESUME='cuutieu-resume';
+const playing=()=>{try{return JSON.parse(sessionStorage.getItem(RESUME))}catch{return null}};
+const remember=({id,name})=>sessionStorage.setItem(RESUME,JSON.stringify({id,name}));
+const forget=()=>sessionStorage.removeItem(RESUME);
+const showForm=()=>$('login').classList.remove('resuming');
 /** Throws the message and puts the cursor where the player has to type. */
 const need=(id,text)=>{$(id).focus();throw new Error(text)};
 const credentials=()=>{const email=$('email').value.trim(),password=$('password').value;
@@ -94,9 +107,9 @@ function showHero(next){
 function keep(character,token){saved=character&&{name:character.name,token};$('resume').hidden=!saved||mode!=='login'||!$('hero').hidden;if(saved)$('resume').textContent='Tiếp tục: '+saved.name}
 function finishLogin(character,token,email){
  // Only persist the new token once the character exists so backing out keeps any previous guest character.
- localStorage.setItem(KEY,token);
+ localStorage.setItem(KEY,token);remember(character);showForm();
  pending=undefined;keep();$('password').value='';
- window.__auth={name:character.name,gender:character.gender,weapon:character.weapon,token,email};
+ window.__auth={id:character.id,name:character.name,gender:character.gender,weapon:character.weapon,token,email};
  msg('');$('login').style.display='none';
  window.dispatchEvent(new Event('cuutieu-login'));
 }
@@ -190,22 +203,36 @@ $('entry').onsubmit=e=>{e.preventDefault();
   await enterAccount(token,c.email);
  });
 };
-$('resume').onclick=()=>{const {token}=saved;void runLocked(async()=>{msg('Đang vào tiên cảnh…',false);try{await enterAccount(token,'')}catch(e){if(e.status===401){localStorage.removeItem(KEY);keep()}throw e}})};
+$('resume').onclick=()=>{const {token}=saved;void runLocked(async()=>{msg('Đang vào tiên cảnh…',false);try{await enterAccount(token,'')}catch(e){if(e.status===401){localStorage.removeItem(KEY);forget();keep()}throw e}})};
 setMode('login');
 openResetLink();void openVerifyLink();
 window.addEventListener('hashchange',()=>{if(!window.__auth)openResetLink();void openVerifyLink()}); // the link pasted into this tab
 const stored=localStorage.getItem(KEY);
-if(stored)api('GET','/character',null,stored).then(({character})=>{if(!character||window.__auth)return;
- keep(character,stored);
- if(mode==='reset')return;
- if(sessionStorage.getItem('cuutieu-resume')){sessionStorage.removeItem('cuutieu-resume');$('resume').click()}
-}).catch(e=>{if(e.status===401)localStorage.removeItem(KEY);else msg(e.message)});
+// A reload of a playing tab enters without a tap, and shows no form on the way. Another character under the same token key is not this tab's.
+const resuming=stored&&mode!=='reset'?playing():null;
+const loaded=new Promise(done=>addEventListener('DOMContentLoaded',done,{once:true}));
+if(resuming){$('login').classList.add('resuming');msg('Đang vào tiên cảnh…',false)}
+// Time-limited: a reload hides the form while this runs, so a server that never answers must still give it back.
+if(stored)api('GET','/character',null,stored,AbortSignal.timeout?.(10000)).then(async({character,email})=>{
+ if(resuming)await loaded; // the game module listens for cuutieu-login
+ if(window.__auth)return;
+ if(character)keep(character,stored);
+ if(resuming&&character&&resuming.id===character.id&&mode!=='reset'){finishLogin(character,stored,email||null);return}
+ if(resuming){showForm();msg('')}
+}).catch(e=>{
+ showForm();
+ if(window.__auth)return;
+ // A sign-in made while this was running has stored its own token: only the one that was rejected goes.
+ if(e.status===401){if(localStorage.getItem(KEY)===stored){localStorage.removeItem(KEY);forget()}if(resuming)msg('');return}
+ // Not the token's fault (server restarting, no network): keep it and offer a retry without the password.
+ if(resuming)keep(resuming,stored);
+ msg(e.message)});
 window.addEventListener('cuutieu-join-error',e=>{setMode('login');keep(window.__auth,window.__auth?.token);window.__auth=undefined;$('login').style.display='flex';msg(e.detail)});
 // A password change hands this browser a new token; the old one is dead.
 window.addEventListener('cuutieu-token',e=>{if(!window.__auth)return;window.__auth.token=e.detail;localStorage.setItem(KEY,e.detail)});
 // The world has been left and saved: back to the login form without loading the page again.
 window.addEventListener('cuutieu-left',()=>{
- const email=window.__auth?.email||'';window.__auth=undefined;localStorage.removeItem(KEY);keep();
+ const email=window.__auth?.email||'';window.__auth=undefined;localStorage.removeItem(KEY);forget();keep();
  setMode('login');$('email').value=email;$('password').value='';$('name').value='';$('login').style.display='flex';$('login').scrollTop=0;
  if(!matchMedia('(pointer:coarse)').matches)$(email?'password':'email').focus()});
 // Phaser listens on window and swallows W/A/S/D and Space, which made those letters impossible to type.
@@ -221,14 +248,17 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
  b.classList.add('nhun');setTimeout(()=>b.classList.remove('nhun'),160)},true);
 </script>
 <div id="hud" hidden>
+<div id="sale-news" role="status" hidden></div>
+<div id="announce-live" class="an" role="status" aria-live="polite" aria-atomic="true"></div>
+<section class="announce" id="announce" aria-label="Thông báo từ quản trị viên" hidden><p id="announce-body"><b id="announce-kind"></b> <span id="announce-text"></span></p><button class="them-chu" id="announce-more" type="button" aria-controls="announce-body" aria-expanded="false" hidden>Xem thêm</button><button class="dong" id="announce-close" type="button" aria-label="Đóng thông báo">×</button></section>
 <section class="minh" id="minh" data-do="char" title="Nhân vật (C)"><div class="vong men"><svg id="hat" viewBox="0 0 144 144" aria-hidden="true"></svg><img id="chandung" alt=""></div>
 <div class="than men"><div class="ten" id="hudname"></div><p><span id="hudrealm"></span><span id="hudgoal"></span></p>
 <div class="do"><i id="hpfill" style="background:var(--son)"></i><span>Khí huyết</span><span id="hptext"></span></div>
 <div class="do"><i id="mpfill" style="background:var(--lam)"></i><span>Linh lực</span><span id="mptext"></span></div>
 <div class="lt" title="Linh Thạch"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 13.5 5.8 11.5 14H4.5L2.5 5.8Z" fill="var(--ngoc)" stroke="var(--kim)" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 1 10.6 6.2 8 14 5.4 6.2Z" fill="#7be0c3" opacity=".8"/><path d="M2.5 5.8 5.4 6.2 8 1Z" fill="#b8f5e2" opacity=".7"/></svg><span class="an">Linh Thạch: </span><span id="hudstones"></span></div></div><button class="thu" type="button" data-thu="minh" aria-controls="minh" aria-expanded="true" aria-label="Thông tin nhân vật"></button></section>
 <button class="treo men" id="treo" type="button" data-do="autoset" title="Mở cài đặt treo máy" hidden><b></b><em></em><span></span><span></span></button>
-<aside class="phai"><button class="ban-do" type="button" data-do="map" title="Mở bản đồ lớn (Z)"><canvas id="nho" role="img" aria-label="Bản đồ nhỏ"></canvas><i aria-hidden="true">Z</i></button>
-<div class="gio men"><b id="hudmap"></b><span id="hudtime"></span><em id="hudtroi"></em></div>
+<aside class="phai"><button class="toan men" id="toan" type="button" hidden><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10V4h6M18 4h6v6M24 18v6h-6M10 24H4v-6"/></svg><span class="an"></span></button><button class="ban-do" type="button" data-do="map" title="Mở bản đồ lớn (Z)"><canvas id="nho" role="img" aria-label="Bản đồ nhỏ"></canvas><i aria-hidden="true">Z</i></button>
+<div class="gio men"><b id="hudmap"></b><span id="hudtime"></span><em id="hudtroi"></em><em id="hudsk" hidden></em></div>
 <div class="o-viec"><button class="viec men" id="viec" type="button" data-do="quest" title="Mở Nhiệm vụ (L)"><b></b><span></span><em></em></button><button class="thu" type="button" data-thu="viec" aria-controls="viec" aria-expanded="true" aria-label="Bảng nhiệm vụ"><img src="assets/hud/ui4-10.webp" alt=""><span class="nhan">Nhiệm vụ</span></button></div></aside>
 <section class="boss" id="boss" aria-label="Boss gần nhất" hidden><div class="mau-boss"><i id="bossmau"></i><span id="bosshp"></span></div><p><b class="ten" id="bossten"></b><span id="bosscanh"></span></p></section>
 <section class="ban-lon men" id="ban-lon" hidden><header><h2 id="banten"></h2><button class="dong" type="button" data-do="map" aria-label="Đóng bản đồ">×</button></header><div><canvas id="lon" role="img" aria-label="Bản đồ lớn, chạm để tự đi"></canvas>
@@ -243,17 +273,16 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
 <div class="ru men" id="ru" role="alertdialog" aria-labelledby="ruloi" hidden><p id="ruloi"></p><button class="lam" id="runhan" type="button">Vào cùng</button><button class="phu" id="rutu" type="button">Từ chối</button></div>
 <div class="chon" id="chon" role="group" aria-label="Việc làm được ở đây" hidden></div>
 <nav class="chieu" id="chieu" aria-label="Chiêu thức"><button class="thu" type="button" data-thu="chieu" aria-controls="chieu" aria-expanded="true" aria-label="Nhóm nút chiêu thức"></button></nav>
-<nav class="muc men" aria-label="Danh mục"><button class="them" type="button" data-do="char"><img src="assets/hud/ui4-11.webp" alt="">Nhân vật</button><button type="button" data-do="bag"><img src="assets/hud/ui4-7.webp" alt="">Túi đồ</button><button type="button" data-do="cultivate"><img src="assets/hud/ui4-5.webp" alt="">Tu luyện</button><button type="button" data-do="quest" title="Nhiệm vụ (L)"><img src="assets/hud/ui4-10.webp" alt="">Nhiệm vụ</button><button type="button" id="sysopen" popovertarget="more"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="3" width="9.5" height="9.5" rx="2"/><rect x="15.5" y="3" width="9.5" height="9.5" rx="2"/><rect x="3" y="15.5" width="9.5" height="9.5" rx="2"/><rect x="15.5" y="15.5" width="9.5" height="9.5" rx="2"/></svg>Nhiều hơn</button><button class="toan" id="toan" type="button" hidden><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10V4h6M18 4h6v6M24 18v6h-6M10 24H4v-6"/></svg><span></span></button></nav>
-<nav id="more" class="men" popover aria-label="Nhiều hơn"></nav>
+<nav class="muc men" id="muc" aria-label="Danh mục"><button class="them" type="button" data-do="char"><img src="assets/hud/ui4-11.webp" alt="">Nhân vật</button><button type="button" data-do="bag"><img src="assets/hud/ui4-7.webp" alt="">Túi đồ</button><button type="button" data-do="quest" title="Nhiệm vụ (L)"><img src="assets/hud/ui4-10.webp" alt="">Nhiệm vụ</button><button id="treo-nut" type="button" data-do="farm" aria-pressed="false" title="Bật hoặc tắt treo máy (T)"><img src="/src/client/menu/treo-may.webp" alt="">Treo máy</button><button class="thu" type="button" data-thu="muc" aria-controls="muc" aria-expanded="true" aria-label="Cụm nút danh mục"></button></nav>
 <section class="thoai men" id="thoai" aria-live="polite" hidden><figure class="mat" id="thoaimat" hidden><span><img id="thoaianh" alt=""></span></figure>
 <div class="loi"><header><span class="ten" id="thoainame"></span><span class="canh" id="thoaicanh"></span><span id="thoairole"></span><button class="dong" type="button" data-do="endtalk" aria-label="Đóng hội thoại">×</button></header>
 <p id="thoailine"></p><p class="thuong" id="thoaithuong"></p><p class="buoc" id="thoaibuoc"></p><button class="tiep" id="thoaitiep" type="button" data-do="nexttalk"></button></div></section>
+<section class="nguoi men" id="nguoi" role="dialog" aria-labelledby="nguoiten" hidden><header><h2 class="ten" id="nguoiten"></h2><button class="dong" id="nguoidong" type="button" aria-label="Đóng">×</button></header><div id="nguoithan"></div></section>
 <section class="to men" id="to" hidden><header><h2 id="toname"></h2><button class="dong" type="button" data-do="closesheet" aria-label="Đóng">×</button></header><div id="tobody"></div></section>
-<button id="chattoggle" class="men" type="button" aria-controls="chat" aria-expanded="true" aria-label="Khung chat" title="Ẩn/mở khung chat"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 5h18a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H13l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><i id="chatdot" hidden></i></button>
-<div id="chat" class="men"><div class="chat-target">
-<select id="chat-channel" aria-label="Kênh chat"><option value="world">Thế giới</option><option value="guild">Bang hội</option><option value="friend">Bạn bè</option></select>
+<button id="chattoggle" type="button" aria-controls="chat" aria-expanded="true" aria-label="Khung chat" title="Ẩn/mở khung chat"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 5h18a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H13l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><i id="chatdot" hidden></i></button>
+<div id="chat"><div id="chat-tabs" role="tablist" aria-label="Kênh chat"><button type="button" role="tab" data-channel="world" aria-selected="true">Thế giới</button><button type="button" role="tab" data-channel="guild" aria-selected="false" tabindex="-1">Bang hội</button><button type="button" role="tab" data-channel="friend" aria-selected="false" tabindex="-1">Bạn bè</button></div>
 <div id="chat-recipient" hidden><span id="chat-name" aria-hidden="true"></span><select id="chat-friend" aria-label="Người nhận"></select></div>
-</div><div id="chatlog" tabindex="0" aria-label="Tin nhắn"></div><div id="chatrow"><input id="chatinput" placeholder="Nhắn cả thế giới" aria-label="Tin nhắn" maxlength="200"><button id="chatemo" type="button" popovertarget="emo" title="Biểu cảm" aria-label="Chèn biểu cảm">😊</button><button id="chatsend" class="lam" type="button">Gửi</button></div>
+<div id="chatlog" role="tabpanel" tabindex="0" aria-label="Tin nhắn"></div><div id="chatrow"><input id="chatinput" placeholder="Nhắn cả thế giới" aria-label="Tin nhắn" maxlength="200"><button id="chatemo" type="button" popovertarget="emo" title="Biểu cảm" aria-label="Chèn biểu cảm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.2 4.2 0 0 0 7 0M9 9.6v.2M15 9.6v.2"/></svg></button><button id="chatsend" type="button" title="Gửi" aria-label="Gửi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3.5-6.5z"/></svg></button></div>
 <div id="emo" class="men" popover role="group" aria-label="Chọn biểu cảm"></div></div>
 </div>
 <script>
@@ -262,7 +291,7 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
  const upright=matchMedia('(pointer:coarse) and (orientation:portrait) and (max-width:600px)');
  const cover=()=>{for(const id of ['hud','system'])document.getElementById(id).inert=upright.matches;
   if(!upright.matches)return;
-  for(const id of ['more','emo']){const p=document.getElementById(id);if(p.matches(':popover-open'))p.hidePopover()}};
+  {const p=document.getElementById('emo');if(p.matches(':popover-open'))p.hidePopover()}};
  upright.addEventListener('change',cover);addEventListener('DOMContentLoaded',cover);
  const input=document.getElementById('chatinput');
  const emo=document.getElementById('emo');
@@ -273,14 +302,9 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
  input.addEventListener('blur',()=>{back=setTimeout(()=>chat.classList.remove('go'),300)});
  for(const e of '😀 😂 🤣 😊 😍 😘 😎 🤔 😏 😅 😭 😢 😡 😱 😴 🥳 🙄 😇 🤝 👍 👎 👏 🙏 💪 👋 ❤️ 💔 🔥 ⚡ ✨ ⚔️ 🗡️ 🛡️ 🏹 🐉 👻 💀 💎 💰 🎁 🌸 🌙 🍵 🍶 🎉 💯'.split(' ')){
   const b=document.createElement('button');b.type='button';b.textContent=e;emo.append(b)}
- // Open towards the free side of the chat: above on desktop, below in small windows, beside it on a phone held sideways.
+ // The keyboard would cover the picker. hud.ts then places it above its button.
  emo.addEventListener('beforetoggle',e=>{if(e.newState!=='open')return;
-  if(matchMedia('(pointer:coarse)').matches){input.blur();clearTimeout(back);chat.classList.remove('go')} // the keyboard would cover the picker
-  const r=document.getElementById('chat').getBoundingClientRect(),up=r.top>innerHeight/2;
-  emo.style.left=Math.max(8,Math.min(r.left,innerWidth-parseFloat(getComputedStyle(emo).width)-8))+'px';
-  const tall=Math.min(230,innerHeight/2),beside=!up&&r.bottom+6+tall>innerHeight-8; // as max-height of #emo in hud.css
-  if(beside)emo.style.left=Math.min(r.right+6,innerWidth-parseFloat(getComputedStyle(emo).width)-8)+'px';
-  emo.style.top=up?'auto':(beside?Math.max(8,Math.min(r.top,innerHeight-tall-8)):r.bottom+6)+'px';emo.style.bottom=up?innerHeight-r.top+6+'px':'auto'});
+  if(matchMedia('(pointer:coarse)').matches){input.blur();clearTimeout(back);chat.classList.remove('go')}});
  emo.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   const from=input.selectionStart,to=input.selectionEnd,t=b.textContent;
   // setRangeText ignores maxlength.
@@ -290,12 +314,14 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
   if(!matchMedia('(pointer:coarse)').matches)input.focus()});
 })();
 </script>
-<section id="system" class="men" aria-labelledby="sysname" hidden><header><h2 id="sysname"></h2><button id="sysclose" class="dong" type="button" aria-label="Đóng">×</button></header><div id="sysrows"></div><p id="sysstatus" role="status" aria-live="polite"></p></section>
+<section id="system" class="men" aria-labelledby="sysname" hidden><header><h2 id="sysname"></h2><button id="sysclose" class="dong" type="button" aria-label="Đóng">×</button></header><nav id="hoso-the" class="hoso-the" hidden aria-label="Danh mục"></nav><div id="sysrows"></div><p id="sysstatus" role="status" aria-live="polite"></p></section>
 <div id="rotate" role="alert"><svg viewBox="0 0 96 96" aria-hidden="true"><rect x="12" y="20" width="32" height="56" rx="5"/><path d="M52 68h28a5 5 0 0 0 5-5V41a5 5 0 0 0-5-5H52M56 12c12 0 20 6 22 16m0 0 6-8m-6 8-9-5"/></svg><b>Xoay ngang để chơi</b><p>Nhân vật vẫn ở trong thế giới, xoay máy là chơi tiếp.</p></div>
 <div id="lost" role="alertdialog" aria-labelledby="losttext" hidden><div class="card men"><p id="losttext"></p><button class="btn" id="reconnect" type="button">Kết nối lại</button></div></div>
 <script>
-window.addEventListener('cuutieu-lost',e=>{for(const id of ['more','emo']){const p=document.getElementById(id);if(p.matches(':popover-open'))p.hidePopover()}document.getElementById('giai').hidden=true;document.getElementById('losttext').textContent=e.detail;document.getElementById('lost').hidden=false});
-document.getElementById('reconnect').onclick=()=>{sessionStorage.setItem('cuutieu-resume','1');location.reload()};
+window.addEventListener('cuutieu-lost',e=>{const p=document.getElementById('emo');if(p.matches(':popover-open'))p.hidePopover();document.getElementById('giai').hidden=true;document.getElementById('losttext').textContent=e.detail;document.getElementById('lost').hidden=false});
+// Pushed out on purpose (signed in elsewhere, banned): a reload must not take the character back. The button still does.
+window.addEventListener('cuutieu-kicked',forget);
+document.getElementById('reconnect').onclick=()=>{if(window.__auth)remember(window.__auth);location.reload()};
 </script>
 <dialog id="logout" class="men" aria-labelledby="logoutname" aria-describedby="logouttext"><h2 id="logoutname">Đăng xuất?</h2><p id="logouttext"></p>
 <div class="row"><button class="btn2" id="logoutno" type="button">Ở lại</button><button class="btn" id="logoutyes" type="button">Đăng xuất</button></div></dialog>

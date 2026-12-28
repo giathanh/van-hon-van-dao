@@ -1,0 +1,114 @@
+.directory-heading,.directory-tools,.player-list footer,.identity,.badges,.player-detail header,.player-detail form,.player-detail label {
+  display:flex; align-items:center; gap:10px;
+}
+.directory-heading { justify-content:space-between; margin-bottom:20px; flex-wrap:wrap }
+.directory-heading h2,.directory-tools input,.player-detail h2 { margin:0 }
+.directory-tools input { width:265px }
+.directory-tools select {
+  font:inherit; font-size:14px; color:var(--ink); padding:0 12px; border:1px solid #ccd7d1; background:white; border-radius:8px;
+}
+.directory-tools>* { height:44px }
+.directory .empty button { margin-top:16px }
+.directory .empty button svg { width:18px; height:18px; margin:0; padding:0; background:none }
+.player-list { background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow:0 3px 10px #21362d06 }
+.table-scroll { overflow:auto; scroll-padding-top:50px; max-height:max(320px,calc(100dvh - 350px)) }
+.directory table { width:100%; border-collapse:separate; border-spacing:0; font-size:14px; text-align:left }
+.directory th,.directory td { padding:10px 14px; border-bottom:1px solid #e7ece6; vertical-align:middle }
+.directory th { position:sticky; z-index:2; top:0; background:#e9f1eb; padding-block:13px; color:#385a50; white-space:nowrap; font-size:13px }
+.directory th:first-child,.directory td:first-child { padding-left:22px }
+.directory tr:last-child td { border-bottom:0 }
+.directory tbody tr { cursor:pointer; background:white }
+.directory tbody tr:is(:hover,:focus-within) { background:#f3f9f5 }
+.directory td:first-child { background:inherit; width:24%; min-width:165px }
+.directory td button { text-align:left; padding:0; border:0; background:none; font-size:inherit; min-height:36px }
+.directory small { display:block; color:var(--muted); font-size:12px; font-weight:400 }
+.identity .avatar { flex:none; width:36px; height:36px; font-size:15px }
+.directory tr:nth-child(3n+2) .avatar { color:#7e5424; background:#f7ecd7 }
+.directory tr:nth-child(3n) .avatar { color:#345b82; background:#e3edf7 }
+.directory :is(td,th):nth-child(3) { text-align:right; font-variant-numeric:tabular-nums }
+.directory td:nth-child(4),.player-list footer { font-variant-numeric:tabular-nums; color:var(--muted) }
+.directory td:nth-child(4),.directory td:nth-child(5) { white-space:nowrap; font-size:13px }
+.directory td:last-child { position:relative; padding-right:38px; width:20% }
+.directory td:last-child>svg { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:#729186 }
+.online,.offline { display:inline-flex; align-items:center; gap:7px; color:var(--muted) }
+.online::before,.offline::before { content:""; width:7px; height:7px; border-radius:50%; background:#9faca6 }
+.online { color:var(--jade); font-weight:600 }
+.online::before { background:#1a9567; box-shadow:0 0 0 3px #daf2e8 }
+.badges { gap:5px; flex-wrap:wrap }
+.badges span { border-radius:5px; padding:3px 8px; font-size:12px; font-weight:600; white-space:nowrap; color:#52665e; background:#eef2ef }
+.badges .admin { color:#11614b; background:#dbf1e7 }
+.badges .guest { color:#335980; background:#e8f0fa }
+.badges .banned { color:var(--red); background:#fce9e7 }
+.badges .muted { color:#895310; background:#fcf0d9 }
+.badges .deleting { color:#6b478c; background:#f2eaf8 }
+.player-list footer { border-top:1px solid var(--line); padding:12px 20px; font-size:13px }
+.player-list footer span { margin-right:auto }
+.player-list footer button { width:38px; min-height:36px; padding:6px }
+.player-list footer button:disabled { cursor:default; opacity:.45 }
+.player-list footer strong { color:var(--ink); font-weight:600 }
+
+body:has(.player-detail[open]) { overflow:hidden }
+.player-detail { width:min(510px,100vw); height:100dvh; max-height:none; max-width:none; margin:0 0 0 auto; padding:0; border:none; color:var(--ink); background:var(--paper) }
+.player-detail::backdrop { background:#092b2866 }
+.player-detail header { position:sticky; top:0; justify-content:space-between; padding:16px 24px; background:white; border-bottom:1px solid var(--line) }
+.player-detail h2 { font-size:26px }
+.player-detail header button { width:40px; padding:0 }
+.player-body { padding:24px; overflow-wrap:anywhere }
+.player-detail .identity { font-size:20px; font-weight:650; margin-bottom:12px }
+.player-detail dl { display:grid; grid-template-columns:auto 1fr; gap:12px 16px; font-size:14px; margin-block:24px }
+.player-detail dt,.player-detail p { color:var(--muted) }
+.player-detail dd { margin:0; font-weight:550 }
+.player-detail input { width:84px; margin:0; padding:8px; min-height:40px }
+.player-detail form,.player-detail label { flex-wrap:wrap }
+.player-detail h3 { margin:20px 0 12px; border-top:1px solid var(--line); padding-top:18px }
+.player-detail p { font-size:14px }
+.penalty { display:flex; gap:4px 12px; flex-wrap:wrap; padding:10px 0; border-bottom:1px solid var(--line) }
+.penalty strong { color:var(--ink) }
+.penalty span { width:100%; white-space:pre-wrap }
+
+@media(max-width:900px) {
+  .directory :is(td,th) { padding:9px 8px }
+  .directory :is(th,td):first-child { padding-left:12px }
+  .directory td:last-child { width:auto; padding-right:22px }
+  .directory td:last-child>svg { right:4px; width:15px }
+  .directory-heading { gap:14px }
+  .directory-tools input { width:220px }
+}
+@media(max-width:740px) {
+  .directory table,.directory th,.directory td:nth-child(4),.directory td:nth-child(5) { font-size:12px }
+  .directory td:first-child { width:auto; min-width:115px }
+  .directory .avatar { display:none }
+  .directory :is(th,td) { padding-inline:7px }
+  .directory td button { min-height:30px }
+  .directory-heading { margin-bottom:14px }
+  .directory-tools { gap:7px }
+  .directory-tools select { padding-inline:6px }
+  .directory-tools input { width:205px }
+  .player-list footer { padding:8px 12px; gap:6px }
+  .player-list footer button { min-height:40px }
+  .badges span { padding-inline:6px }
+}
+@media(max-width:620px) {
+  .directory-tools { display:grid; width:100%; grid-template-columns:1fr auto }
+  .directory-tools input { width:100%; min-width:0 }
+  .directory-tools select { grid-column:1/-1 }
+  .directory table { min-width:640px }
+  .directory :is(th,td):first-child { position:sticky; left:0; width:125px; box-shadow:1px 0 var(--line) }
+  .directory th:first-child { z-index:3 }
+  .directory td:first-child { z-index:1 }
+  .table-scroll { max-height:max(300px,calc(100dvh - 180px)) }
+  .player-list footer { flex-wrap:wrap; font-size:12px }
+  .player-detail header,.player-body { padding:14px }
+  .player-detail dl { grid-template-columns:35% 1fr; gap:10px }
+  .bar nav { gap:8px }
+  .bar nav [data-tab] svg { display:none }
+}
+@media(max-width:440px) {
+  .bar nav { flex-wrap:wrap; justify-content:space-between; gap:0 4px }
+  .bar nav [data-tab] { font-size:12px; min-height:44px }
+  #refresh { margin-left:0 }
+}
+@media(max-width:359px) {
+  .bar nav { display:grid; grid-template-columns:repeat(3,1fr) }
+  .bar nav [data-tab],#refresh { min-height:40px; height:40px; width:auto }
+}
