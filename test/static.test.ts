@@ -1,5 +1,6 @@
 // How the server sends the built client: compressed, cached for good when the name carries a hash, and never stale.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import test from 'node:test';
 import { boot } from './helpers.ts';
@@ -7,12 +8,47 @@ import { boot } from './helpers.ts';
 const skip = !fs.existsSync('dist/build') && 'needs the client: pnpm run build';
 
 test('static files of the client', { skip }, async (t) => {
+  process.env.TRUST_PROXY = '1';
   const { port, close } = await boot(); t.after(close);
   const load = (route: string, encoding = 'gzip') => fetch(`http://127.0.0.1:${port}${route}`, { headers: { 'accept-encoding': encoding } });
   const page = await load('/'), html = await page.text();
   const adminPage = await load('/admin'), admin = await adminPage.text();
   const assets = (markup: string) => [...markup.matchAll(/(?:src|href)="(\/build\/[^"]+\.(?:js|css))"/g)].map(m => m[1]);
   const gameFiles = assets(html), adminFiles = assets(admin);
+
+  await t.test('HTML and API responses carry security headers over HTTP', async () => {
+    for (const [route, status] of [['/', 200], ['/admin', 200], ['/donate', 200], ['/api/donate', 200], ['/api/missing', 404]] as const) {
+      const response = await fetch(`http://127.0.0.1:${port}${route}`, { headers: { Origin: 'https://example.test' } });
+      assert.equal(response.status, status, route);
+      assert.equal(response.headers.get('x-frame-options'), 'DENY', route);
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff', route);
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer', route);
+      assert.equal(response.headers.get('access-control-allow-origin'), null, route);
+      assert.equal(response.headers.get('strict-transport-security'), null, route);
+      assert.match(response.headers.get('content-security-policy') ?? '', /(?:^|;)frame-ancestors 'none'(?:;|$)/, route);
+      await response.arrayBuffer();
+    }
+  });
+
+  await t.test('HSTS is sent when the trusted reverse proxy reports HTTPS', async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/donate`, { headers: { 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'play.example.test' } });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('strict-transport-security') ?? '', /^max-age=[1-9]\d*$/);
+    assert.ok(response.headers.get('content-security-policy')?.split(';').includes("connect-src 'self' wss://play.example.test"));
+    await response.arrayBuffer();
+  });
+
+  await t.test('CSP authorizes the built game scripts and Phaser images without upgrading HTTP', () => {
+    const directives = page.headers.get('content-security-policy')?.split(';') ?? [];
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes));
+    assert.ok(scripts.length > 0);
+    const hashes = scripts.map(([, , script]) => `'sha256-${createHash('sha256').update(script.replace(/\r\n?/g, '\n')).digest('base64')}'`);
+    assert.ok(directives.includes(["script-src 'self'", ...hashes].join(' ')));
+    assert.ok(directives.includes("img-src 'self' blob: data:"));
+    assert.ok(directives.includes(`connect-src 'self' ws://127.0.0.1:${port}`));
+    assert.ok(!directives.includes('upgrade-insecure-requests'));
+  });
 
   await t.test('the admin entry works without loading the game and vice versa', async () => {
     assert.equal(adminPage.status, 200);

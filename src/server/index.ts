@@ -1,4 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
+import helmet from 'helmet';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,10 +26,37 @@ import { donateRouter } from './donate.js';
 import { loadAnnouncement } from './announcement.js';
 import { flushMetrics, metricsHandler, startMetrics, timeApi } from './metrics.js';
 
+const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+const indexFile = path.join(distDir, 'index.html');
+// Vite leaves the game's classic inline scripts in the built HTML. Hash the bytes the browser parses.
+const html = existsSync(indexFile) ? readFileSync(indexFile, 'utf8').replace(/\r\n?/g, '\n') : '';
+const inlineScriptHashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
+  .map(([, script]) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`);
+
 const app = express();
 app.disable('x-powered-by');
 // Number of reverse proxies in front (Render/Caddy: 1). Wrong values make every player share one login limit.
 app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
+app.use(helmet({
+  contentSecurityPolicy: { directives: {
+    // Some browsers need the WebSocket origin explicitly. Only interpolate a host and optional port.
+    connectSrc: ["'self'", (req) => {
+      const { host, secure } = req as express.Request;
+      return /^(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?$/i.test(host)
+        ? `${secure ? 'wss' : 'ws'}://${host}` : "'self'";
+    }],
+    fontSrc: ["'self'"],
+    frameAncestors: ["'none'"],
+    imgSrc: ["'self'", 'blob:', 'data:'],
+    scriptSrc: ["'self'", ...inlineScriptHashes],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    upgradeInsecureRequests: null,
+  } },
+  strictTransportSecurity: false,
+  xFrameOptions: { action: 'deny' },
+}));
+const hsts = helmet.strictTransportSecurity({ includeSubDomains: false });
+app.use((req, res, next) => req.secure ? hsts(req, res, next) : next());
 app.use('/api', timeApi);
 app.use('/api', limitApi);
 app.use(express.json({ limit: '16kb' }));
@@ -47,7 +77,6 @@ app.get('/health', async (_req, res) => {
   catch (e) { console.error('[health]', e); res.status(503).json({ ok: false, db: false }); }
 });
 app.get('/metrics', metricsHandler);
-const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 // Names in /build carry a content hash, so browsers may keep them for good; index.html is still checked on every visit.
 app.use('/build', (req, res, next) => {
   if (/\.(js|css|json)$/.test(req.path)) {
@@ -64,7 +93,7 @@ app.use('/build', (req, res, next) => {
 app.get('/admin', (_req, res) => res.sendFile(path.join(distDir, 'admin.html')));
 app.get('/donate', (_req, res) => res.sendFile(path.join(distDir, 'donate.html')));
 app.use(express.static(distDir));
-app.get(/^(?!\/api|\/health|\/metrics).*/, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
+app.get(/^(?!\/api|\/health|\/metrics).*/, (_req, res) => res.sendFile(indexFile));
 // Express 5 forwards rejected async handlers here, so the routers need no try/catch.
 const onError: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) { next(err); return; }
