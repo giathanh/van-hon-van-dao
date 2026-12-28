@@ -4,6 +4,22 @@
 /** Motion is allowed unless the player asked for less of it. */
 export const motionAllowed = (calm: boolean) => !calm;
 
+// The tree sheets also contain flowers, lotus leaves, mushrooms, bonsai on solid bases and crystals.
+const STATIC_PLANTS = new Set(['tree2-11', 'tree2-12', 'tree2-13', 'tree2-14', 'tree3-10', 'tree3-11', 'tree3-12', 'tree3-15', 'tree4-7', 'tree4-8', 'tree4-15']);
+
+export function treeSway(key: string, x: number, y: number) {
+  if (key !== 'bamboo' && (!key.startsWith('tree') || STATIC_PLANTS.has(key))) return;
+  // Offset a full sine cycle by position so even evenly spaced rows move out of phase.
+  const phase = x * 0.017 + y * 0.023;
+  // Phaser writes "from" before the first eased frame, including after a paused start.
+  const start = Math.sin(phase);
+  return {
+    angle: { from: 1.2 * start, to: 1.2 * (start + 1) },
+    duration: 4800 + (x * 31 + y * 17) % 1800, repeat: -1,
+    ease: (t: number) => Math.sin(phase + t * 2 * Math.PI) - start,
+  };
+}
+
 type Pausable = { pause(): unknown; resume(): unknown; isDestroyed?(): boolean };
 type Query = { matches: boolean; addEventListener(type: 'change', fn: () => void): void; removeEventListener(type: 'change', fn: () => void): void };
 type Tweens<C, T> = { add(config: C): T };

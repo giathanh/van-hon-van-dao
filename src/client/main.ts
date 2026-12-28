@@ -44,7 +44,7 @@ import { daoAnhName } from '../server/dao-anh';
 import { linesFor, sceneOf, type Line } from './story-lines';
 import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
-import { Ambient } from './motion';
+import { Ambient, treeSway } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
 import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
@@ -605,13 +605,24 @@ class WorldScene extends Phaser.Scene {
     this.lighting.enter(map, this.clock.now(), map === 'village' ? village.pond as Pond : undefined);
     this.tickClock(); // the new map shows its own weather at once
   }
+  addCover(art: string, x: number, footY: number, scale: number, flip = false) {
+    const key = art.replace(/^village\//, '');
+    const img = this.lazyImg(x, footY, art).setOrigin(0.5, 1).setScale(scale).setFlipX(flip)
+      .setDepth(depthAt(footY - FOOT)).setData('cover', true).setData('flat', FLAT.has(key));
+    this.worldObjects.push(img);
+    const sway = treeSway(key, x, footY);
+    if (sway) {
+      img.setAngle(sway.angle.from);
+      this.ambient.add({ targets: img, ...sway });
+    }
+  }
   // Hand-placed scene: layout in village.json, art built by design/dung-son-thon.py from the same file.
   // A fifth value of true mirrors the sprite.
   renderVillage() {
     const { width, height } = mapSize('village');
     this.worldObjects.push(...VILLAGE_GROUND.map((key, i) => this.lazyImg(i * width / VILLAGE_GROUND.length, 0, key).setOrigin(0).setDepth(-3)), ...addAccents(this, 'village'));
     for (const [key, x, footY, scale, flip = false] of village.scenery as [string, number, number, number, boolean?][])
-      this.worldObjects.push(this.lazyImg(x, footY, `village/${key}`).setOrigin(0.5, 1).setScale(scale).setFlipX(flip).setDepth(depthAt(footY - FOOT)).setData('cover', true).setData('flat', FLAT.has(key)));
+      this.addCover(`village/${key}`, x, footY, scale, flip);
     const season = seasonAt(this.clock.now()), snow = season === 'Đông';
     const trees = village.scenery.filter(([key]) => key === 'tree3-3');
     for (let i = 0; i < (snow ? 90 : trees.length); i++) {
@@ -664,7 +675,7 @@ class WorldScene extends Phaser.Scene {
         const img = this.lazyImg(x, y - 123 * scale, key).setScale(scale).setDepth(depthAt(y - FOOT)).setData('shadow', true); // figures are 246 px high
         this.worldObjects.push(img); this.idlers.push({ img, art: key, from: x * 7 % 1000 });
       } else if (key === 'flowers' || key === 'herbs') this.worldObjects.push(this.lazyImg(x, y, key).setDepth(-1.6).setScale(scale));
-      else this.worldObjects.push(this.lazyImg(x, y, key).setOrigin(0.5, 1).setScale(scale).setDepth(depthAt(y - FOOT)).setData('cover', true));
+      else this.addCover(key, x, y, scale);
     }
 
     let seed = map.length * 7919 + 13;
