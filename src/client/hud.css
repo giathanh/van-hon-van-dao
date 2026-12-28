@@ -348,6 +348,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 /* Until the village has loaded, this plain colour covers what is still missing. */
 #login::before{content:"";position:fixed;inset:0;z-index:-1;transition:opacity 1.2s ease-out;background:radial-gradient(ellipse at 50% 24%,#d9a93f1f 0%,#d9a93f00 42%),radial-gradient(ellipse at 50% 30%,#2e6b5a 0%,#1d4a44 55%,#0b1f1c 100%)}
 body.login-ready #login::before{opacity:0}
+#login.resuming :is(#auth,#hero){display:none} /* a reload of a playing tab: straight back in, no form */
 @media(prefers-reduced-motion:reduce){#login::before{transition:none}}
 #lost{z-index:20;background:#0b1f1cb0}
 .card{width:min(440px,94vw);margin:auto;padding:22px 28px 24px}

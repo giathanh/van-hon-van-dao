@@ -69,6 +69,12 @@ async function api(method,path,body,token){
  const data=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(data.error||('Lỗi '+r.status)),{status:r.status});return data}
 // shortcut: the token sits in localStorage, readable by any script on this origin; move to an httpOnly cookie before adding third-party scripts.
 const KEY='cuutieu-token';
+// Set while this tab plays, so a reload goes straight back in. Per tab: a new tab waits for a tap, or it would push the playing one out.
+const RESUME='cuutieu-resume';
+const playing=()=>{try{return JSON.parse(sessionStorage.getItem(RESUME))}catch{return null}};
+const remember=({id,name})=>sessionStorage.setItem(RESUME,JSON.stringify({id,name}));
+const forget=()=>sessionStorage.removeItem(RESUME);
+const showForm=()=>$('login').classList.remove('resuming');
 /** Throws the message and puts the cursor where the player has to type. */
 const need=(id,text)=>{$(id).focus();throw new Error(text)};
 const credentials=()=>{const email=$('email').value.trim(),password=$('password').value;
@@ -100,7 +106,7 @@ function showHero(next){
 function keep(character,token){saved=character&&{name:character.name,token};$('resume').hidden=!saved||mode!=='login'||!$('hero').hidden;if(saved)$('resume').textContent='Tiếp tục: '+saved.name}
 function finishLogin(character,token,email){
  // Only persist the new token once the character exists so backing out keeps any previous guest character.
- localStorage.setItem(KEY,token);
+ localStorage.setItem(KEY,token);remember(character);showForm();
  pending=undefined;keep();$('password').value='';
  window.__auth={id:character.id,name:character.name,gender:character.gender,weapon:character.weapon,token,email};
  msg('');$('login').style.display='none';
@@ -196,22 +202,33 @@ $('entry').onsubmit=e=>{e.preventDefault();
   await enterAccount(token,c.email);
  });
 };
-$('resume').onclick=()=>{const {token}=saved;void runLocked(async()=>{msg('Đang vào tiên cảnh…',false);try{await enterAccount(token,'')}catch(e){if(e.status===401){localStorage.removeItem(KEY);keep()}throw e}})};
+$('resume').onclick=()=>{const {token}=saved;void runLocked(async()=>{msg('Đang vào tiên cảnh…',false);try{await enterAccount(token,'')}catch(e){if(e.status===401){localStorage.removeItem(KEY);forget();keep()}throw e}})};
 setMode('login');
 openResetLink();void openVerifyLink();
 window.addEventListener('hashchange',()=>{if(!window.__auth)openResetLink();void openVerifyLink()}); // the link pasted into this tab
 const stored=localStorage.getItem(KEY);
-if(stored)api('GET','/character',null,stored).then(({character})=>{if(!character||window.__auth)return;
- keep(character,stored);
- if(mode==='reset')return;
- if(sessionStorage.getItem('cuutieu-resume')){sessionStorage.removeItem('cuutieu-resume');$('resume').click()}
-}).catch(e=>{if(e.status===401)localStorage.removeItem(KEY);else msg(e.message)});
+// A reload of a playing tab enters without a tap, and shows no form on the way. Another character under the same token key is not this tab's.
+const resuming=stored&&mode!=='reset'?playing():null;
+const loaded=new Promise(done=>addEventListener('DOMContentLoaded',done,{once:true}));
+if(resuming){$('login').classList.add('resuming');msg('Đang vào tiên cảnh…',false)}
+if(stored)api('GET','/character',null,stored).then(async({character,email})=>{
+ if(resuming)await loaded; // the game module listens for cuutieu-login
+ if(window.__auth)return;
+ if(character)keep(character,stored);
+ if(resuming&&character&&resuming.id===character.id&&mode!=='reset'){finishLogin(character,stored,email||null);return}
+ if(resuming){showForm();msg('')}
+}).catch(e=>{
+ showForm();
+ if(e.status===401){localStorage.removeItem(KEY);forget();if(resuming)msg('');return}
+ // Not the token's fault (server restarting, no network): keep it and offer a retry without the password.
+ if(resuming)keep(resuming,stored);
+ msg(e.message)});
 window.addEventListener('cuutieu-join-error',e=>{setMode('login');keep(window.__auth,window.__auth?.token);window.__auth=undefined;$('login').style.display='flex';msg(e.detail)});
 // A password change hands this browser a new token; the old one is dead.
 window.addEventListener('cuutieu-token',e=>{if(!window.__auth)return;window.__auth.token=e.detail;localStorage.setItem(KEY,e.detail)});
 // The world has been left and saved: back to the login form without loading the page again.
 window.addEventListener('cuutieu-left',()=>{
- const email=window.__auth?.email||'';window.__auth=undefined;localStorage.removeItem(KEY);keep();
+ const email=window.__auth?.email||'';window.__auth=undefined;localStorage.removeItem(KEY);forget();keep();
  setMode('login');$('email').value=email;$('password').value='';$('name').value='';$('login').style.display='flex';$('login').scrollTop=0;
  if(!matchMedia('(pointer:coarse)').matches)$(email?'password':'email').focus()});
 // Phaser listens on window and swallows W/A/S/D and Space, which made those letters impossible to type.
@@ -304,7 +321,9 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
 <div id="lost" role="alertdialog" aria-labelledby="losttext" hidden><div class="card men"><p id="losttext"></p><button class="btn" id="reconnect" type="button">Kết nối lại</button></div></div>
 <script>
 window.addEventListener('cuutieu-lost',e=>{const p=document.getElementById('emo');if(p.matches(':popover-open'))p.hidePopover();document.getElementById('giai').hidden=true;document.getElementById('losttext').textContent=e.detail;document.getElementById('lost').hidden=false});
-document.getElementById('reconnect').onclick=()=>{sessionStorage.setItem('cuutieu-resume','1');location.reload()};
+// Pushed out on purpose (signed in elsewhere, banned): a reload must not take the character back. The button still does.
+window.addEventListener('cuutieu-kicked',forget);
+document.getElementById('reconnect').onclick=()=>{if(window.__auth)remember(window.__auth);location.reload()};
 </script>
 <dialog id="logout" class="men" aria-labelledby="logoutname" aria-describedby="logouttext"><h2 id="logoutname">Đăng xuất?</h2><p id="logouttext"></p>
 <div class="row"><button class="btn2" id="logoutno" type="button">Ở lại</button><button class="btn" id="logoutyes" type="button">Đăng xuất</button></div></dialog>
