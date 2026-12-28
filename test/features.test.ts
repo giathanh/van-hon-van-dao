@@ -287,6 +287,7 @@ test('features', async (t) => {
     assert.equal(self().honor, 20, 'defeating a guest must not award honor');
     assert.equal(self().spiritStones, 30, 'defeating a guest must not award stones');
     assert.match(guest.self().name, /^Khách /);
+    assert.equal(guest.self().guest, true);
     await room.leave(); await other.room.leave(); await guest.room.leave();
   });
 });

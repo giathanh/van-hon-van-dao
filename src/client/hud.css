@@ -188,6 +188,16 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .ru p{flex:0 0 100%}
 .ru button{min-height:38px;padding:5px 16px 6px;border-radius:3px;font-weight:700}
 
+/* the menu of another player, beside them and above the skills (placeMenu() in player-menu.ts) */
+.nguoi{position:fixed;z-index:4;width:268px;max-width:calc(100vw - 16px);overflow-y:auto;padding:6px 12px 12px;font-size:var(--co-14)}
+.nguoi header{display:flex;align-items:center;gap:8px}.nguoi h2{flex:1;min-width:0;padding-bottom:3px;font-size:var(--co-18)}.nguoi .dong{margin-right:-8px}
+.nguoi .muc-nguoi{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nguoi .muc-nguoi>button{min-height:38px;padding:4px 8px 5px;border-radius:3px;font-weight:700}
+.nguoi .muc-nguoi>button:only-child,.nguoi .mot-cot>button{grid-column:1/-1}
+.nguoi .mot-cot>button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}.nguoi .mot-cot small{font-size:var(--co-12);font-weight:500;white-space:nowrap}
+.nguoi .phu:disabled{background:var(--men-toi);color:var(--muc);box-shadow:none;outline:1px dashed var(--muc);outline-offset:-1px;font-weight:500;cursor:not-allowed}
+.nguoi p{padding-top:8px}
+.nguoi dl{margin:0 0 8px}.nguoi dl>div{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border-top:1px solid var(--ke)}.nguoi dd{margin:0;font-weight:700;text-align:right}
+
 /* menu */
 .muc{position:fixed;right:24px;bottom:22px;display:flex;gap:4px;padding:7px 8px 5px}
 .muc button{width:60px;font-size:var(--co-16);padding:2px 0;border-radius:3px;white-space:nowrap}
@@ -605,6 +615,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .mat{padding:5px}.mat img{width:80px;height:95px;image-rendering:auto}.tiep{position:sticky;bottom:0;min-height:36px}
   .thoai p{margin-top:3px;font-size:var(--co-16)}.thoai .buoc{padding-top:5px;font-size:var(--co-16)}
   .to{left:8px;top:8px;max-height:calc(100dvh - 16px)}
+  .nguoi{width:236px;padding:2px 10px 9px;font-size:var(--co-12)}.nguoi h2{font-size:var(--co-16)}.nguoi .muc-nguoi{gap:4px}.nguoi .dong{height:36px;min-height:0}
   #more{inset:auto 154px 8px auto;width:332px;max-height:calc(100dvh - 16px)}
 }
 /* too narrow for the chat between its button and the skills: it stands on the button */

@@ -7,6 +7,7 @@ import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
 import { KEY_ACTIONS, byDevice } from './keys';
 import { HeldKeys } from './held-keys';
+import { PlayerPress, figuresAt, menuFor, type Figure, type MenuAction } from './player-menu';
 import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from './walk-target';
 import { spreadTags, type Memory, type Tag } from './labels';
 import { monsterScale, monsterTexKey } from './monster-tex';
@@ -90,7 +91,7 @@ class WorldScene extends Phaser.Scene {
   room?: Room;
   sprites = new Map<string, Phaser.GameObjects.Container>();
   worldObjects: Phaser.GameObjects.GameObject[] = [];
-  heldKeys = new HeldKeys(); walk = new WalkTarget(); finger = new SteeringFinger(); walkMark?: Phaser.GameObjects.Ellipse;
+  heldKeys = new HeldKeys(); walk = new WalkTarget(); finger = new SteeringFinger(); press = new PlayerPress(); walkMark?: Phaser.GameObjects.Ellipse;
   hud!: ReturnType<typeof mountHud>;
   musicOn = false; autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this); audioCtx?: AudioContext; musicTimer?: number;
   // lazy-load: resolved key -> texture key giữ art vẽ tay (key hoặc key+'~hd' khi key đã có bản procedural)
@@ -110,6 +111,8 @@ class WorldScene extends Phaser.Scene {
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
   farm = new FarmView(this); farmBusy = false; loginBg = false; loginAt = { ms: 0, now: 0 }; // loginAt: the moment the login backdrop shows, held with reduced motion
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
+  /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
+  person?: { ids: string[]; id: string; info: boolean; at: Point };
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
   preload() {
     // Only the shared atlas (players, gates). Everything else loads on demand through ensureTexture()/lazyImg(), mostly as the atlas of the current map.
@@ -286,11 +289,21 @@ class WorldScene extends Phaser.Scene {
     canvas.addEventListener('pointerdown', e => {
       if (!isWalkClick(e)) return;
       if (e.pointerType !== 'mouse') (document.activeElement as HTMLElement | null)?.blur(); // puts the keyboard of the chat away
-      this.finger.down(e, performance.now()); this.walkTo({ x: e.clientX, y: e.clientY });
+      const at = { x: e.clientX, y: e.clientY }, now = performance.now(), hit = this.playersUnder(at, e.pointerType !== 'mouse');
+      this.closePerson();
+      this.finger.down(e, now); this.press.down(e, hit, now);
+      if (!hit.length) this.walkTo(at);
     });
-    canvas.addEventListener('pointermove', e => this.finger.move(e));
-    for (const end of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(end, e => this.finger.up(e));
+    canvas.addEventListener('pointermove', e => { this.finger.move(e); this.press.move(e); });
+    canvas.addEventListener('pointercancel', e => { this.finger.up(e); this.press.up(e); });
+    canvas.addEventListener('pointerup', e => {
+      this.finger.up(e);
+      const ids = this.press.up(e); if (!ids) return;
+      this.person = { ids, id: ids.length === 1 ? ids[0] : '', info: false, at: { x: e.clientX, y: e.clientY } };
+      this.drawPerson();
+    });
     this.hud = mountHud(action => this.act(action));
+    this.hud.onPersonClose(() => this.closePerson());
     const paper = document.getElementById('lon') as HTMLCanvasElement;
     paper.addEventListener('click', e => {
       const me = (this.room?.state as any)?.players.get(this.room!.sessionId);
@@ -325,6 +338,54 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
     void this.connect();
   }
+  /** The other players drawn under a point of the page. */
+  playersUnder(page: Point, finger: boolean): string[] {
+    if (!this.room) return [];
+    const box = this.game.canvas.getBoundingClientRect(), view = this.cameras.main.worldView, figures: Figure[] = [];
+    this.sprites.forEach((c: any, id) => { if (id !== this.room!.sessionId && c.visible) figures.push({ id, x: c.x, y: c.y, lift: c.lift }); });
+    return figuresAt(pageToMap(page, box, view), figures, box.width / view.width, finger);
+  }
+  closePerson() { this.person = undefined; this.hud.person(); }
+  /** Draws the open menu from what is known right now, and closes it when the player has left. */
+  drawPerson() {
+    const { person } = this; if (!person) return;
+    const players = (this.room?.state as any)?.players, me: any = players?.get(this.room!.sessionId);
+    const here = person.ids.filter(id => me && players.get(id)?.map === me.map);
+    if (!here.length || (person.id && !here.includes(person.id))) { this.closePerson(); return; }
+    if (!person.id) {
+      this.hud.person({ title: 'Chọn người chơi', list: true, buttons: here.map(id => { const p = players.get(id); return { id, label: p.name, detail: this.hud.realm(p) }; }) },
+        person.at, id => { person.id = id; this.drawPerson(); });
+      return;
+    }
+    const other: any = players.get(person.id), { items, note } = menuFor(me, other, this.hud.channels.isFriend(other.name));
+    if (person.info) {
+      const ties = [other.partyId && other.partyId === me.partyId && 'cùng đội', other.guildId && other.guildId === me.guildId && 'cùng bang', this.hud.channels.isFriend(other.name) && 'bạn bè'].filter(Boolean).join(', ');
+      this.hud.person({ title: other.name, buttons: [{ id: 'back', label: 'Quay lại' }], facts: [['Cảnh giới', this.hud.realm(other)], ['Binh khí', other.weapon],
+        ['Khí huyết', `${Math.max(0, Math.ceil(other.hp))}/${other.maxHp}`], ['PvP', other.pvp ? 'Đang bật' : 'Tắt'], ...(ties ? [['Quan hệ', ties] as [string, string]] : [])] },
+        person.at, () => { person.info = false; this.drawPerson(); });
+      return;
+    }
+    this.hud.person({ title: other.name, buttons: items.map(({ action, label, off }) => ({ id: action, label, off })), note }, person.at, action => {
+      if (action === 'info') { person.info = true; this.drawPerson(); return; }
+      this.closePerson();
+      void this.meet(other.name, action as MenuAction);
+    });
+  }
+  /** Runs an entry of the menu through the same API and panels that take a typed name. */
+  async meet(name: string, action: MenuAction) {
+    const report: Report = (label, text, ok) => { logReport(label, text, ok); this.showToast(`${label}: ${text}`); };
+    const mine = () => (this.room?.state as any)?.players.get(this.room!.sessionId);
+    switch (action) {
+      case 'friend': await runAction(`Kết bạn với ${name}`, '/extras/friends/add', { name }, report); break;
+      case 'party': // only a party can invite, so the first invitation makes one
+        if (!mine()?.partyId && !await runAction('Lập đội', '/social/party/create', {}, (label, text, ok) => (ok ? logReport : report)(label, text, ok))) return;
+        await runAction(`Mời ${name} vào đội`, '/social/party/invite', { name }, report); break;
+      case 'trade': this.panel.writeTo(name, 'trade'); break;
+      case 'mail': this.panel.writeTo(name, 'mail'); break;
+      case 'chat': this.hud.chatWith(name); break;
+      case 'report': window.dispatchEvent(new CustomEvent('cuutieu-player', { detail: name })); break; // the panel fills the name into both forms
+    }
+  }
   /** Sends the hero to the clicked ground: the feet arrive there, so the centre goes FOOT higher. */
   walkTo(page: Point, steering = false) {
     const me: any = (this.room?.state as any)?.players.get(this.room!.sessionId);
@@ -354,7 +415,7 @@ class WorldScene extends Phaser.Scene {
   async leaveWorld() {
     const { room } = this; if (!room) return;
     this.room = undefined; // update() and every handler stop here
-    this.finger.drop(); this.stopWalk();
+    this.finger.drop(); this.press.drop(); this.closePerson(); this.stopWalk();
     room.removeAllListeners(); // leaving on purpose is not a lost connection
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
     if (this.musicOn) this.toggleMusic();
@@ -446,7 +507,7 @@ class WorldScene extends Phaser.Scene {
       case 'endtalk': this.closeDialogue(); break;
       case 'nexttalk': this.nextLine(); break;
       case 'closesheet': this.hud.closeSheet(); break;
-      case 'escape': this.closeDialogue(); this.hud.closeSheet(); this.hud.toggleMap(false); document.getElementById('system')!.hidden = true; break;
+      case 'escape': this.closePerson(); this.closeDialogue(); this.hud.closeSheet(); this.hud.toggleMap(false); document.getElementById('system')!.hidden = true; break;
       default: this.sendSkill(action, ask);
     }
   }
@@ -1404,7 +1465,7 @@ class WorldScene extends Phaser.Scene {
     room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => this.showToast('Đã kết nối lại'));
     room.onLeave((_code: number, reason?: string) => {
-      this.stopAuto(); this.stopWalk(); this.hud.call();
+      this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
       this.room = undefined;
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
     });
@@ -1526,9 +1587,10 @@ class WorldScene extends Phaser.Scene {
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); }
+    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
-    const steer = this.finger.aim(performance.now()); if (steer) this.walkTo(steer, true);
+    const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
+    if (steer) { this.press.drop(); this.walkTo(steer, true); }
     if (dx || dy) this.stopWalk(); // keys win over a clicked spot
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
     if (way && !this.walk.goal) this.stopWalk(); // this step arrives
