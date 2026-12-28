@@ -100,8 +100,8 @@ await check('bonus từ DB qua syncState =57: dmg=75, mob-0 chết, +8 Linh Th�
   assert.deepEqual(gains, [{ stones: 8, cultivation: 35, kill: true }], 'the auto-farm totals show exactly what was paid');
 });
 
-// --- state DB bị sửa tay cực đoan vẫn bị kẹp từng nguồn: vũ khí 30+10, nhẫn 30+10, ý cảnh 8, 3 bản nguyên 15, cổ thần 36 = 139 ---
-await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=139, dmg=157, giết thêm 1 quái', async () => {
+// --- state DB bị sửa tay cực đoan vẫn bị kẹp từng nguồn: vũ khí 120+10, nhẫn 120+10, ý cảnh 8, 3 bản nguyên 15, cổ thần 36 = 319 ---
+await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=319, dmg=337, giết thêm 1 quái', async () => {
   await waitFor(
     () => [...room.state.monsters.values()].some((m) => m.alive && m.map === 'village' && Math.hypot(m.x - me().x, m.y - me().y) <= 190),
     'quái village tiếp theo vào tầm 190', 8000);
@@ -113,12 +113,12 @@ await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=139, dmg
     yiJing: 'Sinh Tử', origins: ['Kim', 'Hỏa', 'Lôi', 'Kim', 'Không Có'], bodyStar: 99 }), NAME]);
   await sleep(600);
   room.send('syncState');
-  const synced = await waitFor(() => syncStates.filter((s) => s.synced).at(-1)?.bonus === 139
-    ? syncStates.filter((s) => s.synced).at(-1) : null, 'syncState bonus kẹp 139');
-  assert.equal(synced.bonus, 139);
+  const synced = await waitFor(() => syncStates.filter((s) => s.synced).at(-1)?.bonus === 319
+    ? syncStates.filter((s) => s.synced).at(-1) : null, 'syncState bonus kẹp 319');
+  assert.equal(synced.bonus, 319);
   room.send('skill', 'normal');
   await waitFor(() => mySkillVfx().length >= 4, 'vfx skill 4');
-  assert.equal(mySkillVfx()[3].dmg, 157, `dmg thực tế ${mySkillVfx()[3].dmg}, kỳ vọng 18+139=157`);
+  assert.equal(mySkillVfx()[3].dmg, 337, `dmg thực tế ${mySkillVfx()[3].dmg}, kỳ vọng 18+319=337`);
   await waitFor(
     () => [...room.state.monsters.values()].filter((m) => m.map === 'village' && !m.alive).length >= 2,
     'ít nhất 2 quái village đã chết');

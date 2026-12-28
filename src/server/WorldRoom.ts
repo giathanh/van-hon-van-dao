@@ -18,6 +18,7 @@ import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
+import { pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
@@ -229,6 +230,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // (times the people a secret realm was opened for, whose monsters have that many times the health).
     const stones = splitReward(target.level * 8 * target.crowd, damages), cultivation = splitReward((25 + target.level * 10) * target.crowd, damages);
     const worldBoss = target.id === WORLD_BOSS_ID;
+    const drop = rollDrop(target.name, target.crowd), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
     team.forEach(({ sid, p, damage }, i) => {
       const share = damage / total;
       p.kills += 1;
@@ -250,11 +252,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.boneShare = Math.max(0, p.boneShare - 3);
         p.pendingItems['Thú Cốt'] = (p.pendingItems['Thú Cốt'] || 0) + 1;
       }
+      if (drop && i === finder) p.pendingItems[drop] = (p.pendingItems[drop] || 0) + 1;
       const bossHonor = target.boss && !worldBoss && sid === finisherId ? BOSS_HONOR : 0;
       p.honor += bossHonor;
       this.toast(sid, 'Hạ ' + target.name + ': +' + stoneReward + ' Linh Thạch'
         + (extraPct ? ` (+${extraPct}% bang/đội)` : '')
-        + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? ', +1 Thú Cốt' : ''));
+        + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? ', +1 Thú Cốt' : '') + (drop && i === finder ? `, nhặt được ${drop}!` : ''));
       if (worldBoss) { // thưởng 600/300 chỉ dành riêng cho boss thế giới
         this.earn(sid, p, Math.round(600 * share), Math.round(300 * share), false);
         p.honor += Math.max(1, Math.round(WORLD_BOSS_HONOR * share));
