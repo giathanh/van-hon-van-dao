@@ -18,7 +18,7 @@ services:
       # Without AUTH_SECRET, development mode makes a random one: players must log in again after a restart.
       NODE_ENV: ${NODE_ENV:-development}
       AUTH_SECRET: ${AUTH_SECRET:-}
-      # Password recovery by email, off while unset.
+      # Password recovery and email confirmation, off while unset.
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       APP_URL: ${APP_URL:-}

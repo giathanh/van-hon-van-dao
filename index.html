@@ -165,6 +165,14 @@ function openResetLink(){
  const token=new URLSearchParams(location.hash.slice(1)).get('reset');if(!token)return;
  resetToken=token;history.replaceState(null,'',location.pathname+location.search);setMode('reset');
 }
+// Works without signing in, and also when the link is pasted into the tab where the game is running.
+async function openVerifyLink(){
+ const token=new URLSearchParams(location.hash.slice(1)).get('verify');if(!token)return;
+ history.replaceState(null,'',location.pathname+location.search);
+ const tell=(text,error)=>{if(window.__auth)window.__sysLog?.(text);else msg(text,error)};
+ tell('Đang xác nhận email…',false);
+ try{tell((await api('POST','/verify-email',{token})).message,false)}catch(e){tell(e.message,true)}
+}
 $('entry').onsubmit=e=>{e.preventDefault();
  if(pending){void runLocked(createHero);return}
  if(mode==='forgot'){void runLocked(forgotPassword);return}
@@ -184,8 +192,8 @@ $('entry').onsubmit=e=>{e.preventDefault();
 };
 $('resume').onclick=()=>{const {token}=saved;void runLocked(async()=>{msg('Đang vào tiên cảnh…',false);try{await enterAccount(token,'')}catch(e){if(e.status===401){localStorage.removeItem(KEY);keep()}throw e}})};
 setMode('login');
-openResetLink();
-window.addEventListener('hashchange',()=>{if(!window.__auth)openResetLink()}); // the link pasted into this tab
+openResetLink();void openVerifyLink();
+window.addEventListener('hashchange',()=>{if(!window.__auth)openResetLink();void openVerifyLink()}); // the link pasted into this tab
 const stored=localStorage.getItem(KEY);
 if(stored)api('GET','/character',null,stored).then(({character})=>{if(!character||window.__auth)return;
  keep(character,stored);

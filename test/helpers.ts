@@ -22,6 +22,18 @@ export async function waitFor<T>(cond: () => T | Promise<T>, label: string, time
   throw new Error(`timeout waiting for: ${label}`);
 }
 
+/** Turns mail on, and stands in for Brevo so that no test ever sends a real one. The server runs in this process. */
+export const MAIL_ENV = { BREVO_API_KEY: 'test-key', MAIL_FROM: 'game@example.test', APP_URL: 'https://play.example.test/' };
+const brevo = { mails: [] as { to: string; text: string }[], down: false };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  if (!String(input).startsWith('https://api.brevo.com/')) return realFetch(input, init);
+  if (brevo.down) return new Response('{}', { status: 500 });
+  const body = JSON.parse(String(init!.body));
+  brevo.mails.push({ to: body.to[0].email, text: body.textContent });
+  return new Response('{}', { status: 201 });
+};
+
 export async function boot() {
   const name = 'cttc_test_' + crypto.randomBytes(6).toString('hex');
   const admin = new pg.Client({ connectionString: ADMIN_URL });
@@ -33,7 +45,7 @@ export async function boot() {
   const port = await new Promise<number>((resolve) => {
     const s = net.createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as net.AddressInfo).port; s.close(() => resolve(p)); });
   });
-  Object.assign(process.env, { DATABASE_URL: url.href, PORT: String(port), AUTH_SECRET: 'test-only-secret-that-is-long-enough-0123456789' });
+  Object.assign(process.env, MAIL_ENV, { DATABASE_URL: url.href, PORT: String(port), AUTH_SECRET: 'test-only-secret-that-is-long-enough-0123456789' });
   const { pool } = await import(pathToFileURL(path.join(DIST, 'db.js')).href);
   await import(pathToFileURL(path.join(DIST, 'index.js')).href);
   /** Drops the database. Not a hook here because load.ts is a plain script without node:test. */
@@ -50,14 +62,14 @@ export async function boot() {
   const get = (route: string, token?: string) => call('GET', route, token);
   let n = 0;
   /** A guest with a character; `set` writes columns directly, `state` replaces the state column.
-   *  The account gets an email so it may give Linh Thạch away; it stays a guest otherwise. `newcomer` below has none. */
+   *  The account gets a confirmed email so it may give Linh Thạch away; it stays a guest otherwise. `newcomer` below has none. */
   const player = async (set: Record<string, unknown> = {}, state?: unknown, email = true) => {
     const { data: { token } } = await post('/api/auth/guest');
     const charName = `Hero ${++n}`;
     const made = await post('/api/auth/character', token, { name: charName, gender: 'nam', weapon: 'Kiếm' });
     if (made.status !== 201) throw new Error('character: ' + JSON.stringify(made));
     const cols = { ...set, ...(state ? { state: JSON.stringify(state) } : {}) };
-    if (email) await pool.query('update users set email=$2 where id=(select user_id from characters where name=$1)', [charName, `${charName.replace(' ', '').toLowerCase()}@example.test`]);
+    if (email) await pool.query('update users set email=$2,email_verified_at=now() where id=(select user_id from characters where name=$1)', [charName, `${charName.replace(' ', '').toLowerCase()}@example.test`]);
     const keys = Object.keys(cols);
     if (keys.length) await pool.query(`update characters set ${keys.map((k, i) => `${k}=$${i + 2}`).join(',')} where name=$1`, [charName, ...Object.values(cols)]);
     const me = async () => {
@@ -70,5 +82,5 @@ export async function boot() {
   const newcomer = (set: Record<string, unknown> = {}, state?: unknown) => player(set, state, false);
   /** Total spirit stones held by characters: no player action may raise it unless it is meant to. */
   const totalStones = async () => Number((await pool.query('select coalesce(sum(spirit_stones),0) s from characters')).rows[0].s);
-  return { port, pool, post, get, player, newcomer, totalStones, close, ws: `ws://127.0.0.1:${port}` };
+  return { brevo, port, pool, post, get, player, newcomer, totalStones, close, ws: `ws://127.0.0.1:${port}` };
 }

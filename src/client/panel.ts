@@ -404,7 +404,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
   },
   'Phím tắt': async () => [{ keys: isTouch() ? KEYS.filter(row => row.touch) : KEYS }],
   'Tài khoản': async () => {
-    const { guest, email, admin, deleteAt, character } = await get('/auth/character');
+    const { guest, email, emailVerified, mailReady, admin, deleteAt, character } = await get('/auth/character');
     const leave: Row = { title: 'Đăng xuất', text: guest ? 'Tài khoản khách chưa gắn email sẽ mất nhân vật khi đăng xuất.' : 'Lưu tiến trình và về màn hình đăng nhập.',
       actions: [{ label: 'Đăng xuất', quiet: true, run: () => window.dispatchEvent(new CustomEvent('cuutieu-ask-logout', { detail: { guest } })) }] };
     // Deleting is scheduled, not done at once: until then the same place takes it back.
@@ -420,7 +420,11 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       { form: 'Gắn email', path: '/auth/upgrade', submit: 'Gắn email', fields: [
         { name: 'email', label: 'Email', type: 'email' }, { name: 'password', label: 'Mật khẩu (từ 8 ký tự)', type: 'password' }] },
       leave, ...remove,
-    ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), text: `${email}. Đăng nhập được trên thiết bị khác.` },
+    ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), tag: emailVerified ? 'Đã xác nhận' : 'Chưa xác nhận',
+      text: `${email}. Đăng nhập được trên thiết bị khác.${emailVerified ? '' : mailReady
+        ? ' Mở liên kết trong thư để xác nhận email. Dưới Trúc Cơ phải xác nhận mới chuyển được Linh Thạch.'
+        : ' Máy chủ chưa bật gửi email nên chưa xác nhận được. Đạt Trúc Cơ thì chuyển được Linh Thạch.'}`,
+      actions: emailVerified || !mailReady ? undefined : [{ label: 'Gửi lại thư xác nhận', path: '/auth/verify-email/send' }] },
       { form: 'Đổi mật khẩu', path: '/auth/password', submit: 'Đổi mật khẩu', fields: [
         { name: 'oldPassword', label: 'Mật khẩu cũ', type: 'password' }, { name: 'password', label: 'Mật khẩu mới', type: 'password' }] },
       leave, ...remove, ...(admin ? await adminRows() : [])];

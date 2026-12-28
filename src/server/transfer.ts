@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { GameError, periodStamps, spendStones, type Character } from './character.js';
+import { mailReady } from './mail.js';
 import { REALMS } from './stats.js';
 
 /** Linh Thạch one character may receive per day (Vietnam time) by mail and private trade together. Market and auction sales do not count. */
@@ -8,8 +9,11 @@ export const RECEIVE_DAILY_STONE_CAP = 10_000;
 /** Keeps throwaway accounts from handing over their starting Linh Thạch. Call it on every path where a player's stones go to another one. */
 export async function assertCanTransfer(c: Character, client: PoolClient) {
   if (REALMS.indexOf(c.realm) > 0) return;
-  const { rows } = await client.query('select 1 from users where id=$1 and email is not null', [c.user_id]);
-  if (!rows.length) throw new GameError('Cần đạt Trúc Cơ hoặc gắn email (mục Tài khoản) mới chuyển được Linh Thạch cho người khác', 403);
+  // Nobody can confirm an email then, so the realm is the only way for everyone alike.
+  if (!mailReady()) throw new GameError('Cần đạt Trúc Cơ mới chuyển được Linh Thạch cho người khác (máy chủ chưa bật gửi email nên chưa xác nhận email được)', 403);
+  const user = (await client.query('select email, email_verified_at from users where id=$1', [c.user_id])).rows[0];
+  if (!user?.email) throw new GameError('Cần đạt Trúc Cơ hoặc gắn và xác nhận email (mục Tài khoản) mới chuyển được Linh Thạch cho người khác', 403);
+  if (!user.email_verified_at) throw new GameError('Cần đạt Trúc Cơ hoặc xác nhận email mới chuyển được Linh Thạch cho người khác. Mở liên kết trong thư xác nhận, hoặc gửi lại thư ở mục Tài khoản', 403);
 }
 
 /** Takes `price` from the giver and books `received` on the receiver's daily allowance. Both rows must be locked; the caller delivers the stones. */
