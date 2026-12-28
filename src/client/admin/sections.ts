@@ -4,6 +4,7 @@ import { actions, at, button, el, initialsAvatar } from './ui';
 import { overview } from './overview';
 import { players } from './players';
 import { announcements } from './announcement';
+import { donate } from './donate';
 type Icon = Parameters<typeof icon>[0];
 
 export interface AdminApi {
@@ -168,6 +169,7 @@ export const sections = {
     return root;
   },
   'Thông báo': announcements,
+  'Ủng hộ': donate,
   'Nhật ký': async (api: AdminApi): Promise<HTMLElement> => {
     const { log } = await api.get<{ log: LogEntry[] }>('log');
     const root = el('div', '', 'log'), history = el('div', '', 'history');

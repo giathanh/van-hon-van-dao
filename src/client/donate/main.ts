@@ -42,4 +42,13 @@ function show({ bank, number, holder, note, qr, demo }: Account) {
   }
 }
 
-if (ACCOUNT) show(ACCOUNT);
+// Not shared with status.ts: a module two pages import becomes one more file for the game to load.
+// No answer counts as closed, so payment details never show by mistake.
+void fetch('/api/donate', { cache: 'no-store' }).then(async r => r.ok && (await r.json()).enabled === true).catch(() => false).then(open => {
+  if (!open) {
+    document.getElementById('closed')!.textContent = 'Trang Ủng hộ đang tạm đóng.';
+    return;
+  }
+  if (ACCOUNT) show(ACCOUNT);
+  document.getElementById('open')!.hidden = false;
+});

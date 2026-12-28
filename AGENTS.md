@@ -58,7 +58,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/account-deletion.ts` | Xóa tài khoản sau 7 ngày chờ: trả lại những gì người khác đang gửi gắm (đấu giá, giao dịch, thư), chuyển chức bang và đội, rồi xóa hẳn |
 | `src/client/main.ts` | Phaser scene, bản đồ, VFX, điều khiển |
 | `admin.html`, `src/client/admin/` | Trang `/admin` đăng nhập riêng, không nạp Phaser. Thêm tab quản trị trong `sections.ts`. |
-| `donate.html`, `src/client/donate/` | Trang `/donate` công khai, không nạp Phaser. Thông tin nhận tiền chỉ ở `info.ts`; để `null` thì trang báo chưa mở, `demo: true` thì trang cảnh báo đừng chuyển tiền (đang dùng số và QR giả, phải thay trước khi lên production). Lối vào: màn hình đăng nhập và thẻ Tài khoản. |
+| `donate.html`, `src/client/donate/` | Trang `/donate` công khai, không nạp Phaser. Thông tin nhận tiền chỉ ở `info.ts`; để `null` thì trang báo chưa mở, `demo: true` thì trang cảnh báo đừng chuyển tiền (đang dùng số và QR giả, phải thay trước khi lên production). Lối vào: màn hình đăng nhập và thẻ Tài khoản. Quản trị viên bật, tắt ở tab Ủng hộ của `/admin` (`src/server/donate.ts`, mặc định bật); tắt thì ẩn lối vào và trang chỉ báo tạm đóng (`test/donate.test.ts`). |
 | `src/client/panel.ts` | Bảng của từng mục (17 mục: 3 trên thanh dưới, 14 trong lưới "Nhiều hơn") gọi REST API và gửi room message |
 | `src/client/hud.ts`, `hud.css`, `index.html` | HUD bằng HTML/CSS đặt trên canvas |
 | `src/client/giao-dien/`, `skill-icons.ts` | Khung gỗ, khung boss và 42 icon chiêu, sinh bằng `design/giao-dien.py` |

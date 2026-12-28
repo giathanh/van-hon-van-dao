@@ -1,4 +1,5 @@
 import { gameAudio } from './game-audio';
+import { donateOpen } from './donate/status';
 import { noticeReceiver, type EconomyNotice } from './economy-notices';
 import Phaser from 'phaser';
 import { Client, Room, Callbacks } from '@colyseus/sdk';
@@ -52,6 +53,9 @@ import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, canStrike, season
 import { AutoFarm, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
+
+// The sign-in form keeps its donate link hidden until the server says the page is open.
+void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
 
 const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien']); // painted by design/dung-nen.py
 const MAP_NAMES: Record<string,string> = { village:'Sương Khẩu', sect:'Thiên Phong Sơn', battlefield:'Xích Sa Mạc', sea:'Huyết Nham Hiệp', chutuoc:'Thiên Công Thành', tuyetvuc:'Bắc Cương', thienvan:'Vạn Tượng Thành', lathien:'Diêu Quang Mộng Cảnh', dongphugioi:'Thái Hằng Di Chỉ', tiencuong:'Vạn Linh Cốc', dapthien:'Vực Khởi Nguyên', nongtrai:'Nông Trại' }; // same as MAPS in world.ts

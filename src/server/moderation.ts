@@ -7,6 +7,7 @@ import { recentChat } from './chat.js';
 import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
 import { activeAnnouncement, removeAnnouncement, sendAnnouncement } from './announcement.js';
+import { donateOpen, setDonateOpen } from './donate.js';
 import { metricsReport } from './metrics.js';
 import { ANNOUNCEMENT_KINDS, BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS, type Announcement } from './moderation-rules.js';
 
@@ -181,4 +182,12 @@ admin.post('/announcement', async (req, res) => {
 admin.post('/announcement/remove', async (req, res) => {
   await removeAnnouncement(req.body?.id, (db, a) => log(db, req, 'unannounce', everyone, announced(a)));
   res.json({ message: 'đã gỡ thông báo' });
+});
+
+admin.get('/donate', async (_req, res) => { res.json({ enabled: await donateOpen() }); });
+admin.post('/donate', async (req, res) => {
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean') throw new GameError('Trạng thái không hợp lệ');
+  await setDonateOpen(enabled, db => log(db, req, enabled ? 'donate_on' : 'donate_off', { id: null, name: 'trang Ủng hộ' }, ''));
+  res.json({ message: enabled ? 'đã bật trang Ủng hộ' : 'đã tắt trang Ủng hộ' });
 });
