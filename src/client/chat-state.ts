@@ -29,6 +29,15 @@ export function nextTab(key: string, at: number, count: number): number | undefi
   return key === 'Home' ? 0 : key === 'End' ? count - 1 : undefined;
 }
 
+/** Where the emoji picker opens: right above the row that holds its button, or below it when that side has more room. Never over the row. */
+export function placePicker(row: { right: number; top: number; bottom: number }, width: number, view: { width: number; height: number }) {
+  const gap = 6, edge = 8, wanted = Math.min(230, view.height / 2);
+  const above = row.top - gap - edge, below = view.height - row.bottom - gap - edge;
+  const up = above >= wanted || above >= below;
+  const height = Math.min(wanted, up ? above : below);
+  return { left: Math.max(edge, Math.min(row.right, view.width - edge) - width), top: up ? row.top - gap - height : row.bottom + gap, height };
+}
+
 /** State belongs to one character and is never persisted. */
 export class Conversations<T> {
   current = 'world';

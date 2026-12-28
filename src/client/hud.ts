@@ -13,7 +13,7 @@ import { Cooldown } from './motion';
 import { MOOD_WORDS, portraitUrl } from './portraits';
 import type { Mood } from './story-lines';
 import { PARTS, loadFolded, questMoved, saveFolded, type Part, type Quest } from './hud-fold';
-import { CHAT_REST_MS, loadChatOpen, mayRest, saveChatOpen } from './chat-state';
+import { CHAT_REST_MS, loadChatOpen, mayRest, placePicker, saveChatOpen } from './chat-state';
 import { keepFocus } from './keep-focus';
 import { placeMenu } from './player-menu';
 import { Banner, clearTop, findSpot, floorUnder, type Spot } from './announcement';
@@ -111,6 +111,12 @@ export function mountHud(run: (action: string) => void) {
   // Back to the map, back to playing. A half-written line waits in the box.
   document.addEventListener('pointerdown', e => { if (e.target instanceof HTMLCanvasElement && !emoBox.matches(':popover-open')) restChat(); });
   setChat(loadChatOpen(store()), false);
+  // Runs after the listener in index.html, which first brings the chat back down on touch screens.
+  emoBox.addEventListener('beforetoggle', e => {
+    if ((e as ToggleEvent).newState !== 'open') return;
+    const at = placePicker($('chatrow').getBoundingClientRect(), parseFloat(getComputedStyle(emoBox).width), { width: innerWidth, height: innerHeight });
+    Object.assign(emoBox.style, { left: `${at.left}px`, top: `${at.top}px`, maxHeight: `${at.height}px` });
+  });
 
   const tablet = (action: string, key: string, name: string, big = false) => {
     const b = make('button', '', big ? 'bai lon' : 'bai') as HTMLButtonElement, icon = make('span', '', 'hinh');

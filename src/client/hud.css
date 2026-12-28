@@ -294,7 +294,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #chatemo:hover{background:#ffffff1f}
 #chatsend{background:var(--ngoc);color:#fff}#chatsend:hover{background:#38897a}
 #chatrow button:disabled{opacity:.45;cursor:default}
-#emo{position:fixed;inset:auto;margin:0;border:0;border-radius:12px;background:#0c1c19f2;box-shadow:0 0 0 1px #d9a93f59,0 8px 24px #0006;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;cursor:auto;width:262px;max-height:min(230px,50vh);overflow-y:auto;padding:8px;color:inherit}
+#emo{position:fixed;inset:auto;margin:0;border:0;border-radius:12px;background:#0c1c19f2;box-shadow:0 0 0 1px #d9a93f59,0 8px 24px #0006;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;cursor:auto;width:262px;overflow-y:auto;padding:8px;color:inherit}
 #emo:popover-open{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
 #emo button{height:38px;font-size:var(--co-22);line-height:1;border-radius:8px}
 #emo button:hover{background:var(--men-sang)}
