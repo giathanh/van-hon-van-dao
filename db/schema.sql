@@ -236,6 +236,16 @@ create table if not exists economy_notices (
 );
 create index if not exists idx_economy_notices_owner on economy_notices(character_id, id);
 
+-- Trial tower: the highest floor a character cleared in each season ('YYYY-MM', Vietnam time) and when.
+create table if not exists tower_records (
+  character_id uuid not null references characters(id) on delete cascade,
+  season text not null,
+  floor int not null,
+  reached_at timestamptz not null default now(),
+  primary key (character_id, season)
+);
+create index if not exists idx_tower_season on tower_records(season, floor desc, reached_at);
+
 -- Only this record identifies the managed account, never its public name or email.
 create table if not exists test_demo (
   singleton boolean primary key default true check (singleton),

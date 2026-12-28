@@ -1,5 +1,5 @@
 // The fitting room: one large figure and a small one per direction. The "Cửa hàng" tab sells what is not owned, the "Thời trang" tab wears what is.
-import { FASHION, FASHION_SLOTS, isRare, lookCode, parseLook, type FashionItem, type Slot, type Worn } from '../server/fashion-rules';
+import { FASHION, FASHION_SLOTS, isRare, lookCode, notForSale, parseLook, type FashionItem, type Slot, type Worn } from '../server/fashion-rules';
 import { stonesShort } from '../server/shop-rules';
 import { drawDoll } from './dressing';
 import { FIGURE_SCALE } from './fx';
@@ -61,9 +61,9 @@ export function renderWardrobe({ owned, worn, gender, weapon }: Wardrobe, stones
       const look = node('button', '', 'tudo-xem'); look.type = 'button'; look.setAttribute('aria-label', 'Thử ' + item.name); look.setAttribute('aria-pressed', String((trying[slot] ?? worn[slot]) === id));
       look.append(swatch(item)); look.onclick = () => { trying = { ...trying, [slot]: id }; draw(); };
       if (item.rare) title.append(node('em', 'Hiếm'));
-      words.append(title, node('p', `${SOURCE[item.source]} · ${on ? 'đang mặc' : have ? 'đã có' : item.price + ' LT'}`));
+      words.append(title, node('p', `${SOURCE[item.source]} · ${on ? 'đang mặc' : have ? 'đã có' : notForSale(item) || item.price + ' LT'}`));
       if (!shop) set.append(...button(on ? 'Cởi' : 'Mặc', '/extras/fashion/wear', id, item.name, on, ''));
-      else if (!have) set.append(...button('Mua', '/extras/fashion/buy', id, item.name, true, stonesShort(item.price, stones)));
+      else if (!have && !notForSale(item)) set.append(...button('Mua', '/extras/fashion/buy', id, item.name, true, stonesShort(item.price, stones)));
       box.append(look, words, set);
       return box;
     }));

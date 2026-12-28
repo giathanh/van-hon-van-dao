@@ -1,6 +1,6 @@
 import { advanceDaily, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
-import { FASHION } from './fashion-rules.js';
+import { FASHION, notForSale } from './fashion-rules.js';
 import { DROP_GEAR, GEAR, SHARDS_PER_PIECE, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
 import { DROP_SOURCES } from './drops.js';
 import { Router } from 'express';
@@ -199,6 +199,7 @@ extrasRouter.post('/mounts/buy', async (req, res) => {
 // Fashion: looks only, kept apart from equipment and stats
 extrasRouter.post('/fashion/buy', async (req, res) => {
   const id = req.body?.id, item = pick(FASHION, id, 'Thời trang');
+  if (notForSale(item)) throw new GameError(notForSale(item));
   res.json(await withMyCharacter(req, (c) => {
     if (c.state.fashion.owned.includes(id)) throw new GameError('Đã có ' + item.name);
     spendStones(c, item.price);
