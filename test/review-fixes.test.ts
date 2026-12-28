@@ -475,3 +475,25 @@ test('village layout migration relocates only legacy villagers and only once', a
   await ensureSchema(1);
   assert.deepEqual(await position(local), { x: 530, y: 910 });
 });
+
+test('a successful tribulation leaves no cultivation, so one full bar cannot pay for two realms (issue #226)', async () => {
+  const random = Math.random;
+  const attempt = async (hero: Awaited<ReturnType<typeof player>>, roll: number) => {
+    Math.random = () => roll; // the server runs in this process
+    return hero.post('/api/progression/tribulation').finally(() => { Math.random = random; });
+  };
+  const hero = await player({ layer: 15, cultivation: 1680 }, { inventory: { 'Ngưng Khí Đan': 2 } });
+  const up = await attempt(hero, 0);
+  assert.deepEqual([up.data.success, up.data.realm, up.data.cultivation], [true, 'Trúc Cơ', 0]);
+  const again = await attempt(hero, 0);
+  assert.equal(again.status, 400);
+  assert.match(again.data.error, /Cần 1000 tu vi \(hiện 0\)/);
+  const c = await hero.me();
+  assert.deepEqual([c.realm, c.layer, c.cultivation, c.state.inventory['Ngưng Khí Đan']], ['Trúc Cơ', 1, 0, 1]);
+
+  const later = await player({ realm: 'Kết Đan', cultivation: 9000 });
+  assert.equal((await attempt(later, 0.999)).data.cultivation, 6300, 'a failure still takes 30%');
+  assert.deepEqual([(await later.me()).realm, (await later.me()).cultivation], ['Kết Đan', 6300]);
+  assert.equal((await attempt(later, 0)).data.cultivation, 0, 'the same in every realm');
+  assert.equal((await later.me()).realm, 'Nguyên Anh');
+});

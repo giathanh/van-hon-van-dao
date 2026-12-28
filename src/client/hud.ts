@@ -1,7 +1,7 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress, tribulationText } from '../server/rules';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
@@ -165,10 +165,11 @@ export function mountHud(run: (action: string) => void) {
     put($('toname'), 'Nhân vật');
     const list = make('dl');
     // `trung`: also told by the frame around the portrait, so phones leave it out here (hud.css)
-    const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
-    for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', me.cultivation], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
+    const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Độ kiếp cần', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
+    for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
       ['Chiến công', me.honor], ['PvP', me.pvp ? 'Đang bật' : 'Tắt']]) {
+      if (value === '') continue; // no tribulation in the last two realms
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
       row.append(make('dt', label), make('dd', String(value)));
