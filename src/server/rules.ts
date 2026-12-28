@@ -62,15 +62,6 @@ export const MEDITATE_PAY_MS = 12_000;
 export const meditationGain = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 500;
 export const meditationDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
 export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
-/** On these maps anybody can be struck; elsewhere both sides must have PvP on. */
-export const PVP_MAPS = ['battlefield', 'sea'];
-type Fighter = { map: string; pvp: boolean; partyId?: string; guildId?: string | null };
-/** Whether a strike of `a` may land on `b` on the same map. The room picks its target by it, auto-farm keeps clear of whoever it names. */
-export function canStrike(a: Fighter, b: Fighter): boolean {
-  if ((a.partyId && a.partyId === b.partyId) || (a.guildId && a.guildId === b.guildId)) return false;
-  return PVP_MAPS.includes(a.map) || (a.pvp && b.pvp);
-}
-
 /** Splits a whole reward by weight. The parts are whole and add up to exactly `total`: leftovers go to the largest remainders. */
 export function splitReward(total: number, weights: number[]): number[] {
   const sum = weights.reduce((a, b) => a + b, 0);

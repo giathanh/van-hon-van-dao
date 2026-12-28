@@ -452,7 +452,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     const pick = (label: string, change: Partial<Settings>, on: boolean): Action => ({ label, on, run: () => { saveSettings({ ...loadSettings(), ...change }); return true; } });
     const percent = (n: number) => (n ? `Dưới ${n}%` : 'Không dùng');
     return [
-      { title: 'Tự ra chiêu', text: 'Tới gần quái thì tự đánh thường, bạn tự đi và tự tung chiêu khác. Không tự đánh khi có người chơi đánh được ở gần, và không tự mở đầu với boss thế giới.',
+      { title: 'Tự ra chiêu', text: 'Tới gần quái thì tự đánh thường, bạn tự đi và tự tung chiêu khác. Không tự mở đầu với boss thế giới: đánh trúng một đòn trước thì mới đánh tiếp.',
         chips: [pick('Bật', { strike: true }, s.strike), pick('Tắt', { strike: false }, !s.strike)] },
       { title: 'Treo máy đánh quái', icon: menuArt('Treo máy'), text: `Tự đánh quái khi đang mở game. Tự di chuyển thì tạm nhường, thả ra thì cày tiếp.${byDevice(' Phím tắt: T.', '')}`,
         actions: [{ label: 'Bật hoặc tắt', run: press => press('farm') }] },
@@ -736,7 +736,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     };
     fill('hp', me.hp, me.maxHp); fill('mp', me.mp, me.maxMp);
     const stonesLine = box.querySelector<HTMLElement>('[data-live=stones]'); if (stonesLine) putText(stonesLine, stones().toLocaleString('vi'));
-    const pvp = box.querySelector<HTMLElement>('[data-live=pvp]'); if (pvp) putText(pvp, me.pvp ? 'Đang bật' : 'Tắt');
     const honor = box.querySelector<HTMLElement>('[data-live=honor]'); if (honor) putText(honor, Number(me.honor ?? 0).toLocaleString('vi'));
   };
   const renderSheet = (sheet: Sheet): Node => {
@@ -775,7 +774,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         facts.append(row);
       };
       fact('Binh khí', sheet.weapon); fact('Linh Thạch', stones().toLocaleString('vi'), 'stones');
-      fact('Chiến công', Number(me.honor ?? 0).toLocaleString('vi'), 'honor'); fact('PvP', me.pvp ? 'Đang bật' : 'Tắt', 'pvp');
+      fact('Chiến công', Number(me.honor ?? 0).toLocaleString('vi'), 'honor');
       fact('Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')); fact('Tốc độ', String(Math.round(me.speed ?? 0)));
       if (me.artifact) fact('Pháp bảo', me.artifact);
       const detail = el('div', '', 'ta'), words = el('div');

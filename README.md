@@ -160,7 +160,6 @@ Mở [trang quản trị](http://localhost:2567/admin) ở `/admin` trên máy c
 | Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay; bấm vào người chơi khác để mở menu |
 | Space, 1–4 | Đánh thường, kỹ năng. Tới gần quái thì tự đánh thường, tắt ở **Nhiều hơn > Treo máy** |
 | G, H | Pháp bảo, dùng Hồi Xuân Đan |
-| P | Bật/tắt PvP |
 | F | Nói chuyện, đóng hội thoại, qua cổng |
 | T, X | Treo máy (cài đặt ở **Nhiều hơn > Treo máy**), thiền |
 | V | Đổi tạo hình Đạo Ảnh |
@@ -181,7 +180,7 @@ Boss thế giới Cổ Lôi Giao ra ở Huyết Nham Hiệp lúc 12, 20 và 22 g
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `src/server/WorldRoom.ts` | Phòng chơi: di chuyển, chiến đấu, boss, bí cảnh, PvP |
+| `src/server/WorldRoom.ts` | Phòng chơi: di chuyển, chiến đấu, boss, bí cảnh |
 | `src/server/character.ts` | Đọc, khóa và ghi nhân vật. Mọi API đổi nhân vật đều đi qua đây |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | API theo từng hệ |
 | `src/server/stats.ts` | Cảnh giới, HP, sát thương, tốc độ |

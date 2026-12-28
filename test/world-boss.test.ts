@@ -30,7 +30,6 @@ async function enter(token?: string, roomId?: string) {
   /** One plain strike; everything else on the map is out of the way and nobody can die. */
   const strike = async () => {
     for (const m of world.state.monsters.values()) if (m.map === 'sea' && m.id !== 'world-boss') m.alive = false;
-    for (const p of world.state.players.values()) if (p !== self()) p.x = boss().x + 900; // Huyết Nham Hiệp is a PvP map: a player in reach is struck first
     const me = self(), dealt = () => world.monsterDamage.get('world-boss')?.get(room.sessionId) ?? 0, before = dealt();
     me.hp = me.maxHp = 1e6; me.map = 'sea'; me.x = boss().x; me.y = boss().y;
     world.cooldowns.clear();

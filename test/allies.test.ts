@@ -1,74 +1,53 @@
-// A strike spares the party and the guild of the one who strikes, so friends can hunt a boss side by side.
+// Strikes land on monsters only: players may stand side by side on any map without hurting each other.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
-import { canStrike } from '../dist-server/rules.js';
-import { chooseTarget, DEFAULTS } from '../src/client/auto-farm.ts';
-import { boot, waitFor } from './helpers.ts';
+import { boot, sleep, waitFor } from './helpers.ts';
 
 const { player, ws, close } = await boot();
 after(close);
 
-// mob-8 (Sa Hạt, a boss) stands at (1250, 600) of a PvP map; the other player is always nearer.
-const NEAR = { realm: 'Không Kiếp', map: 'battlefield', x: 1200, y: 600 };
-type Hero = Awaited<ReturnType<typeof player>>;
-async function enter(hero: Hero) {
+async function enter(hero: Awaited<ReturnType<typeof player>>) {
   const room = await new Client(ws).joinOrCreate('world', { token: hero.token });
-  const hits: { target: string; pvp?: boolean }[] = [];
+  const hits: { skill: string; target: string }[] = [], answers: string[] = []; let left = false;
   room.onMessage('*', () => {});
-  room.onMessage('vfx', (v) => { if (v.from === hero.name && v.dmg) hits.push(v); });
-  const self = () => (room.state as any)?.players?.get(room.sessionId);
+  room.onMessage('vfx', (v) => { if (v.from === hero.name && v.dmg > 0) hits.push(v); });
+  room.onMessage('result', (m) => answers.push(m.text));
+  room.onLeave(() => { left = true; });
+  const world: any = matchMaker.getLocalRoomById(room.roomId), self = () => world.state.players.get(room.sessionId);
   await waitFor(self, 'join');
-  return { room, self, hits };
+  return { room, world, self, hits, answers, gone: () => left };
 }
-/** What the first of the two hits when it strikes with the second right next to it. */
-async function firstHit(a: Hero, b: Hero) {
-  const [one, two] = [await enter(a), await enter(b)];
-  await waitFor(() => (one.room.state as any).players.size === 2, 'both in sight');
-  await waitFor(() => { one.room.send('skill', 'normal'); return one.hits[0]; }, 'a hit', 15000);
-  const other = (one.room.state as any).players.get(two.room.sessionId);
-  const strikes = canStrike(one.self(), other);
+
+for (const [map, id, x, y] of [['battlefield', 'mob-8', 1250, 600], ['sea', 'mob-9', 820, 560]] as const)
+  test(`${map}: every strike passes a stranger who stands nearer and hits the monster`, async () => {
+    const [a, b] = [await player({ map, x: x - 80, y }), await player({ map, x: x - 90, y })];
+    const one = await enter(a), two = await enter(b), { world } = one;
+    const mob = world.state.monsters.get(id), damage = world.damage;
+    mob.hp = mob.maxHp = 1e6;
+    world.damage = async () => {}; // monsters do not bite, so any lost health would come from the other player
+    try {
+      for (const hero of [one, two]) hero.room.send('pvp'); // a page from before PvP was removed
+      for (const skill of ['normal', 'q', 'w', 'r']) {
+        one.room.send('skill', skill);
+        await waitFor(() => one.hits.some((h) => h.skill === skill), skill);
+      }
+      assert.deepEqual(one.hits.map((h) => h.target), Array(4).fill(mob.name));
+      assert.equal(two.self().hp, two.self().maxHp);
+      assert.equal(one.gone() || two.gone(), false, 'the old message throws nobody out');
+    } finally { world.damage = damage; }
+    await one.room.leave(); await two.room.leave();
+  });
+
+test('with only a player in reach a strike finds nothing and costs nothing', async () => {
+  const at = { map: 'battlefield', x: 200, y: 900 }; // far from every monster
+  const one = await enter(await player(at)), two = await enter(await player({ ...at, x: 230 }));
+  for (const skill of ['normal', 'q', 'w', 'r']) one.room.send('skill', skill);
+  await waitFor(() => one.answers.length === 4, 'four refusals');
+  await sleep(100);
+  assert.ok(one.answers.every((text) => text.includes('không có quái trong tầm')));
+  assert.deepEqual([one.hits.length, one.self().mp, two.self().hp], [0, one.self().maxMp, two.self().maxHp]);
+  assert.equal([...one.world.cooldowns.keys()].some((key: string) => key.startsWith(one.room.sessionId)), false, 'no cooldown started');
   await one.room.leave(); await two.room.leave();
-  return { target: one.hits[0].target, strikes };
-}
-const pair = async () => [await player(NEAR), await player({ ...NEAR, x: 1190 })] as const;
-
-test('strangers on a PvP map still hit each other first', async () => {
-  const [a, b] = await pair();
-  assert.deepEqual(await firstHit(a, b), { target: b.name, strikes: true });
-});
-
-test('a party member next to the boss is spared, and the client knows it', async () => {
-  const [a, b] = await pair();
-  const { data: { party } } = await a.post('/api/social/party/create');
-  assert.equal((await a.post('/api/social/party/invite', { name: b.name })).status, 200);
-  assert.equal((await b.post('/api/social/party/join', { id: party.id })).status, 200);
-  const { target, strikes } = await firstHit(a, b);
-  assert.notEqual(target, b.name);
-  assert.equal(strikes, false);
-});
-
-test('a guild member next to the boss is spared, and the client knows it', async () => {
-  const [a, b] = await pair();
-  const { data: { guild } } = await a.post('/api/social/guild/create', { name: 'Bang Săn Boss' });
-  assert.equal((await b.post('/api/social/guild/join', { id: guild.id })).status, 200);
-  assert.equal((await a.post('/api/social/guild/approve', { id: guild.id, name: b.name })).status, 200);
-  const { target, strikes } = await firstHit(a, b);
-  assert.notEqual(target, b.name);
-  assert.equal(strikes, false);
-});
-
-test('auto-farm keeps clear of strangers only', () => {
-  const me = { map: 'battlefield', pvp: false, partyId: 'p', guildId: 'g' };
-  const mob = { id: 'm', map: 'battlefield', x: 60, y: 0, hp: 10, maxHp: 10, alive: true, boss: false, level: 1 };
-  const pick = (other: Partial<typeof me>) => {
-    const p = { ...me, partyId: '', guildId: null, ...other, x: 72, y: 0 };
-    return chooseTarget({ ...me, x: 0, y: 0, hp: 100, maxHp: 100, mp: 80, maxMp: 80 } as any, [mob] as any, canStrike(me, p) ? [p] : [], { x: 0, y: 0 }, { ...DEFAULTS, scope: 'map' }, 140)?.id;
-  };
-  assert.equal(pick({}), undefined);
-  assert.equal(pick({ partyId: 'p' }), 'm');
-  assert.equal(pick({ guildId: 'g' }), 'm');
-  // No party and no guild on either side is not a common one.
-  assert.equal(canStrike({ map: 'sea', pvp: false, partyId: '', guildId: null }, { map: 'sea', pvp: false, partyId: '', guildId: null }), true);
-  assert.equal(canStrike({ map: 'village', pvp: true }, { map: 'village', pvp: false }), false);
 });
