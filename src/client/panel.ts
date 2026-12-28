@@ -1070,13 +1070,15 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || current === 'Nhân vật' || (current === 'Cửa hàng' && counter !== 'Trang phục')));
   setInterval(() => { if (!root.hidden && !document.hidden && stale()) void load(true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
-  document.getElementById('sysclose')!.onclick = () => { root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); };
+  // Keep .hoso/.tui and the tab strip while hidden=true so the exit transition fades in place instead of snapping to the old corner box.
+  const close = () => { root.hidden = true; };
+  document.getElementById('sysclose')!.onclick = close;
   return {
     toggle(tab: string) {
       const next = heroTab(tab);
       if (!root.hidden && current === next) {
         if ((tab === 'Đạo Ảnh' || tab === 'Thời trang') && lookShelf !== tab) { show(tab); return; }
-        root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui');
+        close();
       } else show(tab);
     },
     /** Live bars on the character tab, without rebuilding the gear or the titles. */
