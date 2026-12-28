@@ -33,7 +33,7 @@ const CHAPTERS: { name: string; objective: string; lack: (c: Character) => strin
   { name: 'Huyết Nham Luyện Thể', objective: 'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
     lack: (c) => (c.layer >= 3 || REALMS.indexOf(c.realm) > 0 ? '' : `Mới đạt ${c.realm} tầng ${c.layer}, cần tầng 3`), reward: 180, unlock: 'Thiên Cơ Tử' },
   { name: 'Bách Thảo Tĩnh Tâm', objective: 'Hái 6 Linh Thảo ở mục Hằng ngày', lack: (c) => atLeast(c.state.stats.herbs, 6, 'Linh Thảo'), reward: 250, unlock: 'Điệp Vũ' },
-  { name: 'Thiên Công Hội Võ', objective: 'Đạt 100 chiến công từ PvP hoặc boss', lack: (c) => atLeast(c.state.honor || 0, 100, 'chiến công'), reward: 400, unlock: null },
+  { name: 'Thiên Công Hội Võ', objective: 'Đạt 100 chiến công từ hạ boss', lack: (c) => atLeast(c.state.honor || 0, 100, 'chiến công'), reward: 400, unlock: null },
 ];
 progressionRouter.get('/story', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {

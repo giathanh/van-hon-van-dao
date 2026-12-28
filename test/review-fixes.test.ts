@@ -1,6 +1,7 @@
 // Regression tests for the review fixes.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
 import { boot, sleep, waitFor } from './helpers.ts';
 
@@ -17,6 +18,13 @@ async function enter(token?: string) {
   await waitFor(self, 'join');
   return { room, self, toasts, gains, mob: (id: any) => [...room.state.monsters.values()].find((m) => m.id === id) };
 }
+
+/** A monster's blow of 4 + 2 * level, whenever the test wants it. */
+function bite(who: Awaited<ReturnType<typeof enter>>, level: number) {
+  const world: any = matchMaker.getLocalRoomById(who.room.roomId), id = who.room.sessionId;
+  world.monsterHit({ name: 'Quái thử', level, map: who.self().map }, id, world.state.players.get(id));
+}
+const DEADLY = 1e6;
 
 test('review round 2', async (t) => {
   await t.test('boss rewards: area boss gives level-based reward only', async () => {
@@ -232,12 +240,13 @@ test('review round 2', async (t) => {
   });
 
   await t.test('leaving the room and rejoining from the database preserves wounds and spent MP', async () => {
-    const a = await player({ map: 'battlefield', x: 800, y: 700 }, { inventory: { 'Hồi Xuân Đan': 1 } });
-    const b = await player({ map: 'battlefield', x: 830, y: 700 });
+    const a = await player({ map: 'battlefield', x: 200, y: 900 }, { inventory: { 'Hồi Xuân Đan': 1 } }); // far from every monster
+    const b = await player({ map: 'battlefield', x: 230, y: 900 });
     const one = await enter(a.token), two = await enter(b.token);
-    one.room.send('skill', 'r');
-    two.room.send('skill', 'normal');
-    await waitFor(() => one.self().mp < one.self().maxMp && one.self().hp < one.self().maxHp, 'both attacks land');
+    one.room.send('skill', 'e');
+    await waitFor(() => one.self().mp < one.self().maxMp, 'spirit power spent');
+    bite(one, 10);
+    await waitFor(() => one.self().hp < one.self().maxHp, 'the bite lands');
     const { hp, mp } = one.self();
     await one.room.leave();
     // Wait for server-side removal so the next join cannot take over the live session.
@@ -265,32 +274,27 @@ test('review round 2', async (t) => {
   });
 
   await t.test('a defeated player lies where they fell, cannot act, and gets up in the village', async () => {
-    const [a, b] = [await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 }), await player({ map: 'battlefield', x: 830, y: 700 })];
+    const [a, b] = [await player({ map: 'battlefield', x: 200, y: 900 }), await player({ map: 'battlefield', x: 230, y: 900 })];
     const [one, two] = [await enter(a.token), await enter(b.token)];
-    const strike = async (who: { self: () => any }) => waitFor(() => { one.room.send('skill', 'normal'); return who.self().hp <= 0; }, 'the fall');
-    two.room.send('pvp');
-    two.room.send('skill', 'r');
-    await waitFor(() => two.self().pvp && two.self().mp < two.self().maxMp, 'enabled PvP and spent MP before defeat');
+    const strike = async (who: Awaited<ReturnType<typeof enter>>) => { bite(who, DEADLY); await waitFor(() => who.self().hp <= 0, 'the fall'); };
+    two.room.send('skill', 'e');
+    await waitFor(() => two.self().mp < two.self().maxMp, 'spent MP before defeat');
     await strike(two);
     assert.deepEqual([two.self().hp, two.self().map], [0, 'battlefield'], 'still on the battlefield');
-    two.room.send('move', { x: 900, y: 700 }); two.room.send('artifact'); // walking away or healing would cancel the defeat
+    two.room.send('move', { x: 300, y: 900 }); two.room.send('artifact'); // walking away or healing would cancel the defeat
     await sleep(300);
-    assert.deepEqual([two.self().hp, Math.round(two.self().x)], [0, 830]);
+    assert.deepEqual([two.self().hp, Math.round(two.self().x)], [0, 230]);
     await waitFor(() => two.self().map === 'village', 'revived in the village');
     const revivedAt = Date.now();
     assert.equal(two.self().hp, 1);
-    assert.equal(two.self().pvp, false, 'revival disables PvP at the village spawn');
     assert.ok(two.self().mp < two.self().maxMp, 'death does not refill MP');
 
     // Logging in again while down moves the player to a new session, which has to get up as well.
-    const c = await player({ map: 'battlefield', x: 830, y: 700 }), three = await enter(c.token);
-    three.room.send('pvp');
-    await waitFor(() => three.self().pvp, 'enabled PvP before takeover');
+    const c = await player({ map: 'battlefield', x: 230, y: 900 }), three = await enter(c.token);
     await strike(three);
     const again = await enter(c.token);
     await waitFor(() => again.self().map === 'village', 'the new session revived');
     assert.equal(again.self().hp, 1);
-    assert.equal(again.self().pvp, false, 'revival after takeover also disables PvP');
 
     await waitFor(() => two.self().hp > 1, 'resting in the village heals a new player', 6500);
     assert.ok(Date.now() - revivedAt >= 3800, 'no healing during the four-second delay, allowing for network patches');
@@ -355,7 +359,6 @@ test('review round 2', async (t) => {
     assert.deepEqual(await ask('dungeon', 'chest'), ['dungeon', false]);
     assert.deepEqual(await ask('equipArtifact', 'Phong Tiên Ấn'), ['equipArtifact', true]);
     assert.deepEqual(await ask('equipArtifact', 'constructor'), ['equipArtifact', false]);
-    assert.deepEqual(await ask('pvp'), ['pvp', true]);
     assert.deepEqual(await ask('artifact'), ['artifact', true]);
     assert.deepEqual(await ask('artifact'), ['artifact', false], 'still cooling down');
     assert.deepEqual(await ask('dungeon', 'enter'), ['dungeon', true]);

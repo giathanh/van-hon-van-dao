@@ -201,7 +201,7 @@ export function mountHud(run: (action: string) => void) {
     const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Độ kiếp cần', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
     for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
-      ['Chiến công', me.honor], ['PvP', me.pvp ? 'Đang bật' : 'Tắt']]) {
+      ['Chiến công', me.honor]]) {
       if (value === '') continue; // no tribulation in the last two realms
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
@@ -300,7 +300,6 @@ export function mountHud(run: (action: string) => void) {
       const p = realmProgress(me.realm, me.layer, me.cultivation);
       put($('hudname'), me.name); put($('hudrealm'), realmText(me)); put($('hudgoal'), p.goal);
       put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
-      $('minh').classList.toggle('pvp', me.pvp);
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;
       for (const [id, value, max] of [['hp', me.hp, me.maxHp], ['mp', me.mp, me.maxMp]] as [string, number, number][]) {

@@ -10,9 +10,10 @@ import { boot, waitFor } from './helpers.ts';
 test('crashes preserve lethal and nonlethal damage and return an interrupted pill exactly once', async t => {
   const { player, pool, close } = await boot();
   const pill = 'Hồi Xuân Đan';
-  const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 });
-  const b = await player({ map: 'battlefield', x: 830, y: 700 }, {
-    inventory: { [pill]: 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() },
+  // Just out of sight (340 px) of Thủ Sơn Khôi Lỗi at (350, 650), which bites for 10 once somebody comes nearer.
+  const EDGE = { map: 'sect', x: 350, y: 1000 };
+  const b = await player(EDGE, {
+    inventory: { [pill]: 1 }, vitals: { hp: 5, mp: 10, lastCombatAt: Date.now() },
   });
   const socket = createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');
@@ -44,13 +45,18 @@ test('crashes preserve lethal and nonlethal damage and return an interrupted pil
     await waitFor(self, 'player joined the child server');
     return { room, self };
   }
+  type Hero = Awaited<ReturnType<typeof enter>>;
+  const walkIntoBite = (who: Hero, bitten: () => boolean, label: string) => waitFor(() => {
+    who.room.send('move', { x: EDGE.x, y: EDGE.y - 80 });
+    return bitten();
+  }, label, 15000);
   const use = () => fetch('http://' + base + '/api/life/alchemy/use', {
     method: 'POST', headers: { authorization: 'Bearer ' + b.token, 'content-type': 'application/json' },
     body: JSON.stringify({ pill }),
   });
 
   await restart();
-  const attacker = await enter(a.token), victim = await enter(b.token);
+  const victim = await enter(b.token);
   // Pause first the deduction, then the next update that sees the committed deduction.
   await pool.query(`
     create function pause_pill_save() returns trigger language plpgsql as $$
@@ -74,8 +80,7 @@ test('crashes preserve lethal and nonlethal damage and return an interrupted pil
     await gate.query('select pg_advisory_lock(205, 1), pg_advisory_lock(205, 2)');
     const request = use().catch(() => undefined); // SIGKILL can close the socket before a response.
     await blocked(1);
-    attacker.room.send('skill', 'normal');
-    await waitFor(() => victim.self().hp === 0, 'lethal hit before commit');
+    await walkIntoBite(victim, () => victim.self().hp === 0, 'lethal hit before commit');
     await gate.query('select pg_advisory_unlock(205, 1)');
     await blocked(2);
     const reserved = (await b.me()).state;
@@ -121,9 +126,8 @@ test('crashes preserve lethal and nonlethal damage and return an interrupted pil
   });
 
   await t.test('a hit visible to the client survives an immediate SIGKILL without logout', async () => {
-    const c = await player({ map: 'battlefield', x: 800, y: 700 });
-    const d = await player({ map: 'battlefield', x: 830, y: 700 });
-    const striker = await enter(c.token), target = await enter(d.token);
+    const d = await player(EDGE);
+    const target = await enter(d.token);
     const fullHp = target.self().maxHp;
     assert.equal(target.self().hp, fullHp);
     // Sequence increments survive rollback, so only the first checkpoint attempt fails.
@@ -138,8 +142,7 @@ test('crashes preserve lethal and nonlethal damage and return an interrupted pil
       create trigger fail_first_hit before insert on damage_checkpoints
         for each row execute function fail_first_hit();
     `);
-    striker.room.send('skill', 'normal');
-    await waitFor(() => target.self().hp < fullHp, 'nonlethal PvP hit');
+    await walkIntoBite(target, () => target.self().hp < fullHp, 'nonlethal hit');
     const woundedHp = target.self().hp;
     await restart();
     assert.ok(woundedHp > 0);

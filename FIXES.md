@@ -17,7 +17,7 @@ Các tài liệu và file zip ở thư mục gốc không bị sửa. Cột # l�
 | 8b | Thử mật khẩu không giới hạn | Giới hạn số lần theo IP | regression 8b |
 | 9 | Hái, câu liên tục không chờ | Thời gian chờ phía server | regression 9 |
 | 10 | Tên như `constructor` lọt vào dữ liệu game | Chỉ nhận khóa có thật | regression 10 |
-| 11 | Bí cảnh, boss, PvP cày vô hạn | Chờ 10 phút cho bí cảnh, boss thế giới ra theo lịch, PvP thưởng một lần mỗi đối thủ trong 10 phút | features: room, `test/world-boss.test.ts` |
+| 11 | Bí cảnh, boss cày vô hạn | Chờ 10 phút cho bí cảnh, boss thế giới ra theo lịch | features: room, `test/world-boss.test.ts` |
 | 12 | HP, sát thương không theo cảnh giới và trang bị | Gom công thức vào `stats.ts` | features: room |
 | 13 | Hủy đăng bán làm mất đồ, đấu giá treo mãi | Trả đồ khi hủy, đấu giá hết hạn tự chốt | features: market |
 | 14 | Test chạy trên pg-mem nên không thấy lỗi khóa hàng | Chuyển sang PostgreSQL thật, thêm test đồng thời và load test | `pnpm test`, `load.ts` |

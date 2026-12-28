@@ -49,7 +49,7 @@ import { Ambient, treeSway } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
 import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
@@ -76,7 +76,7 @@ const CHAPTER_OBJECTIVES = [
   'Hạ 5 quái trên đường tu luyện',
   'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
   'Hái 6 linh thảo (Nhân vật > Hằng ngày)',
-  'Đạt 100 chiến công (PvP / boss)',
+  'Đạt 100 chiến công (hạ boss)',
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
@@ -375,7 +375,7 @@ class WorldScene extends Phaser.Scene {
     if (person.info) {
       const ties = [other.partyId && other.partyId === me.partyId && 'cùng đội', other.guildId && other.guildId === me.guildId && 'cùng bang', this.hud.channels.isFriend(other.name) && 'bạn bè'].filter(Boolean).join(', ');
       this.hud.person({ title: other.name, buttons: [{ id: 'back', label: 'Quay lại' }], facts: [['Cảnh giới', this.hud.realm(other)], ['Binh khí', other.weapon],
-        ['Khí huyết', `${Math.max(0, Math.ceil(other.hp))}/${other.maxHp}`], ['PvP', other.pvp ? 'Đang bật' : 'Tắt'], ...(ties ? [['Quan hệ', ties] as [string, string]] : [])] },
+        ['Khí huyết', `${Math.max(0, Math.ceil(other.hp))}/${other.maxHp}`], ...(ties ? [['Quan hệ', ties] as [string, string]] : [])] },
         person.at, () => { person.info = false; this.drawPerson(); });
       return;
     }
@@ -495,7 +495,6 @@ class WorldScene extends Phaser.Scene {
         break;
       }
       case 'autoset': this.panel.toggle('Treo máy'); break;
-      case 'pvp': this.ask('pvp', undefined, ask); break;
       case 'char': this.panel.toggle('Nhân vật'); say('đã mở hoặc đóng bảng Nhân vật'); break;
       case 'quest': this.panel.toggle('Nhiệm vụ'); say('đã mở'); break;
       case 'keys': this.panel.toggle('Phím tắt'); break;
@@ -536,23 +535,17 @@ class WorldScene extends Phaser.Scene {
     (window as any).__sysLog?.(`Tắt treo máy${why ? ` vì ${STOP_TEXT[why]}` : ''}. Sau ${clockText(performance.now() - run.startedAt)}: hạ ${n(run.kills)} quái, +${n(run.cultivation)} tu vi, +${n(run.stones)} Linh Thạch`);
     if (why) this.showToast(`Tắt treo máy: ${STOP_TEXT[why]}`);
   }
-  /** Living players of this map the server would let us strike. */
-  foesOf(self: any): any[] {
-    const foes: any[] = [];
-    (this.room!.state as any).players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && canStrike(self, p)) foes.push(p); });
-    return foes;
-  }
   /** One frame of auto-strike, whether the player walks or stands. */
   runStrike(self: any) {
     if (!loadSettings().strike) return;
     const now = performance.now(), joined = this.bossJoined > 0 && this.bossJoined === bossTurn(this.clock.now())?.at;
     const busy = this.meditating || self.meditating || this.hud.talking || this.dropped;
-    if (this.autoStrike.due({ me: self, mobs: [...(this.room!.state as any).monsters.values()], foes: this.foesOf(self), now, busy, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal');
+    if (this.autoStrike.due({ me: self, mobs: [...(this.room!.state as any).monsters.values()], now, busy, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal');
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
-    const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any, foes = this.foesOf(self);
-    const step = run.step({ me: self, mobs: [...state.monsters.values()], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
+    const step = run.step({ me: self, mobs: [...state.monsters.values()], pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -1308,13 +1301,13 @@ class WorldScene extends Phaser.Scene {
       gameAudio.play('cast');
       this.castAttack(['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : v.tx);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
-      if (v.target === WORLD_BOSS.name && !v.pvp) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
+      if (v.target === WORLD_BOSS.name) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
       if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (v.from !== this.myName) this.poseCaster(v);
     const wait = this.releaseIn(v);
-    if (v.dmg > 0 && !v.pvp && v.target) this.recordMonsterHit(v, wait);
+    if (v.dmg > 0 && v.target) this.recordMonsterHit(v, wait);
     if (v.skill === 'telegraph') {
       gameAudio.play('warning');
       const duration = Math.max(500, Number(v.warningMs) || 2500), boss = this.monsterAt(v.from, v.x, v.y);
@@ -1407,8 +1400,8 @@ class WorldScene extends Phaser.Scene {
     if (v.radius) for (let i = 0; i < 3; i++) this.shockwave(v.tx, v.ty, color, v.radius, i * 110, 1); // phủ đúng vùng đỏ đã báo
     else for (let i = 0; i < (ult ? 3 : 1); i++) this.shockwave(v.tx, v.ty + 18, color, 84, i * 110);
     // Quái đứng sát đánh mỗi 1,1 giây: ảnh nhỏ thôi, để còn thấy nhân vật.
-    const byMob = !ult && !v.pvp && !!this.room && [...(this.room.state as any).monsters.values()].some((m: any) => m.name === v.from);
-    const light = v.skill === 'normal' && !v.pvp; // small and short as well, so the target is seen flinching or falling
+    const byMob = !ult && !!this.room && [...(this.room.state as any).monsters.values()].some((m: any) => m.name === v.from);
+    const light = v.skill === 'normal'; // small and short as well, so the target is seen flinching or falling
     const bigFx = this.lazyImg(v.tx, v.ty - (byMob ? 4 : light ? 14 : 60), v.radius ? BOSS_FX : hitFx(v.weapon, v.skill)).setDepth(15).setScale(byMob ? 0.14 : (ult ? 0.95 : light ? 0.32 : 0.6) * scale).setAlpha(0.96);
     const stand = (art: Phaser.GameObjects.Image) => { // behind the target, which stays in view; a boss is large enough to hide it
       art.setOrigin(0.5, 1).setY(v.ty + 26);
