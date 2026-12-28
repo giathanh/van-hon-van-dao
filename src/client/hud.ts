@@ -3,6 +3,7 @@ import { mountChat } from './chat';
 // Every value goes through textContent, because names and talk come from other players and the server.
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress, tribulationText } from '../server/rules';
 import { REALMS, realmOfLevel } from '../server/stats';
+import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
 import { LEGEND, mapTransform, mark, type Mark } from './map-sketch';
@@ -333,9 +334,10 @@ export function mountHud(run: (action: string) => void) {
     },
     closeSheet() { sheetBox.hidden = true; },
     /** The nearest boss that is awake on this map, or nothing. */
-    boss(m?: { name: string; level: number; hp: number; maxHp: number }) {
+    boss(m?: { name: string; map: string; level: number; hp: number; maxHp: number }) {
       bossBar.hidden = !m; if (!m) return;
-      put($('bossten'), m.name); put($('bosscanh'), `${realmOfLevel(m.level)}, cấp ${m.level}`); put($('bosshp'), `${Math.max(0, Math.ceil(m.hp)).toLocaleString('vi')} / ${m.maxHp.toLocaleString('vi')}`);
+      put($('bossten'), m.name); put($('bosscanh'), isTower(m.map) ? `Tầng ${m.level}` : `${realmOfLevel(m.level)}, cấp ${m.level}`);
+      put($('bosshp'), `${Math.max(0, Math.ceil(m.hp)).toLocaleString('vi')} / ${m.maxHp.toLocaleString('vi')}`);
       $('bossmau').style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / m.maxHp))})`;
     },
     toggleMap(open = bigMap.hidden) {

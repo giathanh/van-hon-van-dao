@@ -9,6 +9,7 @@ export type FashionItem = {
   ramp?: [number, number, number]; // dark, middle and light of the recoloured layer
   hem?: number; stars?: boolean; // robe only: colour of the border, specks of light in the cloth
   art?: string; tint?: number;
+  floor?: number; prize?: boolean; // not for sale: earned by clearing this tower floor, or by a season place
 };
 
 export const FASHION: Record<string, FashionItem> = {
@@ -37,6 +38,10 @@ export const FASHION: Record<string, FashionItem> = {
   'bao-lien': { slot: 'bao', name: 'Băng Tâm Liên', price: 150, source: 'art', art: 'trang-suc/bang-tam-lien' },
   'dau-lam': { slot: 'dau', name: 'Linh Tích', price: 150, source: 'new', tint: 0xffffff },
   'dau-hoa': { slot: 'dau', name: 'Hỏa Tích', price: 100, source: 'tint', tint: 0xff9a4a },
+  'dau-thap': { slot: 'dau', name: 'Tháp Linh Tích', price: 0, source: 'tint', tint: 0x7fffd4, floor: 5 },
+  'quang-thap': { slot: 'quang', name: 'Trấn Tháp Pháp Trận', price: 0, source: 'tint', art: 'trang-suc/phap-tran', tint: 0x6fd0ff, floor: 10 },
+  'canh-thap': { slot: 'canh', name: 'Thanh Vân Tháp Dực', price: 0, source: 'tint', tint: 0x8fffc8, floor: 20, rare: true },
+  'quang-thapchu': { slot: 'quang', name: 'Tháp Chủ Kim Trận', price: 0, source: 'tint', art: 'trang-suc/phap-tran', tint: 0xffd24a, prize: true, rare: true },
 };
 
 export type Worn = Partial<Record<Slot, string>>;
@@ -65,6 +70,9 @@ export function figureCode(look: string, weapon: string): string {
 }
 /** The class weapon inside a figureCode(). */
 export const heldWeapon = (code: string): string | undefined => code.split(',').find(part => part.startsWith(HELD_SLOT))?.slice(HELD_SLOT.length);
+/** Why the shop does not sell this piece, '' when it does. */
+export const notForSale = (item: FashionItem): string =>
+  item.floor ? `Thưởng khi qua tầng ${item.floor} Tháp Thử Thách` : item.prize ? 'Thưởng mùa Tháp Thử Thách' : '';
 export const isRare = (worn: Worn) => Object.values(worn).some(id => FASHION[id!].rare);
 export type Items = Partial<Record<Slot, FashionItem>>;
 export const itemsOf = (code: string): Items => Object.fromEntries(Object.entries(parseLook(code)).map(([slot, id]) => [slot, FASHION[id]]));
