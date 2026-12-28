@@ -55,3 +55,15 @@ test('the menu popup sits in the middle and phones swipe the tabs in one row', (
   assert.match(phone, /overflow-x:auto/);
   assert.match(phone, /bottom:56px/);
 });
+
+test('closing the popup keeps its layout classes until reopened so it fades out in place', () => {
+  const panel = source('panel.ts');
+  const closeFn = panel.match(/const close = \(\) => \{([^}]+)\}/)?.[1] ?? '';
+  assert.match(closeFn, /root\.hidden = true/);
+  assert.doesNotMatch(closeFn, /classList\.remove/);
+  assert.doesNotMatch(closeFn, /tabs\.hidden = true/);
+  assert.match(panel, /onclick = close/);
+  const toggleFn = panel.slice(panel.indexOf('toggle(tab: string)'), panel.indexOf('pulse()'));
+  assert.match(toggleFn, /close\(\)/);
+  assert.doesNotMatch(toggleFn, /classList\.remove/);
+});
