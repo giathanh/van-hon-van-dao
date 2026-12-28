@@ -191,9 +191,6 @@ importers:
       '@colyseus/schema':
         specifier: ^5.0.53
         version: 5.0.53(typescript@7.0.2)
-      '@colyseus/sdk':
-        specifier: ^0.18.10
-        version: 0.18.10(@colyseus/core@0.18.30)(typescript@7.0.2)
       '@colyseus/ws-transport':
         specifier: ^0.18.5
         version: 0.18.5(@colyseus/core@0.18.30)(express@5.3.0)
@@ -203,10 +200,10 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
-      phaser:
-        specifier: ^4.3.0
-        version: 4.3.0
     devDependencies:
+      '@colyseus/sdk':
+        specifier: ^0.18.10
+        version: 0.18.10(@colyseus/core@0.18.30)(typescript@7.0.2)
       '@types/express':
         specifier: ^5.0.6
         version: 5.0.6
@@ -222,6 +219,9 @@ importers:
       oxlint-tsgolint:
         specifier: 7.1.2000
         version: 7.1.2000
+      phaser:
+        specifier: ^4.3.0
+        version: 4.3.0
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
