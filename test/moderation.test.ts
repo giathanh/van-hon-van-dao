@@ -154,14 +154,19 @@ test('a mute that lands while its player is joining still holds', async () => {
 
 test('only admins reach the admin tools', async () => {
   const user = await player(), victim = await player(), admin = await makeAdmin(), otherAdmin = await makeAdmin();
+  const { data: { token } } = await post('/api/auth/register', undefined, { email: 'player308@example.com', password: 'password123' });
+  assert.equal((await post('/api/auth/character', token, { name: 'Lam Vân', gender: 'nam', weapon: 'Kiếm' })).status, 201);
+  assert.equal((await get('/api/auth/character', token)).data.admin, false);
   const actions = ['mute', 'unmute', 'ban', 'unban', 'resolve'], pages = ['reports', 'sanctions', 'log'];
   for (const action of actions) {
     const body = { name: victim.name, minutes: 5, id: '00000000-0000-0000-0000-000000000000' };
     assert.equal((await post(`${api}/admin/${action}`, undefined, body)).status, 401, action);
+    assert.equal((await post(`${api}/admin/${action}`, token, body)).status, 403, action);
     assert.equal((await user.post(`${api}/admin/${action}`, body)).status, 403, action);
   }
   for (const page of pages) {
     assert.equal((await get(`${api}/admin/${page}`)).status, 401, page);
+    assert.equal((await get(`${api}/admin/${page}`, token)).status, 403, page);
     assert.equal((await user.get(`${api}/admin/${page}`)).status, 403, page);
     assert.equal((await admin.get(`${api}/admin/${page}`)).status, 200, page);
   }
