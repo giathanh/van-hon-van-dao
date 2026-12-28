@@ -265,3 +265,15 @@ create table if not exists night_herb_picks (
   character_id uuid not null references characters(id) on delete cascade,
   primary key (turn, character_id)
 );
+
+-- The one server-wide announcement of the admins. A new one replaces the row; removing it keeps the row,
+-- so that created_at still limits how often one is sent.
+create table if not exists server_announcement (
+  singleton boolean primary key default true check (singleton),
+  id uuid not null,
+  kind text not null,
+  text text not null,
+  created_at timestamptz not null,
+  expires_at timestamptz not null,
+  removed_at timestamptz
+);

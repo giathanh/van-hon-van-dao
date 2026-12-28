@@ -771,5 +771,30 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .ban-lon h2{font-size:var(--co-18)}
   #lon{height:100%}
 }
+/* The admins' announcement: a dark strip with a coloured tag at the top. placeBanner() in hud.ts moves it below the boss bar and the rest of the top. */
+.announce{--tone:#2c6f62;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2;width:min(560px,calc(100vw - 640px));display:flex;align-items:center;gap:6px;padding:5px 4px 5px 12px;border-radius:5px;background:var(--go-toi);color:var(--go-chu);box-shadow:0 0 0 1px var(--kim),0 0 0 3px var(--tone),0 6px 16px #0b1f1c99;font-size:var(--co-14);line-height:1.35}
+.announce[data-kind=maintenance]{--tone:var(--son)}.announce[data-kind=event]{--tone:#8a5a12}
+.announce p{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.announce.gon p{-webkit-line-clamp:1}
+.announce.mo{z-index:3;max-height:var(--room)}
+.announce.mo p{display:block;align-self:stretch;max-height:calc(var(--room) - 10px);overflow-y:auto}
+.them-chu{flex:none;padding:3px 8px 4px;border-radius:3px;box-shadow:0 0 0 1px var(--kim) inset;color:var(--go-chu);font-size:var(--co-12);font-weight:700;white-space:nowrap}
+.them-chu:hover{background:var(--go)}
+.announce b{display:inline-block;margin-right:4px;padding:0 7px 1px;border-radius:2px;background:var(--tone);color:#fff;font-size:var(--co-12);line-height:1.5}
+.announce .dong{width:30px;height:30px;font-size:var(--co-22);color:var(--go-chu)}
+.announce .dong:hover{color:var(--kim)}
+.announce.nhuong{visibility:hidden}
+@media(max-width:1000px),(max-height:560px){.announce{top:104px;width:min(420px,calc(100vw - 360px))}}
+@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.announce{left:10px;transform:none;width:calc(100vw - 150px)}}
+@media(pointer:coarse){.announce .dong{width:44px;height:44px}}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .announce{top:8px;width:min(300px,calc(100vw - 424px));gap:2px;padding:2px 0 2px 8px;font-size:var(--co-12);line-height:1.25}
+  .announce p{-webkit-line-clamp:2}
+  .announce.gon p{-webkit-line-clamp:1}
+  .announce.mo p{max-height:calc(var(--room) - 4px)}
+  .them-chu{min-width:0;min-height:0;height:28px;padding:0 6px;font-size:var(--co-10)}
+  .announce b{padding:0 5px;font-size:var(--co-10);line-height:1.4}
+  .announce .dong{width:38px;height:38px;min-width:0;min-height:0;margin-block:-5px;font-size:var(--co-18)}
+}
 /* Events stay readable where the weather line is left out to save room. */
 .gio #hudsk:not([hidden]){display:block;white-space:normal}

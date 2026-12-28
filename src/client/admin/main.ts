@@ -182,7 +182,7 @@ function openTab(tab: Tab) {
   else logout();
 }
 const tabIcons: Partial<Record<Tab, Parameters<typeof icon>[0]>> = {
-  'Báo cáo': 'flag', 'Người chơi': 'users', 'Xử phạt': 'shield', 'Nhật ký': 'history',
+  'Báo cáo': 'flag', 'Người chơi': 'users', 'Xử phạt': 'shield', 'Thông báo': 'megaphone', 'Nhật ký': 'history',
 };
 for (const tab of Object.keys(sections) as Tab[]) {
   const button = document.createElement('button');

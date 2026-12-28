@@ -16,6 +16,8 @@ import { PARTS, loadFolded, questMoved, saveFolded, type Part, type Quest } from
 import { loadChatOpen, saveChatOpen } from './chat-state';
 import { keepFocus } from './keep-focus';
 import { placeMenu } from './player-menu';
+import { Banner, clearTop, findSpot, floorUnder, type Spot } from './announcement';
+import { ANNOUNCEMENT_KINDS } from '../server/moderation-rules';
 
 const icons = import.meta.glob<string>('./icon/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/dong-atlas.py
 export const hudIcon = (name: string) => icons[`./icon/${name}.webp`] ?? `assets/hud/${name}.webp`;
@@ -188,6 +190,69 @@ export function mountHud(run: (action: string) => void) {
   let factsKey = '', buttonsKey = '', onPerson: (id: string) => void = () => {};
   const realmText = (me: any) => me.realm === REALMS[0] ? `${me.realm}, tầng ${me.layer}` : me.realm;
 
+  // The admins' announcement: a strip under whatever stands at the top, and one line in the system chat.
+  const banner = $('announce'), live = $('announce-live'), body = $('announce-body'), more = $('announce-more');
+  const obstacles = [$('minh'), $('treo'), bossBar, hud.querySelector<HTMLElement>('.phai')!, chat, chatBtn];
+  const controls = [$('chieu'), hud.querySelector<HTMLElement>('.muc')!];
+  const boxesOf = (list: HTMLElement[]) => list.filter(o => !o.hidden && o.getClientRects().length).map(o => o.getBoundingClientRect());
+  let spot: Spot | undefined, spotKey = '';
+  const fitMore = () => {
+    more.hidden = true;
+    more.hidden = body.scrollHeight <= body.clientHeight + 1;
+  };
+  const placeBanner = () => {
+    if (banner.hidden || hud.hidden) return;
+    const above = boxesOf(obstacles), below = boxesOf(controls);
+    const key = JSON.stringify([innerWidth, innerHeight, body.textContent, ...[...above, ...below].map(b => [b.left, b.top, b.right, b.bottom].map(Math.round))]);
+    if (key === spotKey) return;
+    spotKey = key;
+    const opened = banner.classList.contains('mo'), scrolled = body.scrollTop;
+    banner.classList.remove('mo', 'gon');
+    banner.style.cssText = '';
+    const home = banner.getBoundingClientRect(), screen = { width: innerWidth, height: innerHeight };
+    const put = (s: { left: number; top: number; width: number }) => {
+      banner.style.left = s.left + 'px'; banner.style.top = s.top + 'px'; banner.style.width = s.width + 'px'; banner.style.transform = 'none';
+    };
+    const heightAt = (width: number) => { put({ left: home.left, top: home.top, width }); fitMore(); return banner.offsetHeight; };
+    spot = findSpot(home, screen, above, below, heightAt);
+    if (!spot) { banner.classList.add('gon'); spot = findSpot(home, screen, above, below, heightAt); }
+    if (!spot) {
+      // No free place at all: keep the boss bar and the skills clear.
+      const top = clearTop(home, home.top, boxesOf([bossBar]));
+      const floor = floorUnder(home, below, innerHeight);
+      spot = { left: home.left, width: home.width, top, room: Math.max(home.height, floor - 8 - top) };
+    }
+    put(spot);
+    fitMore();
+    banner.style.setProperty('--room', spot.room + 'px');
+    if (opened) { banner.classList.add('mo'); more.hidden = false; body.scrollTop = scrolled; }
+  };
+  const announcer = new Banner({
+    show(a, kind) {
+      banner.dataset.kind = a.kind;
+      $('announce-kind').textContent = kind; $('announce-text').textContent = a.text;
+      banner.hidden = false; spotKey = ''; placeBanner();
+      body.scrollTop = 0;
+    },
+    hide() {
+      if (banner.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      banner.hidden = true;
+    },
+    speak(text) { live.textContent = text; },
+    aside(on) { banner.classList.toggle('nhuong', on); },
+    expand(on) {
+      banner.classList.toggle('mo', on);
+      more.textContent = on ? 'Thu gọn' : 'Xem thêm';
+      more.setAttribute('aria-expanded', String(on));
+      body.scrollTop = 0;
+      if (on) body.tabIndex = 0; else body.removeAttribute('tabindex');
+    },
+  }, channels.announce, ANNOUNCEMENT_KINDS, store);
+  $('announce-close').onclick = () => announcer.close();
+  more.onclick = () => announcer.toggle();
+  window.addEventListener('resize', placeBanner);
+  void document.fonts?.ready.then(() => { spotKey = ''; placeBanner(); });
+
   return {
     channels,
     show() { hud.hidden = false; },
@@ -199,7 +264,11 @@ export function mountHud(run: (action: string) => void) {
       stopCooldowns();
       weapon = ''; beads = -1; // the next update() redraws both, which also drops running cooldowns
       channels.reset();
+      announcer.reset();
     },
+    /** WorldState.announcement: shows a new one, takes down one that ended. */
+    announce(raw: string | undefined) { announcer.update(raw); },
+    warning(on: boolean) { announcer.warning(on); },
     update(me: any) {
       now = me;
       const p = realmProgress(me.realm, me.layer, me.cultivation);
@@ -335,10 +404,13 @@ export function mountHud(run: (action: string) => void) {
     closeSheet() { sheetBox.hidden = true; },
     /** The nearest boss that is awake on this map, or nothing. */
     boss(m?: { name: string; map: string; level: number; hp: number; maxHp: number }) {
-      bossBar.hidden = !m; if (!m) return;
-      put($('bossten'), m.name); put($('bosscanh'), isTower(m.map) ? `Tầng ${m.level}` : `${realmOfLevel(m.level)}, cấp ${m.level}`);
-      put($('bosshp'), `${Math.max(0, Math.ceil(m.hp)).toLocaleString('vi')} / ${m.maxHp.toLocaleString('vi')}`);
-      $('bossmau').style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / m.maxHp))})`;
+      bossBar.hidden = !m;
+      if (m) {
+        put($('bossten'), m.name); put($('bosscanh'), isTower(m.map) ? `Tầng ${m.level}` : `${realmOfLevel(m.level)}, cấp ${m.level}`);
+        put($('bosshp'), `${Math.max(0, Math.ceil(m.hp)).toLocaleString('vi')} / ${m.maxHp.toLocaleString('vi')}`);
+        $('bossmau').style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / m.maxHp))})`;
+      }
+      placeBanner();
     },
     toggleMap(open = bigMap.hidden) {
       bigMap.hidden = !open; tip.hidden = true;

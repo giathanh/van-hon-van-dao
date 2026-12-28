@@ -6,7 +6,8 @@ import { listUsers, userDetails } from './admin-users.js';
 import { recentChat } from './chat.js';
 import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
-import { BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS } from './moderation-rules.js';
+import { activeAnnouncement, removeAnnouncement, sendAnnouncement } from './announcement.js';
+import { ANNOUNCEMENT_KINDS, BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS, type Announcement } from './moderation-rules.js';
 
 export const moderationRouter: Router = Router();
 moderationRouter.use(authMiddleware);
@@ -162,4 +163,16 @@ admin.post('/ban', async (req, res) => {
 admin.post('/unban', async (req, res) => {
   const who = await sanction(req, 'unban', 'update users set banned_at=null where id=$1', [], note(req));
   res.json({ message: `đã mở khóa ${who.name}` });
+});
+
+const everyone = { id: null, name: 'toàn server' };
+const announced = (a: Announcement) => `${ANNOUNCEMENT_KINDS[a.kind] ?? a.kind}: ${a.text}`;
+admin.get('/announcement', (_req, res) => { res.json({ announcement: activeAnnouncement() }); });
+admin.post('/announcement', async (req, res) => {
+  const announcement = await sendAnnouncement(req.body, (db, a) => log(db, req, 'announce', everyone, announced(a), new Date(a.expiresAt)));
+  res.status(201).json({ message: 'đã gửi thông báo toàn server', announcement });
+});
+admin.post('/announcement/remove', async (req, res) => {
+  await removeAnnouncement(req.body?.id, (db, a) => log(db, req, 'unannounce', everyone, announced(a)));
+  res.json({ message: 'đã gỡ thông báo' });
 });

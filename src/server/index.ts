@@ -19,6 +19,7 @@ import { farmRouter } from './farm.js';
 import { shopRouter } from './shop.js';
 import { towerRouter } from './tower.js';
 import { moderationRouter } from './moderation.js';
+import { loadAnnouncement } from './announcement.js';
 import { flushMetrics, metricsHandler, startMetrics, timeApi } from './metrics.js';
 
 const app = express();
@@ -83,6 +84,7 @@ await ensureSchema();
 if (process.env.DATABASE_URL) {
   await provisionDemo(process.env);
   await recoverReservedPills();
+  await loadAnnouncement();
 }
 startAccountSweep();
 export const stopAuctionSweep = process.env.DATABASE_URL ? startAuctionSweep() : undefined;
