@@ -651,7 +651,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (beast?.alive && storm?.here && WorldRoom.stormSlainAt !== storm.at) this.stormAt = storm.at;
     if (beast && (!storm?.here || storm.at !== this.stormAt || (beast.alive && WorldRoom.stormSlainAt === storm.at))) {
       if (beast.alive) {
-        this.broadcast('toast', `⚡ Giông tan, ${STORM_BEAST.name} đã lẩn mất`);
+        this.broadcast('toast', `⚡ ${STORM_BEAST.name} đã lẩn mất`);
         this.monsterDamage.delete(STORM_BEAST.id); // a dead one keeps it: its pay may still be on the way
       }
       beast.alive = false;

@@ -8,7 +8,7 @@ import { boot, sleep, waitFor } from './helpers.ts';
 const { player, pool, ws, close } = await boot();
 after(close);
 const { worldClock } = await import('../dist-server/clock.js');
-const { HERB_STAY_MS, NIGHT_HERB, STORM_BEAST, herbTurn, stormTurn } = await import('../dist-server/world-events.js');
+const { HERB_STAY_MS, NIGHT_HERB, STORM_BEAST, STORM_HOURS, herbTurn, stormTurn } = await import('../dist-server/world-events.js');
 const { SPELL_MS, weatherAt } = await import('../dist-server/weather.js');
 const { canStand } = await import('../dist-server/terrain.js');
 const { WorldRoom } = await import('../dist-server/WorldRoom.js');
@@ -17,13 +17,16 @@ const { SCENERY } = await import('../dist-server/scenery.js');
 
 const setClock = (ms: number) => { const boot = Date.now(); worldClock.now = () => ms + Date.now() - boot; };
 const MIDNIGHT = Date.parse('2026-12-25T00:00:00+07:00');
-/** The first storm after a calm spell and followed by one, so that it can be watched from the warning to the end. */
-const STORM = (() => {
-  const wet = (ms: number) => weatherAt(STORM_BEAST.map, ms) === 'giong';
-  let at = Math.ceil(Date.parse('2026-12-24T01:00:00+07:00') / SPELL_MS) * SPELL_MS;
-  while (wet(at - SPELL_MS) || !wet(at) || wet(at + SPELL_MS)) at += SPELL_MS;
+const wet = (ms: number) => weatherAt(STORM_BEAST.map, ms) === 'giong';
+const hourOf = (ms: number) => new Date(ms + 7 * 3600_000).getUTCHours();
+const inHours = (ms: number) => hourOf(ms) >= STORM_HOURS.from && hourOf(ms) < STORM_HOURS.to;
+const firstSpell = (wanted: (at: number) => boolean) => {
+  let at = Date.parse('2026-12-24T00:00:00+07:00');
+  while (!wanted(at)) at += SPELL_MS;
   return at;
-})();
+};
+/** The first storm of the beast's hours after a calm spell and followed by one, so that it can be watched from the warning to the end. */
+const STORM = firstSpell(at => inHours(at) && !wet(at - SPELL_MS) && wet(at) && !wet(at + SPELL_MS));
 
 async function enter(token?: string, roomId?: string) {
   const options = token ? { token } : { name: 'Khách thử' };
@@ -61,6 +64,12 @@ test('the times: the herb for half an hour after midnight, the beast in a thunde
   assert.deepEqual(stormTurn(STORM - 5 * 60_000), { at: STORM, here: false });
   assert.deepEqual(stormTurn(STORM + SPELL_MS - 1), { at: STORM, here: true });
   assert.equal(stormTurn(STORM + SPELL_MS), undefined);
+  const outside = firstSpell(at => !inHours(at) && !wet(at - SPELL_MS) && wet(at));
+  assert.equal(stormTurn(outside - 60_000), undefined, 'a storm at another hour is not announced');
+  assert.equal(stormTurn(outside), undefined, 'and brings nothing');
+  for (let at = Date.parse('2026-12-01T00:00:00+07:00'), end = at + 30 * 24 * 3600_000; at < end; at += SPELL_MS) {
+    assert.equal(!!stormTurn(at)?.here, wet(at) && inHours(at), new Date(at).toISOString());
+  }
 });
 
 test('both stand on open ground, away from scenery, gates, people and other monsters', () => {
