@@ -229,3 +229,119 @@ test('a ban also reaches a player who is waiting to reconnect', async () => {
   await waitFor(async () => !(await online()), 'the character leaves the world');
   await sleep(200); // let the last save finish before the database is dropped
 });
+
+test('admin user directory enforces permissions, masks sensitive fields, searches literally, filters and paginates', async () => {
+  const admin = await makeAdmin();
+  const regular = await player();
+
+  // An account with no character yet.
+  const noCharEmail = 'nochar_secret@example.com';
+  const noCharReg = await post('/api/auth/register', undefined, { email: noCharEmail, password: 'password123' });
+  assert.equal(noCharReg.status, 201);
+  const noCharUserId = (await pool.query('select id from users where email=$1', [noCharEmail])).rows[0].id as string;
+
+  // Special characters in name/email to test literal % and _ escaping.
+  const pctName = 'TỷLệ100%';
+  const pctPlayer = await player({ name: pctName });
+  const underEmail = 'under_score_test@example.com';
+  const underReg = await post('/api/auth/register', undefined, { email: underEmail, password: 'password123' });
+  assert.equal(underReg.status, 201);
+  await post('/api/auth/character', underReg.data.token, { name: 'Kẻ_Dưới', gender: 'nam', weapon: 'Kiếm' });
+  const underUserId = (await pool.query('select id from users where email=$1', [underEmail])).rows[0].id as string;
+
+  // Guest, deleting, and sanctioned users.
+  const guestReg = await post('/api/auth/guest', undefined, {});
+  assert.equal(guestReg.status, 201);
+  const deletingPlayer = await player();
+  await pool.query(`update users set delete_after = now() + interval '7 days' where id=$1`, [await userOf(deletingPlayer)]);
+  assert.equal((await admin.post(api + '/admin/mute', { name: pctName, minutes: 15, note: 'test mute' })).status, 200);
+
+  // Put regular player in a guild and report them once.
+  const { data: { guild } } = await regular.post('/api/social/guild/create', { name: 'Bang Kiểm Tra' });
+  assert.ok(guild?.id);
+  assert.equal((await pctPlayer.post('/api/moderation/report', { name: regular.name, reason: 'Khác', detail: 'test' })).status, 201);
+
+  // Permissions: 401 for unauthenticated, 403 for non-admin.
+  assert.equal((await get(`${api}/admin/users`)).status, 401);
+  assert.equal((await get(`${api}/admin/users/${noCharUserId}`)).status, 401);
+  assert.equal((await regular.get(`${api}/admin/users`)).status, 403);
+  assert.equal((await regular.get(`${api}/admin/users/${noCharUserId}`)).status, 403);
+  assert.equal((await admin.get(`${api}/admin/users/not-a-uuid`)).status, 400);
+  assert.equal((await admin.get(`${api}/admin/users/00000000-0000-0000-0000-000000000000`)).status, 404);
+
+  // Sensitive fields must never appear in list or detail responses.
+  const listRes = await admin.get(`${api}/admin/users?limit=50`);
+  assert.equal(listRes.status, 200);
+  const listJson = JSON.stringify(listRes.data);
+  for (const forbidden of ['password_hash', 'token_version', noCharEmail, underEmail]) {
+    assert.ok(!listJson.includes(forbidden), `list leaked ${forbidden}`);
+  }
+  const noCharRow = listRes.data.users.find((u: any) => u.id === noCharUserId);
+  assert.ok(noCharRow);
+  assert.equal(noCharRow.name, null);
+
+  // Detail endpoint checks: masked email, guild, map, reportCount, sanctionsLog.
+  const regularUserId = await userOf(regular);
+  const regularDetail = await admin.get(`${api}/admin/users/${regularUserId}`);
+  assert.equal(regularDetail.status, 200);
+  assert.equal(regularDetail.data.user.guildName, 'Bang Kiểm Tra');
+  assert.equal(regularDetail.data.user.reportCount, 1);
+  assert.ok(regularDetail.data.user.map);
+
+  const underDetail = await admin.get(`${api}/admin/users/${underUserId}`);
+  assert.equal(underDetail.status, 200);
+  assert.equal(underDetail.data.user.email, 'un***@example.com');
+  assert.ok(!JSON.stringify(underDetail.data).includes(underEmail));
+  assert.ok(!JSON.stringify(underDetail.data).includes('password_hash'));
+  assert.ok(!JSON.stringify(underDetail.data).includes('token_version'));
+
+  const pctUserId = (await pool.query('select user_id from characters where name=$1', [pctName])).rows[0].user_id as string;
+  const pctDetail = await admin.get(`${api}/admin/users/${pctUserId}`);
+  assert.equal(pctDetail.status, 200);
+  assert.equal(pctDetail.data.user.sanctionsLog.length, 1);
+  assert.equal(pctDetail.data.user.sanctionsLog[0].action, 'mute');
+
+  // Literal % and _ search.
+  const pctSearch = await admin.get(`${api}/admin/users?q=${encodeURIComponent('%')}`);
+  assert.equal(pctSearch.status, 200);
+  assert.deepEqual(pctSearch.data.users.map((u: any) => u.name), [pctName]);
+
+  const underSearch = await admin.get(`${api}/admin/users?q=${encodeURIComponent('under_score')}`);
+  assert.equal(underSearch.status, 200);
+  assert.deepEqual(underSearch.data.users.map((u: any) => u.id), [underUserId]);
+
+  // Filters: online, guest, sanctioned, deleting.
+  const onlineRoom = await enter(regular.token);
+  const onlineRes = await admin.get(`${api}/admin/users?filter=online`);
+  assert.equal(onlineRes.status, 200);
+  assert.ok(onlineRes.data.users.some((u: any) => u.id === regularUserId && u.online === true));
+  assert.ok(onlineRes.data.users.every((u: any) => u.online === true));
+  await onlineRoom.room.leave();
+
+  const guestRes = await admin.get(`${api}/admin/users?filter=guest`);
+  assert.ok(guestRes.data.users.length >= 1);
+  assert.ok(guestRes.data.users.every((u: any) => u.isGuest === true));
+
+  const sanctionedRes = await admin.get(`${api}/admin/users?filter=sanctioned`);
+  assert.ok(sanctionedRes.data.users.some((u: any) => u.name === pctName));
+
+  const deletingRes = await admin.get(`${api}/admin/users?filter=deleting`);
+  assert.ok(deletingRes.data.users.some((u: any) => u.name === deletingPlayer.name));
+
+  // Pagination: no duplicates and no missing users even when timestamps tie.
+  const tieTime = new Date('2026-01-01T00:00:00.000Z');
+  await pool.query('update users set created_at = $1 where id = any($2::uuid[])', [tieTime, [noCharUserId, underUserId, regularUserId]]);
+  const seenIds: string[] = [];
+  let page = 0;
+  let totalExpected = 0;
+  while (true) {
+    const pRes = await admin.get(`${api}/admin/users?page=${page}&limit=3`);
+    assert.equal(pRes.status, 200);
+    totalExpected = pRes.data.total;
+    for (const u of pRes.data.users) seenIds.push(u.id);
+    if (!pRes.data.more) break;
+    page++;
+  }
+  assert.equal(seenIds.length, totalExpected);
+  assert.equal(new Set(seenIds).size, totalExpected);
+});

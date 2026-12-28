@@ -37,6 +37,7 @@ type Row =
   | { mailTabs: number }
   | { contacts: Friends }
   | { keys: KeyRow[] }
+  | { adminUsers: true }
   | { wardrobe: Wardrobe; stones?: number } // with `stones` it sells, without it is the closet
   | { counters: Counter[]; stones: number }
   | { head: string; note?: string }
@@ -562,6 +563,8 @@ async function adminRows(): Promise<Row[]> {
   const act = (label: string, path: string, body: Record<string, unknown>, confirm?: string): Action => ({ label, path: '/moderation/admin/' + path, body, confirm, quiet: true });
   const note: Field = { name: 'note', label: 'Ghi chú', optional: true }, name: Field = { name: 'name', label: 'Tên nhân vật' };
   return [
+    { head: 'Quản trị: người chơi' },
+    { adminUsers: true },
     { head: 'Quản trị: báo cáo', note: String(reports.length) },
     ...reports.map((x: any): Row => ({ title: `${x.target_name}: ${x.reason}`, tag: at(x.created_at),
       text: [`Người báo cáo: ${x.reporter_name}`, x.detail, ...x.chat.map((c: any) => `[${CHANNELS[c.channel] ?? c.channel} ${at(c.at)}] ${c.text}`)].filter(Boolean).join('\n'),
@@ -624,6 +627,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const root = document.getElementById('system')!, title = document.getElementById('sysname')!, more = document.getElementById('more')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!;
   let current = 'Nhiệm vụ', loadId = 0, shelf = 'Vật phẩm', picked = 0, reasonId = 0, shown = ''; // shelf and picked keep the bag where it was after an action
   let friendsOpen = false, viewId = 0, badgeId = 0;
+  let adminUsersQuery = '', adminUsersFilter = 'all', adminUsersPage = 0, adminUsersSelectedId: string | null = null, adminUsersReqId = 0;
 
   // Update the invitation count without replacing a mail draft or its focus.
   const refreshBadge = async () => {
@@ -907,7 +911,189 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     }
     return content;
   };
+  const renderAdminUsers = (): Node => {
+    const box = el('div', '', 'ad-users');
+    const searchForm = el('form', '', 'mau ad-search');
+    const searchLabel = el('label', 'Tìm tên hoặc email');
+    const searchInput = el('input');
+    searchInput.type = 'search';
+    searchInput.placeholder = 'Tên nhân vật hoặc email…';
+    searchInput.value = adminUsersQuery;
+    searchLabel.append(searchInput);
+    const searchBtn = el('button', 'Tìm', 'lam');
+    searchBtn.type = 'submit';
+    searchForm.append(searchLabel, searchBtn);
+    if (adminUsersQuery) {
+      const clearBtn = el('button', 'Xóa', 'phu');
+      clearBtn.type = 'button';
+      clearBtn.onclick = () => {
+        adminUsersQuery = ''; searchInput.value = '';
+        adminUsersPage = 0; adminUsersSelectedId = null;
+        void drawUsers();
+      };
+      searchForm.append(clearBtn);
+    }
+
+    const filters = el('div', '', 'the ad-filters');
+    const filterList: [string, string][] = [
+      ['all', 'Tất cả'], ['online', 'Trực tuyến'], ['guest', 'Khách'], ['sanctioned', 'Bị phạt'], ['deleting', 'Chờ xóa'],
+    ];
+    const filterBtns = filterList.map(([key, label]) => {
+      const b = el('button', label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(key === adminUsersFilter));
+      b.onclick = () => {
+        if (key === adminUsersFilter) return;
+        adminUsersFilter = key;
+        adminUsersPage = 0;
+        adminUsersSelectedId = null;
+        for (const btn of filterBtns) btn.setAttribute('aria-pressed', String(btn === b));
+        void drawUsers();
+      };
+      return b;
+    });
+    filters.append(...filterBtns);
+
+    const listBox = el('div', '', 'ad-list');
+    const pager = el('div', '', 'ad-pager');
+    box.append(searchForm, filters, listBox, pager);
+
+    const renderDetail = async (id: string, target: HTMLElement) => {
+      target.replaceChildren(el('p', 'Đang tải chi tiết…'));
+      const reqId = adminUsersReqId;
+      try {
+        const { user: d } = await get(`/moderation/admin/users/${encodeURIComponent(id)}`);
+        if (reqId !== adminUsersReqId || adminUsersSelectedId !== id) return;
+        const lines = el('div', '', 'ad-detail-lines');
+        lines.append(
+          el('p', `Email: ${d.email ? `${d.email} (${d.emailVerified ? 'đã xác nhận' : 'chưa xác nhận'})` : 'Chưa gắn email'}`),
+          el('p', `Bản đồ: ${d.map ?? 'Chưa có'} · Bang hội: ${d.guildName ?? 'Không có'}`),
+          el('p', `Số báo cáo đã nhận: ${d.reportCount}`),
+        );
+        if (d.sanctionsLog?.length) {
+          lines.append(el('p', 'Các lần bị xử phạt:'));
+          for (const l of d.sanctionsLog) {
+            const line = `${at(l.created_at)} · ${l.admin_name} ${LOG_ACTIONS[l.action] ?? l.action}${l.until_at ? ` (đến ${at(l.until_at)})` : ''}${l.note ? `: ${l.note}` : ''}`;
+            lines.append(el('p', line, 'ad-log-line'));
+          }
+        } else {
+          lines.append(el('p', 'Chưa từng bị xử phạt.'));
+        }
+        target.replaceChildren(lines);
+        if (d.name) {
+          const act = (label: string, path: string, body: Record<string, unknown>, confirm?: string): Action =>
+            ({ label, path: '/moderation/admin/' + path, body, confirm, quiet: path !== 'ban' });
+          const actions: Action[] = [];
+          if (!d.isAdmin) {
+            if (d.mutedUntil) actions.push(act('Bỏ cấm chat', 'unmute', { name: d.name }));
+            else actions.push(act('Cấm chat 1 giờ', 'mute', { name: d.name, minutes: 60 }), act('Cấm chat 1 ngày', 'mute', { name: d.name, minutes: 1440 }));
+            if (d.banned) actions.push(act('Mở khóa', 'unban', { name: d.name }));
+            else actions.push(act('Khóa tài khoản', 'ban', { name: d.name }, `Khóa tài khoản của ${d.name}?`));
+          } else {
+            if (d.mutedUntil) actions.push(act('Bỏ cấm chat', 'unmute', { name: d.name }));
+            if (d.banned) actions.push(act('Mở khóa', 'unban', { name: d.name }));
+          }
+          if (actions.length) {
+            const nut = el('div', '', 'nut');
+            nut.append(...actions.map(a => actionButton(a, d.name)));
+            target.append(nut);
+          }
+        }
+      } catch (e) {
+        if (reqId !== adminUsersReqId) return;
+        const err = el('p', (e as Error).message, 'err');
+        err.setAttribute('role', 'alert');
+        target.replaceChildren(err);
+      }
+    };
+
+    const drawUsers = async () => {
+      const reqId = ++adminUsersReqId;
+      const restore = keepFocus(box);
+      listBox.replaceChildren(el('p', 'Đang tải…'));
+      pager.replaceChildren();
+      try {
+        const params = new URLSearchParams({
+          page: String(adminUsersPage),
+          filter: adminUsersFilter,
+        });
+        if (adminUsersQuery) params.set('q', adminUsersQuery);
+        const { users, more, page, pageSize, total } = await get('/moderation/admin/users?' + params.toString());
+        if (reqId !== adminUsersReqId) return;
+        if (!users.length) {
+          listBox.replaceChildren(el('p', 'Không tìm thấy người chơi nào.'));
+        } else {
+          const frag = document.createDocumentFragment();
+          for (const u of users) {
+            const selected = adminUsersSelectedId === u.id;
+            const card = el('article', '', `tam ad-user${u.online ? ' sang' : ''}`);
+            const head = el('div', '', 'ad-user-head');
+            const title = el('h3', u.name ?? 'Chưa có nhân vật');
+            const badges = el('div', '', 'ad-badges');
+            badges.append(el('em', u.online ? 'Trực tuyến' : 'Ngoại tuyến', u.online ? 'ad-badge on' : 'ad-badge'));
+            if (u.isGuest) badges.append(el('em', 'Khách', 'ad-badge'));
+            if (u.isAdmin) badges.append(el('em', 'Quản trị', 'ad-badge admin'));
+            if (u.banned) badges.append(el('em', 'Bị khóa', 'ad-badge warn'));
+            if (u.mutedUntil) badges.append(el('em', 'Cấm chat', 'ad-badge warn'));
+            if (u.deleteAfter) badges.append(el('em', 'Chờ xóa', 'ad-badge warn'));
+            head.append(title, badges);
+
+            const meta = u.name
+              ? `${u.realm} · Tầng ${u.layer} · ${Number(u.spiritStones ?? 0).toLocaleString('vi')} LT · Tạo ${at(u.createdAt)}`
+              : `Chưa có nhân vật · Tạo ${at(u.createdAt)}`;
+            const info = el('p', meta, 'ad-user-meta');
+
+            const toggle = el('button', selected ? 'Thu gọn' : 'Chi tiết', 'phu ad-toggle');
+            toggle.type = 'button';
+            toggle.setAttribute('aria-expanded', String(selected));
+            const detailBox = el('div', '', 'ad-detail');
+            detailBox.hidden = !selected;
+            toggle.onclick = () => {
+              const opening = adminUsersSelectedId !== u.id;
+              adminUsersSelectedId = opening ? u.id : null;
+              void drawUsers();
+            };
+
+            const body = el('div', '', 'chu');
+            body.append(head, info);
+            card.append(body, toggle, detailBox);
+            frag.append(card);
+            if (selected) void renderDetail(u.id, detailBox);
+          }
+          listBox.replaceChildren(frag);
+        }
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const prev = el('button', 'Trang trước', 'phu');
+        prev.type = 'button';
+        prev.disabled = page <= 0;
+        prev.onclick = () => { if (adminUsersPage > 0) { adminUsersPage--; adminUsersSelectedId = null; void drawUsers(); } };
+        const next = el('button', 'Trang sau', 'phu');
+        next.type = 'button';
+        next.disabled = !more;
+        next.onclick = () => { if (more) { adminUsersPage++; adminUsersSelectedId = null; void drawUsers(); } };
+        const info = el('span', `Trang ${page + 1}/${totalPages} · ${total} tài khoản`, 'ad-page-info');
+        pager.replaceChildren(prev, info, next);
+      } catch (e) {
+        if (reqId !== adminUsersReqId) return;
+        const err = el('p', (e as Error).message, 'err');
+        err.setAttribute('role', 'alert');
+        listBox.replaceChildren(err);
+      }
+      restore();
+    };
+
+    searchForm.onsubmit = (e) => {
+      e.preventDefault();
+      adminUsersQuery = searchInput.value.trim();
+      adminUsersPage = 0;
+      adminUsersSelectedId = null;
+      void drawUsers();
+    };
+    void drawUsers();
+    return box;
+  };
   const renderRow = (row: Row): Node => {
+    if ('adminUsers' in row) return renderAdminUsers();
     if ('mailTabs' in row) return renderMailTabs(row.mailTabs);
     if ('contacts' in row) return renderFriends(row.contacts);
     if ('bag' in row) return renderBag(row.bag);
@@ -1006,6 +1192,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       });
     },
     /** Forgets everything the last player saw. */
-    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; if (more.matches(':popover-open')) more.hidePopover(); list.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; counter = 'Trang phục'; },
+    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; if (more.matches(':popover-open')) more.hidePopover(); list.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; counter = 'Trang phục'; adminUsersQuery = ''; adminUsersFilter = 'all'; adminUsersPage = 0; adminUsersSelectedId = null; },
   };
 }

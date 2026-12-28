@@ -773,3 +773,32 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 }
 /* Events stay readable where the weather line is left out to save room. */
 .gio #hudsk:not([hidden]){display:block;white-space:normal}
+
+/* Admin user directory */
+.ad-users{display:flex;flex-direction:column;gap:8px}
+.ad-search{margin-bottom:0}
+.ad-filters{margin:0;border-bottom:1px solid var(--ke);padding-bottom:6px}
+.ad-list{display:flex;flex-direction:column;gap:6px}
+.ad-user{align-items:flex-start}
+.ad-user-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.ad-user-head h3{margin:0;font-size:var(--co-16)}
+.ad-badges{display:flex;flex-wrap:wrap;gap:4px}
+.ad-badge{font-style:normal;font-size:var(--co-12);font-weight:700;padding:1px 6px;border-radius:3px;background:var(--men-toi);color:var(--muc)}
+.ad-badge.on{background:var(--ngoc);color:#fff}
+.ad-badge.admin{background:#6b4c1e;color:#ffe6a3}
+.ad-badge.warn{background:var(--son);color:#fff}
+.ad-user-meta{margin-top:2px;font-size:var(--co-14);opacity:.9}
+.ad-toggle{margin-left:auto;flex:none}
+.ad-detail{flex:1 1 100%;margin-top:4px;padding-top:6px;border-top:1px solid var(--ke);display:flex;flex-direction:column;gap:6px;font-size:var(--co-14)}
+.ad-detail-lines{display:flex;flex-direction:column;gap:2px}
+.ad-detail-lines p{margin:0}
+.ad-log-line{padding-left:8px;border-left:2px solid var(--ke);font-size:var(--co-12)}
+.ad-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px}
+.ad-page-info{font-size:var(--co-12);font-weight:700;text-align:center}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .ad-users{gap:5px}
+  .ad-user-head h3{font-size:var(--co-12)}
+  .ad-badge{font-size:var(--co-10);padding:0 4px}
+  .ad-user-meta,.ad-detail{font-size:var(--co-10)}
+  .ad-log-line{font-size:var(--co-10)}
+}

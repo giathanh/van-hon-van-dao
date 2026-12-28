@@ -5,7 +5,9 @@ import { authMiddleware } from './auth.js';
 import { recentChat } from './chat.js';
 import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
-import { BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS } from './moderation-rules.js';
+import { BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS, ADMIN_USER_PAGE } from './moderation-rules.js';
+import { baseMap } from './farm-rules.js';
+import { MAPS } from './world.js';
 
 export const moderationRouter: Router = Router();
 moderationRouter.use(authMiddleware);
@@ -155,4 +157,164 @@ admin.post('/ban', async (req, res) => {
 admin.post('/unban', async (req, res) => {
   const who = await sanction(req, 'unban', 'update users set banned_at=null where id=$1', [], note(req));
   res.json({ message: `đã mở khóa ${who.name}` });
+});
+
+const USER_FILTERS = new Set(['all', 'online', 'guest', 'sanctioned', 'deleting']);
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
+export function maskEmail(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const atIdx = email.indexOf('@');
+  if (atIdx < 0) return '***';
+  const local = email.slice(0, atIdx), domain = email.slice(atIdx);
+  return local.slice(0, local.length > 2 ? 2 : 1) + '***' + domain;
+}
+
+admin.get('/users', async (req, res) => {
+  const page = Math.min(1e6, Math.max(0, Math.trunc(Number(req.query.page)) || 0));
+  const limit = Math.min(ADMIN_USER_PAGE, Math.max(1, Math.trunc(Number(req.query.limit)) || ADMIN_USER_PAGE));
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+  const filter = typeof req.query.filter === 'string' && USER_FILTERS.has(req.query.filter) ? req.query.filter : 'all';
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const add = (val: unknown) => { params.push(val); return `$${params.length}`; };
+
+  if (q) {
+    const pattern = add(`%${escapeLike(q)}%`);
+    where.push(`(c.name ilike ${pattern} escape '\\' or u.email ilike ${pattern} escape '\\')`);
+  }
+  if (filter === 'online') {
+    const ids = [...onlineCharacters.keys()];
+    if (!ids.length) {
+      res.json({ users: [], more: false, page, pageSize: limit, total: 0 });
+      return;
+    }
+    where.push(`c.id = any(${add(ids)}::uuid[])`);
+  } else if (filter === 'guest') {
+    where.push('u.is_guest = true');
+  } else if (filter === 'sanctioned') {
+    where.push('(u.banned_at is not null or u.muted_until > now())');
+  } else if (filter === 'deleting') {
+    where.push('u.delete_after is not null');
+  }
+
+  const whereSql = where.length ? `where ${where.join(' and ')}` : '';
+  const limitParam = add(limit + 1);
+  const offsetParam = add(page * limit);
+
+  const [listRes, countRes] = await Promise.all([
+    pool.query<{
+      id: string; created_at: Date; is_guest: boolean; is_admin: boolean;
+      banned_at: Date | null; muted_until: Date | null; delete_after: Date | null;
+      character_id: string | null; name: string | null; realm: string | null;
+      layer: number | null; spirit_stones: string | null;
+    }>(
+      `select u.id, u.created_at, u.is_guest, u.is_admin, u.banned_at, u.muted_until, u.delete_after,
+              c.id as character_id, c.name, c.realm, c.layer, c.spirit_stones
+       from users u
+       left join characters c on c.user_id = u.id
+       ${whereSql}
+       order by u.created_at desc, u.id desc
+       limit ${limitParam} offset ${offsetParam}`,
+      params,
+    ),
+    pool.query<{ total: string }>(
+      `select count(*) as total from users u left join characters c on c.user_id = u.id ${whereSql}`,
+      params.slice(0, params.length - 2),
+    ),
+  ]);
+
+  const now = Date.now();
+  const rows = listRes.rows.slice(0, limit).map(r => ({
+    id: r.id,
+    name: r.name,
+    realm: r.realm,
+    layer: r.layer,
+    spiritStones: r.spirit_stones !== null ? Number(r.spirit_stones) : null,
+    createdAt: r.created_at,
+    online: r.character_id ? onlineCharacters.has(r.character_id) : false,
+    isGuest: r.is_guest,
+    isAdmin: r.is_admin,
+    banned: r.banned_at !== null,
+    mutedUntil: r.muted_until && r.muted_until.getTime() > now ? r.muted_until : null,
+    deleteAfter: r.delete_after,
+  }));
+
+  res.json({
+    users: rows,
+    more: listRes.rows.length > limit,
+    page,
+    pageSize: limit,
+    total: Number(countRes.rows[0].total),
+  });
+});
+
+admin.get('/users/:id', async (req, res) => {
+  const userId = uuid(req.params.id);
+  const { rows } = await pool.query<{
+    id: string; email: string | null; email_verified_at: Date | null; created_at: Date;
+    is_guest: boolean; is_admin: boolean; banned_at: Date | null; muted_until: Date | null; delete_after: Date | null;
+    character_id: string | null; name: string | null; realm: string | null; layer: number | null;
+    spirit_stones: string | null; map: string | null; guild_name: string | null;
+  }>(
+    `select u.id, u.email, u.email_verified_at, u.created_at, u.is_guest, u.is_admin, u.banned_at, u.muted_until, u.delete_after,
+            c.id as character_id, c.name, c.realm, c.layer, c.spirit_stones, c.map, g.name as guild_name
+     from users u
+     left join characters c on c.user_id = u.id
+     left join guilds g on g.id::text = c.state->>'guildId'
+     where u.id = $1`,
+    [userId],
+  );
+  const r = rows[0];
+  if (!r) throw new GameError('Không tìm thấy tài khoản', 404);
+
+  let reportCount = 0;
+  let sanctionsLog: { action: string; note: string; until_at: Date | null; created_at: Date; admin_name: string }[] = [];
+  if (r.character_id) {
+    const [repRes, logRes] = await Promise.all([
+      pool.query<{ count: string }>('select count(*) as count from reports where target_id = $1', [r.character_id]),
+      pool.query<{ action: string; note: string; until_at: Date | null; created_at: Date; admin_char: string | null; admin_email: string | null }>(
+        `select l.action, l.note, l.until_at, l.created_at, c.name as admin_char, u.email as admin_email
+         from moderation_log l
+         left join users u on u.id = l.admin_user_id
+         left join characters c on c.user_id = u.id
+         where l.target_character_id = $1
+         order by l.id desc limit 20`,
+        [r.character_id],
+      ),
+    ]);
+    reportCount = Number(repRes.rows[0].count);
+    sanctionsLog = logRes.rows.map(l => ({
+      action: l.action,
+      note: l.note,
+      until_at: l.until_at,
+      created_at: l.created_at,
+      admin_name: l.admin_char ?? maskEmail(l.admin_email) ?? 'đã xóa',
+    }));
+  }
+
+  const now = Date.now();
+  const mapName = r.map ? ((MAPS as Record<string, { name: string }>)[baseMap(r.map)]?.name ?? r.map) : null;
+  res.json({
+    user: {
+      id: r.id,
+      name: r.name,
+      realm: r.realm,
+      layer: r.layer,
+      spiritStones: r.spirit_stones !== null ? Number(r.spirit_stones) : null,
+      createdAt: r.created_at,
+      online: r.character_id ? onlineCharacters.has(r.character_id) : false,
+      isGuest: r.is_guest,
+      isAdmin: r.is_admin,
+      banned: r.banned_at !== null,
+      mutedUntil: r.muted_until && r.muted_until.getTime() > now ? r.muted_until : null,
+      deleteAfter: r.delete_after,
+      email: maskEmail(r.email),
+      emailVerified: Boolean(r.email_verified_at),
+      map: mapName,
+      guildName: r.guild_name,
+      reportCount,
+      sanctionsLog,
+    },
+  });
 });
