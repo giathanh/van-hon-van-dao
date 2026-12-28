@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AutoFarm, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, readSettings, stopReason, type Fighter, type Mob, type Point, type Settings, type View } from '../src/client/auto-farm.ts';
+import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, readSettings, stopReason, type Fighter, type Mob, type Point, type Settings, type View } from '../src/client/auto-farm.ts';
 import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, tribulationReady } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
@@ -138,9 +138,11 @@ test('totals add up what the server paid', () => {
 });
 
 test('settings survive a round trip, and damaged ones fall back', () => {
-  const mine = { scope: 'spot', boss: true, skills: ['w'], healAt: 0, pillAt: 40, stopWhenReady: true };
+  const mine = { strike: false, scope: 'spot', boss: true, skills: ['w'], healAt: 0, pillAt: 40, stopWhenReady: true };
   assert.deepEqual(readSettings(JSON.stringify(mine)), mine);
-  for (const bad of [null, '', '{', 'null', '7', '{"scope":"all","boss":"yes","skills":3,"healAt":99,"pillAt":"x"}']) assert.deepEqual(readSettings(bad), DEFAULTS);
+  for (const bad of [null, '', '{', 'null', '7', '{"strike":0,"scope":"all","boss":"yes","skills":3,"healAt":99,"pillAt":"x"}']) assert.deepEqual(readSettings(bad), DEFAULTS);
+  const { strike: _new, ...old } = mine; // saved before auto-strike existed
+  assert.deepEqual(readSettings(JSON.stringify(old)), { ...mine, strike: true });
   assert.deepEqual(readSettings('{"skills":["r","constructor","q"]}').skills, ['q', 'r']);
 });
 
@@ -150,4 +152,42 @@ test('with water in between the hero walks where headFor points, not straight at
   assert.deepEqual([run.step(view, set()).dx, run.step(view, set()).dy], [1, 0]);
   const round = run.step({ ...view, headFor: (to) => ({ x: 0, y: to.y + 50 }) }, set());
   assert.deepEqual([round.dx, round.dy], [0, 1]);
+});
+
+const due = (mobs: Mob[], more: Partial<Parameters<AutoStrike['due']>[0]> = {}, strike = new AutoStrike()) => strike.due({ me: hero(), mobs, foes: [], now: 1000, busy: false, ...more }, REACH);
+
+test('auto-strike: only at a living monster of this map well within reach, ordinary bosses too', () => {
+  assert.equal(due([mob('a', 100)]), true);
+  assert.equal(due([mob('b', 100, { boss: true })]), true);
+  assert.equal(due([]), false);
+  assert.equal(due([mob('edge', REACH - 5)]), false, 'the server may already see it out of reach');
+  assert.equal(due([mob('dead', 100, { alive: false }), mob('away', 100, { map: 'sea' })]), false);
+});
+
+test('auto-strike: never while busy, down or near a player we could strike', () => {
+  const near = [mob('a', 100)];
+  assert.equal(due(near, { busy: true }), false);
+  assert.equal(due(near, { me: hero(0, { hp: 0 }) }), false);
+  assert.equal(due(near, { foes: [{ x: -REACH, y: 0 }] }), false);
+  assert.equal(due(near, { foes: [{ x: -REACH - 50, y: 0 }] }), false, 'somebody about to step into reach');
+  assert.equal(due(near, { foes: [{ x: -600, y: 0 }] }), true);
+});
+
+test('auto-strike: the world boss is left alone until the player has hit it', () => {
+  const boss = mob('world-boss', 80, { boss: true }), spared = 'world-boss';
+  assert.equal(due([boss], { spared }), false);
+  assert.equal(due([boss, mob('a', 100)], { spared }), false, 'the blow would land on the boss');
+  assert.equal(due([boss, mob('a', 60)], { spared }), false, 'too close to call');
+  assert.equal(due([{ ...boss, x: 170 }, mob('a', 60)], { spared }), true);
+  assert.equal(due([boss]), true);
+});
+
+test('auto-strike: keeps its pace and waits after a skill used by hand', () => {
+  const strike = new AutoStrike(), sent: number[] = [];
+  for (let now = 0; now < 10_000; now += 16) if (due([mob('a', 100)], { now }, strike)) { sent.push(now); strike.used(now); }
+  assert.ok(sent.length > 15);
+  sent.forEach((now, i) => { if (i) assert.ok(now - sent[i - 1] >= COOLDOWN_MS.normal); });
+  strike.used(20_000);
+  assert.equal(due([mob('a', 100)], { now: 20_100 }, strike), false);
+  assert.equal(due([mob('a', 100)], { now: 20_600 }, strike), true);
 });

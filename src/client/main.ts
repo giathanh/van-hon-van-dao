@@ -29,7 +29,7 @@ import { SEASON_DRIFT } from './daylight';
 import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
-import { WORLD_BOSS, bossTurn, minutesUntil } from '../server/world-boss';
+import { WORLD_BOSS, WORLD_BOSS_ID, bossTurn, minutesUntil } from '../server/world-boss';
 import { NIGHT_HERB } from '../server/world-events';
 import { WEATHER_NAMES } from '../server/weather';
 import { NEIGHBOURS, housesAwake, placeOf, whereIs } from '../server/village-life';
@@ -50,7 +50,7 @@ import { SkillFx, type Cast } from './skill-fx';
 import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
-import { AutoFarm, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
+import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
 
@@ -101,6 +101,8 @@ class WorldScene extends Phaser.Scene {
   worldObjects: Phaser.GameObjects.GameObject[] = [];
   heldKeys = new HeldKeys(); walk = new WalkTarget(); finger = new SteeringFinger(); press = new PlayerPress(); walkMark?: Phaser.GameObjects.Ellipse;
   hud!: ReturnType<typeof mountHud>;
+  /** `bossJoined`: the appearance (BossTurn.at) of the world boss we have hit, `lastSkillAt`: scene time of the last skill sent. */
+  autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
   autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
   // lazy-load: resolved key -> texture key giữ art vẽ tay (key hoặc key+'~hd' khi key đã có bản procedural)
   resolvedTex = new Map<string, string>(); failedTex = new Set<string>();
@@ -441,6 +443,7 @@ class WorldScene extends Phaser.Scene {
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined;
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
     this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
+    this.autoStrike = new AutoStrike(); this.bossJoined = this.lastSkillAt = 0; this.dropped = false;
     this.hud?.auto(); // a new session starts with the button off
     this.autoFarm = this.pills = undefined; this.meditating = this.pendingSyncState = this.pillBusy = this.farmBusy = false;
     this.outfit = { kind: 'default', daoIdx: 0, donghuaKey: '' };
@@ -533,10 +536,22 @@ class WorldScene extends Phaser.Scene {
     (window as any).__sysLog?.(`Tắt treo máy${why ? ` vì ${STOP_TEXT[why]}` : ''}. Sau ${clockText(performance.now() - run.startedAt)}: hạ ${n(run.kills)} quái, +${n(run.cultivation)} tu vi, +${n(run.stones)} Linh Thạch`);
     if (why) this.showToast(`Tắt treo máy: ${STOP_TEXT[why]}`);
   }
+  /** Living players of this map the server would let us strike. */
+  foesOf(self: any): any[] {
+    const foes: any[] = [];
+    (this.room!.state as any).players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && canStrike(self, p)) foes.push(p); });
+    return foes;
+  }
+  /** One frame of auto-strike, whether the player walks or stands. */
+  runStrike(self: any) {
+    if (!loadSettings().strike) return;
+    const now = performance.now(), joined = this.bossJoined > 0 && this.bossJoined === bossTurn(this.clock.now())?.at;
+    const busy = this.meditating || self.meditating || this.hud.talking || this.dropped;
+    if (this.autoStrike.due({ me: self, mobs: [...(this.room!.state as any).monsters.values()], foes: this.foesOf(self), now, busy, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal');
+  }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
-    const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any, foes: any[] = [];
-    state.players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && canStrike(self, p)) foes.push(p); });
+    const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any, foes = this.foesOf(self);
     const step = run.step({ me: self, mobs: [...state.monsters.values()], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
@@ -801,7 +816,7 @@ class WorldScene extends Phaser.Scene {
   }
   sendSkill(skill: string, ask?: Ask) {
     this.stopMeditate(false);
-    this.room?.send('skill', skill);
+    this.room?.send('skill', skill); this.autoStrike.used(performance.now()); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
       this.asked = { ...ask, action: skill, timer: window.setTimeout(() => { this.asked = undefined; }, 1500) };
@@ -1293,6 +1308,7 @@ class WorldScene extends Phaser.Scene {
       gameAudio.play('cast');
       this.castAttack(['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : v.tx);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
+      if (v.target === WORLD_BOSS.name && !v.pvp) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
       if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
@@ -1503,8 +1519,8 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
-    room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
-    room.onReconnect(() => this.showToast('Đã kết nối lại'));
+    room.onDrop(() => { this.dropped = true; this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
+    room.onReconnect(() => { this.dropped = false; this.showToast('Đã kết nối lại'); });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
@@ -1649,6 +1665,7 @@ class WorldScene extends Phaser.Scene {
       const step = this.runAuto(self, Math.hypot(dx, dy) > 0.05); // no walking of its own while the player steers
       dx += step.dx; dy += step.dy;
     }
+    if (!this.autoFarm) this.runStrike(self); // the auto-farm strikes for itself
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
@@ -1688,7 +1705,7 @@ class WorldScene extends Phaser.Scene {
     }
     if (movingInput) { this.lastMoveAt = now; if (this.meditating) this.stopMeditate(false); }
     else if (!this.meditating && self.hp > 0 && !this.autoFarm
-      && now - this.lastMoveAt > 12000 && now >= this.castUntil && now >= this.rageUntil)
+      && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000 && now >= this.castUntil && now >= this.rageUntil)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {
       this.nextBreath = now + 700;

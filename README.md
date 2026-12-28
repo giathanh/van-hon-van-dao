@@ -158,7 +158,7 @@ Mở [trang quản trị](http://localhost:2567/admin) ở `/admin` trên máy c
 |---|---|
 | WASD | Di chuyển |
 | Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay; bấm vào người chơi khác để mở menu |
-| Space, 1–4 | Đánh thường, kỹ năng |
+| Space, 1–4 | Đánh thường, kỹ năng. Tới gần quái thì tự đánh thường, tắt ở **Nhiều hơn > Treo máy** |
 | G, H | Pháp bảo, dùng Hồi Xuân Đan |
 | P | Bật/tắt PvP |
 | F | Nói chuyện, đóng hội thoại, qua cổng |
