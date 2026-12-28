@@ -4,13 +4,14 @@
 import type { DailyQuest } from '../server/daily-quests';
 import { REPORT_REASONS } from '../server/moderation-rules';
 import { REALMS } from '../server/stats';
-import { GEAR, GEAR_SLOTS, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday, stonesShort, type Piece } from '../server/shop-rules';
+import type { DropSource } from '../server/drops';
+import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type Piece } from '../server/shop-rules';
 import { hudIcon, weaponIcons } from './hud';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
-import { CAVE_SEED_COST, SKILLS, bridgeLack, pillRefusal } from '../server/rules';
+import { CAVE_SEED_COST, SKILLS, bridgeLack, pillRefusal, tribulationText } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
@@ -83,12 +84,32 @@ const BEAST_ICONS: Record<string, string> = { 'Văn Thú': 'beast4-5', 'Lôi Oa'
 const BAR_ICONS: Record<string, string> = { 'Nhiệm vụ': 'ui4-10', 'Tu luyện': 'ui4-5', 'Túi đồ': 'ui4-7' };
 const BEASTS: Record<string, string> = { 'Bò': 'bo', 'Gà': 'ga', 'Heo': 'heo', 'Dê': 'de' };
 const menuArt = (name: string) => MENU_ART[`./menu/${MENU_ICONS[name]}.webp`];
-const itemIcon = (name: string) => ICONS[name] ?? ITEM_ART[name] ?? 'item4-10';
+/** `weapon` is the class of the player; on the market a dropped weapon fits anybody and shows as a sword. */
+const dropIcon = (x: DropGear, weapon = 'Kiếm') => x.slot === 'weapon' ? weaponIcons(weapon)[2] : gearIcon(x.slot, 10);
+const itemIcon = (name: string) => ICONS[name] ?? ITEM_ART[name] ?? (Object.hasOwn(DROP_GEAR, name) ? dropIcon(DROP_GEAR[name]) : 'item4-10');
+const SHARDS = new Set(Object.values(DROP_GEAR).map(x => shardOf(x.grade)));
+/** What a piece adds next to the one worn in its slot. */
+const compareGear = (x: DropGear, worn?: Piece) => {
+  const part = (unit: string, now = 0, next = 0) => (next || now ? `+${next} ${unit} (đang đeo +${now})` : '');
+  return [part('công', worn?.atk, x.atk), part('HP', worn?.hp, x.hp)].filter(Boolean).join(', ');
+};
+/** The dropped pieces in the bag: wear one, sell it on the market, or break it into a shard. */
+const dropItems = (c: any): Item[] => {
+  const have: Record<string, number> = c.state.inventory ?? {};
+  return Object.values(DROP_GEAR).filter(x => have[x.name] > 0).map((x): Item => {
+    const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn), body = { item: x.name };
+    return { name: x.name, icon: dropIcon(x, c.weapon), badge: `×${have[x.name]}`,
+      text: `${GEAR_SLOTS[x.slot]} ${x.grade}, mặc từ ${x.realm}. ${compareGear(x, worn)}. Chưa mặc thì bán được ở mục Chợ.`,
+      actions: [
+        { label: 'Mặc', path: '/extras/equipment/wear', body, off: !!refusal, why: refusal, confirm: `Mặc ${x.name}? Món này sẽ gắn với nhân vật${worn ? ` và thay hẳn ${worn.name}` : ''}, cấp cường hóa giữ nguyên.` },
+        { label: 'Phân giải (+1 mảnh)', path: '/extras/equipment/dismantle', body, quiet: true, confirm: gradeRank(x) > gradeRank(worn) ? `${x.name} tốt hơn món đang đeo. Vẫn phân giải?` : undefined }] };
+  });
+};
 
 const mountIcon = (name: string) => artUrl(MOUNT_ART[name]);
 const wingIcon = (name: string) => WING_ICONS[name];
 
-type Counter = 'Trang phục' | 'Trang bị' | 'Vật phẩm' | 'Thú cưỡi';
+type Counter = 'Trang phục' | 'Trang bị' | 'Đồ rơi' | 'Vật phẩm' | 'Thú cưỡi';
 let counter: Counter = 'Trang phục'; // kept while the list reloads after a purchase
 const toShop = (to: Counter): Action => ({ label: 'Mở Cửa hàng', quiet: true, run: (_press, open) => { counter = to; open('Cửa hàng'); } });
 const wardrobeOf = (c: any): Wardrobe => ({ owned: c.state.fashion?.owned ?? [], worn: c.state.fashion?.worn ?? {}, gender: c.gender, weapon: c.weapon });
@@ -97,17 +118,32 @@ const buy = (label: string, path: string, body: Record<string, unknown>, why: st
 /** What the game sells, by counter. `c` is the character as the server has it right now. */
 const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> = {
   'Trang phục': (c, stones) => [{ wardrobe: wardrobeOf(c), stones }],
-  'Trang bị': (c, stones) => GRADES.slice(1).flatMap((grade): Row[] => {
+  'Trang bị': (c, stones) => GRADES.flatMap((grade): Row[] => {
     const goods = Object.entries(GEAR).filter(([, x]) => x.grade === grade);
+    if (!goods.length) return []; // the grades above only drop
     return [{ head: grade, note: `từ ${goods[0][1].realm}, giữ nguyên cấp cường hóa` }, ...goods.map(([id, x]): Row => {
       const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn), have = worn?.name === x.name;
-      const compare = (unit: string, now = 0, next = 0) => (next || now ? `+${next} ${unit} (đang đeo +${now})` : '');
-      const stats = [compare('công', worn?.atk, x.atk), compare('HP', worn?.hp, x.hp)].filter(Boolean).join(', ');
       return { half: true, title: x.name, icon: x.slot === 'weapon' ? weaponIcons(c.weapon)[gradeRank(x) - 1] : GEAR_ICONS[x.slot][gradeRank(x) - 1], on: have, tag: have ? 'Đang đeo' : `${x.price.toLocaleString('vi')} LT`,
-        text: `${GEAR_SLOTS[x.slot]}. ${stats}.`,
+        text: `${GEAR_SLOTS[x.slot]}. ${compareGear(x, worn)}.`,
         actions: have ? [] : [buy('Mua', '/shop/buy', { id }, refusal || stonesShort(x.price, stones))] };
     })];
-  }),
+  }).concat({ title: 'Bậc cao hơn Địa phẩm', text: 'Không bán ở đây. Quái và boss từ Xích Sa Mạc trở đi làm rơi, xem tỉ lệ ở quầy Đồ rơi.' }),
+  'Đồ rơi': async c => {
+    const { sources } = await get('/extras/equipment/drops') as { sources: DropSource[] }, have: Record<string, number> = c.state.inventory ?? {};
+    return [{ title: 'Trang bị rơi từ quái', text: `Hạ quái có tỉ lệ ra một món ngẫu nhiên trong bốn món của bậc. Đánh chung thì mỗi con vẫn ra nhiều nhất một món, gây sát thương càng nhiều càng dễ nhận. Vào Bí cảnh cùng đội thì tỉ lệ nhân theo số người. Phân giải món thừa trong Túi đồ được 1 mảnh, ${SHARDS_PER_PIECE} mảnh đổi một món tự chọn.` },
+      ...GRADES.flatMap((grade): Row[] => {
+        const goods = Object.values(DROP_GEAR).filter(x => x.grade === grade), from = sources.filter(s => s.grade === grade);
+        if (!goods.length) return []; // sold, not dropped
+        const shard = shardOf(grade), shards = have[shard] ?? 0;
+        return [{ head: grade, note: `mặc từ ${goods[0].realm}` },
+          { title: 'Tỉ lệ mỗi lần hạ', tag: `${shards} mảnh`, text: [...new Set(from.map(s => s.place))].map(place => `${place}: ${from.filter(s => s.place === place).map(s => `${s.monster} ${s.chance.toLocaleString('vi')}%`).join(', ')}.`).join(' ') },
+          ...goods.map((x): Row => {
+            const worn: Piece | undefined = c.state.equipment[x.slot], on = worn?.name === x.name;
+            return { half: true, title: x.name, icon: dropIcon(x, c.weapon), on, tag: on ? 'Đang đeo' : have[x.name] ? `Có ${have[x.name]}` : undefined, text: `${GEAR_SLOTS[x.slot]}. ${compareGear(x, worn)}.`,
+              actions: [buy(`Đổi ${SHARDS_PER_PIECE} mảnh`, '/extras/equipment/exchange', { item: x.name }, shards < SHARDS_PER_PIECE ? `Còn thiếu ${SHARDS_PER_PIECE - shards} ${shard}` : '', true)] };
+          })];
+      })];
+  },
   'Vật phẩm': (c, stones) => [{ head: 'Đan dược và nguyên liệu', note: 'có thêm lượt lúc nửa đêm' }, ...Object.entries(SUPPLIES).map(([id, x]): Row => {
     const left = leftToday(id, c.state.shop);
     return { title: id, icon: itemIcon(id), tag: `${x.price} LT`, meters: [['Còn lượt hôm nay', left, x.daily]], text: `${SUPPLY_USE[id]} Đang có ${c.state.inventory[id] ?? 0}.`, actions: [
@@ -174,7 +210,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
   },
   'Tu luyện': async () => {
     const odds = await get('/progression/tribulation'), c = await me(); // in this order: the first call saves the room's progress, the second reads the save
-    const risk = odds && ` Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
+    const risk = odds && ` Độ kiếp cần ${tribulationText(c.realm)}. Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thành công, tu vi về 0. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
@@ -205,10 +241,10 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     };
     const effect = (pill: string) => r.recipes[pill].cultivation ? `Tăng ${r.recipes[pill].cultivation} tu vi. ${today}` : byDevice('Hồi đầy khí huyết, dùng nhanh bằng phím H.', 'Hồi đầy khí huyết, dùng nhanh bằng ô đan dược cạnh hàng chiêu.');
     return [{ bag: {
-      'Vật phẩm': Object.entries(have).filter(([, n]) => n > 0).map(([name, n]) => ({
-        name, icon: itemIcon(name), badge: String(n), text: r.recipes[name] ? effect(name) : SOURCES[name] ?? (FARM_PRICES[name] ? `Nông sản, bán ${FARM_PRICES[name]} Linh Thạch mỗi cái ở mục Nông trại.` : 'Mua bán được ở mục Chợ.'),
+      'Vật phẩm': Object.entries(have).filter(([name, n]) => n > 0 && !Object.hasOwn(DROP_GEAR, name)).map(([name, n]) => ({
+        name, icon: itemIcon(name), badge: String(n), text: r.recipes[name] ? effect(name) : SOURCES[name] ?? (SHARDS.has(name) ? `Đủ ${SHARDS_PER_PIECE} mảnh thì đổi được một món tự chọn cùng bậc ở Cửa hàng, quầy Đồ rơi.` : FARM_PRICES[name] ? `Nông sản, bán ${FARM_PRICES[name]} Linh Thạch mỗi cái ở mục Nông trại.` : 'Mua bán được ở mục Chợ.'),
         actions: r.recipes[name] ? [drink(name)] : [] })),
-      'Trang bị': Object.entries(GEAR_SLOTS).map(([slot, label]) => {
+      'Trang bị': Object.entries(GEAR_SLOTS).map(([slot, label]): Item => {
         const item = c.state.equipment?.[slot];
         const forged = GEAR[`${slot}-linh`], canCraft = gradeRank(item) < gradeRank(forged); // the forge knows one grade only
         const stats = [item?.atk ? `+${item.atk} công` : '', item?.hp ? `+${item.hp} HP` : ''].filter(Boolean).join(', ');
@@ -221,7 +257,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
         const craftHint = canCraft ? ` Rèn ${forged.name}: 100 LT, 3 Linh Thảo${item?.plus ? ' (đặt lại +0)' : ''}.` : '';
         return { name: item?.name ?? `Chưa có ${label.toLowerCase()}`, icon: slot === 'weapon' ? weaponIcons(c.weapon)[item?.plus >= 8 ? 2 : item?.plus >= 4 ? 1 : 0] : gearIcon(slot, item?.plus), empty: !item, badge: item && `+${item.plus}`,
           text: (desc + craftHint).trim(), actions };
-      }),
+      }).concat(dropItems(c)),
       'Luyện đan': Object.entries<any>(r.recipes).map(([name, x]) => {
         const lacks = [['Linh Thảo', x.herbs], ['Linh Ngư', x.fish]].filter(([k, n]) => (have[k] ?? 0) < n).map(([k, n]) => `${n - (have[k] ?? 0)} ${k}`);
         return { name, icon: ICONS[name] ?? 'item4-10', empty: lacks.length > 0,
@@ -522,7 +558,7 @@ const tabName = (tab: string) => (tab === 'Phím tắt' ? byDevice(tab, 'Hướn
 
 /** Turns a server answer into one readable line; fields without a label here are skipped. */
 const LABELS: Record<string, string> = {
-  bought: 'Đã mua', caught: 'Nhận', gathered: 'Nhận', crafted: 'Luyện được', used: 'Đã dùng', text: '', cultivationGain: 'tu vi +', gained: 'Linh Thảo +',
+  bought: 'Đã mua', caught: 'Nhận', received: 'Nhận', equipped: 'Đã mặc', gathered: 'Nhận', crafted: 'Luyện được', used: 'Đã dùng', text: '', cultivationGain: 'tu vi +', gained: 'Linh Thảo +',
   readyInSeconds: 'chín sau (giây)', streak: 'chuỗi ngày', claimed: 'Linh Thạch +', unlocked: 'mở Đạo Ảnh', completed: 'xong chương',
   bridge: 'cầu', bodyStar: 'sao', activeMount: 'thú cưỡi', activeWing: 'cánh', caveLevel: 'cấp động phủ', insight: 'ngộ', title: 'danh hiệu', message: '',
 };

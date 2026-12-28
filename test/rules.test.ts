@@ -1,7 +1,7 @@
 // The HUD's cultivation ring follows the same numbers the server uses to raise a layer and to allow a tribulation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, mpRegen, realmProgress } from '../dist-server/rules.js';
+import { SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, mpRegen, realmProgress, tribulationText } from '../dist-server/rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 
 test('realmProgress fills one bead per layer, then aims at the tribulation', () => {
@@ -27,4 +27,10 @@ test('healing and spirit power keep their worth from the first realm to the last
     const seconds = Math.ceil(maxMp / mpRegen(maxMp)) * 1.1;
     assert.ok(seconds >= 40 && seconds <= 48, `${realm}: ${seconds}s from empty to full`);
   }
+});
+
+test('tribulationText tells what the server asks for', () => {
+  assert.equal(tribulationText('Ngưng Khí'), 'tầng 15, 500 tu vi');
+  assert.equal(tribulationText('Trúc Cơ'), '1.000 tu vi');
+  for (const realm of [REALMS.at(-2)!, REALMS.at(-1)!]) assert.equal(tribulationText(realm), '');
 });

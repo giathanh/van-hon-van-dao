@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
 import { boot, waitFor } from './helpers.ts';
-import { GEAR, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday } from '../dist-server/shop-rules.js';
+import { DROP_GEAR, GEAR, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday } from '../dist-server/shop-rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
 const { player, ws, close } = await boot();
@@ -14,7 +14,7 @@ const refused = async (p: Promise<any>, why?: RegExp) => { const r = await p; as
 
 test('the tables make sense', () => {
   for (const [id, x] of Object.entries(GEAR)) assert.ok(gradeRank(x) > 0 && REALMS.includes(x.realm) && x.price > 0, id);
-  assert.equal(Object.keys(GEAR).length, (GRADES.length - 1) * 4);
+  assert.equal(Object.keys(GEAR).length + Object.keys(DROP_GEAR).length, (GRADES.length - 1) * 4);
   assert.ok(SUPPLIES['Linh Thảo'].price * 2 > 25, 'or the sect task pays more than the herbs cost');
   assert.equal(gearRefusal(GEAR['weapon-linh'], 'Ngưng Khí', undefined), '');
   assert.equal(leftToday('Linh Ngư', { day: '', bought: { 'Linh Ngư': 99 } }), 0);

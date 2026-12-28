@@ -17,11 +17,12 @@ import { ACCOUNT_DELETED, periodStamps, lockCharacters, recoverReservedPill, myC
 import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
-import { computeBonus, derivedStats, guildBonusPct, partyBonusPct } from './stats.js';
+import { computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
+import { pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { COOLDOWN_MS, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canStrike, healAmount, meditationDailyCap, meditationGain, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_STEP_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canStrike, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 export { computeBonus };
 
@@ -31,6 +32,7 @@ export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5000 }; // tối đa 
 export const NPC_TALK_REWARD = { spiritStones: 50, cultivation: 30 }; // thưởng lần đầu nói chuyện với mỗi NPC
 export const NPC_TALK_RANGE = 260; // phải đứng cùng map và trong tầm này mới nói chuyện được
 export const MONSTER_LEASH_RANGE = 500; // quái xa điểm spawn quá mức này thì bỏ đuổi, quay về bãi
+const MONSTER_SIGHT = 340, MELEE_RANGE = 64;
 const BOSS_ULT = { radius: 220, damage: 26, warningMs: 2500, everyMs: 12000, mapGapMs: 4500, triggerRange: 650 };
 const PVP_REWARD_COOLDOWN_MS = 10 * 60_000; // cùng một đối thủ chỉ cho thưởng 1 lần trong khoảng này
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
@@ -102,6 +104,7 @@ export class Monster extends Schema {
 export class Portal extends Schema {
   @type('string') id = ''; @type('string') map = ''; @type('number') x = 0; @type('number') y = 0;
   @type('string') to = ''; @type('number') tx = 0; @type('number') ty = 0; @type('string') label = '';
+  @type('string') realm = ''; // the one to have over there, see realmOfMap(): clients know the monsters of their own map only
 }
 export class WorldState extends Schema {
   // @view(): a client receives only the entries added to its StateView, see WorldRoom.showSameMap()
@@ -135,6 +138,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private bossLoading = false;
   private static bossSlainAt = 0; // latest appearance that ended in a kill, for all rooms of this process
   private bossUltReadyAt = new Map<string, number>(); // bossId -> mốc được tung tuyệt kỹ tiếp theo
+  private bossShotReadyAt = new Map<string, number>(); // bossId -> when it may throw again
   private mapUltReadyAt = new Map<string, number>(); // map -> mốc boss cùng map được báo vùng đỏ tiếp theo
   private dungeonReadyAt = new Map<string, number>(); // characterId (hoặc sessionId của khách) -> mốc được vào lại
   /** Open calls into the secret realm by party id. Holds character ids, so a new login keeps its answer. */
@@ -226,6 +230,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // (times the people a secret realm was opened for, whose monsters have that many times the health).
     const stones = splitReward(target.level * 8 * target.crowd, damages), cultivation = splitReward((25 + target.level * 10) * target.crowd, damages);
     const worldBoss = target.id === WORLD_BOSS_ID;
+    const drop = rollDrop(target.name, target.crowd), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
     team.forEach(({ sid, p, damage }, i) => {
       const share = damage / total;
       p.kills += 1;
@@ -247,11 +252,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.boneShare = Math.max(0, p.boneShare - 3);
         p.pendingItems['Thú Cốt'] = (p.pendingItems['Thú Cốt'] || 0) + 1;
       }
+      if (drop && i === finder) p.pendingItems[drop] = (p.pendingItems[drop] || 0) + 1;
       const bossHonor = target.boss && !worldBoss && sid === finisherId ? BOSS_HONOR : 0;
       p.honor += bossHonor;
       this.toast(sid, 'Hạ ' + target.name + ': +' + stoneReward + ' Linh Thạch'
         + (extraPct ? ` (+${extraPct}% bang/đội)` : '')
-        + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? ', +1 Thú Cốt' : ''));
+        + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? ', +1 Thú Cốt' : '') + (drop && i === finder ? `, nhặt được ${drop}!` : ''));
       if (worldBoss) { // thưởng 600/300 chỉ dành riêng cho boss thế giới
         this.earn(sid, p, Math.round(600 * share), Math.round(300 * share), false);
         p.honor += Math.max(1, Math.round(WORLD_BOSS_HONOR * share));
@@ -368,7 +374,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.dungeonReturn.delete(sessionId); this.dungeonClaimed.delete(sessionId);
     for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
     for (const m of [...this.state.monsters.values()]) {
-      if (m.map === map) { this.monsterDamage.delete(m.id); this.bossUltReadyAt.delete(m.id); this.state.monsters.delete(m.id); }
+      if (m.map === map) { this.monsterDamage.delete(m.id); this.bossUltReadyAt.delete(m.id); this.bossShotReadyAt.delete(m.id); this.state.monsters.delete(m.id); }
     }
     this.mapUltReadyAt.delete(map);
   }
@@ -532,11 +538,56 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (npc.y !== y) npc.y = y;
     }
   }
+  /** The nearest player a monster sees. People who are down or whose connection dropped are left alone. */
+  private preyOf(m: Monster): { player: Player; id: string; dist: number } | undefined {
+    let prey: { player: Player; id: string; dist: number } | undefined;
+    this.state.players.forEach((player, id) => {
+      if (player.map !== m.map || this.isDown(player) || player.retryingHit || this.disconnectedAt.has(id)) return;
+      const dist = Math.hypot(player.x - m.x, player.y - m.y);
+      if (dist < (prey?.dist ?? MONSTER_SIGHT)) prey = { player, id, dist };
+    });
+    return prey;
+  }
+  private monsterHit(m: Monster, id: string, victim: Player, onHit?: () => void) {
+    void this.damage(id, victim, meleeDamage(m.level), () => {
+      onHit?.();
+      if (this.isDown(victim)) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
+    });
+  }
+  /** A boss that cannot reach its prey throws at it. The shot is announced as it leaves and always lands, unless the target is gone by then. */
+  private shoot(m: Monster, id: string, victim: Player) {
+    const now = Date.now(), { map } = m;
+    if ((this.bossShotReadyAt.get(m.id) || 0) > now) return;
+    this.bossShotReadyAt.set(m.id, now + BOSS_SHOT.everyMs);
+    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, target: victim.name, dmg: meleeDamage(m.level), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
+    this.clock.setTimeout(() => {
+      if (victim.map === map && !victim.retryingHit && !this.disconnectedAt.has(id)) this.monsterHit(m, id, victim);
+    }, BOSS_SHOT.flightMs);
+  }
+  /** One short step of every monster: after its prey, or home once it was drawn too far from its ground. */
+  private moveMonsters() {
+    this.state.monsters.forEach(m => {
+      if (!m.alive) return;
+      const mob = m as any;
+      if (typeof mob.spawnX !== 'number') markSpawn(m); // created outside the paths that mark it
+      const home = Math.hypot(mob.spawnX - m.x, mob.spawnY - m.y), step = chaseSpeed(m.map, m.boss) * MONSTER_STEP_MS / 1000;
+      const go = (x: number, y: number, dist: number, by: number) => { m.x += (x - m.x) / dist * by; m.y += (y - m.y) / dist * by; };
+      if (home > MONSTER_LEASH_RANGE) mob.returning = true;
+      if (mob.returning) {
+        if (home > 30) { go(mob.spawnX, mob.spawnY, home, Math.min(step * HOMING, home)); return; }
+        mob.returning = false; m.hp = m.maxHp; this.monsterDamage.delete(m.id);
+      }
+      const prey = this.preyOf(m);
+      if (!prey || prey.dist <= MELEE_RANGE) return;
+      go(prey.player.x, prey.player.y, prey.dist, Math.min(step, prey.dist - MELEE_RANGE + 8)); // a little inside, so the blow lands
+      if (m.boss) this.shoot(m, prey.id, prey.player);
+    });
+  }
   onCreate() {
     const state = new WorldState();
     for (const n of NPCS) { const npc = new Npc(); Object.assign(npc, n); state.npcs.push(npc); }
     for (const m of MONSTERS) { const mob = new Monster(); Object.assign(mob, m); markSpawn(mob); state.monsters.set(mob.id, mob); }
-    for (const p of PORTALS) { const portal = new Portal(); Object.assign(portal, p); state.portals.push(portal); }
+    for (const p of PORTALS) { const portal = new Portal(); Object.assign(portal, p, { realm: realmOfMap(p.to, MONSTERS) }); state.portals.push(portal); }
     this.setState(state);
     this.walkNpcs();
     this.clock.setInterval(() => this.walkNpcs(), 1000);
@@ -680,9 +731,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.pvp = !p.pvp; this.reply(client, 'pvp', true, p.pvp ? '⚔ Đã bật luận kiếm' : 'Đã tắt luận kiếm');
     });
     // AI quái: đuổi theo và đánh trả người chơi gần nhất cùng map; hồi MP dần.
+    // Boss không với tới thì phóng linh đạn, nên giữ khoảng cách không còn an toàn.
     // Leash: bị kéo xa điểm spawn > MONSTER_LEASH_RANGE thì bỏ đuổi, chạy về
-    // bãi (nhanh hơn tốc đuổi, hồi máu dần, không đánh trả) tới khi gần bãi
-    // mới hoạt động lại — chống kéo quái/boss ra khỏi bãi để farm an toàn.
+    // bãi (moveMonsters, hồi máu dần, không đánh trả) tới khi gần bãi mới hoạt động lại.
     this.clock.setInterval(() => {
       const now = Date.now();
       this.state.players.forEach((pl, id) => {
@@ -696,38 +747,18 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       });
       this.state.monsters.forEach(m => {
         if (!m.alive) return;
-        if (typeof (m as any).spawnX !== 'number') markSpawn(m); // quái tạo ngoài các đường đã đánh dấu spawn
-        const spawnX = (m as any).spawnX as number, spawnY = (m as any).spawnY as number;
-        const distSpawn = Math.hypot(spawnX - m.x, spawnY - m.y);
-        if (distSpawn > MONSTER_LEASH_RANGE) (m as any).returning = true;
         if ((m as any).returning) {
-          if (distSpawn <= 30) { (m as any).returning = false; m.hp = m.maxHp; this.monsterDamage.delete(m.id); }
-          else {
-            const step = Math.min(42, distSpawn);
-            m.x += (spawnX - m.x) / distSpawn * step;
-            m.y += (spawnY - m.y) / distSpawn * step;
-            m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp * 0.1));
-            if (m.hp === m.maxHp) this.monsterDamage.delete(m.id); // back to full: earlier damage no longer counts
-            return; // đang về bãi: không đuổi/đánh người chơi
-          }
+          m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp * 0.1));
+          if (m.hp === m.maxHp) this.monsterDamage.delete(m.id); // back to full: earlier damage no longer counts
+          return;
         }
-        let prey: Player | undefined; let preyId = ''; let best = 340;
-        this.state.players.forEach((pl, id) => {
-          if (pl.map !== m.map || this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id)) return; // không đánh người đang rớt mạng chờ reconnect
-          const d = Math.hypot(pl.x - m.x, pl.y - m.y);
-          if (d < best) { best = d; prey = pl; preyId = id; }
+        const prey = this.preyOf(m);
+        if (prey && prey.dist <= MELEE_RANGE) this.monsterHit(m, prey.id, prey.player, () => {
+          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: prey.player.name, dmg: meleeDamage(m.level), x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
         });
-        if (!prey) return;
-        if (best > 64) { m.x += (prey.x - m.x) / best * 14; m.y += (prey.y - m.y) / best * 14; }
-        else {
-          const victim = prey, damage = 4 + m.level * 2;
-          this.damage(preyId, victim, damage, () => {
-            this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: victim.name, dmg: damage, x: m.x, y: m.y, tx: victim.x, ty: victim.y });
-            if (this.isDown(victim)) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
-          });
-        }
       });
     }, TICK_MS);
+    this.clock.setInterval(() => this.moveMonsters(), MONSTER_STEP_MS);
     // Boss báo vùng đỏ rồi mới đánh đúng vùng đó, và giãn nhịp giữa các boss cùng bản đồ
     // để không nổ cùng lúc và chồng lên nhau.
     this.clock.setInterval(() => {

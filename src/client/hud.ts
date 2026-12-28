@@ -1,7 +1,7 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress, tribulationText } from '../server/rules';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
@@ -165,10 +165,11 @@ export function mountHud(run: (action: string) => void) {
     put($('toname'), 'Nhân vật');
     const list = make('dl');
     // `trung`: also told by the frame around the portrait, so phones leave it out here (hud.css)
-    const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
-    for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', me.cultivation], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
+    const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Độ kiếp cần', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
+    for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
       ['Chiến công', me.honor], ['PvP', me.pvp ? 'Đang bật' : 'Tắt']]) {
+      if (value === '') continue; // no tribulation in the last two realms
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
       row.append(make('dt', label), make('dd', String(value)));
@@ -239,7 +240,8 @@ export function mountHud(run: (action: string) => void) {
       const [name, text, step] = $('viec').children;
       put(name, title); put(text, objective); put(step, progress);
     },
-    place(name: string) { put($('hudmap'), name); put($('banten'), name); },
+    /** `realm` is the one to have here, '' where nothing fights. */
+    place(name: string, realm: string) { put($('hudmap'), name); put($('banten'), realm ? `${name} · nên có ${realm}` : name); $('hudmap').title = realm && `Nên có: ${realm}`; },
     time(text: string, weather: string) { put($('hudtime'), text); put($('hudtroi'), weather); },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
@@ -296,8 +298,8 @@ export function mountHud(run: (action: string) => void) {
       bigMap.hidden = !open; tip.hidden = true;
       if (open) { destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
     },
-    destinations(maps: { id: string; name: string }[]) {
-      destination.replaceChildren(...maps.map(({ id, name }) => new Option(name, id)));
+    destinations(maps: { id: string; name: string; realm: string }[]) {
+      destination.replaceChildren(...maps.map(({ id, name, realm }) => new Option(realm ? `${name} (${realm})` : name, id)));
       if (!maps.length) destination.add(new Option('Chưa có điểm đến', ''));
       teleport.disabled = destination.disabled = !maps.length;
     },
@@ -323,7 +325,7 @@ export function mountHud(run: (action: string) => void) {
         if (!wide) return;
         g.font = `700 ${15 * devicePixelRatio}px "Alegreya Sans"`; g.textAlign = 'center'; g.lineWidth = 4 * devicePixelRatio; g.lineJoin = 'round';
         for (const [kind, o] of all) {
-          const text = kind === 'gate' ? o.label : kind === 'npc' || kind === 'boss' ? o.name : ''; if (!text) continue;
+          const text = kind === 'gate' ? o.realm ? `${o.label} (${o.realm})` : o.label : kind === 'npc' || kind === 'boss' ? o.name : ''; if (!text) continue;
           const half = g.measureText(text).width / 2 + 6, x = Math.max(half, Math.min(w - half, ox + o.x * k));
           const at = oy + o.y * k, above = (kind === 'gate' || at > h - 32 * devicePixelRatio) && at > 32 * devicePixelRatio;
           const y = at + (above ? -14 : 24) * devicePixelRatio;

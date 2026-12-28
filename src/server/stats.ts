@@ -1,6 +1,7 @@
 export const REALMS = ['Ngưng Khí', 'Trúc Cơ', 'Kết Đan', 'Nguyên Anh', 'Hóa Thần', 'Anh Biến', 'Vấn Đỉnh', 'Âm Hư', 'Dương Thực', 'Khuy Niết', 'Tịnh Niết', 'Toái Niết', 'Không Niết', 'Không Linh', 'Không Huyền', 'Không Kiếp', 'Kim Tôn', 'Thiên Tôn', 'Đại Thiên Tôn', 'Đạp Thiên'];
 export const BONUS_CAP = 120; // attack from everything except gear
-export const PIECE_ATK_CAP = 30; // the best piece in shop-rules.ts; anything above it is bad data
+export const PIECE_ATK_CAP = 120; // the best piece in shop-rules.ts; anything above it is bad data
+export const PIECE_HP_CAP = 900; // the same for armor
 const BASE_SPEED = 240; // px per second
 const VALID_YI_JING = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
 const VALID_ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
@@ -66,7 +67,7 @@ export function derivedStats(realm: string, layer: number, state: any) {
   const title = titleBonus(state);
   const beast = beastBonus(state);
   return {
-    maxHp: realmHp + clamp(state?.equipment?.armor?.hp, 500) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp,
+    maxHp: realmHp + clamp(state?.equipment?.armor?.hp, PIECE_HP_CAP) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp,
     maxMp: 80 + r * 40 + title.mp,
     power: r * 30 + layer * 2,
     bonus: computeBonus(state),
@@ -76,3 +77,10 @@ export function derivedStats(realm: string, layer: number, state: any) {
 
 /** The realm a monster of this level stands at: one level, one realm. */
 export const realmOfLevel = (level: number) => REALMS[Math.max(0, Math.min(REALMS.length, Math.floor(level)) - 1)];
+/** The realm a visitor of this map should have, that of its weakest monster, or '' where there are none. Advice only: no gate checks it. */
+export function realmOfMap(map: string, monsters: Iterable<{ map: string; level: number }>): string {
+  let least = Infinity;
+  for (const m of monsters) if (m.map === map) least = Math.min(least, m.level);
+  return least === Infinity ? '' : realmOfLevel(least);
+}
+export const isBelow = (realm: string, need: string) => REALMS.indexOf(realm) < REALMS.indexOf(need);

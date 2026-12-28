@@ -108,7 +108,8 @@ progressionRouter.post('/tribulation', async (req, res) => {
     if (pill) c.state.inventory['Ngưng Khí Đan']--;
     const roll = Math.random() * 100;
     const success = roll < chance;
-    if (success) { c.realm = REALMS[idx + 1]; c.layer = 1; c.cultivation -= need; } else c.cultivation -= loss;
+    if (success) { c.realm = REALMS[idx + 1]; c.layer = 1; c.cultivation = 0; } // nothing left over, or one full bar would pay for the next realm too
+    else c.cultivation -= loss;
     return { success, realm: c.realm, chance, roll: Math.round(roll), cultivation: c.cultivation };
   }));
 });

@@ -1,7 +1,8 @@
 import { advanceDaily, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
 import { FASHION } from './fashion-rules.js';
-import { GEAR, gearRefusal, pieceOf, type Gear } from './shop-rules.js';
+import { DROP_GEAR, GEAR, SHARDS_PER_PIECE, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
+import { DROP_SOURCES } from './drops.js';
 import { Router } from 'express';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
@@ -44,6 +45,34 @@ extrasRouter.post('/equipment/enhance', async (req, res) => {
     spendStones(c, (item.plus + 1) * 50);
     item.plus++;
     return { item };
+  }));
+});
+// Dropped pieces wait in the bag as items; only wearing one ties it to the character.
+extrasRouter.get('/equipment/drops', (_req, res) => { res.json({ sources: DROP_SOURCES }); });
+extrasRouter.post('/equipment/wear', async (req, res) => {
+  const gear = pick(DROP_GEAR, req.body?.item, 'Trang bị');
+  res.json(await withMyCharacter(req, (c) => {
+    const worn = c.state.equipment[gear.slot], refusal = gearRefusal(gear, c.realm, worn);
+    if (refusal) throw new GameError(refusal);
+    takeItem(c, gear.name);
+    c.state.equipment[gear.slot] = pieceOf(gear, worn?.plus);
+    return { equipped: gear.name };
+  }));
+});
+extrasRouter.post('/equipment/dismantle', async (req, res) => {
+  const gear = pick(DROP_GEAR, req.body?.item, 'Trang bị'), shard = shardOf(gear.grade);
+  res.json(await withMyCharacter(req, (c) => {
+    takeItem(c, gear.name);
+    giveItem(c, shard);
+    return { received: `1 ${shard}` };
+  }));
+});
+extrasRouter.post('/equipment/exchange', async (req, res) => {
+  const gear = pick(DROP_GEAR, req.body?.item, 'Trang bị');
+  res.json(await withMyCharacter(req, (c) => {
+    takeItem(c, shardOf(gear.grade), SHARDS_PER_PIECE);
+    giveItem(c, gear.name);
+    return { received: gear.name };
   }));
 });
 

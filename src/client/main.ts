@@ -44,9 +44,9 @@ import { Ambient } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
 import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILLS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
-import { realmOfLevel } from '../server/stats';
+import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
 
 const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien']); // painted by design/dung-nen.py
@@ -81,7 +81,7 @@ const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 
 const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/plant|\/farm\/(water|fertilize)/, 'plant'], [/\/gather\/herb|\/(cave|farm)\/harvest|\/animal\/collect/, 'pick'], [/\/alchemy\/craft/, 'brew']];
 const CHORE_MS: Record<Chore, number> = { fish: 2600, plant: 1100, pick: 950, brew: 1700 };
 const FLOATS = new Set(['mob-butterfly', 'mob4-ghost-8']); // these have no feet on the ground
-const SERVER_STEP_MS = 1100; // monsters step this often on the server (WorldRoom), the client spreads the step over it
+const GLIDE_MS = MONSTER_STEP_MS * 1.3; // the client spreads each step of a monster over a little more than its time, so a late one leaves no pause
 const TYPE = { fontFamily: '"Alegreya Sans"', fontStyle: '500' };
 const TAG_DEPTH = 8.4; // just under the names of people and gates (8.5), above roofs and the light layer (8)
 const TAG_TOP = -63, TAG_BOTTOM = -14; // a monster's name, bar and numbers, measured from its centre
@@ -529,7 +529,7 @@ class WorldScene extends Phaser.Scene {
   renderWorld(map: string) {
     this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
     this.switchAtlas(map);
-    this.hud.place(MAP_NAMES[baseMap(map)] || (map.startsWith('bicanh:') ? 'Bí Cảnh' : map));
+    this.hud.place(MAP_NAMES[baseMap(map)] || (map.startsWith('bicanh:') ? 'Bí Cảnh' : map), this.realmFor(map));
     this.farm.leave(); this.life.leave(); this.bodies.clear();
     this.sky.enter(map, this.clock.now()); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
     if (map === 'village') this.renderVillage(); else if (baseMap(map) === FARM_MAP) void this.farm.enter(); else this.renderScatter(map);
@@ -618,12 +618,26 @@ class WorldScene extends Phaser.Scene {
     const glow = this.add.ellipse(800, 520, 1500, 900, sunColor, 0.06).setDepth(4.4).setBlendMode(Phaser.BlendModes.ADD);
     this.worldObjects.push(glow);
   }
+  /** The realm to have on this map, '' where nothing fights. */
+  realmFor(map: string): string {
+    const { portals, monsters } = this.room!.state as any, gate = [...portals].find((p: any) => p.to === baseMap(map));
+    return gate ? gate.realm : realmOfMap(map, monsters.values()); // no gate leads into a secret realm, but its monsters are here with us
+  }
+  /** Nobody is stopped at a gate, so say it on arrival when the place is too strong. */
+  warnRealm(me: any) {
+    const need = this.realmFor(me.map); if (!need || !isBelow(me.realm, need)) return;
+    const text = `Vùng này quá sức: nên có ${need}, bạn đang ở ${me.realm}`;
+    this.showToast(text, 5000, 580, '#ff9a8a'); // low, clear of the boss bar and the red zone warnings
+    (window as any).__sysLog?.('⚠ ' + text);
+  }
   renderInhabitants(map: string) {
     const labelDepth = 8.5; // names stay above roofs and the light layer (8)
     const st: any = this.room!.state;
     st.portals.forEach((p: any) => { if (p.map !== map || !hasGate(p)) return;
       this.worldObjects.push(this.lazyImg(p.x, p.y, 'portal').setDepth(-1).setScale(0.5).setData('light', true));
       this.worldObjects.push(this.add.text(p.x, p.y - 62, '→ ' + p.label, { ...TYPE, fontSize: '18px', color: '#bff3ff', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(labelDepth));
+      const need = this.realmFor(p.to);
+      if (need) this.worldObjects.push(this.add.text(p.x, p.y - 42, `Nên có: ${need}`, { ...TYPE, fontSize: '15px', color: '#ffe9a8', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(labelDepth));
     });
     st.npcs.forEach((n: any) => { if (n.map !== map) return;
       const art = npcArt(n);
@@ -644,10 +658,10 @@ class WorldScene extends Phaser.Scene {
 
 
   // ---- Đạo Ảnh: phím V đổi tạo hình, cast khi đánh ----
-  showToast(text: string) {
-    const t = this.add.text(this.scale.width / 2, 120, text, { ...TYPE, fontSize: '22px', color: '#ffe9a8', stroke: '#3a2a10', strokeThickness: 4 })
+  showToast(text: string, ms = 1500, y = 120, color = '#ffe9a8') {
+    const t = this.add.text(this.scale.width / 2, y, text, { ...TYPE, fontSize: '22px', color, stroke: '#3a2a10', strokeThickness: 4 })
       .setOrigin(0.5).setDepth(31).setScrollFactor(0);
-    this.tweens.add({ targets: t, alpha: 0, duration: 1500, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, duration: ms, ease: ms > 1500 ? 'Quint.In' : undefined, onComplete: () => t.destroy() });
   }
   myBody(): Phaser.GameObjects.Image | undefined {
     if (!this.room) return undefined;
@@ -828,7 +842,7 @@ class WorldScene extends Phaser.Scene {
     v.label.setText(`${m.boss ? '👑 ' : ''}${m.name} Lv${m.level}`);
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
-    if (m.x !== v.tx || m.y !== v.ty) v.speed = far / SERVER_STEP_MS;
+    if (m.x !== v.tx || m.y !== v.ty) v.speed = far / GLIDE_MS;
     v.tx = m.x; v.ty = m.y;
     v.c.setDepth(monsterDepth(v.c.y)); v.c.setVisible(visible || !!v.dyingAt); // chết: diễn xong mới ẩn, khác map: ẩn ngay
     if (!v.c.visible) { v.act = undefined; this.animator.rest(v.img, v.mobKey); }
@@ -1125,7 +1139,7 @@ class WorldScene extends Phaser.Scene {
       if (near && near.npc.id === this.dialogueNpcId && near.dist <= 175) { this.hud.choices([]); return; }
       this.closeDialogue();
     }
-    const talk = this.talksFirst(near, gate), leave = gate && `${hasGate(gate.portal) ? 'Qua cổng' : 'Đi'} tới ${gate.portal.label}`;
+    const talk = this.talksFirst(near, gate), leave = gate && `${hasGate(gate.portal) ? 'Qua cổng' : 'Đi'} tới ${gate.portal.label}${this.realmFor(gate.portal.to) && `, nên có ${this.realmFor(gate.portal.to)}`}`;
     const spot = talk || gate ? undefined : this.farmSpot();
     if (talk && gate && !hasGate(gate.portal)) this.hud.choices([{ label: leave! }], () => this.ask('travel', undefined, undefined, 'interact')); // F is taken by the talk
     else this.hud.choices(spot?.choices ?? [], i => void this.runFarm(spot!.choices[i]));
@@ -1215,6 +1229,7 @@ class WorldScene extends Phaser.Scene {
       const banner = this.add.text(v.x, v.y - 78, v.skillName, { ...TYPE, fontSize: ult ? '24px' : '17px', color: '#ffe9a8', stroke: '#3a2a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(20);
       this.tweens.add({ targets: banner, y: v.y - 112, alpha: 0, duration: 1100, onComplete: () => banner.destroy() });
     }
+    if (v.skill === 'shot') { this.bossShot(v, color); return; }
     const mine = !!v.from && v.from === this.myName;
     const plan = planFor(v.skill, v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
@@ -1240,6 +1255,26 @@ class WorldScene extends Phaser.Scene {
       if (trail) proj.once('destroy', () => trail.destroy());
       this.tweens.add({ targets: proj, x: tx, y: ty, scale: size, duration: flight + i * 45,
         onComplete: () => { proj.destroy(); if (i === 0) this.impact(v, color, plan.scale); else this.burst(v.tx, v.ty - 14, color, 6); } });
+    } });
+  }
+  /** What a boss throws at a player out of its reach: it flies from the boss after its target and strikes when the server takes the health. */
+  bossShot(v: any, color: number) {
+    let target: any; (this.room!.state as any).players.forEach((p: any, id: string) => { if (p.name === v.target && p.map === v.map) target = this.sprites.get(id); });
+    const aim = () => target?.active ? { x: target.x, y: target.y } : { x: v.tx, y: v.ty };
+    const key = flightArt(v.weapon), from = { x: v.x, y: v.y - 30 }, map = this.posMap;
+    const ball = this.lazyImg(from.x, from.y, key).setDepth(15).setScale(0.5);
+    this.burst(from.x, from.y, color, 10);
+    let nextGhost = 0;
+    this.tweens.addCounter({ from: 0, to: 1, duration: Number(v.flightMs) || BOSS_SHOT.flightMs, onUpdate: tween => {
+      const k = tween.getValue() ?? 1, to = aim(), x = from.x + (to.x - from.x) * k, y = from.y + (to.y - 14 - from.y) * k;
+      ball.setAngle(flightAngle(key, x - ball.x, y - ball.y)).setPosition(x, y);
+      if (this.time.now < nextGhost || this.reducedMotion.matches) return;
+      nextGhost = this.time.now + 28;
+      const ghost = this.add.circle(x, y, 8, color, 0.6).setDepth(14);
+      this.tweens.add({ targets: ghost, alpha: 0, scale: 0.2, duration: 420, onComplete: () => ghost.destroy() });
+    }, onComplete: () => {
+      ball.destroy();
+      if (this.room && this.posMap === map) { const { x, y } = aim(); this.impact({ ...v, tx: x, ty: y }, color); }
     } });
   }
   /** Ms until the blow leaves the hand. Our own body started to move at the key press, before the server answered. Monsters strike at once. */
@@ -1362,7 +1397,7 @@ class WorldScene extends Phaser.Scene {
     }
     room.onMessage('vfx', (v: any) => this.playVfx(v));
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
-      if (this.room === room) this.hud.destinations(maps);
+      if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
     });
     room.onMessage('dungeonCall', (m: { from: string; ms: number } | null) => {
       if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
@@ -1405,7 +1440,7 @@ class WorldScene extends Phaser.Scene {
     const refreshHud = () => {
       if (this.room !== room) return; // a last patch after logging out
       if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
-      if (me.map !== lastMap) { this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); }
+      if (me.map !== lastMap) { this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me); }
       this.hud.update(me);
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();
