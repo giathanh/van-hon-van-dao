@@ -248,6 +248,7 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
 <section class="thoai men" id="thoai" aria-live="polite" hidden><figure class="mat" id="thoaimat" hidden><span><img id="thoaianh" alt=""></span></figure>
 <div class="loi"><header><span class="ten" id="thoainame"></span><span class="canh" id="thoaicanh"></span><span id="thoairole"></span><button class="dong" type="button" data-do="endtalk" aria-label="Đóng hội thoại">×</button></header>
 <p id="thoailine"></p><p class="thuong" id="thoaithuong"></p><p class="buoc" id="thoaibuoc"></p><button class="tiep" id="thoaitiep" type="button" data-do="nexttalk"></button></div></section>
+<section class="nguoi men" id="nguoi" role="dialog" aria-labelledby="nguoiten" hidden><header><h2 class="ten" id="nguoiten"></h2><button class="dong" id="nguoidong" type="button" aria-label="Đóng">×</button></header><div id="nguoithan"></div></section>
 <section class="to men" id="to" hidden><header><h2 id="toname"></h2><button class="dong" type="button" data-do="closesheet" aria-label="Đóng">×</button></header><div id="tobody"></div></section>
 <button id="chattoggle" class="men" type="button" aria-controls="chat" aria-expanded="true" aria-label="Khung chat" title="Ẩn/mở khung chat"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 5h18a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H13l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><i id="chatdot" hidden></i></button>
 <div id="chat" class="men"><div class="chat-target">

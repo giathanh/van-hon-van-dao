@@ -13,6 +13,8 @@ import { MOOD_WORDS, portraitUrl } from './portraits';
 import type { Mood } from './story-lines';
 import { PARTS, loadFolded, questMoved, saveFolded, type Part, type Quest } from './hud-fold';
 import { loadChatOpen, saveChatOpen } from './chat-state';
+import { keepFocus } from './keep-focus';
+import { placeMenu } from './player-menu';
 
 const icons = import.meta.glob<string>('./icon/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/dong-atlas.py
 export const hudIcon = (name: string) => icons[`./icon/${name}.webp`] ?? `assets/hud/${name}.webp`;
@@ -29,6 +31,8 @@ const make = (tag: string, text = '', cls = '') => { const n = document.createEl
 
 /** One line of a conversation. */
 export interface Talk { name: string; role: string; realm: string; line: string; reward: string; step: string; face?: string; mood: Mood; more: boolean }
+/** The menu of another player. `buttons` are actions, or with `list` the players to choose from. */
+export interface PersonView { title: string; facts?: [string, string][]; list?: boolean; buttons: { id: string; label: string; detail?: string; off?: boolean }[]; note?: string }
 /** `run` receives the action name of a pressed HUD button; keys go through the same names. */
 export function mountHud(run: (action: string) => void) {
   const hud = $('hud'), sheetBox = $('to'), talk = $('thoai'), prompt = $('goi');
@@ -176,6 +180,10 @@ export function mountHud(run: (action: string) => void) {
     }
     $('tobody').replaceChildren(list);
   };
+  // The menu of another player, or the list to pick from when several stand on one spot.
+  const personBox = $('nguoi'), personFacts = make('dl'), personSet = make('div'), personNote = make('p');
+  $('nguoithan').append(personFacts, personSet, personNote);
+  let factsKey = '', buttonsKey = '', onPerson: (id: string) => void = () => {};
   const realmText = (me: any) => me.realm === REALMS[0] ? `${me.realm}, tầng ${me.layer}` : me.realm;
 
   return {
@@ -183,7 +191,7 @@ export function mountHud(run: (action: string) => void) {
     show() { hud.hidden = false; },
     /** Back to the state before the first player, for the login screen. */
     reset() {
-      hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = true;
+      hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = personBox.hidden = true;
       this.choices([]);
       quest = undefined; news(false);
       stopCooldowns();
@@ -269,6 +277,42 @@ export function mountHud(run: (action: string) => void) {
         return b;
       }));
     },
+    /** Shows or refreshes the menu of another player beside `at` on the page; nothing closes it. Buttons are redrawn only when they change, so a refresh never swallows a press. */
+    person(v?: PersonView, at = { x: 0, y: 0 }, pick: (id: string) => void = () => {}) {
+      if (!v) { personBox.hidden = true; return; }
+      onPerson = pick;
+      const facts = JSON.stringify(v.facts ?? []), buttons = JSON.stringify([v.list, v.buttons]);
+      put($('nguoiten'), v.title);
+      if (facts !== factsKey) {
+        factsKey = facts;
+        personFacts.replaceChildren(...(v.facts ?? []).map(([label, value]) => { const row = make('div'); row.append(make('dt', label), make('dd', value)); return row; }));
+      }
+      if (buttons !== buttonsKey) {
+        buttonsKey = buttons;
+        const restore = keepFocus(personSet);
+        personSet.className = v.list ? 'muc-nguoi mot-cot' : 'muc-nguoi';
+        personSet.replaceChildren(...v.buttons.map(x => {
+          const b = make('button', x.label, 'phu') as HTMLButtonElement; b.type = 'button'; b.disabled = !!x.off;
+          if (x.detail) b.append(make('small', x.detail));
+          b.onclick = () => onPerson(x.id);
+          return b;
+        }));
+        restore();
+      }
+      personFacts.hidden = !v.facts; personNote.hidden = !v.note; put(personNote, v.note ?? '');
+      personBox.hidden = false;
+      const floor = Math.min(innerHeight, $('chieu').getBoundingClientRect().top); // never over the skills
+      personBox.style.maxHeight = `${Math.max(80, floor - 16)}px`;
+      const spot = placeMenu(at, { width: personBox.offsetWidth, height: personBox.offsetHeight }, { width: innerWidth, floor });
+      personBox.style.left = spot.left + 'px'; personBox.style.top = spot.top + 'px';
+    },
+    onPersonClose(close: () => void) { $('nguoidong').onclick = close; },
+    /** Opens the chat on the private conversation with a friend, with nothing standing over it. */
+    chatWith(name: string) {
+      $('system').hidden = sheetBox.hidden = true;
+      setChat(true); channels.talkTo(name);
+    },
+    realm: realmText,
     talk(t: Talk) {
       put($('thoainame'), t.name); put($('thoairole'), t.role); put($('thoailine'), t.line);
       put($('thoaicanh'), t.realm); $('thoaicanh').hidden = !t.realm;

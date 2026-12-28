@@ -98,6 +98,12 @@ export function mountChat() {
 
   return {
     toggle(value: boolean) { open = value; render(); },
+    isFriend: (name: string) => contacts.friends.includes(name),
+    /** Turns to the private conversation with a friend. */
+    talkTo(name: string) {
+      channel.value = 'friend'; friend.value = name;
+      select(); input.focus();
+    },
     contacts(next: Contacts) {
       if (contacts.guildId !== next.guildId) {
         state.clearGuild();
