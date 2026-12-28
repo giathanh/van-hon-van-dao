@@ -585,7 +585,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 /* Phones held sideways, from 667x375 down to the 275px a phone has left under the bars of its browser.
    Top: character, boss or idle strip, map with the quest strip under it. Bottom: chat in the left corner with its tab up to the skills, skills in the middle, menu right with its tab. No stick: a finger on the map steers. */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
-  #hud{--chat-l:4px;--chat-r:min(280px,calc(50vw - 147px));--chat-b:4px} /* left and right edge of the chat frame, its distance from the bottom */
+  #hud{--chat-l:4px;--chat-r:min(280px,calc(50vw - 156px));--chat-b:4px} /* left and right edge of the chat frame, its distance from the bottom */
   .minh{left:8px;top:8px;transform:none}
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
   .minh:not(.gon) .than{width:max-content;min-width:138px;max-width:170px;margin-left:-8px;padding:1px 6px 4px 12px;font-size:var(--co-10);line-height:1.15}.than .ten{font-size:var(--co-12)}
@@ -620,7 +620,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   /* an open panel or talk ends where the menu begins: the tab would lie on it */
   body:has(:is(#system,.thoai):not([hidden])) .muc:not(.gon) .thu{display:none}
   .toan:not([hidden]){display:grid;place-items:center;position:absolute;left:4px;top:4px;width:44px;height:44px;padding:0}.toan svg{width:22px;height:22px}
-  .chieu{left:min(50%,calc(100vw - 288px));right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:0;padding:3px 4px 7px}.chieu::after{bottom:2px;height:3px}.cach{display:none}
+  .chieu{left:min(50%,calc(100vw - 298px));right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:0;padding:3px 4px 7px}.chieu::after{bottom:2px;height:3px}.cach{display:none}
   .goi{left:50%;right:auto;bottom:62px;transform:translateX(-50%)}
   .chon{left:50%;right:auto;bottom:112px;transform:translateX(-50%);max-width:calc(100vw - 300px);flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;white-space:nowrap}
   .chon .lam{flex:none}
@@ -632,9 +632,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .nguoi{width:236px;padding:2px 10px 9px;font-size:var(--co-12)}.nguoi h2{font-size:var(--co-16)}.nguoi .muc-nguoi{gap:4px}.nguoi .dong{height:36px;min-height:0}
   #more{inset:auto 154px 8px auto;width:332px;max-height:calc(100dvh - 16px)}
 }
-/* too narrow for the chat beside centred skills: they move right, up to the menu tab */
+/* too narrow for the chat beside centred skills: they move right, towards the menu tab; 14px stay clear on both sides of them */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px) and (max-width:739px){
-  #hud{--chat-l:4px;--chat-r:calc(100vw - 435px)}.chieu{left:calc(100vw - 288px)}
+  #hud{--chat-l:4px;--chat-r:min(280px,calc(100vw - 454px))}.chieu{left:calc(100vw - 298px)}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:339px){
   #hud:has(.chon:not([hidden])) .boss p{display:none} /* the choices need its line */
