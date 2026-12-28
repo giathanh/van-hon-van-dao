@@ -1,8 +1,8 @@
 // Issue #202: gear attack stays outside the +120 cap that the other sources share.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GEAR, pieceOf } from '../dist-server/shop-rules.js';
-import { BONUS_CAP, PIECE_ATK_CAP, TITLE_BONUSES, computeBonus } from '../dist-server/stats.js';
+import { DROP_GEAR, GEAR, pieceOf } from '../dist-server/shop-rules.js';
+import { BONUS_CAP, PIECE_ATK_CAP, PIECE_HP_CAP, TITLE_BONUSES, computeBonus } from '../dist-server/stats.js';
 
 const SLOTS = ['weapon', 'armor', 'boots', 'ring'];
 const gearOf = (id: string, plus = 0) => Object.fromEntries(SLOTS.map((slot) => [slot, pieceOf(GEAR[`${slot}-${id}`], plus)]));
@@ -25,8 +25,8 @@ test('every enhancement level of every slot adds 1 attack, up to +10', () => {
   }
 });
 
-test('no piece on sale is cut by the limit for bad data', () => {
-  for (const [id, x] of Object.entries(GEAR)) assert.ok((x.atk ?? 0) <= PIECE_ATK_CAP, id);
+test('no piece on sale or dropped is cut by the limit for bad data', () => {
+  for (const [id, x] of Object.entries({ ...GEAR, ...DROP_GEAR })) assert.ok((x.atk ?? 0) <= PIECE_ATK_CAP && (x.hp ?? 0) <= PIECE_HP_CAP, id);
   assert.equal(computeBonus({ equipment: { weapon: { atk: 999, plus: 99 } } }), PIECE_ATK_CAP + 10);
 });
 
