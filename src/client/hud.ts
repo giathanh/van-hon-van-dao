@@ -251,7 +251,7 @@ export function mountHud(run: (action: string) => void) {
     },
     /** `realm` is the one to have here, '' where nothing fights. */
     place(name: string, realm: string) { put($('hudmap'), name); put($('banten'), realm ? `${name} · nên có ${realm}` : name); $('hudmap').title = realm && `Nên có: ${realm}`; },
-    time(text: string, weather: string) { put($('hudtime'), text); put($('hudtroi'), weather); },
+    time(text: string, weather: string, events: string) { put($('hudtime'), text); put($('hudtroi'), weather); put($('hudsk'), events); $('hudsk').hidden = !events; },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
     /** A friend's call into the secret realm, with the seconds left. Without `c` it goes away. */

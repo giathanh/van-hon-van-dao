@@ -29,6 +29,7 @@ import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
 import { WORLD_BOSS, bossTurn, minutesUntil } from '../server/world-boss';
+import { NIGHT_HERB } from '../server/world-events';
 import { WEATHER_NAMES } from '../server/weather';
 import { NEIGHBOURS, housesAwake, placeOf, whereIs } from '../server/village-life';
 import { FarmView, type FarmAction } from './farm';
@@ -1129,6 +1130,7 @@ class WorldScene extends Phaser.Scene {
   }
   interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; gần NPC (và gần hơn cổng) thì nói chuyện; còn lại qua cổng
     if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
+    if (this.atNightHerb()) { this.ask('pickHerb', undefined, ask); return; }
     const near = this.nearestNpc(), gate = this.portalHere();
     if (this.talksFirst(near, gate)) { this.openDialogue(near.npc); ask?.report(ask.label, `đang nói chuyện với ${near.npc.name}`, true); }
     else {
@@ -1141,6 +1143,25 @@ class WorldScene extends Phaser.Scene {
   /** F talks rather than travels: next to somebody, unless a gate is closer. A passage without a gate is wide enough to be used elsewhere. */
   talksFirst(near: { npc: any; dist: number } | null, gate: { portal: any; dist: number } | null): near is { npc: any; dist: number } {
     return !!near && near.dist <= 115 && (!gate || !hasGate(gate.portal) || near.dist <= gate.dist);
+  }
+  atNightHerb() {
+    const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId);
+    return !!me && st.nightHerb && me.map === NIGHT_HERB.map && Math.hypot(this.pos.x - NIGHT_HERB.x, this.pos.y - NIGHT_HERB.y) <= NIGHT_HERB.reach;
+  }
+  nightHerb: Phaser.GameObjects.GameObject[] = [];
+  /** The herb is there only while the server says it grows. */
+  drawNightHerb() {
+    const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId);
+    const want = !!me && st.nightHerb && me.map === NIGHT_HERB.map;
+    if (want === !!this.nightHerb[0]?.active) return;
+    this.nightHerb.forEach(o => o.destroy()); this.nightHerb = [];
+    if (!want) return;
+    const { x, y } = NIGHT_HERB;
+    this.nightHerb = [
+      this.add.circle(x, y, 30, 0x7be0c3, 0.35).setDepth(-1.7),
+      this.lazyImg(x, y, 'herbs').setDepth(-1.6).setScale(0.6).setTint(0x9be7ff),
+      this.add.text(x, y - 46, NIGHT_HERB.name, { ...TYPE, fontSize: '16px', color: '#bff3ff', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(8.5),
+    ];
   }
   farmSpot() {
     const me: any = this.room?.state.players.get(this.room.sessionId);
@@ -1202,6 +1223,7 @@ class WorldScene extends Phaser.Scene {
       if (near && near.npc.id === this.dialogueNpcId && near.dist <= 175) { this.hud.choices([]); return; }
       this.closeDialogue();
     }
+    if (this.atNightHerb()) { this.hud.choices([]); this.hud.prompt(`Hái ${NIGHT_HERB.name}`); return; }
     const talk = this.talksFirst(near, gate), leave = gate && `${hasGate(gate.portal) ? 'Qua cổng' : 'Đi'} tới ${gate.portal.label}${this.realmFor(gate.portal.to) && `, nên có ${this.realmFor(gate.portal.to)}`}`;
     const spot = talk || gate ? undefined : this.farmSpot();
     if (talk && gate && !hasGate(gate.portal)) this.hud.choices([{ label: leave! }], () => this.ask('travel', undefined, undefined, 'interact')); // F is taken by the talk
@@ -1216,7 +1238,7 @@ class WorldScene extends Phaser.Scene {
     const hh = Math.floor(gameMin / 60), mm = gameMin % 60;
     const phase = hh < 5 ? 'Đêm' : hh < 11 ? 'Sáng' : hh < 17 ? 'Chiều' : hh < 20 ? 'Hoàng hôn' : 'Đêm';
     if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
-    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now] + this.bossNotice(now));
+    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now] + this.bossNotice(now), (this.room?.state as any)?.events ?? '');
     if (this.lighting.awake) this.lighting.awake = housesAwake(now);
     this.lighting.tick(now);
     document.body.classList.toggle('dem', this.lighting.now.lamp > 0.6); // the interface turns dark with the world
@@ -1595,7 +1617,7 @@ class WorldScene extends Phaser.Scene {
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); }
+    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
     const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
     if (steer) { this.press.drop(); this.walkTo(steer, true); }

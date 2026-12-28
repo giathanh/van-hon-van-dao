@@ -251,3 +251,17 @@ create table if not exists test_demo (
   singleton boolean primary key default true check (singleton),
   user_id uuid not null references users(id) on delete cascade,
   character_id uuid not null references characters(id) on delete cascade);
+
+-- One row per thunderstorm whose rare beast was killed (`turn`: when the storm broke, ms on the world clock), written before
+-- anybody is paid: after a restart the beast neither comes back in that storm nor pays again.
+create table if not exists storm_beast_kills (
+  turn bigint primary key,
+  kill_id uuid not null,
+  killed_at timestamptz not null default now()
+);
+-- Who has picked the midnight herb of which night. Written in the transaction that hands out the herbs.
+create table if not exists night_herb_picks (
+  turn bigint not null,
+  character_id uuid not null references characters(id) on delete cascade,
+  primary key (turn, character_id)
+);
