@@ -10,7 +10,7 @@ import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
-import { CAVE_SEED_COST, SKILLS, bridgeLack, pillRefusal } from '../server/rules';
+import { CAVE_SEED_COST, SKILLS, bridgeLack, pillRefusal, tribulationText } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
@@ -174,7 +174,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
   },
   'Tu luyện': async () => {
     const odds = await get('/progression/tribulation'), c = await me(); // in this order: the first call saves the room's progress, the second reads the save
-    const risk = odds && ` Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
+    const risk = odds && ` Độ kiếp cần ${tribulationText(c.realm)}. Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thành công, tu vi về 0. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];

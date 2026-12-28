@@ -78,7 +78,7 @@ test('review findings', async (t) => {
     await room.leave(); await sleep(500);
     const c = await a.me();
     assert.equal(c.realm, 'Trúc Cơ');
-    assert.ok(c.cultivation < 100000, 'the price stays paid');
+    assert.equal(c.cultivation, 0, 'the room does not bring the old cultivation back');
   });
 
   await t.test('8. upgrade needs a real password and only works for guests', async () => {

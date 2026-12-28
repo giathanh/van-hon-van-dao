@@ -35,6 +35,12 @@ export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has t
 export const LAYER_CULTIVATION = 120; // total cultivation needed per layer
 export const tribulationNeed = (realmIndex: number) => (realmIndex + 1) * 500;
 
+/** What the next tribulation asks for, in words. Empty in the last two realms, which have none. */
+export function tribulationText(realm: string): string {
+  const index = REALMS.indexOf(realm);
+  if (index < 0 || index >= REALMS.length - 2) return '';
+  return `${index === 0 ? `tầng ${TOP_LAYER}, ` : ''}${tribulationNeed(index).toLocaleString('vi')} tu vi`;
+}
 /** Enough layers and cultivation to attempt the tribulation. The last two realms have none. */
 export function tribulationReady(realm: string, layer: number, cultivation: number): boolean {
   const index = REALMS.indexOf(realm);
