@@ -179,8 +179,8 @@ extrasRouter.post('/quests/claim', async (req, res) => {
 });
 
 // Mounts and wings
-const MOUNTS: Record<string, number> = { 'Tiên Hạc': 200, 'Cửu Vĩ Hồ Cưỡi': 350, 'Hỏa Phượng Linh Cưỡi': 600, 'Thái Cổ Lôi Long Cưỡi': 1000 };
-const WINGS: Record<string, number> = { 'Băng Lam Chi Dực': 250, 'Hỏa Diễm Chi Dực': 400, 'Thất Thải Tiên Dực': 800 };
+export const MOUNTS: Record<string, number> = { 'Tiên Hạc': 200, 'Cửu Vĩ Hồ Cưỡi': 350, 'Hỏa Phượng Linh Cưỡi': 600, 'Thái Cổ Lôi Long Cưỡi': 1000 };
+export const WINGS: Record<string, number> = { 'Băng Lam Chi Dực': 250, 'Hỏa Diễm Chi Dực': 400, 'Thất Thải Tiên Dực': 800 };
 extrasRouter.get('/mounts', (_req, res) => { res.json({ mounts: MOUNTS, wings: WINGS }); });
 extrasRouter.post('/mounts/buy', async (req, res) => {
   const name = req.body?.name;

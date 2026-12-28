@@ -6,6 +6,7 @@ import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { WorldRoom } from './WorldRoom.js';
 import { GameError, recoverReservedPills } from './character.js';
+import { provisionDemo } from './demo.js';
 import { healthcheck, ensureSchema } from './db.js';
 import { startAccountSweep } from './account-deletion.js';
 import { authRouter, limitApi } from './auth.js';
@@ -78,7 +79,10 @@ gameServer.define('world', WorldRoom);
 Object.assign(matchMaker.controller, { DEFAULT_CORS_HEADERS: {}, getCorsHeaders: () => ({}) });
 const port = Number(process.env.PORT || 2567);
 await ensureSchema();
-if (process.env.DATABASE_URL) await recoverReservedPills();
+if (process.env.DATABASE_URL) {
+  await provisionDemo(process.env);
+  await recoverReservedPills();
+}
 startAccountSweep();
 export const stopAuctionSweep = process.env.DATABASE_URL ? startAuctionSweep() : undefined;
 if (stopAuctionSweep) gameServer.onBeforeShutdown(stopAuctionSweep);

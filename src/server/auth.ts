@@ -23,7 +23,7 @@ function loadSecret() {
 
 // Async scrypt runs in the thread pool; scryptSync froze every player for ~60 ms per login.
 const scrypt = promisify(crypto.scrypt) as (pw: string, salt: string, len: number) => Promise<Buffer>;
-async function hashPassword(pw: string) {
+export async function hashPassword(pw: string) {
   const salt = crypto.randomBytes(16).toString('hex');
   return `${salt}:${(await scrypt(pw, salt, 64)).toString('hex')}`;
 }

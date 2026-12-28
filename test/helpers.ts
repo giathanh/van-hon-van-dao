@@ -34,7 +34,7 @@ globalThis.fetch = async (input, init) => {
   return new Response('{}', { status: 201 });
 };
 
-export async function boot() {
+export async function boot({ demoHome }: { demoHome?: string } = {}) {
   const name = 'cttc_test_' + crypto.randomBytes(6).toString('hex');
   const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect().catch((e) => {
@@ -46,6 +46,13 @@ export async function boot() {
     const s = net.createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as net.AddressInfo).port; s.close(() => resolve(p)); });
   });
   Object.assign(process.env, MAIL_ENV, { DATABASE_URL: url.href, PORT: String(port), AUTH_SECRET: 'test-only-secret-that-is-long-enough-0123456789' });
+  // Never inherit real demo credentials or provision a player in unrelated test databases.
+  delete process.env.DEMO_PASSWORD;
+  if (demoHome) {
+    process.env.HOME = demoHome;
+    process.env.NODE_ENV = 'development';
+    delete process.env.DEMO_ENABLED;
+  } else process.env.DEMO_ENABLED = 'false';
   const { pool } = await import(pathToFileURL(path.join(DIST, 'db.js')).href);
   const { stopAuctionSweep } = await import(pathToFileURL(path.join(DIST, 'index.js')).href);
   /** Drops the database. Not a hook here because load.ts is a plain script without node:test. */

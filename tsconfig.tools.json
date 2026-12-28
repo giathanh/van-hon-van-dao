@@ -11,8 +11,6 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["node", "vite/client"],
-    // test-server/start.ts runs one folder up, next to dist-server.
-    "rootDirs": [".", "test-server"],
     // Node needs the real file name in an import, and cannot run syntax that emits code (enum, parameter properties).
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
