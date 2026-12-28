@@ -35,6 +35,7 @@ export function mountHud(run: (action: string) => void) {
   const choiceBox = $('chon'), bossBar = $('boss'), bigMap = $('ban-lon'), tip = $('giai');
   const destination = $('destination') as HTMLSelectElement, teleport = $('teleport') as HTMLButtonElement;
   teleport.onclick = () => run('teleport');
+  let callTimer = 0;
   let onPick: (index: number) => void = () => {}, choiceKey = '';
   let weapon = '', beads = -1, ground: HTMLCanvasElement | undefined, paperKey = '', now: any;
 
@@ -242,6 +243,19 @@ export function mountHud(run: (action: string) => void) {
     time(text: string, weather: string) { put($('hudtime'), text); put($('hudtroi'), weather); },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
+    /** A friend's call into the secret realm, with the seconds left. Without `c` it goes away. */
+    call(c?: { from: string; ms: number }, answer: (yes: boolean) => void = () => {}) {
+      const box = $('ru'), until = performance.now() + (c?.ms ?? 0);
+      clearInterval(callTimer); box.hidden = !c; if (!c) return;
+      const tick = () => {
+        const left = Math.ceil((until - performance.now()) / 1000);
+        if (left > 0) put($('ruconlai'), String(left)); else this.call();
+      };
+      $('ruloi').replaceChildren(`${c.from} rủ bạn vào bí cảnh cùng đội. Còn `, Object.assign(make('span'), { id: 'ruconlai' }), ' giây.');
+      $('runhan').onclick = () => { this.call(); answer(true); };
+      $('rutu').onclick = () => { this.call(); answer(false); };
+      callTimer = window.setInterval(tick, 250); tick();
+    },
     /** Buttons above the prompt for places that offer more than one action. */
     choices(list: { label: string }[], pick: (index: number) => void = () => {}) {
       onPick = pick;

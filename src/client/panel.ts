@@ -164,8 +164,8 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}`, actions: [{ label: 'Hái', path: '/extras/gather/herb' }] },
       { head: 'Phiêu lưu' },
       { title: 'Kỳ ngộ', icon: 'item4-10', text: 'Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây.', actions: [{ label: 'Tìm kỳ ngộ', path: '/extras/cultivation/encounter' }] },
-      { title: 'Bí cảnh', icon: 'ui2-2', text: 'Chờ 10 phút kể từ khi vào.', actions: [
-        { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
+      { title: 'Bí cảnh', icon: 'ui2-2', text: 'Chờ 10 phút kể từ khi vào. Vào cùng đội: quái có máu và thưởng nhân theo số người, ai cũng mở được rương.', actions: [
+        { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
       { head: 'Thành tựu' },
       { title: c.state.title || 'Chưa đeo danh hiệu', icon: 'ui4-3', text: 'Danh hiệu tăng chỉ số khi đeo.',
         chips: (c.state.titles ?? []).map((title: string) => ({ label: title, path: '/extras/achievements/wear', body: { title }, on: title === c.state.title })),
