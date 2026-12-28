@@ -10,7 +10,7 @@ export const midnightOf = (ms: number) => ms - hourAt(ms) * HOUR_MS;
 export type Clock = { now: (real?: number) => number; speed: number };
 /**
  * `start` ("2026-12-24T18:30", Vietnam time) and `speed` are for previews and screenshots; without them the clock is real time.
- * Only people, light and weather follow it. Crops, cooldowns and daily limits always use real time.
+ * Only people, light, weather and the world boss follow it. Crops, cooldowns and daily limits always use real time.
  */
 export function makeClock(start?: string, speed?: string, boot = Date.now()): Clock {
   const from = start ? Date.parse(`${start}+07:00`) : boot, rate = Number(speed) || 1;

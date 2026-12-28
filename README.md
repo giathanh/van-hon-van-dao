@@ -109,7 +109,7 @@ Tài khoản đó thấy thêm phần quản trị trong mục **Tài khoản**:
 | Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay |
 | Space, 1–4 | Đánh thường, kỹ năng |
 | G, H | Pháp bảo, dùng Hồi Xuân Đan |
-| P, B | Bật/tắt PvP, gọi boss thế giới |
+| P | Bật/tắt PvP |
 | F | Nói chuyện, đóng hội thoại, qua cổng |
 | T, X | Treo máy (cài đặt ở **Nhiều hơn > Treo máy**), thiền |
 | V | Đổi tạo hình Đạo Ảnh |
@@ -121,6 +121,8 @@ Tài khoản đó thấy thêm phần quản trị trong mục **Tài khoản**:
 | Esc | Đóng hội thoại, bảng nhân vật hoặc phím, bảng của từng mục |
 
 Ô chiêu, ô đan, danh mục và thẻ nhiệm vụ trên màn hình đều bấm được.
+
+Boss thế giới Cổ Lôi Giao ra ở Huyết Nham Hiệp lúc 12, 20 và 22 giờ mỗi ngày (giờ Việt Nam), được báo trước 10 phút và ở lại tối đa 30 phút.
 
 Điểm danh, cửa hàng, chợ, đấu giá, động phủ, thư, tông môn, bang hội và các hệ khác nằm trong nút **Nhiều hơn**.
 
