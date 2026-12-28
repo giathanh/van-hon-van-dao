@@ -72,7 +72,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/atlas.ts`, `atlas/` | Nạp và giải phóng atlas theo bản đồ. Ảnh trong atlas vẫn gọi bằng tên sprite cũ; sinh bằng `design/dong-atlas.py` |
 | `src/client/icon/` | Icon trang bị và linh thú cho bảng, cũng do `design/dong-atlas.py` sinh |
 | `design/sprite-dung.ts`, `catalog.py`, `portal/` | Danh sách sprite mà game có thể gọi tới, và trang catalog ghi trạng thái từng sprite |
-| `src/client/v4-preview.ts` | Xem thử hình V4 bằng `?art=v4`: đọc `public/v4-test/` (không nằm trong git), thiếu file nào thì dùng V3 (`test/v4-preview.test.ts`) |
+| `src/client/v4-preview.ts`, `design/v4-test.py` | Xem thử hình V4 bằng `?art=v4`: nền bản đồ, đạo cụ, nhân vật nam, quái, chiêu. Không trộn hai bộ: hình chưa có V4 hiện thành khối xám, hiệu ứng V3 bị ẩn, riêng HUD vẫn là V3. Script chép bản nháp từ repo catalog vào `public/v4-test/` (không nằm trong git, chưa duyệt nên không commit hay phát hành) (`test/v4-preview.test.ts`) |
 | `src/client/poses.ts`, `animator.ts` | Khung chuyển động của mọi nhân vật (số liệu thuần và phần chạy trong scene) |
 | `src/client/skill-tiers.ts`, `skill-fx.ts`, `chieu/` | Lớp hiệu ứng chiêu theo cảnh giới, màu theo hệ, mức hiệu ứng (số liệu thuần, phần vẽ, và ảnh sinh bằng `design/chieu-canh-gioi.py`) |
 | `src/server/fashion-rules.ts`, `src/client/{wardrobe,dressing,fashion-panel}.ts` | Thời trang: danh mục và mã `look` dùng chung, tô lớp và vị trí đồ (số liệu thuần), ghép khung, bảng thử đồ |

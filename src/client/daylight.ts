@@ -68,4 +68,4 @@ export const LAMPS: Record<string, Lamp[]> = {
   'furnace': [[0.5, 0.5, 90, FIRE]],
 };
 /** Texture keys carry the folder of the art and a mark for a late, better version. */
-export const lampsOf = (key: string): Lamp[] => LAMPS[key.replace(/^village\/|~hd$/g, '')] ?? [];
+export const lampsOf = (key: string): Lamp[] => LAMPS[key.replace(/^(v4\/map\/|village\/)|~hd$/g, '')] ?? [];

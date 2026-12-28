@@ -15,7 +15,7 @@ import { Atlases, COMMON } from './atlas';
 import { REGIONS, atlasOfMap } from './region';
 import { bodyPlan, castFrameAllowed, needsRepaint } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
-import { V4Preview, v4Wanted } from './v4-preview';
+import { V4Preview, skillSet, v4Wanted } from './v4-preview';
 import { BOSS_SLOW, clipMs, type Pose } from './poses';
 import { composeFrame } from './dressing';
 import { dressedKey, plainFrame, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
@@ -44,7 +44,7 @@ import { Ambient } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
 import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
-import { COOLDOWN_MS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, canStrike, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { realmOfLevel } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
@@ -226,7 +226,7 @@ class WorldScene extends Phaser.Scene {
     const next = atlasOfMap(map); if (next === this.atlases.map) return;
     if (this.atlases.map === 'village') for (const key of VILLAGE_GROUND) this.releaseGround(key);
     for (const key of [...this.lazyCbs.keys()]) if (this.atlases.groupOf(key) === this.atlases.map) this.lazyCbs.delete(key); // only objects of the old map waited for these
-    this.atlases.map = next;
+    this.atlases.map = next; v4?.leave(this);
     for (const v of this.monsterViews.values()) { v.img.setTexture('__clear'); v.mobKey = ''; } // syncMonster() dresses those who live here
     const lost = new Set(this.atlases.release());
     this.animator.drop(lost);
@@ -276,6 +276,7 @@ class WorldScene extends Phaser.Scene {
   create() {
     // A query of its own: the browser skips `change` on a list whose `matches` was already read, and update() reads reducedMotion all the time.
     this.ambient.follow(window.matchMedia(this.reducedMotion.media));
+    if (v4) this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => v4.sweep(this));
     if (this.atlases.arrived(COMMON)) this.openAtlas(COMMON);
     makeTextures(this); // procedural fallback; hand-drawn assets loaded in preload keep their keys
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
@@ -573,11 +574,12 @@ class WorldScene extends Phaser.Scene {
     const theme = themeOf(map);
     const isCosmic = ['thienvan', 'lathien', 'dapthien', 'dongphugioi'].includes(theme) || map.startsWith('bicanh:');
     // One painted ground per map (design/dung-nen.py), so shores, roads and snow meet without square steps.
-    if (theme !== 'cave') this.worldObjects.push(this.lazyImg(0, 0, `nen/${GROUNDS.has(theme) ? theme : 'lathien'}`).setOrigin(0).setDepth(-3), ...addAccents(this, theme));
+    const tiled = theme === 'cave' && !v4; // V4 has a painted cave
+    if (!tiled) this.worldObjects.push(this.lazyImg(0, 0, `nen/${GROUNDS.has(theme) || theme === 'cave' ? theme : 'lathien'}`).setOrigin(0).setDepth(-3), ...addAccents(this, theme));
     else for (let x = 0; x < 1600; x += 64) for (let y = 0; y < 1100; y += 64)
       this.worldObjects.push(this.lazyImg(x + 32, y + 32, 'tile-wood').setDepth(-3).setDisplaySize(64, 64));
 
-    if (theme === 'cave') {
+    if (tiled) {
       for (let x = 0; x < 1600; x += 64) this.worldObjects.push(this.lazyImg(x + 32, 606, 'tile-path').setDepth(-2).setDisplaySize(64, 64));
       for (let x = 0; x < 4; x++) for (let y = 0; y < 3; y++)
         this.worldObjects.push(this.lazyImg(1088 + x * 64, 768 + y * 64, 'tile-water').setDepth(-2).setDisplaySize(64, 64));
@@ -1197,7 +1199,7 @@ class WorldScene extends Phaser.Scene {
       this.castAttack(['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : v.tx);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
-      if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
+      if (ult && !v4 && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (v.from !== this.myName) this.poseCaster(v);
     const wait = this.releaseIn(v);
@@ -1219,7 +1221,7 @@ class WorldScene extends Phaser.Scene {
     this.skillFx.around(cast, plan);
     if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.time.delayedCall(wait, () => this.skillFx.slash(cast, plan.scale));
     if (v.skill === 'e' || v.skill === 'artifact') { // heal / artifact glow column
-      this.skillFx.heal(cast);
+      this.skillFx.heal(cast); this.strikeV4(v);
       this.shockwave(v.tx, v.ty + 18, color, 84);
       this.damageText(v.tx, v.ty, v.dmg, false);
       return;
@@ -1264,11 +1266,14 @@ class WorldScene extends Phaser.Scene {
       if (c && p.name === v.from && Math.hypot(p.x - v.x, p.y - v.y) < 90) this.pose(c, ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way);
     });
   }
+  /** Monsters and artifacts have no V4 effect. */
+  strikeV4(v: any) { if (SKILLS[v.weapon]?.[v.skill] === v.skillName) void v4?.strike(this, v.skillName, v.tx, v.ty, v.tx < v.x); }
   /** Everything that belongs to the moment of contact. */
   impact(v: any, color: number, scale = 1) {
     const tier = tierOf(v.realm);
     const ult = v.skill === 'r', me = this.room && (this.room.state as any).players.get(this.room.sessionId);
     this.burst(v.tx, v.ty - 14, color, ult ? 26 : 12);
+    this.strikeV4(v);
     if (v.radius) for (let i = 0; i < 3; i++) this.shockwave(v.tx, v.ty, color, v.radius, i * 110, 1); // phủ đúng vùng đỏ đã báo
     else for (let i = 0; i < (ult ? 3 : 1); i++) this.shockwave(v.tx, v.ty + 18, color, 84, i * 110);
     // Quái đứng sát đánh mỗi 1,1 giây: ảnh nhỏ thôi, để còn thấy nhân vật.
@@ -1393,6 +1398,7 @@ class WorldScene extends Phaser.Scene {
     callbacks.onAdd('monsters', (m: any) => this.createMonsterView(m, callbacks));
     callbacks.onRemove('monsters', (m: any) => this.removeMonsterView(m));
     this.initMonsterViews(callbacks); this.syncAllMonsters();
+    for (const name of Object.values(SKILLS[me.weapon] ?? {})) void v4?.load(skillSet(name));
     for (const key of [...Object.values(HIT_FX[me.weapon] ?? {}), HIT_FX['Quyền'].normal, BOSS_FX, ...SkillFx.ART]) this.ensureTexture(key); // chiêu của mình, đòn quái, tuyệt kỹ boss
     void this.fetchStory(); void this.countPills();
     let lastMap = me.map;
@@ -1565,4 +1571,4 @@ class WorldScene extends Phaser.Scene {
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
 mountHeroPreview();
-void Promise.allSettled([v4?.load(), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, width: viewWidth(), height: 800, scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));
+void Promise.allSettled([v4?.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, width: viewWidth(), height: 800, scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));

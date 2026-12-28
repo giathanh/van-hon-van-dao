@@ -1,21 +1,29 @@
 // Which V4 picture stands in for a V3 pose, and that both styles keep the same height and ground line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { V4_FILES, drawnRows, fitTo, v4File, v4Wanted } from '../src/client/v4-preview.ts';
+import { drawnRows, filesOf, fitTo, skillSet, stand, v4File, v4Wanted } from '../src/client/v4-preview.ts';
+import { SKILLS } from '../dist-server/rules.js';
 
-const all = (file: string) => V4_FILES.includes(file);
+const all = (file: string) => filesOf(file.startsWith('char/') ? 'char' : file.split('/')[0]).includes(file);
 
 test('only ?art=v4 turns the preview on', () => {
   assert.ok(v4Wanted('?art=v4') && v4Wanted('?x=1&art=v4'));
   for (const search of ['', '?art=v3', '?art=v45', '?v4']) assert.ok(!v4Wanted(search), search);
 });
 
-test('with the four standing pictures alone the player stands in V4 and does the rest in V3', () => {
+test('a set asks for the files design/v4-test.py puts there', () => {
+  assert.equal(filesOf('char').length, 69);
+  assert.deepEqual([filesOf('char')[0], filesOf('boss4-11').length, filesOf('chieu/ngu-kiem')[7]], ['char/down-idle-0', 6, 'chieu/ngu-kiem-7']);
+  for (const names of Object.values(SKILLS)) for (const name of Object.values(names)) assert.match(skillSet(name), /^chieu\/[a-z]+(-[a-z]+)*$/, name);
+});
+
+test('a pose that is not drawn yet shows the standing V4 picture, never V3', () => {
   const four = (file: string) => /^char\/\w+-idle-0$/.test(file);
-  for (const dir of ['down', 'left', 'right', 'up']) {
-    for (const at of [0, 400, 1599, 99_999]) assert.equal(v4File(`char-${dir}-1`, 'idle', at, 0, four), `char/${dir}-idle-0`);
-    for (const pose of ['walk', 'attack', 'cast', 'hurt', 'death', 'sit'] as const) assert.equal(v4File(`char-${dir}-1`, pose, 0, 0, four), undefined);
-  }
+  for (const dir of ['down', 'left', 'right', 'up']) for (const pose of ['idle', 'walk', 'attack', 'cast', 'hurt', 'death', 'sit'] as const)
+    assert.equal(v4File(`char-${dir}-1`, pose, 99_999, 0, four), `char/${dir}-idle-0`);
+  assert.equal(v4File('char-up-1', 'sit', 0, 0, all), 'char/up-idle-0');
+  assert.equal(v4File('boss4-11', 'hurt', 0, 0, file => file === 'boss4-11/idle'), 'boss4-11/idle');
+  assert.equal(v4File('mob-rabbit', 'idle', 0, 0, () => false), undefined);
 });
 
 test('the player walks 8 steps in 640 ms and breathes 4 in 1600 ms, whatever is worn', () => {
@@ -24,17 +32,27 @@ test('the player walks 8 steps in 640 ms and breathes 4 in 1600 ms, whatever is 
   assert.deepEqual(steps('idle', 400, 5), [0, 1, 2, 3, 0].map(i => `char/left-idle-${i}`));
 });
 
-test('women, spirit forms and other monsters stay V3', () => {
-  for (const art of ['charf-down-1', 'anim-uyennhi-down-1', 'char-male2-3', 'mob4-desert-12', 'boss2-4']) assert.equal(v4File(art, 'idle', 0, 0, all), undefined, art);
+test('a blow of the player plays once and holds its last frame', () => {
+  assert.deepEqual([0, 60, 359, 5000].map(ms => v4File('char-left-1', 'attack', ms, 0, all)), ['attack-0', 'attack-1', 'attack-5', 'attack-5'].map(f => 'char/' + f));
+  assert.equal(v4File('char-left-1', 'death', 5000, 0, all), 'char/down-5');
 });
 
-test('a monster shows the picture of what it does, and V3 where that file is missing', () => {
-  const shown = (pose: Parameters<typeof v4File>[1], frame: number, has = all) => v4File('boss4-11', pose, 0, frame, has)?.split('/')[1];
+test('women and spirit forms have no V4 set', () => {
+  for (const art of ['charf-down-1', 'anim-uyennhi-down-1', 'char-male2-3']) assert.equal(v4File(art, 'idle', 0, 0, all), undefined, art);
+});
+
+test('a monster shows the picture of what it does', () => {
+  const shown = (pose: Parameters<typeof v4File>[1], frame: number) => v4File('mob4-desert-12', pose, 0, frame, all)?.split('/')[1];
   assert.equal(shown('idle', 3), 'idle');
   assert.deepEqual([0, 1, 2, 3].map(i => shown('walk', i)), ['run', 'run', 'idle', 'idle']);
   assert.deepEqual([0, 1, 2, 3].map(i => shown('attack', i)), ['windup', 'attack', 'attack', 'attack']);
   assert.deepEqual([shown('charge', 1), shown('hurt', 0), shown('death', 5)], ['windup', 'hurt', 'down']);
-  assert.equal(shown('hurt', 0, file => file !== 'boss4-11/hurt'), undefined);
+});
+
+test('V3 effects and worn pieces are hidden, the red zone of a boss is not, the rest may have a V4 picture', () => {
+  for (const key of ['fx-sword', 'fxdark-15', 'fx3-fire-7', 'critfx-3', 'chieu/slash', 'trang-suc/phap-tran', 'aura', 'artifact-orb']) assert.ok(stand(key).hidden, key);
+  assert.deepEqual(stand('chieu/warn'), { hidden: false, file: undefined });
+  assert.deepEqual(['village/ground', 'nen/sea', 'prop2-0', 'village/prop3-4'].map(key => stand(key).file), ['map/ground', 'map/nen/sea', 'map/prop2-0', 'map/prop3-4']);
 });
 
 test('a V4 set is as tall as V3 and stands on the same line', () => {

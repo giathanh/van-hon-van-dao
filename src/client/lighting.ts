@@ -34,7 +34,7 @@ export class WorldLighting {
   /** Houses with somebody home. Undefined: every lamp of the map burns at night. */
   awake?: Set<string>;
   constructor(private scene: Host) {}
-  private burns(o: Img) { const key = o.texture.key.replace(/^village\/|~hd$/g, ''); return !this.awake || !Object.hasOwn(HOUSES, key) || this.awake.has(key); }
+  private burns(o: Img) { const key = o.texture.key.replace(/^(v4\/map\/|village\/)|~hd$/g, ''); return !this.awake || !Object.hasOwn(HOUSES, key) || this.awake.has(key); }
 
   /** Runs again after a logout, which empties the scene but keeps its textures. */
   create() {
