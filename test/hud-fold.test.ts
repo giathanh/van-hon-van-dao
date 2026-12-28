@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PARTS, loadFolded, questMoved, readFolded, saveFolded } from '../src/client/hud-fold.ts';
 
-const OPEN = { minh: false, viec: false, chieu: false };
+const OPEN = { minh: false, viec: false, chieu: false, muc: false };
 const memory = (data: Record<string, string> = {}) => () => ({ getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = v; } });
 
 test('first visit and damaged data leave every part open', () => {
