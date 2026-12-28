@@ -302,14 +302,9 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
  input.addEventListener('blur',()=>{back=setTimeout(()=>chat.classList.remove('go'),300)});
  for(const e of '😀 😂 🤣 😊 😍 😘 😎 🤔 😏 😅 😭 😢 😡 😱 😴 🥳 🙄 😇 🤝 👍 👎 👏 🙏 💪 👋 ❤️ 💔 🔥 ⚡ ✨ ⚔️ 🗡️ 🛡️ 🏹 🐉 👻 💀 💎 💰 🎁 🌸 🌙 🍵 🍶 🎉 💯'.split(' ')){
   const b=document.createElement('button');b.type='button';b.textContent=e;emo.append(b)}
- // Open towards the free side of the chat: above on desktop, below in small windows, beside it on a phone held sideways.
+ // The keyboard would cover the picker. hud.ts then places it above its button.
  emo.addEventListener('beforetoggle',e=>{if(e.newState!=='open')return;
-  if(matchMedia('(pointer:coarse)').matches){input.blur();clearTimeout(back);chat.classList.remove('go')} // the keyboard would cover the picker
-  const r=document.getElementById('chat').getBoundingClientRect(),up=r.top>innerHeight/2;
-  emo.style.left=Math.max(8,Math.min(r.left,innerWidth-parseFloat(getComputedStyle(emo).width)-8))+'px';
-  const tall=Math.min(230,innerHeight/2),beside=!up&&r.bottom+6+tall>innerHeight-8; // as max-height of #emo in hud.css
-  if(beside)emo.style.left=Math.min(r.right+6,innerWidth-parseFloat(getComputedStyle(emo).width)-8)+'px';
-  emo.style.top=up?'auto':(beside?Math.max(8,Math.min(r.top,innerHeight-tall-8)):r.bottom+6)+'px';emo.style.bottom=up?innerHeight-r.top+6+'px':'auto'});
+  if(matchMedia('(pointer:coarse)').matches){input.blur();clearTimeout(back);chat.classList.remove('go')}});
  emo.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   const from=input.selectionStart,to=input.selectionEnd,t=b.textContent;
   // setRangeText ignores maxlength.
