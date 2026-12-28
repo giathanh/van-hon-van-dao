@@ -27,9 +27,9 @@ room.onMessage('result', () => {});
 room.onMessage('chat', () => {});
 room.onMessage('syncState', (s) => syncStates.push(s));
 const me = () => room.state?.players?.get(room.sessionId);
-const mob = (id: string) => [...(room.state?.monsters ?? [])].find((m) => m.id === id);
+const mob = (id: string) => [...(room.state?.monsters?.values() ?? [])].find((m) => m.id === id);
 const mySkillVfx = () => vfx.filter((v) => v.from === NAME && v.skill === 'normal');
-await waitFor(() => me() && room.state.monsters.length > 0, 'state sync sau join');
+await waitFor(() => me() && room.state.monsters.size > 0, 'state sync sau join');
 
 await check('join: tải nhân vật từ DB (tên/map/tọa độ/layer/Linh Thạch)', async () => {
   assert.equal(me().name, NAME);
@@ -103,7 +103,7 @@ await check('bonus từ DB qua syncState =57: dmg=75, mob-0 chết, +8 Linh Th�
 // --- state DB bị sửa tay cực đoan vẫn bị kẹp từng nguồn: vũ khí 30+10, nhẫn 30+10, ý cảnh 8, 3 bản nguyên 15, cổ thần 36 = 139 ---
 await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=139, dmg=157, giết thêm 1 quái', async () => {
   await waitFor(
-    () => [...room.state.monsters].some((m) => m.alive && m.map === 'village' && Math.hypot(m.x - me().x, m.y - me().y) <= 190),
+    () => [...room.state.monsters.values()].some((m) => m.alive && m.map === 'village' && Math.hypot(m.x - me().x, m.y - me().y) <= 190),
     'quái village tiếp theo vào tầm 190', 8000);
   await pool.query(`update characters set state=$1 where name=$2`, [JSON.stringify({
     inventory: { 'Linh Thảo': 1 },
@@ -120,7 +120,7 @@ await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=139, dmg
   await waitFor(() => mySkillVfx().length >= 4, 'vfx skill 4');
   assert.equal(mySkillVfx()[3].dmg, 157, `dmg thực tế ${mySkillVfx()[3].dmg}, kỳ vọng 18+139=157`);
   await waitFor(
-    () => [...room.state.monsters].filter((m) => m.map === 'village' && !m.alive).length >= 2,
+    () => [...room.state.monsters.values()].filter((m) => m.map === 'village' && !m.alive).length >= 2,
     'ít nhất 2 quái village đã chết');
 });
 

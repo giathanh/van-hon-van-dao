@@ -25,11 +25,11 @@ async function enter(token?: string, roomId?: string) {
   room.onMessage('gain', (m: any) => gains.push(m));
   await waitFor(() => room.state?.players?.get(room.sessionId), 'join');
   const world = matchMaker.getLocalRoomById(room.roomId) as any;
-  const boss = () => [...world.state.monsters].find((m: any) => m.id === 'world-boss');
+  const boss = () => [...world.state.monsters.values()].find((m: any) => m.id === 'world-boss');
   const self = () => world.state.players.get(room.sessionId);
   /** One plain strike; everything else on the map is out of the way and nobody can die. */
   const strike = async () => {
-    for (const m of world.state.monsters) if (m.map === 'sea' && m.id !== 'world-boss') m.alive = false;
+    for (const m of world.state.monsters.values()) if (m.map === 'sea' && m.id !== 'world-boss') m.alive = false;
     for (const p of world.state.players.values()) if (p !== self()) p.x = boss().x + 900; // Huyết Nham Hiệp is a PvP map: a player in reach is struck first
     const me = self(), dealt = () => world.monsterDamage.get('world-boss')?.get(room.sessionId) ?? 0, before = dealt();
     me.hp = me.maxHp = 1e6; me.map = 'sea'; me.x = boss().x; me.y = boss().y;
@@ -65,8 +65,11 @@ test('it is announced, comes, and leaves by the clock; nobody can call it', asyn
   setClock('01T12:00');
   await waitFor(() => guest.boss()?.alive, 'boss');
   assert.deepEqual([guest.boss().hp, guest.boss().maxHp], [20_000, 20_000]);
+  await waitFor(() => guest.room.state.bossHere, 'the village is told');
+  assert.equal(guest.room.state.monsters.has('world-boss'), false, 'but does not receive the monster');
   setClock('01T12:30');
   await waitFor(() => !guest.boss() && guest.toasts.some(t => t.includes('đã rời đi')), 'gone');
+  await waitFor(() => !guest.room.state.bossHere, 'the village is told again');
   assert.equal(guest.toasts.filter(t => t.includes('sẽ xuất hiện')).length, 1, 'announced once');
   await Promise.all([guest.room.leave(), late.room.leave()]);
 });

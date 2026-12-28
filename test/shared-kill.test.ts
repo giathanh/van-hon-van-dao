@@ -23,9 +23,9 @@ async function arena(heroes: Hero[]) {
     await waitFor(() => room.state?.players?.get(room.sessionId), 'join');
   }
   const world = matchMaker.getLocalRoomById(rooms[0].roomId) as any;
-  const mob = [...world.state.monsters].find((m: any) => m.id === 'mob-0');
+  const mob = [...world.state.monsters.values()].find((m: any) => m.id === 'mob-0');
   // Only mob-0 stays in the village, so every strike lands on it.
-  for (const m of world.state.monsters) if (m.map === 'village' && m !== mob) m.alive = false;
+  for (const m of world.state.monsters.values()) if (m.map === 'village' && m !== mob) m.alive = false;
   const self = (i: number) => world.state.players.get(rooms[i].sessionId);
   const strike = async (i: number) => {
     const before = mob.hp;

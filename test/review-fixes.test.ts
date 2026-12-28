@@ -15,7 +15,7 @@ async function enter(token?: string) {
   room.onMessage('toast', (m) => toasts.push(String(m))); room.onMessage('result', (m) => toasts.push(m.text)); // answers to one's own requests
   const self = () => room.state?.players?.get(room.sessionId);
   await waitFor(self, 'join');
-  return { room, self, toasts, gains, mob: (id: any) => [...room.state.monsters].find((m) => m.id === id) };
+  return { room, self, toasts, gains, mob: (id: any) => [...room.state.monsters.values()].find((m) => m.id === id) };
 }
 
 test('review round 2', async (t) => {
@@ -254,9 +254,11 @@ test('review round 2', async (t) => {
     await sleep(5500); // Long enough for a rest tick if the dropped player were still active.
     const dropped = two.room.state.players.get(again.room.sessionId);
     assert.equal(dropped.hp, hp);
-    assert.ok([beforeDrop, beforeDrop + 2].includes(dropped.mp));
+    assert.equal(dropped.mp, undefined, 'spirit power is private');
     const back = await new Client(ws).reconnect(token);
     back.onMessage('*', () => {});
+    const returned: any = await waitFor(() => back.state.players?.get(back.sessionId), 'back in the room');
+    assert.ok(returned.mp >= beforeDrop && returned.mp <= beforeDrop + 4, 'five seconds offline would have restored 10 MP');
     await waitFor(() => back.state.players?.get(back.sessionId)?.hp > hp, 'rest resumes after reconnect');
     await two.room.leave();
     await back.leave();
