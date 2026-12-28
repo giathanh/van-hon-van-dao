@@ -209,3 +209,11 @@ create table if not exists party_invites (
   primary key (party_id, invitee_id)
 );
 create index if not exists idx_party_invitee on party_invites(invitee_id);
+
+-- One row per appearance of the world boss that ended in a kill (`turn`: when it came, ms on the world clock), written
+-- before anybody is paid: after a restart the same appearance neither comes back nor pays again.
+create table if not exists world_boss_kills (
+  turn bigint primary key,
+  kill_id uuid not null,
+  killed_at timestamptz not null default now()
+);

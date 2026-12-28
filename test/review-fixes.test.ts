@@ -19,7 +19,7 @@ async function enter(token?: string) {
 }
 
 test('review round 2', async (t) => {
-  await t.test('boss rewards: area boss gives level-based reward only, world boss shares 600/300', async () => {
+  await t.test('boss rewards: area boss gives level-based reward only', async () => {
     // mob-8 (Sa Hạt) lv8 hp360 boss:true at battlefield (1250, 600)
     const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 1250, y: 600, spirit_stones: 0, cultivation: 0 });
     const one = await enter(a.token);
@@ -29,24 +29,6 @@ test('review round 2', async (t) => {
     assert.equal(one.self().cultivation, 25 + 8 * 10);
     assert.equal(one.self().honor, 10, 'area boss gives honor for solo chapter 6 progression');
     await one.room.leave();
-
-    // world-boss lv18 hp2500 at sea (800, 500)
-    const b = await player({ realm: 'Đạp Thiên', map: 'sea', x: 800, y: 500, spirit_stones: 0, cultivation: 0 });
-    const two = await enter(b.token);
-    two.room.send('worldBoss');
-    await waitFor(() => two.mob('world-boss')?.alive, 'world-boss spawned');
-    await waitFor(async () => {
-      if (!two.mob('world-boss').alive) return true;
-      two.room.send('skill', 'normal');
-      await sleep(500);
-      return !two.mob('world-boss').alive;
-    }, 'world-boss killed', 15000);
-    assert.equal(two.self().spiritStones, 18 * 8 + 600);
-    assert.equal(two.self().cultivation, 25 + 18 * 10 + 300);
-    const paid = (key: string) => two.gains.reduce((sum, m) => sum + m[key], 0);
-    assert.deepEqual([paid('stones'), paid('cultivation'), two.gains.filter((m) => m.kill).length], [18 * 8 + 600, 25 + 18 * 10 + 300, 1], 'the gain messages add up to what was paid');
-    assert.equal(two.self().honor, 30, 'world boss shares honor by damage');
-    await two.room.leave();
   });
 
   await t.test('dungeon cooldown: leaving without opening chest still triggers cooldown', async () => {

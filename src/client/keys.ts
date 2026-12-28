@@ -2,7 +2,7 @@
 
 /** Phaser key name -> action. */
 export const KEY_ACTIONS: Record<string, string> = { SPACE: 'normal', ONE: 'q', TWO: 'w', THREE: 'e', FOUR: 'r', G: 'artifact', H: 'pill', F: 'interact', V: 'outfit', X: 'meditate',
-  T: 'farm', P: 'pvp', B: 'boss', C: 'char', J: 'keys', I: 'bag', E: 'bag', K: 'cultivate', L: 'quest', M: 'music', N: 'effects', Z: 'map', Y: 'market', U: 'mail', O: 'guild', Q: 'forms', ESC: 'escape' };
+  T: 'farm', P: 'pvp', C: 'char', J: 'keys', I: 'bag', E: 'bag', K: 'cultivate', L: 'quest', M: 'music', N: 'effects', Z: 'map', Y: 'market', U: 'mail', O: 'guild', Q: 'forms', ESC: 'escape' };
 
 /** One line of the key list. Lines with `touch` also make up the guide on touch screens, under that name and without the key. */
 export type KeyRow = { key: string; action?: string; text: string; touch?: string };
@@ -16,7 +16,6 @@ export const KEYS: KeyRow[] = [
   { key: 'X', action: 'meditate', text: 'Thiền định', touch: 'Thiền định' },
   { key: 'T', action: 'farm', text: 'Bật hoặc tắt treo máy đánh quái', touch: 'Treo máy đánh quái' },
   { key: 'P', action: 'pvp', text: 'Bật hoặc tắt PvP', touch: 'PvP' },
-  { key: 'B', action: 'boss', text: 'Gọi boss thế giới', touch: 'Gọi boss thế giới' },
   { key: 'C', action: 'char', text: 'Nhân vật', touch: 'Nhân vật' },
   { key: 'I', action: 'bag', text: 'Túi đồ', touch: 'Túi đồ' }, { key: 'E', action: 'bag', text: 'Túi đồ' },
   { key: 'K', action: 'cultivate', text: 'Tu luyện', touch: 'Tu luyện' },

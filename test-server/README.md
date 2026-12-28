@@ -71,6 +71,8 @@ TEST_BIND=0.0.0.0 docker compose -f test-server/docker-compose.yml up -d --build
 /dev?name=Test Cung&god=0                         cho phép chết như bình thường
 ```
 
+Boss thế giới ra mỗi giờ trong game ở `sea` và ở lại tới giờ sau. Hạ rồi thì đổi sang giờ chưa hạ (`/dev?hour=15`) để boss ra lại.
+
 Giờ và thời tiết chung cho cả server, nên khi nhiều agent chạy cùng lúc chỉ để một agent đổi.
 
 ## Khi sửa code game

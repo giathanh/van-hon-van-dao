@@ -24,6 +24,7 @@ import { SEASON_DRIFT } from './daylight';
 import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
+import { WORLD_BOSS, WORLD_BOSS_ID, bossTurn, minutesUntil } from '../server/world-boss';
 import { WEATHER_NAMES } from '../server/weather';
 import { NEIGHBOURS, housesAwake, placeOf, whereIs } from '../server/village-life';
 import { FarmView, type FarmAction } from './farm';
@@ -417,7 +418,6 @@ class WorldScene extends Phaser.Scene {
       }
       case 'autoset': this.panel.toggle('Treo máy'); break;
       case 'pvp': this.ask('pvp', undefined, ask); break;
-      case 'boss': this.ask('worldBoss', undefined, ask); break;
       case 'char': this.hud.toggleSheet(me); say('đã mở hoặc đóng bảng Nhân vật'); break;
       case 'quest': this.panel.toggle('Nhiệm vụ'); say('đã mở'); break;
       case 'keys': this.panel.toggle('Phím tắt'); break;
@@ -1127,10 +1127,17 @@ class WorldScene extends Phaser.Scene {
     const hh = Math.floor(gameMin / 60), mm = gameMin % 60;
     const phase = hh < 5 ? 'Đêm' : hh < 11 ? 'Sáng' : hh < 17 ? 'Chiều' : hh < 20 ? 'Hoàng hôn' : 'Đêm';
     if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
-    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now]);
+    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now] + this.bossNotice(now));
     if (this.lighting.awake) this.lighting.awake = housesAwake(now);
     this.lighting.tick(now);
     document.body.classList.toggle('dem', this.lighting.now.lamp > 0.6); // the interface turns dark with the world
+  }
+  /** Next to the weather: when the world boss comes, or where it is. */
+  bossNotice(now: number) {
+    const turn = bossTurn(now); if (!turn || !this.room) return '';
+    if (!turn.here) return `, boss sau ${minutesUntil(turn, now)} phút`;
+    const here = [...(this.room.state as any).monsters].some((m: any) => m.id === WORLD_BOSS_ID && m.alive);
+    return here ? `, boss ở ${MAP_NAMES[WORLD_BOSS.map]}` : '';
   }
   drawMinimap() {
     const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId); if (!me) return;

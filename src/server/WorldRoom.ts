@@ -22,6 +22,7 @@ import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
 import { COOLDOWN_MS, LAYER_CULTIVATION, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canStrike, healAmount, mpRegen, splitReward } from './rules.js';
+import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
@@ -31,7 +32,6 @@ export const NPC_TALK_REWARD = { spiritStones: 50, cultivation: 30 }; // thưở
 export const NPC_TALK_RANGE = 260; // phải đứng cùng map và trong tầm này mới nói chuyện được
 export const MONSTER_LEASH_RANGE = 500; // quái xa điểm spawn quá mức này thì bỏ đuổi, quay về bãi
 const BOSS_ULT = { radius: 220, damage: 26, warningMs: 2500, everyMs: 12000, mapGapMs: 4500, triggerRange: 650 };
-const WORLD_BOSS_COOLDOWN_MS = 10 * 60_000;
 const PVP_REWARD_COOLDOWN_MS = 10 * 60_000; // cùng một đối thủ chỉ cho thưởng 1 lần trong khoảng này
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
 const DUNGEON_CALL_MS = 20_000; // how long party members have to answer a call into the secret realm
@@ -41,7 +41,6 @@ const REST_DELAY_MS = 4000;
 const DOWN_MS = 1200; // ngã xuống (hp = 0) rồi mới hồi sinh, đủ cho client diễn khung chết
 const BOSS_HONOR = 10;
 const WORLD_BOSS_HONOR = 30;
-const WORLD_BOSS_ID = 'world-boss';
 // Ghi điểm spawn (bãi) của quái phía server, không đồng bộ xuống client;
 // AI dùng để leash quái về bãi khi bị kéo quá xa.
 function markSpawn(m: Monster) {
@@ -121,7 +120,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private dungeonReturn = new Map<string, { map: string; x: number; y: number }>(); // sessionId -> chỗ đứng trước khi vào bí cảnh
   private dungeonClaimed = new Set<string>(); // sessionId đã mở rương bí cảnh lượt này
   private pvpRewardAt = new Map<string, number>(); // 'người thắng|người thua' -> mốc được thưởng lại
-  private worldBossReadyAt = 0;
+  private bossAt = 0; // the appearance (BossTurn.at) the world boss in the state belongs to
+  private bossFighters = new Set<string>(); // who has hit it during that appearance; each made it stronger once
+  private bossAnnounced = 0; // the appearance already announced
+  private bossLoading = false;
+  private static bossSlainAt = 0; // latest appearance that ended in a kill, for all rooms of this process
   private bossUltReadyAt = new Map<string, number>(); // bossId -> mốc được tung tuyệt kỹ tiếp theo
   private mapUltReadyAt = new Map<string, number>(); // map -> mốc boss cùng map được báo vùng đỏ tiếp theo
   private dungeonReadyAt = new Map<string, number>(); // characterId (hoặc sessionId của khách) -> mốc được vào lại
@@ -407,6 +410,72 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
     if (enough) this.enterDungeon(going);
   }
+  private worldBoss() { return this.state.monsters.find(m => m.id === WORLD_BOSS_ID); }
+  /** Brings the world boss, sends it away and announces it, by the world clock. */
+  private async tickWorldBoss() {
+    const now = worldClock.now(), turn = bossTurn(now), boss = this.worldBoss();
+    if (boss && (!turn?.here || turn.at !== this.bossAt || (boss.alive && WorldRoom.bossSlainAt === turn.at))) {
+      if (boss.alive) this.broadcast('toast', `🐉 Boss thế giới ${boss.name} đã rời đi`);
+      boss.alive = false; // its red zone may still be counting down
+      this.state.monsters.splice(this.state.monsters.indexOf(boss), 1);
+      this.monsterDamage.delete(WORLD_BOSS_ID);
+      return;
+    }
+    if (!turn) return;
+    if (!turn.here) {
+      if (this.bossAnnounced !== turn.at) { this.bossAnnounced = turn.at; this.broadcast('toast', this.bossNews()); }
+      return;
+    }
+    if (boss || this.bossLoading || WorldRoom.bossSlainAt === turn.at) return;
+    this.bossLoading = true;
+    try {
+      const slain = (await pool.query('select 1 from world_boss_kills where turn=$1', [turn.at])).rowCount;
+      if (slain) { WorldRoom.bossSlainAt = turn.at; return; }
+      if (bossTurn(worldClock.now())?.at === turn.at && WorldRoom.bossSlainAt !== turn.at) this.spawnWorldBoss(turn.at);
+    } catch (e) {
+      console.error('[room] world boss not loaded, will retry:', e);
+    } finally { this.bossLoading = false; }
+  }
+  private spawnWorldBoss(at: number) {
+    this.bossAt = at; this.bossFighters.clear(); this.monsterDamage.delete(WORLD_BOSS_ID);
+    const boss = new Monster();
+    Object.assign(boss, WORLD_BOSS, { hp: WORLD_BOSS_HP, maxHp: WORLD_BOSS_HP, alive: true });
+    markSpawn(boss);
+    this.state.monsters.push(boss);
+    this.broadcast('toast', this.bossNews());
+  }
+  /** What there is to know about the world boss right now, '' if nothing. */
+  private bossNews() {
+    const now = worldClock.now(), turn = bossTurn(now), where = MAPS[WORLD_BOSS.map as keyof typeof MAPS].name;
+    if (turn && !turn.here) return `🐉 Boss thế giới ${WORLD_BOSS.name} sẽ xuất hiện ở ${where} sau ${minutesUntil(turn, now)} phút`;
+    return this.worldBoss()?.alive ? `🐉 Boss thế giới ${WORLD_BOSS.name} đang ở ${where}!` : '';
+  }
+  /** The boss grows with every fighter after the first. Rejoining does not count again. */
+  private joinBossFight(boss: Monster, sessionId: string) {
+    const fighter = this.characterIds.get(sessionId) ?? 'guest'; // guests have no identity to tell them apart, so all of them count as one
+    if (this.bossFighters.has(fighter)) return;
+    this.bossFighters.add(fighter);
+    if (this.bossFighters.size > 1) { boss.maxHp += WORLD_BOSS_HP_PER_EXTRA; boss.hp += WORLD_BOSS_HP_PER_EXTRA; }
+  }
+  /** Pays for the world boss once its death is on record, so that no restart and no other room can pay for it again. */
+  private async slayWorldBoss(boss: Monster, finisherId: string) {
+    const at = this.bossAt, killId = randomUUID();
+    WorldRoom.bossSlainAt = at;
+    for (let wait = 250; ; wait = Math.min(wait * 2, 30_000)) {
+      try {
+        // Returns the id on record: ours also when an earlier try was written and only its answer got lost.
+        const { rows } = await pool.query('insert into world_boss_kills(turn,kill_id) values ($1,$2) on conflict (turn) do update set turn=excluded.turn returning kill_id', [at, killId]);
+        if (rows[0].kill_id !== killId) return;
+        break;
+      } catch (e) {
+        console.error('[room] world boss kill not recorded, will retry:', e);
+        await sleep(wait);
+      }
+    }
+    const fighters = [...(this.monsterDamage.get(boss.id)?.keys() ?? [])];
+    this.payKill(boss, finisherId);
+    for (const id of fighters) void this.savePlayer(id); // the kill is on record: do not leave the reward to the next autosave
+  }
   /** People of Sơn Thôn follow their daily schedule; everybody else stays where world.ts put them. */
   private walkNpcs() {
     const now = worldClock.now();
@@ -425,6 +494,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.setState(state);
     this.walkNpcs();
     this.clock.setInterval(() => this.walkNpcs(), 1000);
+    void this.tickWorldBoss();
+    this.clock.setInterval(() => void this.tickWorldBoss(), 1000);
     this.clock.setInterval(() => { this.state.time = worldClock.now(); }, 10_000);
     this.clock.setInterval(() => { this.state.players.forEach((_p, id) => void this.savePlayer(id)); }, 30000);
     this.onMessage('move', (client, data?: { x?: number; y?: number }) => {
@@ -518,6 +589,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       if (!target) return; // không tới được đây: đã kiểm tra mục tiêu ở trên
       const dmg = dmgBase + p.bonus; // bonus server tự tính từ state DB, xem computeBonus
+      if (target.id === WORLD_BOSS_ID) this.joinBossFight(target, client.sessionId);
       let dealt = this.monsterDamage.get(target.id);
       if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
       dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + Math.min(dmg, target.hp));
@@ -525,10 +597,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, target: target.name, dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) {
         target.alive = false;
-        this.payKill(target, client.sessionId);
         const mob = target;
-        if (mob.id === WORLD_BOSS_ID) this.worldBossReadyAt = now + WORLD_BOSS_COOLDOWN_MS;
-        else if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
+        if (mob.id === WORLD_BOSS_ID) { void this.slayWorldBoss(mob, client.sessionId); return; }
+        this.payKill(mob, client.sessionId);
+        if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
           mob.hp = mob.maxHp; mob.alive = true; (mob as any).returning = false;
           if (typeof (mob as any).spawnX === 'number') { mob.x = (mob as any).spawnX; mob.y = (mob as any).spawnY; }
         }, mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS);
@@ -633,20 +705,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         }, BOSS_ULT.warningMs);
       });
     }, 1000);
-    this.onMessage('worldBoss', (client) => {
-      let boss: Monster | undefined;
-      this.state.monsters.forEach(m => { if (m.id === 'world-boss') boss = m; });
-      if (boss?.alive) { this.reply(client, 'worldBoss', false, 'Cổ Lôi Giao đang ở Huyết Nham Hiệp'); return; }
-      const waitMs = this.worldBossReadyAt - Date.now();
-      if (waitMs > 0) { this.reply(client, 'worldBoss', false, `Boss thế giới vừa bị hạ, còn ${Math.ceil(waitMs / 60_000)} phút mới triệu hồi lại được`); return; }
-      if (!boss) { boss = new Monster(); boss.id = 'world-boss'; this.state.monsters.push(boss); }
-      Object.assign(boss, { name:'Cổ Lôi Giao', map:'sea', level:18, hp:2500, maxHp:2500, x:800, y:500, alive:true, boss:true });
-      markSpawn(boss);
-      this.monsterDamage.delete('world-boss'); // chỉ reset boss thế giới, giữ nguyên các boss khác
-      const news = '🐉 Boss thế giới Cổ Lôi Giao xuất hiện ở Huyết Nham Hiệp!';
-      this.reply(client, 'worldBoss', true, news);
-      this.broadcast('toast', news, { except: client });
-    });
+    // Nobody calls the boss any more. The handler stays because Colyseus disconnects a client whose message has none.
+    this.onMessage('worldBoss', (client) => this.reply(client, 'worldBoss', false, `Boss thế giới tự xuất hiện lúc ${BOSS_HOURS_TEXT} mỗi ngày`));
     this.onMessage('dungeon', (client, action: string) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
       if (this.isDown(p)) { this.reply(client, 'dungeon', false, 'Đang trọng thương, chờ hồi sinh'); return; }
@@ -1030,6 +1090,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       chatGuests.add(client);
     }
     this.sendContacts(client, p);
+    const news = this.bossNews(); if (news) client.send('toast', news);
   }
   /** Puts a session out for good. Reaches a connected client only; one that dropped is turned away in onReconnect. */
   private expel(sessionId: string, reason: string) {
