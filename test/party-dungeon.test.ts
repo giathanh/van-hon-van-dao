@@ -37,7 +37,7 @@ async function party(size: number) {
   };
   for (const h of heroes) members.push(await join(h));
   const world = matchMaker.getLocalRoomById(roomId) as any;
-  const mobs = (map?: string) => [...world.state.monsters].filter((m: any) => map ? m.map === map : m.map.startsWith('bicanh:')) as any[];
+  const mobs = (map?: string) => [...world.state.monsters.values()].filter((m: any) => map ? m.map === map : m.map.startsWith('bicanh:')) as any[];
   const enter = async () => {
     members[0].do('party');
     for (const m of members.slice(1)) { await waitFor(() => m.calls.length, 'call'); m.do('accept'); }

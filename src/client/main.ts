@@ -24,7 +24,7 @@ import { SEASON_DRIFT } from './daylight';
 import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
-import { WORLD_BOSS, WORLD_BOSS_ID, bossTurn, minutesUntil } from '../server/world-boss';
+import { WORLD_BOSS, bossTurn, minutesUntil } from '../server/world-boss';
 import { WEATHER_NAMES } from '../server/weather';
 import { NEIGHBOURS, housesAwake, placeOf, whereIs } from '../server/village-life';
 import { FarmView, type FarmAction } from './farm';
@@ -462,7 +462,7 @@ class WorldScene extends Phaser.Scene {
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any, foes: any[] = [];
     state.players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && canStrike(self, p)) foes.push(p); });
-    const step = run.step({ me: self, mobs: [...state.monsters], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const step = run.step({ me: self, mobs: [...state.monsters.values()], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -842,7 +842,7 @@ class WorldScene extends Phaser.Scene {
   /** The monster view a vfx message speaks of: the message carries only a name and a place. */
   monsterAt(name: string, x: number, y: number): any {
     let found: any, best = 90;
-    if (this.room) for (const m of (this.room.state as any).monsters) {
+    if (this.room) for (const m of (this.room.state as any).monsters.values()) {
       const v = this.monsterViews.get(m.id), d = Math.hypot(m.x - x, m.y - y);
       if (m.name === name && v?.c.visible && d < best) { best = d; found = v; }
     }
@@ -1143,8 +1143,7 @@ class WorldScene extends Phaser.Scene {
   bossNotice(now: number) {
     const turn = bossTurn(now); if (!turn || !this.room) return '';
     if (!turn.here) return `, boss sau ${minutesUntil(turn, now)} phút`;
-    const here = [...(this.room.state as any).monsters].some((m: any) => m.id === WORLD_BOSS_ID && m.alive);
-    return here ? `, boss ở ${MAP_NAMES[WORLD_BOSS.map]}` : '';
+    return (this.room.state as any).bossHere ? `, boss ở ${MAP_NAMES[WORLD_BOSS.map]}` : '';
   }
   drawMinimap() {
     const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId); if (!me) return;
@@ -1270,7 +1269,7 @@ class WorldScene extends Phaser.Scene {
     if (v.radius) for (let i = 0; i < 3; i++) this.shockwave(v.tx, v.ty, color, v.radius, i * 110, 1); // phủ đúng vùng đỏ đã báo
     else for (let i = 0; i < (ult ? 3 : 1); i++) this.shockwave(v.tx, v.ty + 18, color, 84, i * 110);
     // Quái đứng sát đánh mỗi 1,1 giây: ảnh nhỏ thôi, để còn thấy nhân vật.
-    const byMob = !ult && !v.pvp && !!this.room && [...(this.room.state as any).monsters].some((m: any) => m.name === v.from);
+    const byMob = !ult && !v.pvp && !!this.room && [...(this.room.state as any).monsters.values()].some((m: any) => m.name === v.from);
     const light = v.skill === 'normal' && !v.pvp; // small and short as well, so the target is seen flinching or falling
     const bigFx = this.lazyImg(v.tx, v.ty - (byMob ? 4 : light ? 14 : 60), v.radius ? BOSS_FX : hitFx(v.weapon, v.skill)).setDepth(15).setScale(byMob ? 0.14 : (ult ? 0.95 : light ? 0.32 : 0.6) * scale).setAlpha(0.96);
     const stand = (art: Phaser.GameObjects.Image) => { // behind the target, which stays in view; a boss is large enough to hide it
@@ -1434,7 +1433,7 @@ class WorldScene extends Phaser.Scene {
       };
       (c as any).animate = animate; callbacks.onChange(player, animate);
     });
-    callbacks.onRemove('players', (p: any, id: any) => { const c: any = this.sprites.get(id); c?.label.destroy(); c?.destroy(); this.sprites.delete(id); this.unsew(figureCode(c?.look ?? '', p.weapon)); });
+    callbacks.onRemove('players', (p: any, id: any) => { const c: any = this.sprites.get(id); if (c) this.tweens.killTweensOf([c.orb, c.aura]); c?.label.destroy(); c?.destroy(); this.sprites.delete(id); this.unsew(figureCode(c?.look ?? '', p.weapon)); });
   }
   rageUntil = 0; dragonImg?: Phaser.GameObjects.Image;
   rageMode() {

@@ -108,6 +108,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Production (`NODE_ENV=production`) bắt buộc `AUTH_SECRET` tối thiểu 32 ký tự. Không thêm header CORS mở rộng.
 - Trên client, mọi dữ liệu từ người chơi/server phải gán qua `textContent` (không dùng `innerHTML`).
 
+- **Ai nhận được gì**: mỗi client có một `StateView`, chỉ thấy người chơi và quái cùng `map` (`onBeforePatch` trong `WorldRoom.ts` tự cập nhật khi `map` đổi). Số liệu riêng của người chơi gắn `@view(OWNER)`, chỉ chính chủ nhận; thêm trường mới vào `Player` thì quyết định người khác có cần thấy không. Client không được coi `state.players` là danh sách người trực tuyến. `state.monsters` là map theo `id`, đừng xóa rồi đặt lại cùng một `id` (`test/same-map.test.ts`, đo băng thông: `node test/bandwidth.ts`).
 - **Chặn và xử phạt**: mọi đường để người này gửi thứ gì cho người khác (chat, thư, lời mời, giao dịch) phải gọi `assertCanContact` hoặc lọc theo `contacts.blocked`. Token còn hạn chưa đủ: chỗ nào nhận token phải gọi `assertNotBanned`. Kết nối không có nhân vật chỉ nghe được chat. Quyền quản trị chỉ cấp bằng SQL (`users.is_admin`), mọi thao tác quản trị ghi `moderation_log`.
 
 ### 4. Luật gameplay, kinh tế & cân bằng

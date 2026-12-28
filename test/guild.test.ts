@@ -49,7 +49,7 @@ test('a new guild level counts at once for a member who is online', async () => 
   const room = await new Client(ws).joinOrCreate('world', { token: b.token });
   const gains: { stones: number }[] = [];
   room.onMessage('*', () => {}); room.onMessage('gain', (m) => gains.push(m));
-  await waitFor(() => [...((room.state as any)?.monsters ?? [])].find((m) => m.id === 'mob-0')?.alive, 'join');
+  await waitFor(() => [...((room.state as any)?.monsters?.values() ?? [])].find((m) => m.id === 'mob-0')?.alive, 'join');
   const { data } = await a.post('/api/social/guild/contribute');
   assert.equal(data.guild.level, 6);
   room.send('skill', 'normal'); // kills mob-0, worth 8

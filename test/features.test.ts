@@ -17,7 +17,7 @@ async function enter(token?: string) {
   room.onMessage('toast', (m) => toasts.push(m)); room.onMessage('result', (m) => toasts.push(m.text)); // answers to one's own requests
   const self = () => room.state?.players?.get(room.sessionId);
   await waitFor(self, 'join');
-  return { room, self, toasts, mobs: () => [...room.state.monsters].filter((m) => m.map.startsWith('bicanh:')) };
+  return { room, self, toasts, mobs: () => [...room.state.monsters.values()].filter((m) => m.map.startsWith('bicanh:')) };
 }
 
 test('features', async (t) => {
@@ -225,7 +225,7 @@ test('features', async (t) => {
     const a = await player({ realm: 'Kết Đan', x: 569, y: 817 });
     const { room, self } = await enter(a.token);
     assert.equal(self().maxHp, 288 + 2 * 80 + 20);
-    const mob = () => [...room.state.monsters].find((m) => m.id === 'mob-0');
+    const mob = () => [...room.state.monsters.values()].find((m) => m.id === 'mob-0');
     room.send('skill', 'normal');
     await waitFor(() => !mob().alive, 'one hit kills a level 1 monster');
     await room.leave();
