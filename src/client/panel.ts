@@ -1,5 +1,5 @@
 import { gameAudio } from './game-audio';
-// Panel behind the "Nhiều hơn" grid and the menu bar: plain lists and buttons over the REST API.
+// Panel behind the menu bar: every tab sits in one centered popup. Plain lists and buttons over the REST API.
 // Every value goes through textContent, because names, mails and listings are typed by other players.
 
 import type { DailyQuest } from '../server/daily-quests';
@@ -7,7 +7,10 @@ import { REPORT_REASONS } from '../server/moderation-rules';
 import { REALMS } from '../server/stats';
 import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-rules';
 import type { DropSource } from '../server/drops';
-import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type Piece } from '../server/shop-rules';
+import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
+import { lookCode } from '../server/fashion-rules';
+import { drawDoll } from './dressing';
+import { FIGURE_SCALE } from './fx';
 import { hudIcon, weaponIcons } from './hud';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
@@ -39,16 +42,22 @@ type Row =
   | { keys: KeyRow[] }
   | { wardrobe: Wardrobe; stones?: number } // with `stones` it sells, without it is the closet
   | { counters: Counter[]; stones: number }
+  | { lookTabs: true }
+  | { sheet: Sheet }
   | { head: string; note?: string }
   | { rank: number; title: string; text: string; value: string; on?: boolean }
   | Card
   | { form: string; path: string; fields: Field[]; submit: string };
 
-/** These three have their own button on the menu bar, so the "Nhiều hơn" grid leaves them out. */
-const ON_BAR = ['Nhiệm vụ', 'Tu luyện', 'Túi đồ'];
+/** Every menu tab lives in the one popup. Old names still open the matching tab. */
+const HERO = ['Nhân vật', 'Túi đồ', 'Nhiệm vụ', 'Tu luyện', 'Ngoại hình', 'Đồng hành', 'Hằng ngày', 'Động phủ', 'Nông trại', 'Cửa hàng', 'Chợ', 'Thư & bạn', 'Tông & bang', 'Xếp hạng', 'Treo máy', 'Phím tắt', 'Tài khoản'] as const;
+const HERO_ALIAS: Record<string, typeof HERO[number]> = { 'Đạo Ảnh': 'Ngoại hình', 'Thời trang': 'Ngoại hình', 'Thú cưỡi': 'Đồng hành' };
+const heroTab = (tab: string) => HERO_ALIAS[tab] ?? tab;
+const inHero = (tab: string) => (HERO as readonly string[]).includes(heroTab(tab));
 const MENU_ART = import.meta.glob<string>('./menu/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/anh-hud.py
-const MENU_ICONS: Record<string, string> = { 'Hằng ngày': 'hang-ngay', 'Động phủ': 'dong-phu', 'Nông trại': 'nong-trai', 'Đạo Ảnh': 'dao-anh', 'Thời trang': 'thoi-trang', 'Thú cưỡi': 'thu-cuoi', 'Chợ': 'cho', 'Cửa hàng': 'cua-hang',
+const MENU_ICONS: Record<string, string> = { 'Hằng ngày': 'hang-ngay', 'Động phủ': 'dong-phu', 'Nông trại': 'nong-trai', 'Đạo Ảnh': 'dao-anh', 'Thời trang': 'thoi-trang', 'Thú cưỡi': 'thu-cuoi', 'Ngoại hình': 'dao-anh', 'Đồng hành': 'thu-cuoi', 'Chợ': 'cho', 'Cửa hàng': 'cua-hang',
   'Thư & bạn': 'thu-ban', 'Tông & bang': 'tong-bang', 'Xếp hạng': 'xep-hang', 'Treo máy': 'treo-may', 'Phím tắt': 'phim-tat', 'Tài khoản': 'tai-khoan' };
+type Sheet = { name: string; realm: string; layer: number; gender: string; weapon: string; look: string; title: string; titles: string[]; equipment: Record<string, Piece | undefined> };
 
 /** The trial tower, the goal after the last realm (issue #242). */
 function towerCard(realm: string, t: any): Card {
@@ -97,7 +106,16 @@ const ARTIFACTS = ['Nghịch Mệnh Châu', 'Phá Hồn Tiên', 'Phong Tiên Ấ
 const GEAR_ICONS: Record<string, string[]> = { armor: ['armor4-2', 'armor2-3', 'armor3-3'], boots: ['armor3-4', 'armor4-4', 'armor2-4'], ring: ['armor3-8', 'armor4-10', 'armor3-10'] };
 const gearIcon = (slot: string, plus = 0) => GEAR_ICONS[slot][plus >= 8 ? 2 : plus >= 4 ? 1 : 0];
 const BEAST_ICONS: Record<string, string> = { 'Văn Thú': 'beast4-5', 'Lôi Oa': 'beast2-11' };
-const BAR_ICONS: Record<string, string> = { 'Nhiệm vụ': 'ui4-10', 'Tu luyện': 'ui4-5', 'Túi đồ': 'ui4-7' };
+const beastRows = (b: { beasts: any[]; activeBeast: string }): Row[] => b.beasts.map((x): Row => {
+  const extraLv = Math.max(0, (x.level || 1) - 1);
+  const stageAtk = x.stage === 'Tiến hóa' ? 8 : x.stage === 'Trưởng thành' ? 4 : 0;
+  const atk = extraLv * 2 + stageAtk, hp = extraLv * 15 + stageAtk * 5, active = x.name === b.activeBeast;
+  return { title: x.name, icon: BEAST_ICONS[x.name], tag: active ? 'Đang theo' : undefined, on: active,
+    text: `Cấp ${x.level} · ${x.stage} · thân mật ${x.intimacy}${atk || hp ? ` · +${atk} công, +${hp} HP` : ''}`, actions: [
+    { label: 'Cho ăn', path: '/life/beasts/feed', body: { name: x.name } },
+    ...(active ? [] : [{ label: 'Cho theo', path: '/life/beasts/active', body: { name: x.name }, quiet: true }])] };
+});
+const BAR_ICONS: Record<string, string> = { 'Nhiệm vụ': 'ui4-10', 'Tu luyện': 'ui4-5', 'Túi đồ': 'ui4-7', 'Nhân vật': 'ui4-11' };
 const BEASTS: Record<string, string> = { 'Bò': 'bo', 'Gà': 'ga', 'Heo': 'heo', 'Dê': 'de' };
 const menuArt = (name: string) => MENU_ART[`./menu/${MENU_ICONS[name]}.webp`];
 /** `weapon` is the class of the player; on the market a dropped weapon fits anybody and shows as a sword. */
@@ -127,6 +145,7 @@ const wingIcon = (name: string) => WING_ICONS[name];
 
 type Counter = 'Trang phục' | 'Trang bị' | 'Đồ rơi' | 'Vật phẩm' | 'Thú cưỡi';
 let counter: Counter = 'Trang phục'; // kept while the list reloads after a purchase
+let lookShelf: 'Đạo Ảnh' | 'Thời trang' = 'Đạo Ảnh'; // which half of Ngoại hình is showing
 const toShop = (to: Counter): Action => ({ label: 'Mở Cửa hàng', quiet: true, run: (_press, open) => { counter = to; open('Cửa hàng'); } });
 const wardrobeOf = (c: any): Wardrobe => ({ owned: c.state.fashion?.owned ?? [], worn: c.state.fashion?.worn ?? {}, gender: c.gender, weapon: c.weapon });
 /** A button that is off, with the reason under the card, as soon as there is one. */
@@ -219,10 +238,6 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       { title: 'Bí cảnh', icon: 'ui2-2', text: 'Chờ 10 phút kể từ khi vào. Vào cùng đội: quái có máu và thưởng nhân theo số người, ai cũng mở được rương.', actions: [
         { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
       towerCard(c.realm, await get('/tower')),
-      { head: 'Thành tựu' },
-      { title: c.state.title || 'Chưa đeo danh hiệu', icon: 'ui4-3', text: 'Danh hiệu tăng chỉ số khi đeo.',
-        chips: (c.state.titles ?? []).map((title: string) => ({ label: title, path: '/extras/achievements/wear', body: { title }, on: title === c.state.title })),
-        actions: [{ label: 'Nhận thành tựu', path: '/extras/achievements/claim' }] },
     ];
   },
   'Tu luyện': async () => {
@@ -247,6 +262,11 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
         chips: HOA_PHAM.map(experience => ({ label: experience, path: '/extras/cultivation/hoapham', body: { experience }, on: done.includes(experience), off: done.includes(experience) })) },
     ];
   },
+  'Nhân vật': async () => {
+    const c = await me();
+    return [{ sheet: { name: c.name, realm: c.realm, layer: c.layer, gender: c.gender, weapon: c.weapon,
+      look: lookCode(c.state.fashion?.worn), title: c.state.title || '', titles: c.state.titles ?? [], equipment: c.state.equipment ?? {} } }];
+  },
   'Túi đồ': async () => {
     const [c, r] = await Promise.all([me(), get('/life/alchemy/recipes')]);
     const have: Record<string, number> = c.state.inventory ?? {};
@@ -261,20 +281,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       'Vật phẩm': Object.entries(have).filter(([name, n]) => n > 0 && !Object.hasOwn(DROP_GEAR, name)).map(([name, n]) => ({
         name, icon: itemIcon(name), badge: String(n), text: r.recipes[name] ? effect(name) : SOURCES[name] ?? (SHARDS.has(name) ? `Đủ ${SHARDS_PER_PIECE} mảnh thì đổi được một món tự chọn cùng bậc ở Cửa hàng, quầy Đồ rơi.` : FARM_PRICES[name] ? `Nông sản, bán ${FARM_PRICES[name]} Linh Thạch mỗi cái ở mục Nông trại.` : 'Mua bán được ở mục Chợ.'),
         actions: r.recipes[name] ? [drink(name)] : [] })),
-      'Trang bị': Object.entries(GEAR_SLOTS).map(([slot, label]): Item => {
-        const item = c.state.equipment?.[slot];
-        const forged = GEAR[`${slot}-linh`], canCraft = gradeRank(item) < gradeRank(forged); // the forge knows one grade only
-        const stats = [item?.atk ? `+${item.atk} công` : '', item?.hp ? `+${item.hp} HP` : ''].filter(Boolean).join(', ');
-        const actions: Action[] = [];
-        if (item && item.plus < 10) actions.push({ label: 'Cường hóa', path: '/extras/equipment/enhance', body: { slot } });
-        if (canCraft) actions.push({ label: 'Rèn', path: '/extras/equipment/craft', body: { slot } });
-        const desc = item
-          ? `${item.grade || label}${stats ? ` (${stats})` : ''}.${item.plus < 10 ? ` Cường hóa: ${(item.plus + 1) * 50} LT, thêm 1 công.` : ' Đã tối đa +10, không cường hóa thêm được.'}`
-          : '';
-        const craftHint = canCraft ? ` Rèn ${forged.name}: 100 LT, 3 Linh Thảo${item?.plus ? ' (đặt lại +0)' : ''}.` : '';
-        return { name: item?.name ?? `Chưa có ${label.toLowerCase()}`, icon: slot === 'weapon' ? weaponIcons(c.weapon)[item?.plus >= 8 ? 2 : item?.plus >= 4 ? 1 : 0] : gearIcon(slot, item?.plus), empty: !item, badge: item && `+${item.plus}`,
-          text: (desc + craftHint).trim(), actions };
-      }).concat(dropItems(c)),
+      ...(dropItems(c).length ? { 'Trang bị': dropItems(c) } : {}),
       'Luyện đan': Object.entries<any>(r.recipes).map(([name, x]) => {
         const lacks = [['Linh Thảo', x.herbs], ['Linh Ngư', x.fish]].filter(([k, n]) => (have[k] ?? 0) < n).map(([k, n]) => `${n - (have[k] ?? 0)} ${k}`);
         return { name, icon: ICONS[name] ?? 'item4-10', empty: lacks.length > 0,
@@ -284,7 +291,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     } }];
   },
   'Động phủ': async (_, stones) => {
-    const [b, c] = await Promise.all([get('/life/beasts'), me()]);
+    const c = await me();
     const plots: any[] = c.state.cave.plots;
     const empty = plots.filter(p => !p).length, sowable = Math.min(empty, Math.floor(stones() / CAVE_SEED_COST));
     const noSeed = empty ? stonesShort(CAVE_SEED_COST, stones()) : ''; // a full garden shows in the meter, not as an error
@@ -295,16 +302,6 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
           { ...buy(sowable ? `Trồng tất cả (${sowable} ô, ${sowable * CAVE_SEED_COST} LT)` : 'Trồng tất cả', '/life/cave/plant', { all: true }, noSeed), off: !empty || !!noSeed },
           { label: 'Thu hoạch', path: '/life/cave/harvest' },
           { label: `Nâng cấp (${c.state.cave.level * 100} LT)`, path: '/life/cave/upgrade', quiet: true }] },
-      { head: 'Linh thú' },
-      ...b.beasts.map((x: any): Row => {
-        const extraLv = Math.max(0, (x.level || 1) - 1);
-        const stageAtk = x.stage === 'Tiến hóa' ? 8 : x.stage === 'Trưởng thành' ? 4 : 0;
-        const atk = extraLv * 2 + stageAtk, hp = extraLv * 15 + stageAtk * 5, active = x.name === b.activeBeast;
-        return { title: x.name, icon: BEAST_ICONS[x.name], tag: active ? 'Đang theo' : undefined, on: active,
-          text: `Cấp ${x.level} · ${x.stage} · thân mật ${x.intimacy}${atk || hp ? ` · +${atk} công, +${hp} HP` : ''}`, actions: [
-          { label: 'Cho ăn', path: '/life/beasts/feed', body: { name: x.name } },
-          ...(active ? [] : [{ label: 'Cho theo', path: '/life/beasts/active', body: { name: x.name }, quiet: true }])] };
-      }),
     ];
   },
   'Nông trại': async () => {
@@ -369,6 +366,11 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     return [{ title: 'Muốn thêm thú cưỡi hoặc cánh?', actions: [toShop('Thú cưỡi')] },
       { head: 'Thú cưỡi', note: 'tốc độ +50%' }, ...rows(c.state.mounts ?? [], c.state.activeMount, mountIcon, 'Chưa có thú cưỡi'),
       { head: 'Cánh', note: 'tốc độ +15%' }, ...rows(c.state.wings ?? [], c.state.activeWing, wingIcon, 'Chưa có cánh')];
+  },
+  'Ngoại hình': async (friendsOpen, stones) => [{ lookTabs: true as const }, ...(lookShelf === 'Thời trang' ? await TABS['Thời trang'](friendsOpen, stones) : await TABS['Đạo Ảnh'](friendsOpen, stones))],
+  'Đồng hành': async (friendsOpen, stones) => {
+    const [mounts, beasts] = await Promise.all([TABS['Thú cưỡi'](friendsOpen, stones), get('/life/beasts')]);
+    return [...mounts, { head: 'Linh thú' }, ...beastRows(beasts)];
   },
   'Cửa hàng': async () => {
     const c = await get('/shop'), stones: number = c.spirit_stones;
@@ -593,11 +595,12 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') 
   node.textContent = text; node.className = cls;
   return node;
 };
+const putText = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text; };
 
-/** Builds the panel; `toggle` opens it on a given tab. `stones` reads the live Linh Thạch, the API only knows the last save; `press` runs a HUD action and `send` a room message; both report back through `ask`. */
-export function mountPanel(stones: () => number, press: (action: string, ask: Ask) => void, send: (type: string, payload: string | undefined, ask: Ask) => void) {
-  const root = document.getElementById('system')!, title = document.getElementById('sysname')!, more = document.getElementById('more')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!;
-  let current = 'Nhiệm vụ', loadId = 0, shelf = 'Vật phẩm', picked = 0, reasonId = 0, shown = ''; // shelf and picked keep the bag where it was after an action
+/** Builds the panel; `toggle` opens it on a given tab. `stones` reads the live Linh Thạch, the API only knows the last save; `live` is the player in the room, for bars that move between saves; `press` runs a HUD action and `send` a room message; both report back through `ask`. */
+export function mountPanel(stones: () => number, press: (action: string, ask: Ask) => void, send: (type: string, payload: string | undefined, ask: Ask) => void, live: () => any = () => undefined) {
+  const root = document.getElementById('system')!, title = document.getElementById('sysname')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!, tabs = document.getElementById('hoso-the')!;
+  let current = 'Nhiệm vụ', loadId = 0, shelf = 'Vật phẩm', picked = 0, worn: GearSlot = 'weapon', reasonId = 0, shown = ''; // shelf, picked and worn keep the bag and the gear slot where they were after an action
   let friendsOpen = false, viewId = 0, badgeId = 0;
 
   // Update the invitation count without replacing a mail draft or its focus.
@@ -706,10 +709,102 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return [...lines.values()];
   };
   const picture = (name: string) => { const img = el('img'); img.src = FARM_ART[name] ?? (name.includes('/') ? name : hudIcon(name)); img.alt = ''; return img; };
+  const gearOf = (slot: GearSlot, item: Piece | undefined, weapon: string) => {
+    const forged = GEAR[`${slot}-linh`], canCraft = gradeRank(item) < gradeRank(forged); // the forge knows one grade only
+    const stats = [item?.atk ? `+${item.atk} công` : '', item?.hp ? `+${item.hp} HP` : ''].filter(Boolean).join(', ');
+    const actions: Action[] = [];
+    if (item && item.plus < 10) actions.push({ label: 'Cường hóa', path: '/extras/equipment/enhance', body: { slot } });
+    if (canCraft) actions.push({ label: 'Rèn', path: '/extras/equipment/craft', body: { slot } });
+    const desc = item
+      ? `${item.grade || GEAR_SLOTS[slot]}${stats ? ` (${stats})` : ''}.${item.plus < 10 ? ` Cường hóa: ${(item.plus + 1) * 50} LT, thêm 1 công.` : ' Đã tối đa +10, không cường hóa thêm được.'}`
+      : `Chưa có ${GEAR_SLOTS[slot].toLowerCase()}.`;
+    const craftHint = canCraft ? ` Rèn ${forged.name}: 100 LT, 3 Linh Thảo${item?.plus ? ' (đặt lại +0)' : ''}.` : '';
+    return { name: item?.name ?? `Chưa có ${GEAR_SLOTS[slot].toLowerCase()}`, icon: slot === 'weapon' ? weaponIcons(weapon)[item && item.plus >= 8 ? 2 : item && item.plus >= 4 ? 1 : 0] : gearIcon(slot, item?.plus), empty: !item, badge: item && `+${item.plus}`, text: (desc + craftHint).trim(), actions };
+  };
+  const paintBars = (box: HTMLElement) => {
+    const me = live(); if (!me) return;
+    const fill = (kind: 'hp' | 'mp', have: number, max: number) => {
+      const row = box.querySelector<HTMLElement>(`.hoso-do.${kind}`); if (!row) return;
+      const bar = row.querySelector('i') as HTMLElement, num = row.querySelector('b')!;
+      bar.style.transform = `scaleX(${max ? Math.max(0, Math.min(1, have / max)) : 0})`;
+      putText(num, Number(have).toLocaleString('vi'));
+    };
+    fill('hp', me.hp, me.maxHp); fill('mp', me.mp, me.maxMp);
+    const stonesLine = box.querySelector<HTMLElement>('[data-live=stones]'); if (stonesLine) putText(stonesLine, stones().toLocaleString('vi'));
+    const pvp = box.querySelector<HTMLElement>('[data-live=pvp]'); if (pvp) putText(pvp, me.pvp ? 'Đang bật' : 'Tắt');
+    const honor = box.querySelector<HTMLElement>('[data-live=honor]'); if (honor) putText(honor, Number(me.honor ?? 0).toLocaleString('vi'));
+  };
+  const renderSheet = (sheet: Sheet): Node => {
+    const box = el('div', '', 'hoso-than');
+    const draw = () => {
+      const restore = keepFocus(box), me = live() ?? {}, item = gearOf(worn, sheet.equipment[worn], sheet.weapon);
+      const board = el('div', '', 'hoso-trang'), figure = el('div', '', 'hoso-hinh'), canvas = el('canvas');
+      canvas.width = 220; canvas.height = 240; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
+      const zoom = Math.min(2, devicePixelRatio || 1);
+      void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', zoom / FIGURE_SCALE).catch(() => {});
+      figure.append(canvas, el('b', sheet.name), el('span', sheet.realm === REALMS[0] ? `${sheet.realm}, tầng ${sheet.layer}` : sheet.realm));
+      if (sheet.title) figure.append(el('em', sheet.title));
+      const slotButton = (slot: GearSlot) => {
+        const piece = sheet.equipment[slot], b = el('button', '', `o mon ${slot}${piece ? '' : ' trong'}`); b.type = 'button';
+        b.setAttribute('aria-pressed', String(slot === worn)); b.setAttribute('aria-label', piece?.name ?? GEAR_SLOTS[slot]);
+        b.append(picture(slot === 'weapon' ? weaponIcons(sheet.weapon)[piece && piece.plus >= 8 ? 2 : piece && piece.plus >= 4 ? 1 : 0] : gearIcon(slot, piece?.plus)));
+        if (piece) b.append(el('b', `+${piece.plus}`));
+        const words = el('span'); words.append(el('strong', piece?.name ?? GEAR_SLOTS[slot]));
+        const extra = [piece?.atk ? `+${piece.atk} công` : '', piece?.hp ? `+${piece.hp} HP` : ''].filter(Boolean).join(', ');
+        if (extra) words.append(document.createTextNode(extra));
+        b.append(words);
+        b.onclick = () => { worn = slot; draw(); };
+        return b;
+      };
+      board.append(slotButton('weapon'), slotButton('armor'), figure, slotButton('boots'), slotButton('ring'));
+      const bars = el('div', '', 'hoso-so');
+      for (const [kind, label, have, max] of [['hp', 'Khí huyết', me.hp ?? 0, me.maxHp ?? 0], ['mp', 'Linh lực', me.mp ?? 0, me.maxMp ?? 0]] as [string, string, number, number][]) {
+        const row = el('div', '', `hoso-do ${kind}`), fill = el('i');
+        fill.style.transform = `scaleX(${max ? Math.max(0, Math.min(1, have / max)) : 0})`;
+        row.append(el('span', label), fill, el('b', Number(have).toLocaleString('vi')));
+        bars.append(row);
+      }
+      const facts = el('dl', '', 'hoso-so-luoi');
+      const fact = (label: string, value: string, key = '') => {
+        const row = el('div'); row.append(el('dt', label), el('dd', value)); if (key) row.querySelector('dd')!.dataset.live = key;
+        facts.append(row);
+      };
+      fact('Binh khí', sheet.weapon); fact('Linh Thạch', stones().toLocaleString('vi'), 'stones');
+      fact('Chiến công', Number(me.honor ?? 0).toLocaleString('vi'), 'honor'); fact('PvP', me.pvp ? 'Đang bật' : 'Tắt', 'pvp');
+      fact('Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')); fact('Tốc độ', String(Math.round(me.speed ?? 0)));
+      if (me.artifact) fact('Pháp bảo', me.artifact);
+      const detail = el('div', '', 'ta'), words = el('div');
+      words.append(el('p', item.name, 'ten'), el('p', item.text));
+      const buttons = item.actions.map(a => actionButton(a, item.name));
+      words.append(...reasons(item.actions, buttons));
+      detail.append(picture(item.icon), words, ...buttons);
+      const titles = el('div', '', 'hoso-hieu');
+      titles.append(el('h4', 'Danh hiệu', 'nhom'));
+      const chips = el('div', '', 'chips');
+      const wear = (titleName: string): Action => ({ label: titleName, path: '/extras/achievements/wear', body: { title: titleName }, on: titleName === sheet.title });
+      chips.append(...(sheet.titles.length ? sheet.titles.map(name => chip(wear(name), 'Danh hiệu')) : [el('p', 'Chưa có danh hiệu')]));
+      const claim = actionButton({ label: 'Nhận thành tựu', path: '/extras/achievements/claim' }, 'Danh hiệu');
+      titles.append(chips, claim);
+      box.replaceChildren(board, bars, facts, detail, titles);
+      restore();
+    };
+    draw();
+    return box;
+  };
+  const renderLookTabs = () => {
+    const bar = el('div', '', 'the');
+    for (const name of ['Đạo Ảnh', 'Thời trang'] as const) {
+      const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', String(name === lookShelf));
+      b.onclick = () => { if (name !== lookShelf) { lookShelf = name; forgetTrying(); void load(); } };
+      bar.append(b);
+    }
+    return bar;
+  };
   const renderBag = (bag: Record<string, Item[]>): Node => {
     const box = el('div'), shelves = el('div', '', 'the'), grid = el('div', '', 'luoi'), detail = el('div', '', 'ta');
     const draw = () => {
       const restore = keepFocus(box);
+      if (!bag[shelf]) { shelf = Object.keys(bag)[0]; picked = 0; }
       const items = bag[shelf], item = items[picked = Math.min(picked, Math.max(0, items.length - 1))];
       shelves.replaceChildren(...Object.keys(bag).map(name => {
         const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', String(name === shelf));
@@ -884,6 +979,8 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   };
   const renderRow = (row: Row): Node => {
     if ('mailTabs' in row) return renderMailTabs(row.mailTabs);
+    if ('lookTabs' in row) return renderLookTabs();
+    if ('sheet' in row) return renderSheet(row.sheet);
     if ('contacts' in row) return renderFriends(row.contacts);
     if ('bag' in row) return renderBag(row.bag);
     if ('wardrobe' in row) return renderWardrobe(row.wardrobe, row.stones, (label, path, id, subject, quiet, why) => {
@@ -938,38 +1035,55 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return form;
   };
 
+  const drawHeroTabs = () => {
+    tabs.hidden = !inHero(current);
+    if (tabs.hidden) { tabs.replaceChildren(); return; }
+    tabs.replaceChildren(...HERO.map(name => {
+      const b = el('button'), img = el('img'); b.type = 'button';
+      img.src = BAR_ICONS[name] ? hudIcon(BAR_ICONS[name]) : menuArt(name); img.alt = '';
+      b.append(img, document.createTextNode(tabName(name)));
+      b.setAttribute('aria-pressed', String(name === current));
+      b.onclick = () => { if (name !== current) show(name); };
+      if (name === current) queueMicrotask(() => b.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
+      return b;
+    }));
+  };
   /** `ready` runs once the rows are there, instead of putting the focus back. */
   const show = (tab: string, ready?: () => void) => {
-    more.hidePopover();
     viewId++;
     friendsOpen = false; mailPage = 0;
+    if (tab === 'Đạo Ảnh' || tab === 'Thời trang') lookShelf = tab;
+    tab = heroTab(tab);
     if (tab !== current) forgetTrying();
     if (tab !== current || tab === 'Thư & bạn') list.replaceChildren(); // the old rows must not sit under the new title while loading
     clearStatus();
-    document.getElementById('to')!.hidden = true; // the character sheet stands in the same place
+    document.getElementById('to')!.hidden = true; // the old character sheet stays closed
     root.classList.toggle('tui', tab === 'Túi đồ'); // the bag has its own size (hud.css)
-    current = tab; root.hidden = false; void load(false, ready);
+    root.classList.toggle('hoso', inHero(tab));
+    current = tab; drawHeroTabs(); root.hidden = false; void load(false, ready);
   };
   /** From a button in the list: that button goes away, so the focus moves to the panel that opened. */
   const open = (tab: string) => { show(tab); document.getElementById('sysclose')!.focus(); };
-  for (const name of Object.keys(TABS).filter(x => !ON_BAR.includes(x))) {
-    const b = el('button'), img = el('img'); b.type = 'button';
-    img.src = menuArt(name); img.alt = '';
-    const words = document.createTextNode(name);
-    b.append(img, words);
-    onDevice(() => { words.data = tabName(name); });
-    b.onclick = () => show(name);
-    more.append(b);
-  }
   // Kills, herbs and Linh Thạch count up while the panel is open (redrawing the fitting room would make it flicker), and a disabled button cannot be pressed to find out.
   // The cave has nothing to type in and keepFocus() puts the focus back, so it refreshes under a focused button too: pressing one leaves the focus in the list.
-  const stale = () => current === 'Động phủ' || (!list.contains(document.activeElement) &&
-    (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || (current === 'Cửa hàng' && counter !== 'Trang phục')));
+  const stale = () => current === 'Động phủ' || current === 'Đồng hành' || (!list.contains(document.activeElement) &&
+    (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || current === 'Nhân vật' || (current === 'Cửa hàng' && counter !== 'Trang phục')));
   setInterval(() => { if (!root.hidden && !document.hidden && stale()) void load(true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
-  document.getElementById('sysclose')!.onclick = () => { root.hidden = true; };
+  document.getElementById('sysclose')!.onclick = () => { root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); };
   return {
-    toggle(tab: string) { if (!root.hidden && current === tab) root.hidden = true; else show(tab); },
+    toggle(tab: string) {
+      const next = heroTab(tab);
+      if (!root.hidden && current === next) {
+        if ((tab === 'Đạo Ảnh' || tab === 'Thời trang') && lookShelf !== tab) { show(tab); return; }
+        root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui');
+      } else show(tab);
+    },
+    /** Live bars on the character tab, without rebuilding the gear or the titles. */
+    pulse() {
+      if (root.hidden || current !== 'Nhân vật') return;
+      const box = list.querySelector<HTMLElement>('.hoso-than'); if (box) paintBars(box);
+    },
     /** Opens the letter or the private trade offer with the name of the other player filled in. */
     writeTo(name: string, what: 'mail' | 'trade') {
       show(what === 'mail' ? 'Thư & bạn' : 'Chợ', () => {
@@ -981,6 +1095,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       });
     },
     /** Forgets everything the last player saw. */
-    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; if (more.matches(':popover-open')) more.hidePopover(); list.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; counter = 'Trang phục'; },
+    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; },
   };
 }

@@ -21,7 +21,7 @@ test('every monster stands at a realm', () => {
 
 test('hot keys open panels that exist', () => {
   const opened = [...source('main.ts').matchAll(/panel\.toggle\('(.+?)'\)/g)].map((m) => m[1]);
-  assert.ok(['Chợ', 'Thư & bạn', 'Tông & bang', 'Đạo Ảnh'].every((x) => opened.includes(x)));
+  assert.ok(['Chợ', 'Thư & bạn', 'Tông & bang', 'Đạo Ảnh', 'Nhân vật'].every((x) => opened.includes(x)));
   for (const tab of opened) assert.ok(source('panel.ts').includes(`'${tab}': async`), tab);
 });
 

@@ -510,7 +510,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 }
 /* narrow laptops: the panel ends above the talk prompt */
 @media(max-width:1250px){#chat{width:230px}#system{max-height:calc(100vh - 186px)}}
-/* chat, skills and all five menu buttons only just fit side by side here */
+/* chat, skills and the four menu buttons only just fit side by side here */
 @media(min-width:1001px) and (max-width:1060px){.chieu,.goi,.chon{left:calc(50% - 22px)}.muc{right:12px}#chat{width:170px}}
 @media(max-width:1100px){.thoai{width:600px}}
 /* With a mouse every panel of the menu bar stands on it, flush with its right edge: the bag (.tui) narrow with small slots, the others
@@ -542,7 +542,6 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
   .ban-lon{padding:8px 12px 12px;width:min(calc(100vw - 24px),calc((100vh - 80px) * 1.9))}.map-tools{flex-basis:156px;font-size:var(--co-14)}
-  .muc .them{display:none}
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}
   #more{inset:auto auto 80px 10px;width:min(332px,calc(100vw - 20px));max-height:calc(100vh - 90px)}
@@ -607,10 +606,10 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #chat.go{left:50%;top:8px;bottom:auto;z-index:4;width:min(300px,calc(100vw - 424px));transform:translateX(-50%)} /* writing: the keyboard takes the lower half */
   #chatlog{height:auto;max-height:66px;font-size:var(--co-12);line-height:1.3}#chatrow{margin-top:3px;gap:3px}#chatrow>*{min-width:0;min-height:34px;font-size:var(--co-12)}#chatinput{padding-inline:7px}#chatemo{width:32px}#chatsend{padding-inline:8px}
   .thoai:not([hidden])~:is(#chat,#chattoggle){display:none}
-  .muc{left:auto;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(6,22px);gap:0;padding:3px}
-  .muc button,.muc #sysopen{grid-column:span 2;display:block;width:auto;min-width:0;min-height:38px;padding:1px 0;font-size:var(--co-10);line-height:1.2}.muc :is(img,svg){width:22px;height:22px;margin-bottom:0}
+  .muc{left:auto;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(3,36px);gap:0;padding:3px}
+  .muc button{grid-column:span 1;display:block;width:auto;min-width:0;min-height:38px;padding:1px 0;font-size:var(--co-10);line-height:1.2}.muc :is(img,svg){width:22px;height:22px;margin-bottom:0}
   .muc :is(.them,.toan){display:block}
-  .muc:has(.toan[hidden]) :is([data-do=quest],#sysopen){grid-column:span 3}
+  .muc:has(.toan:not([hidden])) .toan{grid-column:1/-1}
   .chieu{left:min(50%,calc(100vw - 294px));right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:0;padding:3px 4px 7px}.chieu::after{bottom:2px;height:3px}.cach{display:none}
   .goi{left:50%;right:auto;bottom:62px;transform:translateX(-50%)}
   .chon{left:50%;right:auto;bottom:112px;transform:translateX(-50%);max-width:calc(100vw - 300px);flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;white-space:nowrap}
@@ -798,3 +797,63 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 }
 /* Events stay readable where the weather line is left out to save room. */
 .gio #hudsk:not([hidden]){display:block;white-space:normal}
+
+/* One popup for every menu tab, centred, switching without closing. */
+#system.hoso{display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;inset:auto;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(920px,calc(100vw - 40px));max-height:min(720px,calc(100vh - 40px));min-height:min(460px,calc(100vh - 40px));padding:12px 16px 14px}
+#system.hoso.tui{width:min(920px,calc(100vw - 40px));min-height:min(460px,calc(100vh - 40px))}
+#system.hoso header{grid-column:1/-1}
+#system.hoso .hoso-the{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;padding:8px 8px 8px 0;overflow:auto}
+#system.hoso #sysrows{grid-column:2;grid-row:2;min-height:0}
+#system.hoso #sysstatus{grid-column:1/-1}
+.hoso-the button{display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;border-radius:4px;text-align:left;font-size:var(--co-14);font-weight:700}
+.hoso-the img{width:22px;height:22px;object-fit:contain;flex:none}
+#sysrows>.hoso-than{grid-column:1/-1;display:flex;flex-direction:column;gap:10px}
+.hoso-trang{display:grid;grid-template-columns:minmax(108px,1fr) minmax(132px,168px) minmax(108px,1fr);grid-template-areas:"weapon figure boots" "armor figure ring";gap:8px;align-items:stretch}
+.hoso-trang .weapon{grid-area:weapon}.hoso-trang .armor{grid-area:armor}.hoso-trang .boots{grid-area:boots}.hoso-trang .ring{grid-area:ring}
+.hoso-hinh{grid-area:figure;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 6px;border-radius:4px;background:radial-gradient(circle at 50% 42%,#8fb08a,#5c7f63);color:#f3e6c4;text-align:center}
+.hoso-hinh canvas{width:132px;height:144px;object-fit:contain}
+.hoso-hinh b{font-family:Charm,Alegreya,serif;font-size:var(--co-18);line-height:1.1}
+.hoso-hinh span,.hoso-hinh em{font-size:var(--co-12);font-style:normal}
+.hoso-hinh em{padding:1px 8px 2px;border-radius:9px;background:var(--ngoc);color:#fff}
+.hoso-trang .mon{aspect-ratio:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:88px;padding:8px 6px;text-align:center}
+.hoso-trang .mon img{width:48px;height:48px}
+.hoso-trang .mon span{display:flex;flex-direction:column;gap:1px;font-size:var(--co-12);line-height:1.25}
+.hoso-trang .mon strong{font-size:var(--co-12)}
+.hoso-so{display:flex;flex-direction:column;gap:6px}
+.hoso-do{position:relative;display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:var(--co-14)}
+.hoso-do i{display:block;height:12px;border-radius:6px;transform-origin:left center;background:var(--son)}
+.hoso-do.mp i{background:var(--lam)}
+.hoso-do b{font-weight:700;min-width:4ch;text-align:right}
+.hoso-so-luoi{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px;margin:0}
+.hoso-so-luoi>div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid var(--ke)}
+.hoso-so-luoi dd{margin:0;font-weight:700}
+.hoso-hieu .chips{margin-top:6px}
+.hoso-hieu>.lam{margin-top:8px}
+@media(min-width:1001px) and (min-height:561px) and (not (pointer:coarse)){
+  #system.hoso,#system.hoso.tui{inset:auto;left:50%;top:50%;right:auto;bottom:auto;width:min(920px,calc(100vw - 48px));max-height:min(720px,calc(100vh - 48px));min-height:min(480px,calc(100vh - 48px))}
+}
+@media(pointer:coarse){
+  #system.hoso,#system.hoso.tui{inset:8px;left:8px;top:8px;right:8px;bottom:8px;transform:none;width:auto;max-height:none;min-height:0}
+}
+@media(max-width:700px){
+  #system.hoso{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:6px 0;gap:4px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the button{width:auto;flex:none;white-space:nowrap}
+  #system.hoso #sysrows{grid-column:1;grid-row:3}
+  .hoso-trang{grid-template-columns:1fr 1fr;grid-template-areas:"figure figure" "weapon boots" "armor ring"}
+  .hoso-hinh canvas{width:108px;height:118px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  /* one swipeable row of tabs; the popup ends above the skills */
+  #system.hoso,#system.hoso.tui{--rong:min(560px,calc(100vw - 162px));--cao:min(300px,calc(100dvh - 64px));inset:8px max(154px,calc((100vw - var(--rong))/2)) 56px auto;left:auto;top:8px;right:max(154px,calc((100vw - var(--rong))/2));bottom:56px;transform:none;width:var(--rong);height:auto;max-height:calc(100dvh - 64px);min-height:0;padding:5px 10px 8px;grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:4px 0;gap:2px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the button{width:auto;flex:none;min-height:38px;padding:2px 8px;font-size:var(--co-12);white-space:nowrap}
+  #system.hoso .hoso-the img{width:18px;height:18px}
+  #system.hoso #sysrows{grid-column:1;grid-row:3}
+  #system.hoso #sysstatus{grid-column:1}
+  .hoso-trang{gap:4px;grid-template-columns:minmax(72px,1fr) 92px minmax(72px,1fr);grid-template-areas:"weapon figure boots" "armor figure ring"}
+  .hoso-hinh{padding:4px}.hoso-hinh canvas{width:72px;height:80px}.hoso-hinh b{font-size:var(--co-12)}.hoso-hinh span,.hoso-hinh em{font-size:var(--co-10)}
+  .hoso-trang .mon{min-height:0;padding:4px}.hoso-trang .mon img{width:28px;height:28px}.hoso-trang .mon span,.hoso-trang .mon strong{font-size:var(--co-10)}
+  .hoso-do{font-size:var(--co-10);grid-template-columns:58px minmax(0,1fr) auto}.hoso-do i{height:8px}
+  .hoso-so-luoi{gap:0 10px;font-size:var(--co-10)}
+}

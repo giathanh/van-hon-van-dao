@@ -68,10 +68,10 @@ const DAO_ANH_FORMS = [
 // mục tiêu chính tuyến khớp CHAPTERS phía server (progression.ts), chỉ để hiển thị tracker
 const CHAPTER_OBJECTIVES = [
   '', // depends on the device, see objective()
-  'Bái nhập một tông môn (Nhiều hơn > Tông & bang)',
+  'Bái nhập một tông môn (Nhân vật > Tông & bang)',
   'Hạ 5 quái trên đường tu luyện',
   'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
-  'Hái 6 linh thảo (Nhiều hơn > Hằng ngày)',
+  'Hái 6 linh thảo (Nhân vật > Hằng ngày)',
   'Đạt 100 chiến công (PvP / boss)',
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
@@ -324,7 +324,7 @@ class WorldScene extends Phaser.Scene {
       this.finger.drop();
       this.walkOnMap(me.map, point);
     });
-    this.panel = mountPanel(() => (this.room?.state as any)?.players.get(this.room!.sessionId)?.spiritStones ?? 0, (action, ask) => this.act(action, ask), (type, payload, ask) => this.ask(type, payload, ask));
+    this.panel = mountPanel(() => (this.room?.state as any)?.players.get(this.room!.sessionId)?.spiritStones ?? 0, (action, ask) => this.act(action, ask), (type, payload, ask) => this.ask(type, payload, ask), () => (this.room?.state as any)?.players.get(this.room!.sessionId));
     for (const [key, action] of Object.entries(KEY_ACTIONS)) // holding a key repeats attacks only, never a toggle or a pill
       this.input.keyboard!.on('keydown-' + key, (e: KeyboardEvent) => { if (!e.repeat || action in COOLDOWN_MS) this.act(action); });
     this.updateQuestTracker();
@@ -488,7 +488,7 @@ class WorldScene extends Phaser.Scene {
       }
       case 'autoset': this.panel.toggle('Treo máy'); break;
       case 'pvp': this.ask('pvp', undefined, ask); break;
-      case 'char': this.hud.toggleSheet(me); say('đã mở hoặc đóng bảng Nhân vật'); break;
+      case 'char': this.panel.toggle('Nhân vật'); say('đã mở hoặc đóng bảng Nhân vật'); break;
       case 'quest': this.panel.toggle('Nhiệm vụ'); say('đã mở'); break;
       case 'keys': this.panel.toggle('Phím tắt'); break;
       case 'bag': this.panel.toggle('Túi đồ'); say('đã mở'); break;
@@ -1534,7 +1534,7 @@ class WorldScene extends Phaser.Scene {
       lastHp = me.hp; lastLayer = me.layer;
       if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
       if (me.map !== lastMap) { this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me); }
-      this.hud.update(me);
+      this.hud.update(me); this.panel.pulse();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();
     };
