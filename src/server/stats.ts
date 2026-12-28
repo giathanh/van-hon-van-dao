@@ -1,5 +1,6 @@
 export const REALMS = ['Ngưng Khí', 'Trúc Cơ', 'Kết Đan', 'Nguyên Anh', 'Hóa Thần', 'Anh Biến', 'Vấn Đỉnh', 'Âm Hư', 'Dương Thực', 'Khuy Niết', 'Tịnh Niết', 'Toái Niết', 'Không Niết', 'Không Linh', 'Không Huyền', 'Không Kiếp', 'Kim Tôn', 'Thiên Tôn', 'Đại Thiên Tôn', 'Đạp Thiên'];
-export const BONUS_CAP = 120;
+export const BONUS_CAP = 120; // attack from everything except gear
+export const PIECE_ATK_CAP = 30; // the best piece in shop-rules.ts; anything above it is bad data
 const BASE_SPEED = 240; // px per second
 const VALID_YI_JING = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
 const VALID_ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
@@ -36,19 +37,25 @@ export const guildBonusPct = (guildLevel: number) => guildLevel > 1 ? Math.min(5
 /** Bonus percent on monster kill rewards from party members on the same map. */
 export const partyBonusPct = (sameMapCount: number) => sameMapCount > 1 ? Math.min(40, (Math.floor(sameMapCount) - 1) * 10) : 0;
 
-/** Damage bonus from gear, yi jing, origins, body stars, active beast and title; computed on the server. */
-export function computeBonus(state: any): number {
+/** Attack from the worn pieces and their enhancement. It stays outside BONUS_CAP, so a better piece always counts (issue #202). */
+export function gearBonus(state: any): number {
   let bonus = 0;
   for (const slot of ['weapon', 'armor', 'boots', 'ring']) {
     const item = state?.equipment?.[slot];
-    bonus += clamp(item?.atk, BONUS_CAP) + clamp(item?.plus, 10);
+    bonus += clamp(item?.atk, PIECE_ATK_CAP) + clamp(item?.plus, 10);
   }
+  return bonus;
+}
+
+/** Damage bonus computed on the server: gear, plus yi jing, origins, body stars, active beast and title up to BONUS_CAP. */
+export function computeBonus(state: any): number {
+  let bonus = 0;
   if (VALID_YI_JING.includes(state?.yiJing)) bonus += 8;
   if (Array.isArray(state?.origins)) bonus += [...new Set(state.origins.filter((o: any) => VALID_ORIGINS.includes(o)))].slice(0, 3).length * 5;
   bonus += clamp(state?.bodyStar, 9) * 4;
   bonus += titleBonus(state).atk;
   bonus += beastBonus(state).atk;
-  return Math.min(BONUS_CAP, bonus);
+  return gearBonus(state) + Math.min(BONUS_CAP, bonus);
 }
 
 /** The single source of combat numbers for join, reload and breakthroughs. */

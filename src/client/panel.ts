@@ -3,8 +3,8 @@
 
 import type { DailyQuest } from '../server/daily-quests';
 import { REPORT_REASONS } from '../server/moderation-rules';
-import { BONUS_CAP, REALMS, computeBonus } from '../server/stats';
-import { GEAR, GEAR_SLOTS, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday, pieceOf, stonesShort, type Piece } from '../server/shop-rules';
+import { REALMS } from '../server/stats';
+import { GEAR, GEAR_SLOTS, GRADES, SUPPLIES, gearRefusal, gradeRank, leftToday, stonesShort, type Piece } from '../server/shop-rules';
 import { hudIcon, weaponIcons } from './hud';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
@@ -103,10 +103,8 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
       const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn), have = worn?.name === x.name;
       const compare = (unit: string, now = 0, next = 0) => (next || now ? `+${next} ${unit} (đang đeo +${now})` : '');
       const stats = [compare('công', worn?.atk, x.atk), compare('HP', worn?.hp, x.hp)].filter(Boolean).join(', ');
-      const after = { ...c.state, equipment: { ...c.state.equipment, [x.slot]: pieceOf(x, worn?.plus) } };
-      const capped = !refusal && (x.atk ?? 0) > (worn?.atk ?? 0) && computeBonus(after) - computeBonus(c.state) < x.atk! - (worn?.atk ?? 0);
       return { half: true, title: x.name, icon: x.slot === 'weapon' ? weaponIcons(c.weapon)[gradeRank(x) - 1] : GEAR_ICONS[x.slot][gradeRank(x) - 1], on: have, tag: have ? 'Đang đeo' : `${x.price.toLocaleString('vi')} LT`,
-        text: `${GEAR_SLOTS[x.slot]}. ${stats}.${capped ? ` Tổng công cộng thêm tối đa ${BONUS_CAP}, món này chỉ tăng ${computeBonus(after) - computeBonus(c.state)}.` : ''}`,
+        text: `${GEAR_SLOTS[x.slot]}. ${stats}.`,
         actions: have ? [] : [buy('Mua', '/shop/buy', { id }, refusal || stonesShort(x.price, stones))] };
     })];
   }),
@@ -212,7 +210,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
         if (item && item.plus < 10) actions.push({ label: 'Cường hóa', path: '/extras/equipment/enhance', body: { slot } });
         if (canCraft) actions.push({ label: 'Rèn', path: '/extras/equipment/craft', body: { slot } });
         const desc = item
-          ? `${item.grade || label}${stats ? ` (${stats})` : ''}.${item.plus < 10 ? ` Cường hóa: ${(item.plus + 1) * 50} LT.` : ' Đã tối đa +10.'}`
+          ? `${item.grade || label}${stats ? ` (${stats})` : ''}.${item.plus < 10 ? ` Cường hóa: ${(item.plus + 1) * 50} LT, thêm 1 công.` : ' Đã tối đa +10, không cường hóa thêm được.'}`
           : '';
         const craftHint = canCraft ? ` Rèn ${forged.name}: 100 LT, 3 Linh Thảo${item?.plus ? ' (đặt lại +0)' : ''}.` : '';
         return { name: item?.name ?? `Chưa có ${label.toLowerCase()}`, icon: slot === 'weapon' ? weaponIcons(c.weapon)[item?.plus >= 8 ? 2 : item?.plus >= 4 ? 1 : 0] : gearIcon(slot, item?.plus), empty: !item, badge: item && `+${item.plus}`,

@@ -1,6 +1,6 @@
 // WorldRoom integration test: PostgreSQL thật + Colyseus client thật.
 // Kiểm tra: move rate-limit (chống teleport/speed-hack), skill dmg + bonus server tự
-// tính từ state DB (client gửi setBonus bị bỏ qua, trần bonus 120), không trừ MP/CD
+// tính từ state DB (client gửi setBonus bị bỏ qua, trần bonus 120 không tính trang bị), không trừ MP/CD
 // khi không có mục tiêu, kills tăng và lưu DB, chat (cắt 200 ký tự + rate-limit).
 import assert from 'node:assert';
 import { after, test } from 'node:test';
@@ -100,8 +100,8 @@ await check('bonus từ DB qua syncState =57: dmg=75, mob-0 chết, +8 Linh Th�
   assert.deepEqual(gains, [{ stones: 8, cultivation: 35, kill: true }], 'the auto-farm totals show exactly what was paid');
 });
 
-// --- trần bonus 120: state DB bị sửa tay cực đoan vẫn bị kẹp -> dmg 138 ---
-await check('bonus bị kẹp trần 120 dù state DB cực đoan: syncState bonus=120, dmg=138, giết thêm 1 quái', async () => {
+// --- state DB bị sửa tay cực đoan vẫn bị kẹp từng nguồn: vũ khí 30+10, nhẫn 30+10, ý cảnh 8, 3 bản nguyên 15, cổ thần 36 = 139 ---
+await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=139, dmg=157, giết thêm 1 quái', async () => {
   await waitFor(
     () => [...room.state.monsters].some((m) => m.alive && m.map === 'village' && Math.hypot(m.x - me().x, m.y - me().y) <= 190),
     'quái village tiếp theo vào tầm 190', 8000);
@@ -113,12 +113,12 @@ await check('bonus bị kẹp trần 120 dù state DB cực đoan: syncState bon
     yiJing: 'Sinh Tử', origins: ['Kim', 'Hỏa', 'Lôi', 'Kim', 'Không Có'], bodyStar: 99 }), NAME]);
   await sleep(600);
   room.send('syncState');
-  const synced = await waitFor(() => syncStates.filter((s) => s.synced).at(-1)?.bonus === 120
-    ? syncStates.filter((s) => s.synced).at(-1) : null, 'syncState bonus kẹp 120');
-  assert.equal(synced.bonus, 120);
+  const synced = await waitFor(() => syncStates.filter((s) => s.synced).at(-1)?.bonus === 139
+    ? syncStates.filter((s) => s.synced).at(-1) : null, 'syncState bonus kẹp 139');
+  assert.equal(synced.bonus, 139);
   room.send('skill', 'normal');
   await waitFor(() => mySkillVfx().length >= 4, 'vfx skill 4');
-  assert.equal(mySkillVfx()[3].dmg, 138, `dmg thực tế ${mySkillVfx()[3].dmg}, kỳ vọng 18+120=138 (trần bonus)`);
+  assert.equal(mySkillVfx()[3].dmg, 157, `dmg thực tế ${mySkillVfx()[3].dmg}, kỳ vọng 18+139=157`);
   await waitFor(
     () => [...room.state.monsters].filter((m) => m.map === 'village' && !m.alive).length >= 2,
     'ít nhất 2 quái village đã chết');
