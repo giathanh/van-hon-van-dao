@@ -199,7 +199,7 @@ test('features', async (t) => {
   await t.test('herb garden: sowing everything stops at what the player can pay, and never charges twice', async () => {
     const garden = async (a: Awaited<ReturnType<typeof player>>) => {
       const c = await a.me();
-      return [c.state.cave.plots.filter(Boolean).length, c.spirit_stones];
+      return [c.state.cave?.plots.filter(Boolean).length ?? 0, c.spirit_stones]; // a refused first action leaves no cave saved
     };
     const sow = (a: Awaited<ReturnType<typeof player>>) => a.post('/api/life/cave/plant', { all: true });
     const rich = await player({ spirit_stones: 1000 });
@@ -215,6 +215,10 @@ test('features', async (t) => {
     const two = await Promise.all([sow(poor), sow(poor)]);
     assert.deepEqual(two.map(r => r.status).sort(), [200, 400]);
     assert.deepEqual(await garden(poor), [2, 5]);
+
+    const broke = await player({ spirit_stones: 9 });
+    await refused(sow(broke));
+    assert.deepEqual(await garden(broke), [0, 9]);
   });
 
   await t.test('room: realm and gear decide HP, and damage scales with the realm', async () => {

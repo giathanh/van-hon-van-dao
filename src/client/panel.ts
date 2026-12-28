@@ -230,12 +230,12 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     const [b, c] = await Promise.all([get('/life/beasts'), me()]);
     const plots: any[] = c.state.cave.plots;
     const empty = plots.filter(p => !p).length, sowable = Math.min(empty, Math.floor(stones() / CAVE_SEED_COST));
-    const noSeed = empty ? stonesShort(CAVE_SEED_COST, stones()) : 'Dược viên đầy';
+    const noSeed = empty ? stonesShort(CAVE_SEED_COST, stones()) : ''; // a full garden shows in the meter, not as an error
     return [
       { title: `Dược viên cấp ${c.state.cave.level}`, icon: 'item4-2',
         meters: [['Đang trồng', plots.filter(Boolean).length, plots.length], ['Đã chín', plots.filter(p => p && p.readyAt <= Date.now()).length, plots.length]],
-        actions: [buy(`Trồng (${CAVE_SEED_COST} LT)`, '/life/cave/plant', {}, noSeed),
-          { ...buy(sowable ? `Trồng tất cả (${sowable} ô, ${sowable * CAVE_SEED_COST} LT)` : 'Trồng tất cả', '/life/cave/plant', { all: true }, ''), off: !!noSeed }, // the button before it already says why
+        actions: [{ ...buy(`Trồng (${CAVE_SEED_COST} LT)`, '/life/cave/plant', {}, noSeed), off: !empty || !!noSeed },
+          { ...buy(sowable ? `Trồng tất cả (${sowable} ô, ${sowable * CAVE_SEED_COST} LT)` : 'Trồng tất cả', '/life/cave/plant', { all: true }, noSeed), off: !empty || !!noSeed },
           { label: 'Thu hoạch', path: '/life/cave/harvest' },
           { label: `Nâng cấp (${c.state.cave.level * 100} LT)`, path: '/life/cave/upgrade', quiet: true }] },
       { head: 'Linh thú' },
@@ -651,12 +651,16 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return b;
   };
   /** Visible lines that say why a button is off, each tied to its button for screen readers. */
-  const reasons = (actions: Action[], buttons: HTMLButtonElement[]) => actions.flatMap((a, i) => {
-    if (!a.off || !a.why) return [];
-    const line = el('p', a.why, 'thieu');
-    line.id = `why-${++reasonId}`; buttons[i].setAttribute('aria-describedby', line.id);
-    return [line];
-  });
+  const reasons = (actions: Action[], buttons: HTMLButtonElement[]) => {
+    const lines = new Map<string, HTMLElement>(); // buttons off for the same reason share one line
+    actions.forEach((a, i) => {
+      if (!a.off || !a.why) return;
+      let line = lines.get(a.why);
+      if (!line) { lines.set(a.why, line = el('p', a.why, 'thieu')); line.id = `why-${++reasonId}`; }
+      buttons[i].setAttribute('aria-describedby', line.id);
+    });
+    return [...lines.values()];
+  };
   const picture = (name: string) => { const img = el('img'); img.src = FARM_ART[name] ?? (name.includes('/') ? name : hudIcon(name)); img.alt = ''; return img; };
   const renderBag = (bag: Record<string, Item[]>): Node => {
     const box = el('div'), shelves = el('div', '', 'the'), grid = el('div', '', 'luoi'), detail = el('div', '', 'ta');
@@ -895,7 +899,10 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     more.append(b);
   }
   // Kills, herbs and Linh Thạch count up while the panel is open (redrawing the fitting room would make it flicker), and a disabled button cannot be pressed to find out.
-  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || current === 'Động phủ' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
+  // The cave has nothing to type in and keepFocus() puts the focus back, so it refreshes under a focused button too: pressing one leaves the focus in the list.
+  const stale = () => current === 'Động phủ' || (!list.contains(document.activeElement) &&
+    (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || (current === 'Cửa hàng' && counter !== 'Trang phục')));
+  setInterval(() => { if (!root.hidden && !document.hidden && stale()) void load(true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   document.getElementById('sysclose')!.onclick = () => { root.hidden = true; };
   return {
