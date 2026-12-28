@@ -76,3 +76,10 @@ export function derivedStats(realm: string, layer: number, state: any) {
 
 /** The realm a monster of this level stands at: one level, one realm. */
 export const realmOfLevel = (level: number) => REALMS[Math.max(0, Math.min(REALMS.length, Math.floor(level)) - 1)];
+/** The realm a visitor of this map should have, that of its weakest monster, or '' where there are none. Advice only: no gate checks it. */
+export function realmOfMap(map: string, monsters: Iterable<{ map: string; level: number }>): string {
+  let least = Infinity;
+  for (const m of monsters) if (m.map === map) least = Math.min(least, m.level);
+  return least === Infinity ? '' : realmOfLevel(least);
+}
+export const isBelow = (realm: string, need: string) => REALMS.indexOf(realm) < REALMS.indexOf(need);
