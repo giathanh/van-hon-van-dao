@@ -7,6 +7,7 @@ import { recentChat } from './chat.js';
 import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
 import { activeAnnouncement, removeAnnouncement, sendAnnouncement } from './announcement.js';
+import { metricsReport } from './metrics.js';
 import { ANNOUNCEMENT_KINDS, BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS, type Announcement } from './moderation-rules.js';
 
 export const moderationRouter: Router = Router();
@@ -93,6 +94,11 @@ admin.use(async (req: Request, _res: Response, next: NextFunction) => {
   const { rows } = await pool.query('select 1 from users where id=$1 and is_admin', [(req as any).userId]);
   if (!rows.length) throw new GameError('Bạn không có quyền quản trị', 403);
   next();
+});
+admin.get('/overview', async (_req, res) => {
+  const metrics = await metricsReport();
+  const { rows } = await pool.query<{ count: number }>('select count(*) as count from reports where resolved_at is null');
+  res.json({ ...metrics, pendingReports: rows[0].count });
 });
 admin.get('/users', async (req, res) => { res.json(await listUsers(req.query)); });
 admin.get('/users/:id', async (req, res) => { res.json(await userDetails(req.params.id)); });

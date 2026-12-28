@@ -122,6 +122,7 @@ Trả về số người đang trực tuyến, tổng Linh Thạch trong game v�
 - Linh Thạch chuyển giữa người chơi (thư, chợ, giao dịch, đấu giá) không tính; thuế thì tính là tiêu đi. Góp quỹ bang tính là tiêu đi vì quỹ không rút ra được.
 - Số được cộng và trừ gộp trong từng giao dịch database.
 - Số đếm ghi xuống database mỗi phút, server tắt đột ngột thì mất tối đa một phút.
+- Quản trị viên xem cùng số liệu này ở tab **Tổng quan** của trang `/admin`, không cần `METRICS_TOKEN`.
 
 ## Database đã có dữ liệu
 
