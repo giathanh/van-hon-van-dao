@@ -1500,7 +1500,8 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('chat', this.hud.channels.receive);
     room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => this.showToast('Đã kết nối lại'));
-    room.onLeave((_code: number, reason?: string) => {
+    room.onLeave((code: number, reason?: string) => {
+      if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
       this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
       this.room = undefined;
