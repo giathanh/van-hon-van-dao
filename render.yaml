@@ -11,7 +11,7 @@ services:
         value: 1
       - key: AUTH_SECRET
         generateValue: true
-      # Password recovery: fill these in the Render dashboard. APP_URL comes from RENDER_EXTERNAL_URL.
+      # Password recovery and email confirmation: fill these in the Render dashboard. APP_URL comes from RENDER_EXTERNAL_URL.
       - key: BREVO_API_KEY
         sync: false
       - key: MAIL_FROM

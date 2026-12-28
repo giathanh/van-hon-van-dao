@@ -12,11 +12,11 @@ Chưa có bước nào ở đây được chạy thử. Bản này mới chạy 
 | `TRUST_PROXY` | Số proxy đứng trước server, thường là `1`. Thiếu biến này, giới hạn số lần đăng nhập và giới hạn gọi API khi chưa đăng nhập sẽ tính chung cho mọi người chơi |
 | `PORT` | Mặc định 2567 |
 | `METRICS_TOKEN` | Mã để xem số liệu, từ 32 ký tự. Bỏ trống thì `/metrics` tắt. Xem [Số liệu](#số-liệu) |
-| `BREVO_API_KEY` | Khóa API của [Brevo](https://www.brevo.com), để gửi thư lấy lại mật khẩu |
+| `BREVO_API_KEY` | Khóa API của [Brevo](https://www.brevo.com), để gửi thư lấy lại mật khẩu và thư xác nhận email |
 | `MAIL_FROM` | Địa chỉ người gửi đã xác minh trong Brevo |
 | `APP_URL` | Địa chỉ người chơi mở game, ví dụ `https://game.example.com`. Trên Render không cần đặt |
 
-Thiếu một trong ba biến cuối thì game vẫn chạy, chỉ nút "Quên mật khẩu?" báo chưa bật gửi email. Không có tên miền riêng vẫn gửi được sau khi xác minh một địa chỉ người gửi, nhưng thư dễ vào spam.
+Thiếu một trong ba biến cuối thì game vẫn chạy, nhưng nút "Quên mật khẩu?" báo chưa bật gửi email, và chỉ nhân vật từ Trúc Cơ trở lên chuyển được Linh Thạch cho người khác vì không ai xác nhận được email. Không có tên miền riêng vẫn gửi được sau khi xác minh một địa chỉ người gửi, nhưng thư dễ vào spam.
 
 ## Cách 1: Render
 

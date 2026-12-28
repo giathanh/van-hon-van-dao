@@ -4,24 +4,12 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
-import { boot, sleep, waitFor } from './helpers.ts';
+import { MAIL_ENV, boot, sleep, waitFor } from './helpers.ts';
 
-const { pool, ws, get, post, close } = await boot();
+const { brevo, pool, ws, get, post, close } = await boot();
 after(close);
-
-// Stands in for Brevo: the server runs in this process.
-const mails: { to: string; text: string }[] = [];
-let brevoDown = false;
-const realFetch = globalThis.fetch;
-globalThis.fetch = async (input, init) => {
-  if (!String(input).startsWith('https://api.brevo.com/')) return realFetch(input, init);
-  if (brevoDown) return new Response('{}', { status: 500 });
-  const body = JSON.parse(String(init!.body));
-  mails.push({ to: body.to[0].email, text: body.textContent });
-  return new Response('{}', { status: 201 });
-};
-const MAIL_ENV = { BREVO_API_KEY: 'test-key', MAIL_FROM: 'game@example.test', APP_URL: 'https://play.example.test/' };
-Object.assign(process.env, MAIL_ENV);
+/** Registering sends a mail of its own; only these count here. */
+const resetMails = () => brevo.mails.filter((m) => m.text.includes('#reset='));
 
 let n = 0;
 async function account() {
@@ -41,9 +29,9 @@ async function enter(token: string) {
 const login = (email: string, password: string) => post('/api/auth/login', undefined, { email, password });
 /** Asks for a link and returns the token in the mail. */
 async function askLink(email: string) {
-  const before = mails.length;
+  const before = resetMails().length;
   assert.equal((await post('/api/auth/forgot', undefined, { email })).status, 200);
-  const mail = await waitFor(() => mails[before], 'reset mail');
+  const mail = await waitFor(() => resetMails()[before], 'reset mail');
   assert.equal(mail.to, email);
   return mail.text.match(/https:\/\/play\.example\.test\/#reset=([\w-]+)/)![1];
 }
@@ -115,12 +103,12 @@ test('a newer link retires the older one, and an expired link is refused', async
   const first = await askLink(me.email);
   // A mail that never left must not take the delivered link with it.
   const delivered = await rows();
-  brevoDown = true;
+  brevo.down = true;
   const logged: string[] = [], log = console.error;
   console.error = (...args) => { logged.push(args.join(' ')); };
   await post('/api/auth/forgot', undefined, { email: me.email });
   await waitFor(() => logged.some((line) => line.includes('reset mail failed')), 'the failure');
-  console.error = log; brevoDown = false;
+  console.error = log; brevo.down = false;
   assert.deepEqual(await rows(), delivered);
   const second = await askLink(me.email);
   await waitFor(async () => (await rows()).length === 1, 'the older link is retired');
@@ -140,13 +128,13 @@ test('without a mail service the request is refused for every address alike', as
 
 test('asking for a link answers the same for unknown emails and is rate limited', async () => {
   const me = await account();
-  const sent = mails.length;
+  const sent = resetMails().length;
   const known = await post('/api/auth/forgot', undefined, { email: me.email });
   const unknown = await post('/api/auth/forgot', undefined, { email: 'nobody@example.test' });
   assert.deepEqual(unknown, known);
-  await waitFor(() => mails.length > sent, 'mail for the known address');
+  await waitFor(() => resetMails().length > sent, 'mail for the known address');
   await sleep(200);
-  assert.equal(mails.length, sent + 1, 'nothing for the unknown one');
+  assert.equal(resetMails().length, sent + 1, 'nothing for the unknown one');
   const codes = [];
   for (let i = 0; i < 3; i++) codes.push((await post('/api/auth/forgot', undefined, { email: me.email })).status);
   assert.deepEqual(codes, [200, 200, 429], 'three per address');

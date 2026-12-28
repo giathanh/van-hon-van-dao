@@ -7,7 +7,7 @@ import { APPEARANCE, PARTS, appearanceOf, isChoice, type Part } from './appearan
 import { pool } from './db.js';
 import { DELETION_GRACE_DAYS, purgeAccount } from './account-deletion.js';
 import { GameError, onlineCharacters, text, tx, withCharacterLock } from './character.js';
-import { mailReady, sendResetMail } from './mail.js';
+import { mailReady, sendResetMail, sendVerifyMail } from './mail.js';
 
 const SECRET = loadSecret();
 function loadSecret() {
@@ -122,12 +122,40 @@ function newPassword(value: unknown) {
 const credentials = (body: any) => ({ email: emailOf(body), password: newPassword(body?.password) });
 const conflict = (message: string) => (e: any) => { throw e?.code === '23505' || /unique|duplicate/i.test(e?.message) ? new GameError(message, 409) : e; };
 
+// Links sent by mail: only the hash of the token is stored, and each works once.
+const hashLinkToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+async function mailLink(table: 'password_resets' | 'email_verifications', userId: string, minutes: number, send: (token: string) => Promise<void>) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const hash = hashLinkToken(token);
+  await pool.query(`insert into ${table}(token_hash,user_id,expires_at) values($1,$2,now() + make_interval(mins => $3))`, [hash, userId, minutes]);
+  try { await send(token); } catch (e) {
+    // Nobody got this link; the one from an earlier mail keeps working.
+    await pool.query(`delete from ${table} where token_hash=$1`, [hash]);
+    throw e;
+  }
+  // Only now retire older links. "Older" so that two requests at once cannot delete each other's.
+  await pool.query(`delete from ${table} where user_id=$1 and expires_at < (select expires_at from ${table} where token_hash=$2)`, [userId, hash]);
+}
+
+const VERIFY_MINUTES = 24 * 60;
+const mailVerifyLink = (userId: string, email: string) => mailLink('email_verifications', userId, VERIFY_MINUTES, (token) => sendVerifyMail(email, token));
+/** These mails go to an address nobody has proven to own, so one player must not send many or use up the mail quota. */
+const limitVerifyMail = (req: Request) => limit(`verify-mail|${req.ip}`, 10, WINDOW);
+/** The first mail, on linking an email. It never holds up or fails the request: the player can ask for another. Returns whether one is on its way. */
+function startVerification(req: Request, userId: string, email: string) {
+  if (!mailReady()) return false;
+  try { limitVerifyMail(req); } catch { return false; }
+  void mailVerifyLink(userId, email).catch((e) => console.error('[auth] verification mail failed:', e.message));
+  return true;
+}
+
 export const authRouter: Router = Router();
 authRouter.post('/register', async (req, res) => {
   const { email, password } = credentials(req.body);
   limit(`signup|${req.ip}`, 100, WINDOW);
   const r = await pool.query('insert into users(email,password_hash) values($1,$2) returning id,email,is_guest', [email, await hashPassword(password)])
     .catch(conflict('Email đã được đăng ký'));
+  startVerification(req, r.rows[0].id, email);
   res.status(201).json({ token: signToken(r.rows[0].id), user: r.rows[0] });
 });
 authRouter.post('/login', async (req, res) => {
@@ -158,7 +186,35 @@ authRouter.post('/upgrade', authMiddleware, async (req, res) => {
   const r = await pool.query('update users set email=$1,password_hash=$2,is_guest=false where id=$3 and is_guest returning id,email,is_guest',
     [email, await hashPassword(password), (req as any).userId]).catch(conflict('Email đã được đăng ký'));
   if (!r.rows[0]) throw new GameError('Chỉ tài khoản khách mới nâng cấp được', 403);
-  res.json({ user: r.rows[0] });
+  const mailed = startVerification(req, r.rows[0].id, email);
+  res.json({ user: r.rows[0], message: 'Đã gắn email.' + (mailed ? ' Mở liên kết trong thư vừa gửi để xác nhận.' : '') });
+});
+authRouter.post('/verify-email/send', authMiddleware, async (req, res) => {
+  const userId = (req as any).userId;
+  const u = (await pool.query('select email,email_verified_at from users where id=$1', [userId])).rows[0];
+  if (!u?.email) throw new GameError('Tài khoản chưa gắn email');
+  if (u.email_verified_at) throw new GameError('Email đã được xác nhận');
+  if (!mailReady()) throw new GameError('Máy chủ chưa bật gửi email, chưa xác nhận được', 503);
+  limit(`verify-mail|${userId}`, 3, 4 * WINDOW, 'Đã gửi lại nhiều lần, vui lòng đợi một giờ');
+  limitVerifyMail(req);
+  await mailVerifyLink(userId, u.email).catch((e) => {
+    console.error('[auth] verification mail failed:', e.message);
+    throw new GameError('Chưa gửi được thư, hãy thử lại sau', 502);
+  });
+  res.json({ message: `Đã gửi thư xác nhận tới ${u.email} (hạn 24 giờ). Không thấy thì xem mục thư rác.` });
+});
+// No login needed: the link may be opened on another device.
+authRouter.post('/verify-email', async (req, res) => {
+  limit(`verify|${req.ip}`, 20, WINDOW);
+  await tx(async (client) => {
+    // Deleting is what makes the link single-use, also for two requests at once.
+    const { rows } = await client.query('delete from email_verifications where token_hash=$1 and expires_at>now() returning user_id',
+      [hashLinkToken(String(req.body?.token ?? ''))]);
+    if (!rows[0]) throw new GameError('Liên kết đã dùng hoặc đã hết hạn. Nếu email chưa xác nhận, vào game và gửi lại thư ở mục Tài khoản');
+    await client.query('update users set email_verified_at=coalesce(email_verified_at, now()) where id=$1', [rows[0].user_id]);
+    await client.query('delete from email_verifications where user_id=$1', [rows[0].user_id]);
+  });
+  res.json({ message: 'Đã xác nhận email.' });
 });
 
 // Asking only schedules the deletion, so the player can still sign in and take it back.
@@ -204,22 +260,9 @@ authRouter.post('/password', authMiddleware, async (req, res) => {
 });
 
 const RESET_MINUTES = 30;
-const hashResetToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 async function mailResetLink(email: string) {
   const user = (await pool.query('select id from users where email=$1 and password_hash is not null', [email])).rows[0];
-  if (!user) return;
-  const token = crypto.randomBytes(32).toString('base64url');
-  const hash = hashResetToken(token);
-  await pool.query('insert into password_resets(token_hash,user_id,expires_at) values($1,$2,now() + make_interval(mins => $3))',
-    [hash, user.id, RESET_MINUTES]);
-  try { await sendResetMail(email, token); } catch (e) {
-    // Nobody got this link; the one from an earlier mail keeps working.
-    await pool.query('delete from password_resets where token_hash=$1', [hash]);
-    throw e;
-  }
-  // Only now retire older links. "Older" so that two requests at once cannot delete each other's.
-  await pool.query('delete from password_resets where user_id=$1 and expires_at < (select expires_at from password_resets where token_hash=$2)',
-    [user.id, hash]);
+  if (user) await mailLink('password_resets', user.id, RESET_MINUTES, (token) => sendResetMail(email, token));
 }
 authRouter.post('/forgot', (req, res) => {
   const email = emailOf(req.body);
@@ -237,7 +280,7 @@ authRouter.post('/reset', async (req, res) => {
   const { characterIds, kept } = await tx(async (client) => {
     // Deleting is what makes the link single-use, also for two requests at once.
     const { rows } = await client.query('delete from password_resets where token_hash=$1 and expires_at>now() returning user_id',
-      [hashResetToken(String(req.body?.token ?? ''))]);
+      [hashLinkToken(String(req.body?.token ?? ''))]);
     if (!rows[0]) throw new GameError('Liên kết đã dùng hoặc đã hết hạn, hãy yêu cầu lại');
     const replaced = await replacePassword(client, rows[0].user_id, hash);
     // Owning the mailbox outranks knowing the old password, which is all it took to ask for the deletion.
@@ -279,7 +322,7 @@ authRouter.get('/character', authMiddleware, async (req, res) => {
   const userId = (req as any).userId;
   const r = await pool.query('select * from characters where user_id=$1 order by created_at limit 1', [userId]);
   if (r.rows[0]) r.rows[0].state.appearance = appearanceOf(r.rows[0].state.appearance); // made before there was a choice
-  const u = (await pool.query('select is_guest,email,is_admin,delete_after from users where id=$1', [userId])).rows[0];
+  const u = (await pool.query('select is_guest,email,email_verified_at,is_admin,delete_after from users where id=$1', [userId])).rows[0];
   if (!u) throw new GameError('Tài khoản không tồn tại', 401); // deleted since the token was checked
-  res.json({ character: r.rows[0] ?? null, guest: u.is_guest, email: u.email, admin: u.is_admin, deleteAt: u.delete_after });
+  res.json({ character: r.rows[0] ?? null, guest: u.is_guest, email: u.email, emailVerified: Boolean(u.email_verified_at), mailReady: mailReady(), admin: u.is_admin, deleteAt: u.delete_after });
 });
