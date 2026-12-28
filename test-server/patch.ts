@@ -37,7 +37,7 @@ sub('extras.ts',
   ["    if (q.claimed) throw new GameError('Đã nhận thưởng kỳ này');\n", ''],
   ['if (q.doneKills < q.kills || q.doneHerbs < q.herbs) {', 'if (false) {']);
 sub('progression.ts', ['const lack = ch ? ch.lack(c) :', "const lack = ch ? '' :"], ['const lack = ch.lack(c);', "const lack: string = '';"]);
-sub('life.ts', ['Date.now() + 30_000 }', 'Date.now() + 5_000 }'], ['readyInSeconds: 30', 'readyInSeconds: 5']);
+sub('life.ts', ['CAVE_GROW_SECONDS = 30', 'CAVE_GROW_SECONDS = 5']);
 sub('shop-rules.ts',
   ['REALMS.indexOf(realm) >= REALMS.indexOf(need)', 'true || REALMS.indexOf(realm) >= REALMS.indexOf(need)'],
   ['SUPPLIES[id].daily - (shop.bought[id] ?? 0)', 'SUPPLIES[id].daily'],

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { GameError, giveItem, onlineCharacters, pick, season, spendStones, takeItem, withMyCharacter } from './character.js';
+import { CAVE_SEED_COST } from './rules.js';
 
 export const lifeRouter: Router = Router();
 lifeRouter.use(authMiddleware);
@@ -32,14 +33,18 @@ lifeRouter.post('/beasts/feed', async (req, res) => {
 });
 
 // Cave herb garden
+const CAVE_GROW_SECONDS = 30;
 lifeRouter.post('/cave/plant', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
-    const idx = c.state.cave.plots.findIndex((p: any) => !p);
-    if (idx < 0) throw new GameError('Dược viên đầy');
-    spendStones(c, 10);
-    advanceDaily(c, 'plant');
-    c.state.cave.plots[idx] = { plantedAt: Date.now(), readyAt: Date.now() + 30_000 };
-    return { plot: idx, readyInSeconds: 30 };
+    const empty: number[] = c.state.cave.plots.flatMap((p: any, i: number) => (p ? [] : [i]));
+    if (!empty.length) throw new GameError('Dược viên đầy');
+    // Sowing everything stops at what the player can pay for; it still costs at least one seed.
+    const sown = empty.slice(0, req.body?.all === true ? Math.max(1, Math.floor(c.spirit_stones / CAVE_SEED_COST)) : 1);
+    spendStones(c, CAVE_SEED_COST * sown.length);
+    advanceDaily(c, 'plant', sown.length);
+    const now = Date.now();
+    for (const i of sown) c.state.cave.plots[i] = { plantedAt: now, readyAt: now + CAVE_GROW_SECONDS * 1000 };
+    return { planted: sown.length, message: `Đã trồng ${sown.length} ô (-${CAVE_SEED_COST * sown.length} LT), chín sau ${CAVE_GROW_SECONDS} giây` };
   }));
 });
 lifeRouter.post('/cave/harvest', async (req, res) => {

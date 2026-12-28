@@ -10,7 +10,7 @@ import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
-import { SKILLS, bridgeLack } from '../server/rules';
+import { CAVE_SEED_COST, SKILLS, bridgeLack } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
@@ -128,7 +128,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
 const COUNTERS = Object.keys(SHOP) as Counter[];
 
 let mailPage = 0;
-const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
+const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promise<Row[]>> = {
   'Nhiệm vụ': async () => {
     const [q, story, c] = await Promise.all([get('/extras/quests'), get('/progression/story'), me()]);
     const daily = q.daily.map((task: DailyQuest): Row => {
@@ -226,13 +226,17 @@ const TABS: Record<string, (friendsOpen: boolean) => Promise<Row[]>> = {
       }),
     } }];
   },
-  'Động phủ': async () => {
+  'Động phủ': async (_, stones) => {
     const [b, c] = await Promise.all([get('/life/beasts'), me()]);
     const plots: any[] = c.state.cave.plots;
+    const empty = plots.filter(p => !p).length, sowable = Math.min(empty, Math.floor(stones() / CAVE_SEED_COST));
+    const noSeed = empty ? stonesShort(CAVE_SEED_COST, stones()) : 'Dược viên đầy';
     return [
       { title: `Dược viên cấp ${c.state.cave.level}`, icon: 'item4-2',
         meters: [['Đang trồng', plots.filter(Boolean).length, plots.length], ['Đã chín', plots.filter(p => p && p.readyAt <= Date.now()).length, plots.length]],
-        actions: [{ label: 'Trồng (10 LT)', path: '/life/cave/plant' }, { label: 'Thu hoạch', path: '/life/cave/harvest' },
+        actions: [buy(`Trồng (${CAVE_SEED_COST} LT)`, '/life/cave/plant', {}, noSeed),
+          { ...buy(sowable ? `Trồng tất cả (${sowable} ô, ${sowable * CAVE_SEED_COST} LT)` : 'Trồng tất cả', '/life/cave/plant', { all: true }, ''), off: !!noSeed }, // the button before it already says why
+          { label: 'Thu hoạch', path: '/life/cave/harvest' },
           { label: `Nâng cấp (${c.state.cave.level * 100} LT)`, path: '/life/cave/upgrade', quiet: true }] },
       { head: 'Linh thú' },
       ...b.beasts.map((x: any): Row => {
@@ -576,7 +580,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     title.replaceChildren(art, tabName(current));
     let nodes: Node[], data = '';
     try {
-      const rows = await TABS[current](friendsOpen);
+      const rows = await TABS[current](friendsOpen, stones);
       data = JSON.stringify(rows);
       if (quiet && data === shown) return;
       nodes = rows.map(renderRow);
@@ -891,7 +895,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     more.append(b);
   }
   // Kills, herbs and Linh Thạch count up while the panel is open (redrawing the fitting room would make it flicker), and a disabled button cannot be pressed to find out.
-  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
+  setInterval(() => { if (!root.hidden && !document.hidden && (current === 'Tông & bang' || current === 'Nhiệm vụ' || current === 'Tu luyện' || current === 'Động phủ' || (current === 'Cửa hàng' && counter !== 'Trang phục')) && !list.contains(document.activeElement)) void load(true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   document.getElementById('sysclose')!.onclick = () => { root.hidden = true; };
   return {

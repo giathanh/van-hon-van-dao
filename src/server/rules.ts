@@ -27,6 +27,7 @@ export function tribulationReady(realm: string, layer: number, cultivation: numb
   return index >= 0 && index < REALMS.length - 2 && (index > 0 || layer >= TOP_LAYER) && cultivation >= tribulationNeed(index);
 }
 /** On these maps anybody can be struck; elsewhere both sides must have PvP on. */
+export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
 export const PVP_MAPS = ['battlefield', 'sea'];
 type Fighter = { map: string; pvp: boolean; partyId?: string; guildId?: string | null };
 /** Whether a strike of `a` may land on `b` on the same map. The room picks its target by it, auto-farm keeps clear of whoever it names. */
