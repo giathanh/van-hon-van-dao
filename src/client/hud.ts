@@ -305,6 +305,7 @@ export function mountHud(run: (action: string) => void) {
     pills(n: number) { put(pill.querySelector('em')!, String(n)); pill.classList.toggle('het', !n); },
     /** What the auto-farm is doing and has earned; nothing hides the strip. */
     auto(a?: { time: string; note: string; kills: number; cultivation: number; stones: number; perHour: number }) {
+      $('treo-nut').setAttribute('aria-pressed', String(!!a));
       $('treo').hidden = !a; if (!a) return;
       const n = (x: number) => x.toLocaleString('vi'), [time, note, gained, rate] = $('treo').children;
       put(time, `Treo máy ${a.time}`); put(note, a.note);
