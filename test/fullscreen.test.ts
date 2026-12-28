@@ -1,7 +1,7 @@
 // Going full screen is a comfort: whatever the browser answers, the player must still get into the game.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enterFullscreen } from '../src/client/fullscreen.ts';
+import { enterFullscreen, fullscreenButtonUseful } from '../src/client/fullscreen.ts';
 
 const page = (over: Record<string, unknown> = {}): any => {
   const calls: any[] = [];
@@ -27,4 +27,13 @@ test('a refusal or a missing feature is an answer, not an error', async () => {
   assert.equal(await enterFullscreen(page({ documentElement: { requestFullscreen: refuse } }), undefined), false);
   assert.equal(await enterFullscreen(page(), { lock: refuse }), true);
   assert.equal(await enterFullscreen(page(), undefined), true);
+});
+
+test('the enlarge button stays in a normal browser and hides once the game is an installed app', () => {
+  assert.equal(fullscreenButtonUseful(true, 'browser'), true);
+  assert.equal(fullscreenButtonUseful(false, 'browser'), false);
+  assert.equal(fullscreenButtonUseful(true, 'fullscreen'), false);
+  assert.equal(fullscreenButtonUseful(true, 'standalone'), false);
+  assert.equal(fullscreenButtonUseful(true, 'minimal-ui'), false);
+  assert.equal(fullscreenButtonUseful(true, 'browser', true), false);
 });

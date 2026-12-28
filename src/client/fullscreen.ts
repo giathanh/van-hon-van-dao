@@ -7,6 +7,19 @@ export const PHONE = '(pointer:coarse) and (max-height:600px), (pointer:coarse) 
 type Page = Pick<Document, 'fullscreenEnabled' | 'fullscreenElement' | 'exitFullscreen'> & { documentElement: Pick<HTMLElement, 'requestFullscreen'> };
 type Turn = { lock?: (to: 'landscape') => Promise<void> };
 
+/** Installed home-screen apps already hide the address bar, so the enlarge button has nothing left to do. */
+export function fullscreenButtonUseful(fullscreenEnabled: boolean, displayMode: string, iosStandalone = false): boolean {
+  if (!fullscreenEnabled || iosStandalone) return false;
+  return displayMode !== 'fullscreen' && displayMode !== 'standalone' && displayMode !== 'minimal-ui';
+}
+
+function currentDisplayMode(): string {
+  if (matchMedia('(display-mode: fullscreen)').matches) return 'fullscreen';
+  if (matchMedia('(display-mode: standalone)').matches) return 'standalone';
+  if (matchMedia('(display-mode: minimal-ui)').matches) return 'minimal-ui';
+  return 'browser';
+}
+
 /** Resolves to whether the page is full screen now. Browsers refuse without a recent tap, and that must never stop the game. */
 export async function enterFullscreen(page: Page = document, turn = globalThis.screen?.orientation as Turn | undefined): Promise<boolean> {
   if (!page.fullscreenEnabled) return false;
@@ -17,10 +30,14 @@ export async function enterFullscreen(page: Page = document, turn = globalThis.s
 
 /** Goes full screen when a phone enters the world, and keeps a menu button to leave and come back. */
 export function mountFullscreen(button: HTMLButtonElement) {
-  button.hidden = !document.fullscreenEnabled; // Safari on iPhone may not offer it for a page
-  if (button.hidden) return;
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const useful = () => fullscreenButtonUseful(document.fullscreenEnabled, currentDisplayMode(), iosStandalone);
+  button.hidden = !useful();
+  if (!document.fullscreenEnabled) return; // Safari on iPhone may not offer it for a page
   const label = button.querySelector('span')!;
   const paint = () => {
+    button.hidden = !useful();
+    if (button.hidden) return;
     const on = !!document.fullscreenElement;
     label.textContent = on ? 'Thu nhỏ' : 'Phóng to';
     button.title = on ? 'Thoát toàn màn hình' : 'Toàn màn hình';
@@ -31,6 +48,6 @@ export function mountFullscreen(button: HTMLButtonElement) {
     if (!matchMedia(PHONE).matches || await enterFullscreen()) return;
     // A slow login or an automatic one leaves no recent tap to act on, so the first tap in the world does it.
     // The button handles its own tap: entering here first would make its click leave again.
-    window.addEventListener('pointerup', e => { if (!button.contains(e.target as Node)) void enterFullscreen(); }, { once: true });
+    window.addEventListener('pointerup', e => { if (button.hidden || !button.contains(e.target as Node)) void enterFullscreen(); }, { once: true });
   });
 }
