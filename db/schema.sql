@@ -277,3 +277,9 @@ create table if not exists server_announcement (
   expires_at timestamptz not null,
   removed_at timestamptz
 );
+
+-- The admins' switch for the public donate page. No row means the page is open.
+create table if not exists donate_page (
+  singleton boolean primary key default true check (singleton),
+  enabled boolean not null
+);

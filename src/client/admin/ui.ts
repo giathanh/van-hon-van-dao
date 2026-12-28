@@ -5,6 +5,7 @@ export const actions: Record<string, [string, Icon]> = {
   mute: ['cấm chat', 'mute'], unmute: ['bỏ cấm chat', 'unmute'], ban: ['khóa', 'ban'],
   unban: ['mở khóa', 'unlock'], resolve: ['đóng báo cáo về', 'check'],
   announce: ['gửi thông báo', 'megaphone'], unannounce: ['gỡ thông báo', 'close'],
+  donate_on: ['bật', 'check'], donate_off: ['tắt', 'close'],
 };
 const clock = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 export const at = (value: string | number) => clock.format(new Date(value));
