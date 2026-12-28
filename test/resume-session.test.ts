@@ -29,7 +29,7 @@ function element() {
 }
 
 /** One page load of a tab: the stores outlive it, everything else starts again. */
-async function load(local: Store, session: Store, answer: { status?: number; character?: object | null } = {}, hash = '') {
+async function load(local: Store, session: Store, answer: { status?: number; character?: object | null; hang?: boolean; meanwhile?: () => void } = {}, hash = '') {
   const elements = new Map<string, any>(), window = new EventTarget() as any, events: string[] = [];
   const $ = (id: string) => elements.get(id) ?? elements.set(id, element()).get(id);
   window.addEventListener('cuutieu-login', () => events.push('login'));
@@ -39,7 +39,10 @@ async function load(local: Store, session: Store, answer: { status?: number; cha
     document: { getElementById: $, createElement: element, querySelectorAll: () => [], addEventListener() {} },
     matchMedia: () => ({ matches: false }), confirm: () => true,
     addEventListener: window.addEventListener.bind(window),
-    fetch: async () => {
+    AbortSignal: { timeout: () => AbortSignal.timeout(1) },
+    fetch: async (_url: string, init: { signal?: AbortSignal }) => {
+      if (answer.hang) await new Promise((_, fail) => init.signal?.addEventListener('abort', () => fail(new Error('aborted'))));
+      answer.meanwhile?.();
       const status = answer.status ?? 200;
       return { ok: status < 400, status, json: async () => status < 400 ? { character: answer.character === undefined ? HERO : answer.character, email: null } : { error: 'Lỗi máy chủ' } };
     },
@@ -120,4 +123,18 @@ test('a password reset link or another character under the token is not entered 
   const other = await load(local, session, { character: { ...HERO, id: 'c2' } });
   assert.deepEqual(other.events, []);
   assert.equal(other.$('login').classList.contains('resuming'), false);
+});
+
+test('a server that never answers gives the form back with a retry', async () => {
+  const { local, session } = await playingTab();
+  const page = await load(local, session, { hang: true });
+  assert.equal(page.$('login').classList.contains('resuming'), false);
+  assert.equal(page.$('resume').hidden, false);
+  assert.equal(local.getItem('cuutieu-token'), 't');
+});
+
+test('a late rejection of the old token leaves a newer sign-in alone', async () => {
+  const { local, session } = await playingTab();
+  await load(local, session, { status: 401, meanwhile: () => local.setItem('cuutieu-token', 'newer') });
+  assert.equal(local.getItem('cuutieu-token'), 'newer');
 });

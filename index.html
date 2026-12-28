@@ -63,8 +63,8 @@ $('suggest').onclick=()=>{
  const svg=$('suggest').querySelector('svg');
  svg.classList.remove('spin');void svg.getBoundingClientRect();svg.classList.add('spin')};
 const msg=(t,error=true)=>{$('msg').textContent=t;$('msg').className=t&&error?'err':''};
-async function api(method,path,body,token){
- const r=await fetch('/api/auth'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:method==='POST'?JSON.stringify(body||{}):undefined})
+async function api(method,path,body,token,signal){
+ const r=await fetch('/api/auth'+path,{method,signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:method==='POST'?JSON.stringify(body||{}):undefined})
   .catch(()=>{throw new Error('Không kết nối được máy chủ')});
  const data=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(data.error||('Lỗi '+r.status)),{status:r.status});return data}
 // shortcut: the token sits in localStorage, readable by any script on this origin; move to an httpOnly cookie before adding third-party scripts.
@@ -211,7 +211,8 @@ const stored=localStorage.getItem(KEY);
 const resuming=stored&&mode!=='reset'?playing():null;
 const loaded=new Promise(done=>addEventListener('DOMContentLoaded',done,{once:true}));
 if(resuming){$('login').classList.add('resuming');msg('Đang vào tiên cảnh…',false)}
-if(stored)api('GET','/character',null,stored).then(async({character,email})=>{
+// Time-limited: a reload hides the form while this runs, so a server that never answers must still give it back.
+if(stored)api('GET','/character',null,stored,AbortSignal.timeout?.(10000)).then(async({character,email})=>{
  if(resuming)await loaded; // the game module listens for cuutieu-login
  if(window.__auth)return;
  if(character)keep(character,stored);
@@ -219,7 +220,9 @@ if(stored)api('GET','/character',null,stored).then(async({character,email})=>{
  if(resuming){showForm();msg('')}
 }).catch(e=>{
  showForm();
- if(e.status===401){localStorage.removeItem(KEY);forget();if(resuming)msg('');return}
+ if(window.__auth)return;
+ // A sign-in made while this was running has stored its own token: only the one that was rejected goes.
+ if(e.status===401){if(localStorage.getItem(KEY)===stored){localStorage.removeItem(KEY);forget()}if(resuming)msg('');return}
  // Not the token's fault (server restarting, no network): keep it and offer a retry without the password.
  if(resuming)keep(resuming,stored);
  msg(e.message)});
