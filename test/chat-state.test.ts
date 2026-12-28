@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Conversations, CHAT_KEY, loadChatOpen, readChatOpen, saveChatOpen } from '../src/client/chat-state.ts';
+import { Conversations, CHAT_KEY, loadChatOpen, mayRest, nextTab, readChatOpen, saveChatOpen } from '../src/client/chat-state.ts';
 
 const memory = (data: Record<string, string> = {}) => ({ getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = String(v); }, data });
 
@@ -31,6 +31,20 @@ test('chat state: blocked storage never throws', () => {
   assert.doesNotThrow(() => saveChatOpen(blocked, false));
   assert.equal(loadChatOpen(undefined), true);
   assert.doesNotThrow(() => saveChatOpen(undefined, false));
+});
+
+test('the chat rests only while nobody writes, picks an emoji or points at it', () => {
+  const idle = { focused: false, picking: false, hovered: false };
+  assert.equal(mayRest(idle), true);
+  for (const use of Object.keys(idle)) assert.equal(mayRest({ ...idle, [use]: true }), false, use);
+});
+
+test('arrow keys go round the channel tabs, other keys stay with the game', () => {
+  assert.equal(nextTab('ArrowRight', 2, 3), 0);
+  assert.equal(nextTab('ArrowLeft', 0, 3), 2);
+  assert.equal(nextTab('Home', 2, 3), 0);
+  assert.equal(nextTab('End', 0, 3), 2);
+  assert.equal(nextTab('w', 1, 3), undefined);
 });
 
 test('drafts, unread markers and history belong to their conversation and character', () => {
