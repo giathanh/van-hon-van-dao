@@ -15,6 +15,7 @@ import { Atlases, COMMON } from './atlas';
 import { REGIONS, atlasOfMap } from './region';
 import { bodyPlan, castFrameAllowed, needsRepaint } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
+import { V4Preview, v4Wanted } from './v4-preview';
 import { BOSS_SLOW, clipMs, type Pose } from './poses';
 import { composeFrame } from './dressing';
 import { dressedKey, plainFrame, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
@@ -85,6 +86,7 @@ const TAG_DEPTH = 8.4; // just under the names of people and gates (8.5), above 
 const TAG_TOP = -63, TAG_BOTTOM = -14; // a monster's name, bar and numbers, measured from its centre
 const EFFECTS_KEY = 'cuutieu-hieu-ung';
 const savedEffects = (): Level => LEVELS.find(l => l.id === localStorage.getItem(EFFECTS_KEY))?.id ?? 'auto';
+const v4 = v4Wanted(location.search) ? new V4Preview() : undefined; // ?art=v4
 class WorldScene extends Phaser.Scene {
   room?: Room;
   sprites = new Map<string, Phaser.GameObjects.Container>();
@@ -105,7 +107,7 @@ class WorldScene extends Phaser.Scene {
   meditating = false; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
   storyInfo?: { chapter: number; total: number; current: string; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
-  animator = new Animator(this); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
+  animator = new Animator(this, v4); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
   farm = new FarmView(this); farmBusy = false; loginBg = false; loginAt = { ms: 0, now: 0 }; // loginAt: the moment the login backdrop shows, held with reduced motion
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
@@ -915,6 +917,7 @@ class WorldScene extends Phaser.Scene {
     else if (c.act) this.animator.play(body, still, c.act.pose, now - c.act.start, c.act.way);
     else if (sitting) this.animator.play(body, still, 'sit', now, way);
     else if (!moving || c.mountArt || c.sword.visible) this.animator.play(body, still, 'idle', now + player.name.length * 170, way);
+    else if (this.animator.painted(body, still, 'walk', now)) body.setRotation(0).setY(-c.lift); // drawn steps: the swing and bob made for V3 would move the feet
     else if (isMe && this.outfit.kind === 'donghua') this.animator.play(body, look, 'walk', now, way);
     else { const prefix = look.replace(/-(down|left|right|up)-0$/, ''); this.applyTexture(body, `${prefix}-${dir}-${Math.floor(now / 120) % 4}`, FIGURE_SCALE); }
   }
@@ -1540,4 +1543,4 @@ class WorldScene extends Phaser.Scene {
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
 mountHeroPreview();
-void Promise.allSettled(['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))).then(() => new Phaser.Game({ type: Phaser.AUTO, width: viewWidth(), height: 800, scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));
+void Promise.allSettled([v4?.load(), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, width: viewWidth(), height: 800, scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));

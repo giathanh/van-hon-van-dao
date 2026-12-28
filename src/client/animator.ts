@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { FOOT } from './fx';
 import { UseLog } from './frame-cache';
 import { CLIPS, bake, facing, frameAt, frameFor, framesOf, isStill, roomFor, type Pixels, type Pose } from './poses';
+import type { V4Preview } from './v4-preview';
 
 type Img = Phaser.GameObjects.Image;
 /** What the animator needs from the scene: lazy loading of art, and the setting for less motion. */
@@ -26,8 +27,8 @@ export class Animator {
   private met = new Set<string>(); // figures whose drawn frames were requested
   private specks = new Set<Phaser.GameObjects.Arc>();
   private bakes = 0; private now = 0;
-  private scene: Host;
-  constructor(scene: Host) { this.scene = scene; }
+  private scene: Host; private v4?: V4Preview;
+  constructor(scene: Host, v4?: V4Preview) { this.scene = scene; this.v4 = v4; }
 
   /** Once per update, before any show(). */
   tick(now: number) {
@@ -38,12 +39,19 @@ export class Animator {
   }
   /** Shows a pose of the figure `art`. Until its frame is ready the image keeps what it shows now. */
   play(img: Img, art: string, pose: Pose, elapsed: number, way: 1 | -1 = 1, slow = 1) {
+    if (this.painted(img, art, pose, elapsed, way, slow)) return;
     if (!this.met.has(art)) { // a hurt or death frame must be here before it is needed
       this.met.add(art);
       for (const p of Object.keys(CLIPS) as Pose[]) for (const f of framesOf(art, p)) if (f.art) this.scene.ensureTexture(f.art);
     }
-    const calm = this.scene.reducedMotion.matches && (pose === 'idle' || pose === 'sit');
-    this.show(img, art, pose, calm ? 0 : frameAt(pose, elapsed, slow), way);
+    this.show(img, art, pose, this.calm(pose) ? 0 : frameAt(pose, elapsed, slow), way);
+  }
+  private calm(pose: Pose) { return this.scene.reducedMotion.matches && (pose === 'idle' || pose === 'sit'); }
+  /** Shows the V4 picture of a pose, in a game opened with ?art=v4 that has it. */
+  painted(img: Img, art: string, pose: Pose, elapsed: number, way: 1 | -1 = 1, slow = 1): boolean {
+    if (!this.v4) return false;
+    const at = this.calm(pose) ? 0 : elapsed;
+    return this.v4.show(this.scene, img, art, pose, at, frameAt(pose, at, slow), way);
   }
   private show(img: Img, art: string, pose: Pose, i: number, way: 1 | -1) {
     const frame = frameFor(art, pose, i), key = frame.art ?? art, source = this.scene.resolvedTex.get(key);

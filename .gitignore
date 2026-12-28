@@ -12,6 +12,8 @@ __pycache__/
 
 # Heavy assets (distributed via the GitHub Release pinned in scripts/assets.lock)
 public/assets/
+# V4 pictures not approved yet, for ?art=v4 (src/client/v4-preview.ts)
+public/v4-test/
 src/client/assets-raw/
 assets-unused/
 portal/thumbs/
