@@ -103,7 +103,7 @@ class WorldScene extends Phaser.Scene {
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
-  meditating = false; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
+  meditating = false; seatedBy = 0; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
   storyInfo?: { chapter: number; total: number; current: string; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
@@ -753,17 +753,19 @@ class WorldScene extends Phaser.Scene {
     if (this.meditating) { this.stopMeditate(true); return 'đã đứng dậy'; }
     this.startMeditate();
     if (!this.meditating) return 'chưa thiền được lúc này';
-    const text = byDevice('🧘 Thiền định · di chuyển hoặc bấm X để đứng dậy', '🧘 Thiền định · di chuyển để đứng dậy');
+    const text = byDevice('🧘 Thiền định: hồi khí huyết, linh lực và thêm ít tu vi · di chuyển hoặc bấm X để đứng dậy', '🧘 Thiền định: hồi khí huyết, linh lực và thêm ít tu vi · di chuyển để đứng dậy');
     this.showToast(text);
     return text;
   }
   startMeditate() {
     if (this.meditating || this.time.now < this.rageUntil) return;
     if (!this.myBody()) return;
+    this.room!.send('meditate', true); this.seatedBy = this.time.now + 2000; // the server recovers us, and stands us up
     this.meditating = true; this.lastMeditateFrame = -1; // update() chạy khung ngồi theo thời gian
   }
   stopMeditate(refresh: boolean) {
     if (!this.meditating) return;
+    this.room?.send('meditate', false);
     this.meditating = false; this.lastMeditateFrame = -1; this.lastMoveAt = this.time.now;
     if (refresh && this.time.now >= this.rageUntil) this.refreshBodyFrame();
   }
@@ -892,9 +894,9 @@ class WorldScene extends Phaser.Scene {
     }
     c.lastHp = player.hp;
     if (c.act && (now >= c.act.until || (c.act.still && c.movedAt))) c.act = undefined;
-    const moving = !!c.movedAt, raging = isMe && now < this.rageUntil, sitting = isMe && this.meditating;
+    const moving = !!c.movedAt, raging = isMe && now < this.rageUntil, sitting = isMe ? this.meditating : player.meditating;
     this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, isMe, now);
-    const plan = bodyPlan({ dead, raging, casting: isMe && this.outfit.kind === 'daoanh' && (sitting || now < this.castUntil) }), stale = needsRepaint(c.shown, plan);
+    const plan = bodyPlan({ dead, raging, casting: isMe && this.outfit.kind === 'daoanh' && (this.meditating || now < this.castUntil) }), stale = needsRepaint(c.shown, plan);
     c.shown = plan;
     if (plan === 'shadow') { // giữ thân bóng tối Hắc Long Nộ; sau khi hồi sinh phải vẽ lại, không để khung chết
       if (stale) { this.applyTexture(body, 'rage-shadow', 0.15); body.setFlipX(false); }
@@ -913,7 +915,12 @@ class WorldScene extends Phaser.Scene {
     const still = standFrame(look);
     if (dead) this.animator.play(body, still, 'death', now - c.deadAt, way);
     else if (c.act) this.animator.play(body, still, c.act.pose, now - c.act.start, c.act.way);
-    else if (sitting) this.animator.play(body, still, 'sit', now, way);
+    else if (sitting) {
+      const form = this.formOf(player, isMe), drawn = [0, 1, 2, 3].map(i => `cast-${form?.cast}-meditate-${i}`);
+      if (form) for (const key of drawn) this.ensureTexture(key);
+      if (form && drawn.every(key => this.resolvedTex.has(key))) this.applyTexture(body.setFlipX(false), drawn[Math.floor(now / 420) % 4], FIGURE_SCALE);
+      else this.animator.play(body, still, 'sit', now, way);
+    }
     else if (!moving || c.mountArt || c.sword.visible) this.animator.play(body, still, 'idle', now + player.name.length * 170, way);
     else if (isMe && this.outfit.kind === 'donghua') this.animator.play(body, look, 'walk', now, way);
     else { const prefix = look.replace(/-(down|left|right|up)-0$/, ''); this.applyTexture(body, `${prefix}-${dir}-${Math.floor(now / 120) % 4}`, FIGURE_SCALE); }
@@ -1500,7 +1507,7 @@ class WorldScene extends Phaser.Scene {
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
-      || (!movingInput && now - this.lastMoveAt > 400)) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
+      || (!movingInput && (this.meditating || now - this.lastMoveAt > 400))) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     if (movingInput) {
       const step = self.speed * dt / Math.max(1, input);
       this.pos = walk(self.map, this.pos, { x: this.pos.x + dx * step, y: this.pos.y + dy * step }, Math.hypot(dx, dy) * step);
@@ -1531,11 +1538,17 @@ class WorldScene extends Phaser.Scene {
     this.fadeCovers(me);
     this.followShadows(me);
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
+    if (this.meditating) { // the server decides: a hit it saw stands us up even when the health bar shows no drop
+      if (self.meditating) this.seatedBy = 0; else if (now > this.seatedBy) this.stopMeditate(true);
+    }
     if (movingInput) { this.lastMoveAt = now; if (this.meditating) this.stopMeditate(false); }
     else if (!this.meditating && self.hp > 0 && !this.autoFarm
       && now - this.lastMoveAt > 12000 && now >= this.castUntil && now >= this.rageUntil)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
-    if (this.meditating && now > this.nextBreath) { this.nextBreath = now + 700; this.animator.motes(me.x, me.y, 3, { spread: 70, to: () => me }); }
+    if (now > this.nextBreath) {
+      this.nextBreath = now + 700;
+      this.sprites.forEach((c: any, id) => { if (c.visible && (c === me ? this.meditating : players.get(id)?.meditating)) this.animator.motes(c.x, c.y, 3, { spread: 70, to: () => c }); });
+    }
     if (this.meditating && this.outfit.kind === 'daoanh') {
       const frame = Math.floor(this.time.now / 420) % 4;
       if (frame !== this.lastMeditateFrame) {

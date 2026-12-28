@@ -41,6 +41,12 @@ export function pillRefusal(realm: string, used: number, gain: number): string {
   if (gain > cap) return `Dược lực quá mạnh: ở ${realm}, mỗi ngày chỉ nhận được tối đa ${cap} tu vi từ đan`;
   return left ? `Hôm nay chỉ còn nhận được ${left} tu vi từ đan, viên này cho ${gain}` : `Hôm nay đã nhận đủ ${cap} tu vi từ đan, mai hãy dùng tiếp`;
 }
+/** Meditation: recovery beyond that of a rested player who just stands, in times the normal amount. Starts once the fight is over. */
+export const MEDITATE_REGEN = { hp: 2, mp: 3 };
+/** Every 12 s of meditation pays once: 1% of the next tribulation a minute, at most 10% a day, so a night away from the keyboard is worth ten minutes. */
+export const MEDITATE_PAY_MS = 12_000;
+export const meditationGain = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 500;
+export const meditationDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
 export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
 /** On these maps anybody can be struck; elsewhere both sides must have PvP on. */
 export const PVP_MAPS = ['battlefield', 'sea'];

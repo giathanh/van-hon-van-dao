@@ -13,7 +13,7 @@ export const KEYS: KeyRow[] = [
   { key: 'G', action: 'artifact', text: 'Dùng pháp bảo' }, { key: 'H', action: 'pill', text: 'Dùng đan dược (Hồi Xuân Đan)' },
   { key: 'F', action: 'interact', text: 'Nói chuyện, sang bản đồ khác', touch: 'Nói chuyện, sang bản đồ khác' },
   { key: 'V', action: 'outfit', text: 'Đổi tạo hình', touch: 'Đổi tạo hình' },
-  { key: 'X', action: 'meditate', text: 'Thiền định', touch: 'Thiền định' },
+  { key: 'X', action: 'meditate', text: 'Thiền định: hồi khí huyết, linh lực, thêm ít tu vi', touch: 'Thiền định' },
   { key: 'T', action: 'farm', text: 'Bật hoặc tắt treo máy đánh quái', touch: 'Treo máy đánh quái' },
   { key: 'P', action: 'pvp', text: 'Bật hoặc tắt PvP', touch: 'PvP' },
   { key: 'C', action: 'char', text: 'Nhân vật', touch: 'Nhân vật' },
