@@ -2,6 +2,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { PoolClient } from 'pg';
 import { authMiddleware } from './auth.js';
+import { listUsers, userDetails } from './admin-users.js';
 import { recentChat } from './chat.js';
 import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
@@ -92,6 +93,8 @@ admin.use(async (req: Request, _res: Response, next: NextFunction) => {
   if (!rows.length) throw new GameError('Bạn không có quyền quản trị', 403);
   next();
 });
+admin.get('/users', async (req, res) => { res.json(await listUsers(req.query)); });
+admin.get('/users/:id', async (req, res) => { res.json(await userDetails(req.params.id)); });
 
 type Target = Awaited<ReturnType<typeof target>>;
 const log = (db: Queryable, req: Request, action: string, who: { id: string | null; name: string }, note: string, until: Date | null = null) =>
@@ -100,6 +103,10 @@ const log = (db: Queryable, req: Request, action: string, who: { id: string | nu
 /** Changes the target's account and writes the log entry in one transaction. Admins cannot be punished from here, but a sanction from before the appointment can be lifted. */
 async function sanction(req: Request, action: string, sql: string, values: unknown[], note: string, until: Date | null = null): Promise<Target> {
   const who = await target(req.body?.name);
+  // A stale directory row must not sanction a new account that reused the name.
+  if (req.body.userId !== undefined && uuid(req.body.userId) !== who.user_id) {
+    throw new GameError('Tài khoản đã thay đổi, hãy tải lại danh sách', 409);
+  }
   if (who.is_admin && (action === 'mute' || action === 'ban')) throw new GameError('Không thể xử phạt tài khoản quản trị', 403);
   await tx(async (client) => {
     await client.query(sql, [who.user_id, ...values]);

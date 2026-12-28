@@ -11,6 +11,7 @@ const password = login.querySelector<HTMLInputElement>('#password')!, reveal = d
 const notice = document.getElementById('notice')!, status = document.getElementById('status')!;
 const content = document.querySelector<HTMLFieldSetElement>('#content')!;
 const nav = document.querySelector('nav')!, refresh = document.querySelector<HTMLButtonElement>('#refresh')!;
+let query = new URLSearchParams();
 let current: Tab = 'Báo cáo', version = 0;
 
 function showPassword(visible: boolean) {
@@ -49,6 +50,7 @@ const message = (error: unknown) => error instanceof ApiError ? error.message : 
 
 function clearView() {
   version++;
+  query = new URLSearchParams();
   workspace.hidden = true;
   content.replaceChildren();
   status.textContent = '';
@@ -99,6 +101,7 @@ async function act(token: string, action: string, body: object) {
 
 async function load(token: string, tab: Tab, result = '', failed = false) {
   const id = ++version;
+  if (current !== tab) query = new URLSearchParams();
   current = tab;
   busy(false);
   for (const button of nav.querySelectorAll<HTMLButtonElement>('[data-tab]')) {
@@ -110,7 +113,25 @@ async function load(token: string, tab: Tab, result = '', failed = false) {
   refresh.disabled = true;
   content.setAttribute('aria-busy', 'true');
   const api: AdminApi = {
-    get: page => request(base + page, token),
+    query,
+    async navigate(next, focus) {
+      if (id !== version || content.disabled) return;
+      const restoreFocus = document.activeElement?.matches('select, :focus-visible');
+      query = next;
+      await load(token, tab);
+      if (focus && restoreFocus && version === id + 1 && document.activeElement === document.body) {
+        content.querySelector<HTMLElement>(focus)?.focus();
+      }
+    },
+    async get<T>(page: string) {
+      try {
+        return await request<T>(base + page, token);
+      } catch (error) {
+        // Details can be fetched after the main section has finished rendering.
+        if (id === version && error instanceof ApiError && [401, 403].includes(error.status)) logout(message(error));
+        throw error;
+      }
+    },
     act: (action, body) => { if (id === version && !content.disabled) void act(token, action, body); },
   };
   try {
@@ -124,7 +145,7 @@ async function load(token: string, tab: Tab, result = '', failed = false) {
     feedback(result, failed);
   } catch (error) {
     if (id !== version) return;
-    if (workspace.hidden || (error instanceof ApiError && [401, 403].includes(error.status))) return logout(message(error));
+    if (workspace.hidden) return logout(message(error));
     feedback([result, message(error)].filter(Boolean).join('. '), true);
   } finally {
     if (id === version) {
@@ -161,7 +182,7 @@ function openTab(tab: Tab) {
   else logout();
 }
 const tabIcons: Partial<Record<Tab, Parameters<typeof icon>[0]>> = {
-  'Báo cáo': 'flag', 'Xử phạt': 'shield', 'Nhật ký': 'history',
+  'Báo cáo': 'flag', 'Người chơi': 'users', 'Xử phạt': 'shield', 'Nhật ký': 'history',
 };
 for (const tab of Object.keys(sections) as Tab[]) {
   const button = document.createElement('button');
