@@ -23,6 +23,8 @@ services:
       # The server refuses to start when it is open to other machines without a key.
       TEST_BIND: ${TEST_BIND:-127.0.0.1}
       TEST_KEY: ${TEST_KEY:-}
+      DEMO_ENABLED: ${DEMO_ENABLED:-0}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     ports: ["${TEST_BIND:-127.0.0.1}:${TEST_PORT:-2568}:2567"]
     restart: unless-stopped
     depends_on: { postgres: { condition: service_healthy } }
