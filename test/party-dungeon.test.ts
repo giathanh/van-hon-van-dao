@@ -94,7 +94,7 @@ test('no answer in time counts as no, and those who agreed still go', async () =
   b.do('accept');
   await waitFor(() => a.inside() && b.inside(), 'time is up', 25_000);
   assert.equal(c.self().map, 'sea');
-  assert.equal(c.calls.at(-1), null, 'the question is taken back');
+  await waitFor(() => c.calls.at(-1) === null, 'the question is taken back'); // a message of its own, it may arrive after the others are inside
   await leave();
 });
 
