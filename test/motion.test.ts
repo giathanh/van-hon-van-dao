@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Ambient, Cooldown, cooldownLabel, motionAllowed } from '../src/client/motion.ts';
+import { Ambient, Cooldown, cooldownLabel, motionAllowed, treeSway } from '../src/client/motion.ts';
 
 const fakeTweens = () => {
   const made: any[] = [];
@@ -15,6 +15,30 @@ const fakeQuery = (matches = false) => {
 test('motion is allowed unless reduced motion is on', () => {
   assert.equal(motionAllowed(false), true);
   assert.equal(motionAllowed(true), false);
+});
+
+test('only upright trees and bamboo sway, even when other art shares the tree prefix', () => {
+  for (const key of ['tree3-0', 'tree3-3', 'tree4-10', 'tree-pine', 'tree-autumn', 'tree-willow', 'bamboo'])
+    assert.ok(treeSway(key, 100, 200), key);
+  for (const key of ['building3-7', 'rock', 'den-long', 'lantern', 'gate', 'prop3-11', 'tree4-7', 'tree3-11',
+    'tree2-11', 'tree2-12', 'tree2-13', 'tree2-14', 'tree3-12', 'tree4-8', 'tree4-15', 'tree3-10', 'tree3-15'])
+    assert.equal(treeSway(key, 100, 200), undefined, key);
+});
+
+test('neighboring cherry trees sway out of phase and loop smoothly within 1.5 degrees', () => {
+  const cycles = [1142, 1291].map(x => {
+    const sway = treeSway('tree3-3', x, 1812);
+    assert.ok(sway && sway.duration > 0);
+    assert.equal(sway.repeat, -1);
+    const { from, to } = sway.angle;
+    const angles = Array.from({ length: 101 }, (_, i) => from + (to - from) * sway.ease(i / 100));
+    assert.equal(angles[0], from);
+    assert.ok(angles.every(a => Math.abs(a) <= 1.5));
+    assert.ok(Math.min(...angles) < 0 && Math.max(...angles) > 0);
+    assert.ok(Math.abs(angles[0] - angles[100]) < 1e-8);
+    return angles;
+  });
+  assert.ok(cycles[0].some((angle, i) => angle * cycles[1][i] < 0));
 });
 
 test('a tween made while motion is reduced is frozen at once; one made while allowed runs', () => {

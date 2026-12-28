@@ -14,6 +14,7 @@ export type FarmSpot = { text: string; primary?: FarmAction; choices: FarmAction
 type Host = Phaser.Scene & {
   worldObjects: Phaser.GameObjects.GameObject[];
   ambient: Ambient<object, Phaser.Tweens.Tween>;
+  addCover(art: string, x: number, footY: number, scale: number): void;
   lazyImg(x: number, y: number, key: string): Phaser.GameObjects.Image;
   ensureTexture(key: string, cb?: (texKey: string) => void): void;
 };
@@ -56,7 +57,7 @@ export class FarmView {
     this.paint(tiles);
     scene.worldObjects.push(scene.add.image(0, 0, GROUND).setOrigin(0).setDepth(-3));
     for (const [key, x, footY, scale] of layout.scenery as [string, number, number, number][])
-      scene.worldObjects.push(scene.lazyImg(x, footY, key).setOrigin(0.5, 1).setScale(scale).setDepth(depthAt(footY - FOOT)).setData('cover', true));
+      scene.addCover(key, x, footY, scale);
     for (const [name, pen] of Object.entries(PENS)) this.fence(name, pen);
     this.ready = true;
     this.draw();
