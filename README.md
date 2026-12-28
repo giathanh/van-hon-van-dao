@@ -114,7 +114,7 @@ Tài khoản đó thấy thêm phần quản trị trong mục **Tài khoản**:
 | Phím | Việc |
 |---|---|
 | WASD | Di chuyển |
-| Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay |
+| Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay; bấm vào người chơi khác để mở menu |
 | Space, 1–4 | Đánh thường, kỹ năng |
 | G, H | Pháp bảo, dùng Hồi Xuân Đan |
 | P | Bật/tắt PvP |

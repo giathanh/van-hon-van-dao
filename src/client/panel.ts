@@ -766,7 +766,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         if (touch && result[2] && (action === 'interact' || action === 'char')) root.hidden = true;
       } });
     }
-    box.append(volumeControls, el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
+    box.append(volumeControls, el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi, chạm vào người chơi khác để mở menu.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
     return box;
   };
   const chip = (a: Action, subject: string) => {
@@ -939,7 +939,8 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return form;
   };
 
-  const show = (tab: string) => {
+  /** `ready` runs once the rows are there, instead of putting the focus back. */
+  const show = (tab: string, ready?: () => void) => {
     more.hidePopover();
     viewId++;
     friendsOpen = false; mailPage = 0;
@@ -948,7 +949,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     clearStatus();
     document.getElementById('to')!.hidden = true; // the character sheet stands in the same place
     root.classList.toggle('tui', tab === 'Túi đồ'); // the bag has its own size (hud.css)
-    current = tab; root.hidden = false; void load();
+    current = tab; root.hidden = false; void load(false, ready);
   };
   /** From a button in the list: that button goes away, so the focus moves to the panel that opened. */
   const open = (tab: string) => { show(tab); document.getElementById('sysclose')!.focus(); };
@@ -970,6 +971,16 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   document.getElementById('sysclose')!.onclick = () => { root.hidden = true; };
   return {
     toggle(tab: string) { if (!root.hidden && current === tab) root.hidden = true; else show(tab); },
+    /** Opens the letter or the private trade offer with the name of the other player filled in. */
+    writeTo(name: string, what: 'mail' | 'trade') {
+      show(what === 'mail' ? 'Thư & bạn' : 'Chợ', () => {
+        const to = list.querySelector<HTMLInputElement>('input[name="to"]'); if (!to) return;
+        to.value = name;
+        const form = to.closest('form')!;
+        form.scrollIntoView({ block: 'center' });
+        form.querySelector<HTMLElement>(what === 'mail' ? 'input[name="body"]' : 'select')?.focus({ preventScroll: true });
+      });
+    },
     /** Forgets everything the last player saw. */
     reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; if (more.matches(':popover-open')) more.hidePopover(); list.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; counter = 'Trang phục'; },
   };

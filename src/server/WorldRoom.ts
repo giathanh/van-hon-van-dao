@@ -72,6 +72,7 @@ export class Player extends Schema {
   @view(OWNER) @type('number') kills = 0; // the quest tracker shows it
   @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client needs them for canStrike()
   @type('boolean') meditating = false; // everybody sees who sits
+  @type('boolean') guest = true; // plays without a character: nobody can befriend, invite or trade with them
   // Không có @type nên chỉ tồn tại phía server
   meditatedMs = 0; // towards the next payment
   meditation = { day: '', gained: 0 }; // cultivation from meditation today; replaced, never changed in place, so a running save keeps its copy
@@ -1061,7 +1062,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const c = withDefaults(row);
       if (c.state.vitals?.pillReserved) await recoverReservedPill(characterId);
       Object.assign(p, {
-        guildId: c.state.guildId ?? null,
+        guildId: c.state.guildId ?? null, guest: false,
         name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
         cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, boneShare: c.state.stats.boneShare, honor: c.state.honor || 0,
         artifact: c.state.artifact || p.artifact, meditation: c.state.meditation,
