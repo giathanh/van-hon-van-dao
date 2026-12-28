@@ -358,7 +358,7 @@ class WorldScene extends Phaser.Scene {
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
     if (this.musicOn) this.toggleMusic();
     clearTimeout(this.asked?.timer); this.asked = undefined;
-    this.farm.forget(); this.panel.reset(); this.hud.reset();
+    this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
@@ -1343,6 +1343,9 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps);
     });
+    room.onMessage('dungeonCall', (m: { from: string; ms: number } | null) => {
+      if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
+    });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
@@ -1353,7 +1356,7 @@ class WorldScene extends Phaser.Scene {
     room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => this.showToast('Đã kết nối lại'));
     room.onLeave((_code: number, reason?: string) => {
-      this.stopAuto(); this.stopWalk();
+      this.stopAuto(); this.stopWalk(); this.hud.call();
       this.room = undefined;
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
     });

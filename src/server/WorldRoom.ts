@@ -34,6 +34,7 @@ const BOSS_ULT = { radius: 220, damage: 26, warningMs: 2500, everyMs: 12000, map
 const WORLD_BOSS_COOLDOWN_MS = 10 * 60_000;
 const PVP_REWARD_COOLDOWN_MS = 10 * 60_000; // cùng một đối thủ chỉ cho thưởng 1 lần trong khoảng này
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
+const DUNGEON_CALL_MS = 20_000; // how long party members have to answer a call into the secret realm
 const MOB_RESPAWN_MS = 12000;
 const BOSS_RESPAWN_MS = 60_000;
 const REST_DELAY_MS = 4000;
@@ -92,6 +93,7 @@ export class Monster extends Schema {
   @type('string') id = ''; @type('string') name = ''; @type('string') map = '';
   @type('number') level = 1; @type('number') hp = 1; @type('number') maxHp = 1;
   @type('number') x = 0; @type('number') y = 0; @type('boolean') alive = true; @type('boolean') boss = false;
+  crowd = 1; // server only: how many people it was made for, its health and reward are that many times one player's
 }
 export class Portal extends Schema {
   @type('string') id = ''; @type('string') map = ''; @type('number') x = 0; @type('number') y = 0;
@@ -123,6 +125,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private bossUltReadyAt = new Map<string, number>(); // bossId -> mốc được tung tuyệt kỹ tiếp theo
   private mapUltReadyAt = new Map<string, number>(); // map -> mốc boss cùng map được báo vùng đỏ tiếp theo
   private dungeonReadyAt = new Map<string, number>(); // characterId (hoặc sessionId của khách) -> mốc được vào lại
+  /** Open calls into the secret realm by party id. Holds character ids, so a new login keeps its answer. */
+  private dungeonCalls = new Map<string, { from: string; accepted: Set<string>; waiting: Set<string>; timer: { clear(): void } }>();
   private npcTalked = new Map<string, Set<string>>(); // sessionId -> npcId đã nhận thưởng lần đầu
   // Mốc spiritStones/cultivation phía DB tại lần join/save/sync gần nhất.
   // savePlayer chỉ cộng phần chênh (delta) phía room vào DB nên API tiêu/nhận
@@ -180,8 +184,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     const damages = team.map(t => t.damage);
     const total = damages.reduce((a, b) => a + b, 0);
-    // Split before the guild and party bonus, so the shares add up to exactly what one player alone would get.
-    const stones = splitReward(target.level * 8, damages), cultivation = splitReward(25 + target.level * 10, damages);
+    // Split before the guild and party bonus, so the shares add up to exactly what one player alone would get
+    // (times the people a secret realm was opened for, whose monsters have that many times the health).
+    const stones = splitReward(target.level * 8 * target.crowd, damages), cultivation = splitReward((25 + target.level * 10) * target.crowd, damages);
     const worldBoss = target.id === WORLD_BOSS_ID;
     team.forEach(({ sid, p, damage }, i) => {
       const share = damage / total;
@@ -303,16 +308,104 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clock.setTimeout(() => { if (this.state.players.get(sessionId) === p) this.revive(sessionId, p); }, DOWN_MS);
   }
   private revive(sessionId: string, p: Player) {
-    if (p.map.startsWith('bicanh:')) this.clearDungeon(sessionId, p.map);
+    if (p.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, p.map);
     p.pvp = false;
     p.hp = 1; p.lastCombatAt = Date.now(); p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
   }
-  private clearDungeon(sessionId: string, map: string) {
+  /** Forgets this player's visit. The realm itself goes with the last one inside; people who are down or reconnecting still count. */
+  private leaveDungeon(sessionId: string, map: string) {
+    this.dungeonReturn.delete(sessionId); this.dungeonClaimed.delete(sessionId);
+    for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
     for (let i = this.state.monsters.length - 1; i >= 0; i--) {
       const m = this.state.monsters[i];
-      if (m.map === map) { this.monsterDamage.delete(m.id); this.state.monsters.splice(i, 1); }
+      if (m.map === map) { this.monsterDamage.delete(m.id); this.bossUltReadyAt.delete(m.id); this.state.monsters.splice(i, 1); }
     }
-    this.dungeonReturn.delete(sessionId); this.dungeonClaimed.delete(sessionId);
+    this.mapUltReadyAt.delete(map);
+  }
+  /** The cooldown belongs to the character, so logging in again does not reset it. */
+  private dungeonKey(sessionId: string) { return this.characterIds.get(sessionId) ?? sessionId; }
+  /** Why this player may not enter the secret realm now, '' when they may. */
+  private dungeonRefusal(sessionId: string, p: Player): string {
+    if (this.isDown(p)) return 'Đang trọng thương, chờ hồi sinh';
+    if (p.map.startsWith('bicanh:')) return 'Đang ở trong bí cảnh';
+    const waitMs = (this.dungeonReadyAt.get(this.dungeonKey(sessionId)) || 0) - Date.now();
+    return waitMs > 0 ? `Bí cảnh đang hồi phục, còn ${Math.ceil(waitMs / 60_000)} phút` : '';
+  }
+  /** Opens a new secret realm for these players, whose dungeonRefusal() is empty. Everybody pays their own cooldown on the way in. */
+  private enterDungeon(sessionIds: string[]) {
+    // An id of its own: whoever opened a realm may leave it and open the next one while friends are still inside the first.
+    const id = randomUUID(), map = 'bicanh:' + id, crowd = sessionIds.length;
+    DUNGEON.monsters.forEach((d, i) => {
+      const mob = new Monster(), hp = d.hp * crowd;
+      Object.assign(mob, { ...d, id: `dungeon-${id}-${i}`, map, hp, maxHp: hp, crowd, alive: true, boss: d.level >= 15 });
+      markSpawn(mob);
+      this.state.monsters.push(mob);
+    });
+    for (const sessionId of sessionIds) {
+      const p = this.state.players.get(sessionId)!;
+      this.dungeonReadyAt.set(this.dungeonKey(sessionId), Date.now() + DUNGEON_COOLDOWN_MS);
+      this.dungeonReturn.set(sessionId, { map: p.map, x: p.x, y: p.y });
+      if (this.characterIds.has(sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
+      p.map = map; Object.assign(p, DUNGEON.arrival);
+      const client = this.clients.getById(sessionId);
+      if (client) this.reply(client, 'dungeon', true, crowd > 1 ? `Đã vào Bí Cảnh cùng đội, ${crowd} người` : 'Đã vào Bí Cảnh');
+    }
+  }
+  /** Asks the party members in this room to come along. Nobody is moved before they agree. */
+  private callParty(client: Client, p: Player) {
+    const refuse = (text: string) => this.reply(client, 'dungeon', false, text);
+    const me = this.characterIds.get(client.sessionId), { partyId } = p;
+    if (!me || !partyId) return refuse('Bạn chưa có tổ đội, lập đội ở mục Tông & bang');
+    const no = this.dungeonRefusal(client.sessionId, p);
+    if (no) return refuse(no);
+    if (this.dungeonCalls.has(partyId)) return refuse('Đội đang có lời rủ vào bí cảnh');
+    const key = client.sessionId + 'dungeonCall', now = Date.now();
+    if (now - (this.cooldowns.get(key) || 0) < DUNGEON_CALL_MS) return refuse('Vừa rủ đội xong, chờ một lát rồi rủ lại');
+    const asked = new Map<string, Client>(), names: string[] = [], absent: string[] = [];
+    this.state.players.forEach((other, id) => {
+      if (id === client.sessionId || other.partyId !== partyId) return;
+      const characterId = this.characterIds.get(id), to = this.clients.getById(id);
+      const blocked = !characterId || p.blocked.has(characterId) || other.blocked.has(me);
+      if (blocked || !to || this.disconnectedAt.has(id) || this.dungeonRefusal(id, other)) { absent.push(other.name); return; }
+      asked.set(characterId, to); names.push(other.name);
+    });
+    const missing = absent.length ? ` Chưa vào được lúc này: ${absent.join(', ')}.` : '';
+    if (!asked.size) return refuse('Không có đồng đội nào vào được bí cảnh lúc này.' + missing);
+    this.cooldowns.set(key, now);
+    this.dungeonCalls.set(partyId, {
+      from: me, accepted: new Set([me]), waiting: new Set(asked.keys()),
+      timer: this.clock.setTimeout(() => this.closeCall(partyId), DUNGEON_CALL_MS),
+    });
+    for (const to of asked.values()) to.send('dungeonCall', { from: p.name, ms: DUNGEON_CALL_MS });
+    this.reply(client, 'dungeon', true, `Đã rủ ${names.join(', ')}, chờ trả lời trong ${DUNGEON_CALL_MS / 1000} giây.` + missing);
+  }
+  private answerCall(client: Client, p: Player, yes: boolean) {
+    const me = this.characterIds.get(client.sessionId), call = this.dungeonCalls.get(p.partyId);
+    if (!me || !call?.waiting.has(me)) { this.reply(client, 'dungeon', false, 'Lời rủ vào bí cảnh đã hết hạn'); return; }
+    const no = yes ? this.dungeonRefusal(client.sessionId, p) : '';
+    call.waiting.delete(me);
+    if (yes && !no) call.accepted.add(me);
+    else this.toast(this.sessionByCharacter.get(call.from) ?? '', `${p.name} không vào bí cảnh lần này`);
+    this.reply(client, 'dungeon', !no, no || (yes ? 'Đã nhận lời, chờ cả đội trả lời' : 'Đã từ chối vào bí cảnh'));
+    if (!call.waiting.size) this.closeCall(p.partyId);
+  }
+  /** Everybody answered or the time is up: whoever agreed and still can goes in together. */
+  private closeCall(partyId: string) {
+    const call = this.dungeonCalls.get(partyId); if (!call) return;
+    this.dungeonCalls.delete(partyId); call.timer.clear();
+    const session = (characterId: string) => this.sessionByCharacter.get(characterId) ?? '';
+    for (const id of call.waiting) this.clients.getById(session(id))?.send('dungeonCall', null);
+    // Things may have changed since the answer: left the party, went down, dropped out or entered alone.
+    const going = [...call.accepted].map(session).filter(id => {
+      const p = this.state.players.get(id);
+      return !!p && p.partyId === partyId && !this.disconnectedAt.has(id) && !this.dungeonRefusal(id, p);
+    });
+    const enough = going.length > 1;
+    for (const id of call.accepted) {
+      if (!enough) this.toast(session(id), 'Không đủ người vào bí cảnh, hãy rủ lại hoặc vào một mình');
+      else if (!going.includes(session(id))) this.toast(session(id), 'Đội đã vào bí cảnh, bạn không còn đủ điều kiện đi cùng');
+    }
+    if (enough) this.enterDungeon(going);
   }
   /** People of Sơn Thôn follow their daily schedule; everybody else stays where world.ts put them. */
   private walkNpcs() {
@@ -558,23 +651,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const p = this.state.players.get(client.sessionId); if (!p) return;
       if (this.isDown(p)) { this.reply(client, 'dungeon', false, 'Đang trọng thương, chờ hồi sinh'); return; }
       if (action === 'enter') {
-        if (p.map.startsWith('bicanh:')) { this.reply(client, 'dungeon', false, 'Đang ở trong bí cảnh'); return; }
-        // Khóa theo nhân vật để đăng nhập lại giữa chừng vẫn ở đúng bí cảnh đó.
-        const key = this.characterIds.get(client.sessionId) ?? client.sessionId;
-        const waitMs = (this.dungeonReadyAt.get(key) || 0) - Date.now();
-        if (waitMs > 0) { this.reply(client, 'dungeon', false, `Bí cảnh đang hồi phục, còn ${Math.ceil(waitMs / 60_000)} phút`); return; }
-        this.clearDungeon(client.sessionId, 'bicanh:' + key);
-        this.dungeonReadyAt.set(key, Date.now() + DUNGEON_COOLDOWN_MS);
-        this.dungeonReturn.set(client.sessionId, { map: p.map, x: p.x, y: p.y });
-        if (this.characterIds.has(client.sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
-        p.map = 'bicanh:' + key; Object.assign(p, DUNGEON.arrival);
-        DUNGEON.monsters.forEach((d, i) => {
-          const mob = new Monster();
-          Object.assign(mob, { ...d, id: 'dungeon-' + key + '-' + i, map: p.map, maxHp: d.hp, alive: true, boss: d.level >= 15 });
-          markSpawn(mob);
-          this.state.monsters.push(mob);
-        });
-        this.reply(client, 'dungeon', true, 'Đã vào Bí Cảnh');
+        const no = this.dungeonRefusal(client.sessionId, p);
+        if (no) this.reply(client, 'dungeon', false, no); else this.enterDungeon([client.sessionId]);
+      } else if (action === 'party') { this.callParty(client, p);
+      } else if (action === 'accept' || action === 'refuse') { this.answerCall(client, p, action === 'accept');
       } else if (action === 'chest') {
         if (!p.map.startsWith('bicanh:') || this.dungeonClaimed.has(client.sessionId)) { this.reply(client, 'dungeon', false, 'Rương đã mở hoặc chưa vào bí cảnh'); return; }
         let alive = 0; this.state.monsters.forEach(m => { if (m.map === p.map && m.alive) alive++; });
@@ -587,7 +667,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       } else if (action === 'leave') {
         if (!p.map.startsWith('bicanh:')) { this.reply(client, 'dungeon', false, 'Bạn không ở trong bí cảnh'); return; }
         const back = this.dungeonReturn.get(client.sessionId) ?? { map: 'village', ...VILLAGE_SPAWN };
-        this.clearDungeon(client.sessionId, p.map);
+        this.leaveDungeon(client.sessionId, p.map);
         Object.assign(p, back);
         this.reply(client, 'dungeon', true, 'Đã rời bí cảnh');
       }
@@ -960,7 +1040,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private removeCharacter(sessionId: string) {
     const characterId = this.characterIds.get(sessionId); if (!characterId) return;
     const p = this.state.players.get(sessionId);
-    if (p?.map.startsWith('bicanh:')) this.clearDungeon(sessionId, p.map);
+    if (p?.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, p.map);
     this.state.players.delete(sessionId);
     this.characterIds.delete(sessionId);
     this.sessionByCharacter.delete(characterId);
@@ -1012,7 +1092,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (leaving) await Promise.all([leaving.hits, ...leaving.attacks]);
     await this.savePlayer(sessionId, true);
     const left = this.state.players.get(sessionId);
-    if (left?.map.startsWith('bicanh:')) this.clearDungeon(sessionId, left.map);
+    if (left?.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, left.map);
     this.state.players.delete(sessionId);
     this.characterIds.delete(sessionId);
     if (characterId && this.sessionByCharacter.get(characterId) === sessionId) {
