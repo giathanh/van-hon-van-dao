@@ -104,6 +104,7 @@ export function withDefaults(c: Character): Character {
   s.stats.kills ??= 0; s.stats.herbs ??= 0;
   const stamps = periodStamps();
   if (s.shop?.day !== stamps.daily) s.shop = { day: stamps.daily, bought: {} };
+  if (s.pills?.day !== stamps.daily) s.pills = { day: stamps.daily, gained: 0 }; // cultivation from pills today
   for (const kind of ['daily', 'weekly'] as const) {
     if (s.quests[kind]?.stamp !== stamps[kind]) {
       s.quests[kind] = { stamp: stamps[kind], kills: s.stats.kills, herbs: s.stats.herbs, claimed: false };

@@ -26,6 +26,15 @@ export function tribulationReady(realm: string, layer: number, cultivation: numb
   const index = REALMS.indexOf(realm);
   return index >= 0 && index < REALMS.length - 2 && (index > 0 || layer >= TOP_LAYER) && cultivation >= tribulationNeed(index);
 }
+/** Cultivation that pills may give in one day: half of what the next tribulation needs, so they never buy realm after realm. */
+export const pillDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 2;
+/** Why a pill worth `gain` cultivation cannot be taken after `used` came from pills today, or ''. */
+export function pillRefusal(realm: string, used: number, gain: number): string {
+  const cap = pillDailyCap(realm), left = Math.max(0, cap - used);
+  if (!gain || gain <= left) return '';
+  if (gain > cap) return `Dược lực quá mạnh: ở ${realm}, mỗi ngày chỉ nhận được tối đa ${cap} tu vi từ đan`;
+  return left ? `Hôm nay chỉ còn nhận được ${left} tu vi từ đan, viên này cho ${gain}` : `Hôm nay đã nhận đủ ${cap} tu vi từ đan, mai hãy dùng tiếp`;
+}
 export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
 /** On these maps anybody can be struck; elsewhere both sides must have PvP on. */
 export const PVP_MAPS = ['battlefield', 'sea'];
