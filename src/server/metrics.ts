@@ -56,7 +56,8 @@ export function startMetrics() {
   setInterval(flush, 60_000).unref();
 }
 
-async function report() {
+/** Flushes pending counts and returns the snapshot shared by GET /metrics and the admin overview. */
+export async function metricsReport() {
   await flushMetrics();
   const days = await pool.query(`with stones as (
       select day, created, spent from stone_days
@@ -83,5 +84,5 @@ export const metricsHandler: RequestHandler = async (req, res) => {
   if (!crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest('Bearer ' + token))) {
     res.status(401).json({ error: 'Sai mã truy cập' }); return;
   }
-  res.json(await report());
+  res.json(await metricsReport());
 };

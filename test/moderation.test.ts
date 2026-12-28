@@ -158,7 +158,7 @@ test('only admins reach the admin tools', async () => {
   assert.equal((await post('/api/auth/character', token, { name: 'Lam Vân', gender: 'nam', weapon: 'Kiếm' })).status, 201);
   assert.equal((await get('/api/auth/character', token)).data.admin, false);
   const actions = ['mute', 'unmute', 'ban', 'unban', 'resolve'];
-  const pages = ['reports', 'sanctions', 'log', 'users', 'users/' + await userOf(victim)];
+  const pages = ['overview', 'reports', 'sanctions', 'log', 'users', 'users/' + await userOf(victim)];
   for (const action of actions) {
     const body = { name: victim.name, minutes: 5, id: '00000000-0000-0000-0000-000000000000' };
     assert.equal((await post(`${api}/admin/${action}`, undefined, body)).status, 401, action);
