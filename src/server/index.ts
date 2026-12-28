@@ -1,7 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,35 +28,57 @@ import { flushMetrics, metricsHandler, startMetrics, timeApi } from './metrics.j
 
 const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const indexFile = path.join(distDir, 'index.html');
-// Vite leaves the game's classic inline scripts in the built HTML. Hash the bytes the browser parses.
-const html = existsSync(indexFile) ? readFileSync(indexFile, 'utf8').replace(/\r\n?/g, '\n') : '';
-const inlineScriptHashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
-  .map(([, script]) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`);
-
-const app = express();
-app.disable('x-powered-by');
-// Number of reverse proxies in front (Render/Caddy: 1). Wrong values make every player share one login limit.
-app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
-app.use(helmet({
-  contentSecurityPolicy: { directives: {
+const contentPolicy = (inlineScriptHashes: string[] = [], colyseusOrigins: string[] = []) =>
+  helmet.contentSecurityPolicy({ directives: {
     // Some browsers need the WebSocket origin explicitly. Only interpolate a host and optional port.
     connectSrc: ["'self'", (req) => {
       const { host, secure } = req as express.Request;
       return /^(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?$/i.test(host)
         ? `${secure ? 'wss' : 'ws'}://${host}` : "'self'";
-    }],
+    }, ...colyseusOrigins],
     fontSrc: ["'self'"],
     frameAncestors: ["'none'"],
     imgSrc: ["'self'", 'blob:', 'data:'],
     scriptSrc: ["'self'", ...inlineScriptHashes],
     styleSrc: ["'self'", "'unsafe-inline'"],
     upgradeInsecureRequests: null,
-  } },
+  } });
+
+const sendGame: express.RequestHandler = async (req, res, next) => {
+  const html = await readFile(indexFile, 'utf8').catch((err) => {
+    if (err.code === 'ENOENT') throw new GameError('Không tìm thấy trang', 404);
+    throw err;
+  });
+  // Authorize the exact HTML sent with this response, including during client rebuilds.
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
+    .map(([, script]) => `'sha256-${createHash('sha256').update(script.replace(/\r\n?/g, '\n')).digest('base64')}'`);
+  const configuredOrigin = html.match(/<meta name="colyseus-origin" content="((?:https?:)?\/\/(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?)">/i)?.[1];
+  const endpoint = configuredOrigin?.startsWith('//')
+    ? `${req.secure ? 'https:' : 'http:'}${configuredOrigin}` : configuredOrigin;
+  const origins = endpoint ? [endpoint, endpoint.replace(/^http/, 'ws')] : [];
+  contentPolicy(hashes, origins)(req, res, (err) => {
+    if (err) return next(err);
+    res.set('Cache-Control', 'public, max-age=0').type('html').send(html);
+  });
+};
+
+const app = express();
+app.disable('x-powered-by');
+// Number of reverse proxies in front (Render/Caddy: 1). Wrong values make every player share one login limit.
+app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginOpenerPolicy: false,
   strictTransportSecurity: false,
   xFrameOptions: { action: 'deny' },
 }));
+app.use(contentPolicy());
 const hsts = helmet.strictTransportSecurity({ includeSubDomains: false });
-app.use((req, res, next) => req.secure ? hsts(req, res, next) : next());
+const coop = helmet.crossOriginOpenerPolicy();
+app.use((req, res, next) => {
+  if (!req.secure) return next();
+  hsts(req, res, () => coop(req, res, next));
+});
 app.use('/api', timeApi);
 app.use('/api', limitApi);
 app.use(express.json({ limit: '16kb' }));
@@ -92,8 +114,13 @@ app.use('/build', (req, res, next) => {
 }));
 app.get('/admin', (_req, res) => res.sendFile(path.join(distDir, 'admin.html')));
 app.get('/donate', (_req, res) => res.sendFile(path.join(distDir, 'donate.html')));
-app.use(express.static(distDir));
-app.get(/^(?!\/api|\/health|\/metrics).*/, (_req, res) => res.sendFile(indexFile));
+// Direct requests for index.html must also get the policy for the HTML they receive.
+app.get(/^(\/.*)$/, (req, res, next) => {
+  const file = path.posix.normalize(req.params[0]).toLowerCase();
+  return file === '/index.html' ? sendGame(req, res, next) : next();
+});
+app.use(express.static(distDir, { index: false }));
+app.get(/^(?!\/api|\/health|\/metrics).*/, sendGame);
 // Express 5 forwards rejected async handlers here, so the routers need no try/catch.
 const onError: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) { next(err); return; }

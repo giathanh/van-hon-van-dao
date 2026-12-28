@@ -25,9 +25,37 @@ const gzipBuilt = (): Plugin => ({
   },
 });
 
+// Keep the server's CSP in sync with the endpoint Vite actually embeds in the client.
+const colyseusOrigin = (): Plugin => {
+  let origin: string | undefined;
+  return {
+    name: 'colyseus-origin',
+    apply: 'build',
+    configResolved({ env }) {
+      const setting = env.VITE_COLYSEUS_URL ?? '';
+      if (setting.startsWith('//')) {
+        const secure = URL.parse(`https:${setting}`);
+        const insecure = URL.parse(`http:${setting}`);
+        if (!secure || !insecure) return;
+        // Preserve a port that URL normalizes away under one of the two schemes.
+        const port = secure.port || insecure.port;
+        origin = `//${secure.hostname}${port ? `:${port}` : ''}`;
+        return;
+      }
+      const endpoint = URL.parse(setting);
+      if (!endpoint || !['http:', 'https:', 'ws:', 'wss:'].includes(endpoint.protocol)) return;
+      origin = endpoint.origin.replace(/^ws/, 'http');
+    },
+    transformIndexHtml(_html, { path }) {
+      if (!origin || path !== '/index.html') return;
+      return [{ tag: 'meta', attrs: { name: 'colyseus-origin', content: origin }, injectTo: 'head' }];
+    },
+  };
+};
+
 const target = 'http://localhost:2567';
 export default defineConfig({
-  plugins: [dropUnusedSprites(), gzipBuilt(), {
+  plugins: [dropUnusedSprites(), gzipBuilt(), colyseusOrigin(), {
     name: 'page-trailing-slash',
     configureServer(server) {
       // Vite resolves /admin as admin.html but falls back to the game for /admin/; /donate likewise.
