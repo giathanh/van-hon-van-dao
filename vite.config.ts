@@ -28,17 +28,17 @@ const gzipBuilt = (): Plugin => ({
 const target = 'http://localhost:2567';
 export default defineConfig({
   plugins: [dropUnusedSprites(), gzipBuilt(), {
-    name: 'admin-trailing-slash',
+    name: 'page-trailing-slash',
     configureServer(server) {
-      // Vite resolves /admin as admin.html but falls back to the game for /admin/.
+      // Vite resolves /admin as admin.html but falls back to the game for /admin/; /donate likewise.
       server.middlewares.use((req, _res, next) => {
-        req.url = req.url?.replace(/^\/admin\/(?=\?|$)/, '/admin');
+        req.url = req.url?.replace(/^\/(admin|donate)\/(?=\?|$)/, '/$1');
         next();
       });
     },
   }],
   // Hashed files get a folder of their own: public/assets is copied to dist/assets, and those names never change.
-  build: { assetsDir: 'build', rolldownOptions: { input: ['index.html', 'admin.html'] } },
+  build: { assetsDir: 'build', rolldownOptions: { input: ['index.html', 'admin.html', 'donate.html'] } },
   server: {
     proxy: {
       '/matchmake': target, '/api': target, '/health': target,

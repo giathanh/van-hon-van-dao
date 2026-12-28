@@ -30,6 +30,17 @@ test('static files of the client', { skip }, async (t) => {
     }
   });
 
+  await t.test('the donate page stands on its own, with or without the slash', async () => {
+    const r = await load('/donate'), donate = await r.text();
+    assert.equal(r.status, 200);
+    assert.equal(await (await load('/donate/')).text(), donate);
+    assert.match(donate, /id="account"/);
+    assert.doesNotMatch(donate, /id="hud"/);
+    for (const file of assets(donate).filter(f => f.endsWith('.js')))
+      assert.ok(fs.statSync('dist' + file).size < 20_000, `${file} must not pull in the game`);
+    assert.match(html, /href="\/donate"/);
+  });
+
   await t.test('index.html is checked on every visit', () => {
     assert.equal(page.headers.get('cache-control'), 'public, max-age=0');
     assert.ok(page.headers.get('etag'));

@@ -60,6 +60,7 @@ app.use('/build', (req, res, next) => {
   },
 }));
 app.get('/admin', (_req, res) => res.sendFile(path.join(distDir, 'admin.html')));
+app.get('/donate', (_req, res) => res.sendFile(path.join(distDir, 'donate.html')));
 app.use(express.static(distDir));
 app.get(/^(?!\/api|\/health|\/metrics).*/, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
 // Express 5 forwards rejected async handlers here, so the routers need no try/catch.

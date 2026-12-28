@@ -470,6 +470,8 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     const { guest, email, emailVerified, mailReady, deleteAt, character } = await get('/auth/character');
     const leave: Row = { title: 'Đăng xuất', text: guest ? 'Tài khoản khách chưa gắn email sẽ mất nhân vật khi đăng xuất.' : 'Lưu tiến trình và về màn hình đăng nhập.',
       actions: [{ label: 'Đăng xuất', quiet: true, run: () => window.dispatchEvent(new CustomEvent('cuutieu-ask-logout', { detail: { guest } })) }] };
+    const donate: Row = { title: 'Ủng hộ', text: 'Góp chi phí duy trì và phát triển game. Không kèm quyền lợi trong game. Trang mở ở tab mới.',
+      actions: [{ label: 'Mở trang Ủng hộ', quiet: true, run: () => { window.open('/donate', '_blank', 'noopener'); } }] };
     // Deleting is scheduled, not done at once: until then the same place takes it back.
     const remove: Row[] = deleteAt ? [{ title: 'Tài khoản đang chờ xóa', on: true,
       text: `Sẽ xóa vĩnh viễn sau ${new Date(deleteAt).toLocaleString('vi')}. Trước lúc đó vẫn chơi và hủy được.${guest ? ' Đăng xuất là không hủy được nữa.' : ''}`,
@@ -482,7 +484,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       { title: 'Tài khoản khách', icon: menuArt('Tài khoản'), text: 'Nhân vật chỉ nằm trên trình duyệt này. Gắn email để không mất.' },
       { form: 'Gắn email', path: '/auth/upgrade', submit: 'Gắn email', fields: [
         { name: 'email', label: 'Email', type: 'email' }, { name: 'password', label: 'Mật khẩu (từ 8 ký tự)', type: 'password' }] },
-      leave, ...remove,
+      donate, leave, ...remove,
     ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), tag: emailVerified ? 'Đã xác nhận' : 'Chưa xác nhận',
       text: `${email}. Đăng nhập được trên thiết bị khác.${emailVerified ? '' : mailReady
         ? ' Mở liên kết trong thư để xác nhận email. Dưới Trúc Cơ phải xác nhận mới chuyển được Linh Thạch.'
@@ -490,7 +492,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       actions: emailVerified || !mailReady ? undefined : [{ label: 'Gửi lại thư xác nhận', path: '/auth/verify-email/send' }] },
       { form: 'Đổi mật khẩu', path: '/auth/password', submit: 'Đổi mật khẩu', fields: [
         { name: 'oldPassword', label: 'Mật khẩu cũ', type: 'password' }, { name: 'password', label: 'Mật khẩu mới', type: 'password' }] },
-      leave, ...remove];
+      donate, leave, ...remove];
   },
 };
 
