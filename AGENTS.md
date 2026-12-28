@@ -40,7 +40,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 |---|---|
 | `src/server/WorldRoom.ts` | Phòng chơi Colyseus: di chuyển, chiêu thức, quái/boss, bí cảnh, PvP, reconnect, `savePlayer`/`reloadPlayer` |
 | `src/server/character.ts` | Đọc, khóa hàng và ghi nhân vật (`withMyCharacter`, `withCharacters`, `lockCharacters`, `withDefaults`) |
-| `src/server/stats.ts` | Nguồn chân lý cho `REALMS`, `TITLE_BONUSES`, `beastBonus`, `computeBonus`, `derivedStats`, `guildBonusPct`, `partyBonusPct` |
+| `src/server/stats.ts` | Nguồn chân lý cho `REALMS`, `TITLE_BONUSES`, `beastBonus`, `gearBonus`, `computeBonus`, `derivedStats`, `guildBonusPct`, `partyBonusPct` |
 | `src/server/rules.ts` | Luật thuần dùng chung giữa server và client (`SKILLS`, `COOLDOWN_MS`, `TOP_LAYER`, `LAYER_CULTIVATION`, `tribulationNeed`, `realmProgress`) — không import module chỉ có ở server |
 | `src/server/sects.ts` | 9 tông môn và bảng đổi tên tông cũ (dùng chung). Lý do ghép: `docs/story/game-name-mapping.md` |
 | `src/server/world.ts` | Dữ liệu 12 bản đồ, cổng, NPC và quái (`bicanh:*` tạo động trong room, `nongtrai:<characterId>` là nông trại riêng) |
@@ -119,6 +119,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - **Xóa tài khoản**: thêm bảng hoặc cột trỏ tới nhân vật (theo id hay theo tên) thì phải xử lý trong `account-deletion.ts`. API ghi một dòng trỏ tới nhân vật khác phải khóa cả hàng người đó bằng `withCharacters`, để không ghi vào người đang bị xóa. Đặt lại mật khẩu qua email thì hủy lệnh xóa đang chờ; đổi mật khẩu trong game thì không. Báo cáo và nhật ký quản trị giữ tên kèm `(đã xóa)`, để nút xử phạt theo tên không trúng người mới đặt lại tên đó.
 - **Nông trại**: mỗi nhân vật một bản đồ riêng; so tên bản đồ của người chơi với cổng/NPC phải qua `baseMap()`. Tiến độ nằm ở `state.farm`, thời gian chín do server tính. Phím F không bao giờ mua vật nuôi.
 - **Cửa hàng**: mỗi ô trang bị giữ một món, mua hoặc rèn chỉ được lên bậc (`gearRefusal`), mua thì giữ cấp cường hóa, rèn thì về +0. Linh Thảo phải bán trên 12 Linh Thạch (nhiệm vụ tông môn trả 25 cho 2 cái). Không bán đan tăng tu vi. Đồ mua không tính vào `stats.herbs`.
+- **Trần công**: `BONUS_CAP` (120) chỉ áp cho nguồn ngoài trang bị; công của món đồ và cấp cường hóa (`gearBonus`) cộng riêng. Thêm món mạnh hơn `PIECE_ATK_CAP` thì nâng số đó. Thêm nguồn công làm tổng ngoài trang bị vượt 120 thì phải báo người chơi trước khi họ tốn Linh Thạch (`test/bonus-cap.test.ts` báo).
 - **Đan dược**: tu vi từ đan mỗi ngày (giờ Việt Nam) không quá nửa `tribulationNeed` của cảnh giới đang có (`pillDailyCap`), tính theo tổng đã dùng trong ngày (`state.pills`), lên cảnh giới không đặt lại. Viên vượt mức bị từ chối, không mất.
 - **Đồng hồ thế giới**: người, ánh sáng, thời tiết theo `worldClock` (giờ Việt Nam). Cây trồng, thời gian chờ, giới hạn ngày vẫn theo `Date.now()`. Muốn xem trước một giờ khác thì đặt `WORLD_CLOCK=2026-12-24T18:30` và `WORLD_CLOCK_SPEED`; test chạy ở giờ trời quang (`test/helpers.ts`).
 - **NPC Sơn Thôn đi lại**: vị trí lấy từ `state.npcs`, không lấy từ `NPCS`. Mọi điểm dừng trong `PLACES` phải thoáng, `test/village-life.test.ts` kiểm tra. NPC có tên không bao giờ vào trong nhà, để lúc nào cũng có người nói chuyện.
