@@ -76,7 +76,7 @@ test('others on the map see the choices, also after a reconnection, and the stat
   assert.deepEqual(looks(seen(ra.sessionId)), CHOSEN);
   assert.deepEqual(looks(seen(rb.sessionId)), DEFAULT);
   const stats = (p: any) => [p.maxHp, p.maxMp, p.speed, p.bonus, p.power, p.weapon, p.look];
-  assert.deepEqual(stats(seen(ra.sessionId)), stats(seen(rb.sessionId)));
+  assert.deepEqual(stats(ra.state.players.get(ra.sessionId)), stats(seen(rb.sessionId))); // each from its own client: some are private
 
   const rejoined = await new Client(app.ws).joinOrCreate('world', { token: chosen.token }); // takes the old session over
   rejoined.onMessage('*', () => {});

@@ -25,6 +25,7 @@ import { SEASON_DRIFT } from './daylight';
 import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
 import { WorldTime } from './world-time';
+import { WORLD_BOSS, bossTurn, minutesUntil } from '../server/world-boss';
 import { WEATHER_NAMES } from '../server/weather';
 import { NEIGHBOURS, housesAwake, placeOf, whereIs } from '../server/village-life';
 import { FarmView, type FarmAction } from './farm';
@@ -104,7 +105,7 @@ class WorldScene extends Phaser.Scene {
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
-  meditating = false; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
+  meditating = false; seatedBy = 0; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
   storyInfo?: { chapter: number; total: number; current: string; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this, v4); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
@@ -360,7 +361,7 @@ class WorldScene extends Phaser.Scene {
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
     if (this.musicOn) this.toggleMusic();
     clearTimeout(this.asked?.timer); this.asked = undefined;
-    this.farm.forget(); this.panel.reset(); this.hud.reset();
+    this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
@@ -419,7 +420,6 @@ class WorldScene extends Phaser.Scene {
       }
       case 'autoset': this.panel.toggle('Treo máy'); break;
       case 'pvp': this.ask('pvp', undefined, ask); break;
-      case 'boss': this.ask('worldBoss', undefined, ask); break;
       case 'char': this.hud.toggleSheet(me); say('đã mở hoặc đóng bảng Nhân vật'); break;
       case 'quest': this.panel.toggle('Nhiệm vụ'); say('đã mở'); break;
       case 'keys': this.panel.toggle('Phím tắt'); break;
@@ -464,7 +464,7 @@ class WorldScene extends Phaser.Scene {
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any, foes: any[] = [];
     state.players.forEach((p: any, id: string) => { if (id !== this.room!.sessionId && p.map === self.map && p.hp > 0 && canStrike(self, p)) foes.push(p); });
-    const step = run.step({ me: self, mobs: [...state.monsters], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const step = run.step({ me: self, mobs: [...state.monsters.values()], foes, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -755,17 +755,19 @@ class WorldScene extends Phaser.Scene {
     if (this.meditating) { this.stopMeditate(true); return 'đã đứng dậy'; }
     this.startMeditate();
     if (!this.meditating) return 'chưa thiền được lúc này';
-    const text = byDevice('🧘 Thiền định · di chuyển hoặc bấm X để đứng dậy', '🧘 Thiền định · di chuyển để đứng dậy');
+    const text = byDevice('🧘 Thiền định: hồi khí huyết, linh lực và thêm ít tu vi · di chuyển hoặc bấm X để đứng dậy', '🧘 Thiền định: hồi khí huyết, linh lực và thêm ít tu vi · di chuyển để đứng dậy');
     this.showToast(text);
     return text;
   }
   startMeditate() {
     if (this.meditating || this.time.now < this.rageUntil) return;
     if (!this.myBody()) return;
+    this.room!.send('meditate', true); this.seatedBy = this.time.now + 2000; // the server recovers us, and stands us up
     this.meditating = true; this.lastMeditateFrame = -1; // update() chạy khung ngồi theo thời gian
   }
   stopMeditate(refresh: boolean) {
     if (!this.meditating) return;
+    this.room?.send('meditate', false);
     this.meditating = false; this.lastMeditateFrame = -1; this.lastMoveAt = this.time.now;
     if (refresh && this.time.now >= this.rageUntil) this.refreshBodyFrame();
   }
@@ -842,7 +844,7 @@ class WorldScene extends Phaser.Scene {
   /** The monster view a vfx message speaks of: the message carries only a name and a place. */
   monsterAt(name: string, x: number, y: number): any {
     let found: any, best = 90;
-    if (this.room) for (const m of (this.room.state as any).monsters) {
+    if (this.room) for (const m of (this.room.state as any).monsters.values()) {
       const v = this.monsterViews.get(m.id), d = Math.hypot(m.x - x, m.y - y);
       if (m.name === name && v?.c.visible && d < best) { best = d; found = v; }
     }
@@ -894,9 +896,9 @@ class WorldScene extends Phaser.Scene {
     }
     c.lastHp = player.hp;
     if (c.act && (now >= c.act.until || (c.act.still && c.movedAt))) c.act = undefined;
-    const moving = !!c.movedAt, raging = isMe && now < this.rageUntil, sitting = isMe && this.meditating;
+    const moving = !!c.movedAt, raging = isMe && now < this.rageUntil, sitting = isMe ? this.meditating : player.meditating;
     this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, isMe, now);
-    const plan = bodyPlan({ dead, raging, casting: isMe && this.outfit.kind === 'daoanh' && (sitting || now < this.castUntil) }), stale = needsRepaint(c.shown, plan);
+    const plan = bodyPlan({ dead, raging, casting: isMe && this.outfit.kind === 'daoanh' && (this.meditating || now < this.castUntil) }), stale = needsRepaint(c.shown, plan);
     c.shown = plan;
     if (plan === 'shadow') { // giữ thân bóng tối Hắc Long Nộ; sau khi hồi sinh phải vẽ lại, không để khung chết
       if (stale) { this.applyTexture(body, 'rage-shadow', 0.15); body.setFlipX(false); }
@@ -915,7 +917,12 @@ class WorldScene extends Phaser.Scene {
     const still = standFrame(look);
     if (dead) this.animator.play(body, still, 'death', now - c.deadAt, way);
     else if (c.act) this.animator.play(body, still, c.act.pose, now - c.act.start, c.act.way);
-    else if (sitting) this.animator.play(body, still, 'sit', now, way);
+    else if (sitting) {
+      const form = this.formOf(player, isMe), drawn = [0, 1, 2, 3].map(i => `cast-${form?.cast}-meditate-${i}`);
+      if (form) for (const key of drawn) this.ensureTexture(key);
+      if (form && drawn.every(key => this.resolvedTex.has(key))) this.applyTexture(body.setFlipX(false), drawn[Math.floor(now / 420) % 4], FIGURE_SCALE);
+      else this.animator.play(body, still, 'sit', now, way);
+    }
     else if (!moving || c.mountArt || c.sword.visible) this.animator.play(body, still, 'idle', now + player.name.length * 170, way);
     else if (this.animator.painted(body, still, 'walk', now)) body.setRotation(0).setY(-c.lift); // drawn steps: the swing and bob made for V3 would move the feet
     else if (isMe && this.outfit.kind === 'donghua') this.animator.play(body, look, 'walk', now, way);
@@ -1130,10 +1137,16 @@ class WorldScene extends Phaser.Scene {
     const hh = Math.floor(gameMin / 60), mm = gameMin % 60;
     const phase = hh < 5 ? 'Đêm' : hh < 11 ? 'Sáng' : hh < 17 ? 'Chiều' : hh < 20 ? 'Hoàng hôn' : 'Đêm';
     if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
-    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now]);
+    this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now] + this.bossNotice(now));
     if (this.lighting.awake) this.lighting.awake = housesAwake(now);
     this.lighting.tick(now);
     document.body.classList.toggle('dem', this.lighting.now.lamp > 0.6); // the interface turns dark with the world
+  }
+  /** Next to the weather: when the world boss comes, or where it is. */
+  bossNotice(now: number) {
+    const turn = bossTurn(now); if (!turn || !this.room) return '';
+    if (!turn.here) return `, boss sau ${minutesUntil(turn, now)} phút`;
+    return (this.room.state as any).bossHere ? `, boss ở ${MAP_NAMES[WORLD_BOSS.map]}` : '';
   }
   drawMinimap() {
     const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId); if (!me) return;
@@ -1259,7 +1272,7 @@ class WorldScene extends Phaser.Scene {
     if (v.radius) for (let i = 0; i < 3; i++) this.shockwave(v.tx, v.ty, color, v.radius, i * 110, 1); // phủ đúng vùng đỏ đã báo
     else for (let i = 0; i < (ult ? 3 : 1); i++) this.shockwave(v.tx, v.ty + 18, color, 84, i * 110);
     // Quái đứng sát đánh mỗi 1,1 giây: ảnh nhỏ thôi, để còn thấy nhân vật.
-    const byMob = !ult && !v.pvp && !!this.room && [...(this.room.state as any).monsters].some((m: any) => m.name === v.from);
+    const byMob = !ult && !v.pvp && !!this.room && [...(this.room.state as any).monsters.values()].some((m: any) => m.name === v.from);
     const light = v.skill === 'normal' && !v.pvp; // small and short as well, so the target is seen flinching or falling
     const bigFx = this.lazyImg(v.tx, v.ty - (byMob ? 4 : light ? 14 : 60), v.radius ? BOSS_FX : hitFx(v.weapon, v.skill)).setDepth(15).setScale(byMob ? 0.14 : (ult ? 0.95 : light ? 0.32 : 0.6) * scale).setAlpha(0.96);
     const stand = (art: Phaser.GameObjects.Image) => { // behind the target, which stays in view; a boss is large enough to hide it
@@ -1346,6 +1359,9 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps);
     });
+    room.onMessage('dungeonCall', (m: { from: string; ms: number } | null) => {
+      if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
+    });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
@@ -1356,7 +1372,7 @@ class WorldScene extends Phaser.Scene {
     room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => this.showToast('Đã kết nối lại'));
     room.onLeave((_code: number, reason?: string) => {
-      this.stopAuto(); this.stopWalk();
+      this.stopAuto(); this.stopWalk(); this.hud.call();
       this.room = undefined;
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
     });
@@ -1420,7 +1436,7 @@ class WorldScene extends Phaser.Scene {
       };
       (c as any).animate = animate; callbacks.onChange(player, animate);
     });
-    callbacks.onRemove('players', (p: any, id: any) => { const c: any = this.sprites.get(id); c?.label.destroy(); c?.destroy(); this.sprites.delete(id); this.unsew(figureCode(c?.look ?? '', p.weapon)); });
+    callbacks.onRemove('players', (p: any, id: any) => { const c: any = this.sprites.get(id); if (c) this.tweens.killTweensOf([c.orb, c.aura]); c?.label.destroy(); c?.destroy(); this.sprites.delete(id); this.unsew(figureCode(c?.look ?? '', p.weapon)); });
   }
   rageUntil = 0; dragonImg?: Phaser.GameObjects.Image;
   rageMode() {
@@ -1493,7 +1509,7 @@ class WorldScene extends Phaser.Scene {
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
-      || (!movingInput && now - this.lastMoveAt > 400)) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
+      || (!movingInput && (this.meditating || now - this.lastMoveAt > 400))) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     if (movingInput) {
       const step = self.speed * dt / Math.max(1, input);
       this.pos = walk(self.map, this.pos, { x: this.pos.x + dx * step, y: this.pos.y + dy * step }, Math.hypot(dx, dy) * step);
@@ -1524,11 +1540,17 @@ class WorldScene extends Phaser.Scene {
     this.fadeCovers(me);
     this.followShadows(me);
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
+    if (this.meditating) { // the server decides: a hit it saw stands us up even when the health bar shows no drop
+      if (self.meditating) this.seatedBy = 0; else if (now > this.seatedBy) this.stopMeditate(true);
+    }
     if (movingInput) { this.lastMoveAt = now; if (this.meditating) this.stopMeditate(false); }
     else if (!this.meditating && self.hp > 0 && !this.autoFarm
       && now - this.lastMoveAt > 12000 && now >= this.castUntil && now >= this.rageUntil)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
-    if (this.meditating && now > this.nextBreath) { this.nextBreath = now + 700; this.animator.motes(me.x, me.y, 3, { spread: 70, to: () => me }); }
+    if (now > this.nextBreath) {
+      this.nextBreath = now + 700;
+      this.sprites.forEach((c: any, id) => { if (c.visible && (c === me ? this.meditating : players.get(id)?.meditating)) this.animator.motes(c.x, c.y, 3, { spread: 70, to: () => c }); });
+    }
     if (this.meditating && this.outfit.kind === 'daoanh') {
       const frame = Math.floor(this.time.now / 420) % 4;
       if (frame !== this.lastMeditateFrame) {

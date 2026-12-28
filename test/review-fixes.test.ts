@@ -15,11 +15,11 @@ async function enter(token?: string) {
   room.onMessage('toast', (m) => toasts.push(String(m))); room.onMessage('result', (m) => toasts.push(m.text)); // answers to one's own requests
   const self = () => room.state?.players?.get(room.sessionId);
   await waitFor(self, 'join');
-  return { room, self, toasts, gains, mob: (id: any) => [...room.state.monsters].find((m) => m.id === id) };
+  return { room, self, toasts, gains, mob: (id: any) => [...room.state.monsters.values()].find((m) => m.id === id) };
 }
 
 test('review round 2', async (t) => {
-  await t.test('boss rewards: area boss gives level-based reward only, world boss shares 600/300', async () => {
+  await t.test('boss rewards: area boss gives level-based reward only', async () => {
     // mob-8 (Sa Hạt) lv8 hp360 boss:true at battlefield (1250, 600)
     const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 1250, y: 600, spirit_stones: 0, cultivation: 0 });
     const one = await enter(a.token);
@@ -29,24 +29,6 @@ test('review round 2', async (t) => {
     assert.equal(one.self().cultivation, 25 + 8 * 10);
     assert.equal(one.self().honor, 10, 'area boss gives honor for solo chapter 6 progression');
     await one.room.leave();
-
-    // world-boss lv18 hp2500 at sea (800, 500)
-    const b = await player({ realm: 'Đạp Thiên', map: 'sea', x: 800, y: 500, spirit_stones: 0, cultivation: 0 });
-    const two = await enter(b.token);
-    two.room.send('worldBoss');
-    await waitFor(() => two.mob('world-boss')?.alive, 'world-boss spawned');
-    await waitFor(async () => {
-      if (!two.mob('world-boss').alive) return true;
-      two.room.send('skill', 'normal');
-      await sleep(500);
-      return !two.mob('world-boss').alive;
-    }, 'world-boss killed', 15000);
-    assert.equal(two.self().spiritStones, 18 * 8 + 600);
-    assert.equal(two.self().cultivation, 25 + 18 * 10 + 300);
-    const paid = (key: string) => two.gains.reduce((sum, m) => sum + m[key], 0);
-    assert.deepEqual([paid('stones'), paid('cultivation'), two.gains.filter((m) => m.kill).length], [18 * 8 + 600, 25 + 18 * 10 + 300, 1], 'the gain messages add up to what was paid');
-    assert.equal(two.self().honor, 30, 'world boss shares honor by damage');
-    await two.room.leave();
   });
 
   await t.test('dungeon cooldown: leaving without opening chest still triggers cooldown', async () => {
@@ -272,9 +254,11 @@ test('review round 2', async (t) => {
     await sleep(5500); // Long enough for a rest tick if the dropped player were still active.
     const dropped = two.room.state.players.get(again.room.sessionId);
     assert.equal(dropped.hp, hp);
-    assert.ok([beforeDrop, beforeDrop + 2].includes(dropped.mp));
+    assert.equal(dropped.mp, undefined, 'spirit power is private');
     const back = await new Client(ws).reconnect(token);
     back.onMessage('*', () => {});
+    const returned: any = await waitFor(() => back.state.players?.get(back.sessionId), 'back in the room');
+    assert.ok(returned.mp >= beforeDrop && returned.mp <= beforeDrop + 4, 'five seconds offline would have restored 10 MP');
     await waitFor(() => back.state.players?.get(back.sessionId)?.hp > hp, 'rest resumes after reconnect');
     await two.room.leave();
     await back.leave();

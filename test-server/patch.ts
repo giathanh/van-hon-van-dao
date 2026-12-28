@@ -47,9 +47,10 @@ sub('shop-rules.ts',
   ['SUPPLIES[id].daily - (shop.bought[id] ?? 0)', 'SUPPLIES[id].daily'],
   ['(stones < price ?', '(false ?']); // the buttons, as spendStones() above
 sub('farm-rules.ts', ['const MINUTE = 60_000;', 'const MINUTE = 5_000;']);
+// The world boss comes every hour and stays until the next one.
+sub('world-boss.ts', ['HOURS = [12, 20, 22]', 'HOURS = Array.from({ length: 24 }, (_, h) => h)'], ['STAY_MS = 30 *', 'STAY_MS = 60 *']);
 sub('WorldRoom.ts',
   ['maxMessages: 5, windowMs', 'maxMessages: 1e9, windowMs'],
-  ['WORLD_BOSS_COOLDOWN_MS = 10 * 60_000', 'WORLD_BOSS_COOLDOWN_MS = 0'],
   ['PVP_REWARD_COOLDOWN_MS = 10 * 60_000', 'PVP_REWARD_COOLDOWN_MS = 0'],
   ['DUNGEON_COOLDOWN_MS = 10 * 60_000', 'DUNGEON_COOLDOWN_MS = 0'],
   ['MOB_RESPAWN_MS = 12000', 'MOB_RESPAWN_MS = 3000'], ['BOSS_RESPAWN_MS = 60_000', 'BOSS_RESPAWN_MS = 5000'],

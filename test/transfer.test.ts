@@ -1,13 +1,13 @@
-// Linh Thạch leaves an account only from Trúc Cơ on or with an email, and nobody receives more than 10,000 a day by mail and trade.
+// Linh Thạch leaves an account only from Trúc Cơ on or with a confirmed email, and nobody receives more than 10,000 a day by mail and trade.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { boot } from './helpers.ts';
+import { MAIL_ENV, boot, waitFor } from './helpers.ts';
 
-const { pool, player, newcomer, totalStones, close } = await boot();
+const { brevo, pool, post, get, player, newcomer, totalStones, close } = await boot();
 after(close);
 const herbs = (n: number) => ({ inventory: { 'Linh Thảo': n } });
 type Player = Awaited<ReturnType<typeof player>>;
-const NEEDS = /Trúc Cơ hoặc gắn email/;
+const NEEDS = /Trúc Cơ hoặc gắn và xác nhận email/;
 
 /** Every way to hand Linh Thạch to another player, each ready to be tried by `from`. */
 const paths: Record<string, (from: Player, to: Player) => Promise<{ status: number; data: any }>> = {
@@ -26,7 +26,38 @@ const paths: Record<string, (from: Player, to: Player) => Promise<{ status: numb
   },
 };
 
+/** An account with an email that was never confirmed, as every one made before confirming existed. */
+async function unconfirmed(set: Record<string, unknown> = { spirit_stones: 250 }) {
+  const p = await player(set);
+  await pool.query('update users set email_verified_at=null where id=$1', [(await p.me()).user_id]);
+  return p;
+}
+const LINK = /https:\/\/play\.example\.test\/#verify=([\w-]+)/;
+const linksTo = (email: string) => brevo.mails.filter((m) => m.to === email).map((m) => m.text.match(LINK)?.[1]).filter((t) => t !== undefined);
+const confirm = (token: string) => post('/api/auth/verify-email', undefined, { token });
+
 for (const [name, give] of Object.entries(paths)) {
+  test(`${name}: an unconfirmed email is refused with the reason, also for older accounts`, async () => {
+    const [main, alt] = [await player({ spirit_stones: 0 }, herbs(5)), await unconfirmed()];
+    const r = await give(alt, main);
+    assert.equal(r.status, 403, JSON.stringify(r));
+    assert.match(r.data.error, /xác nhận email/);
+    assert.deepEqual([(await alt.me()).spirit_stones, (await main.me()).spirit_stones], [250, 0]);
+  });
+
+  test(`${name}: while the server cannot send mail only the realm counts`, async () => {
+    const main = await player({ spirit_stones: 0 }, herbs(9));
+    const [low, confirmed, high] = [await unconfirmed(), await player({ spirit_stones: 250 }), await unconfirmed({ spirit_stones: 250, realm: 'Trúc Cơ' })];
+    delete process.env.BREVO_API_KEY;
+    try {
+      for (const from of [low, confirmed]) {
+        const r = await give(from, main);
+        assert.equal(r.status, 403, JSON.stringify(r));
+        assert.match(r.data.error, /chưa bật gửi email/);
+      }
+      assert.ok((await give(high, main)).status < 300);
+    } finally { Object.assign(process.env, MAIL_ENV); }
+  });
   test(`${name}: a new account is refused with the reason and keeps its Linh Thạch`, async () => {
     const [main, alt] = [await player({ spirit_stones: 0 }, herbs(5)), await newcomer({ spirit_stones: 250 })];
     const r = await give(alt, main);
@@ -36,7 +67,7 @@ for (const [name, give] of Object.entries(paths)) {
     assert.equal((await pool.query('select 1 from mails where from_name=$1', [alt.name])).rowCount, 0);
   });
 
-  test(`${name}: Trúc Cơ or an email is enough`, async () => {
+  test(`${name}: Trúc Cơ or a confirmed email is enough`, async () => {
     const main = await player({ spirit_stones: 0 }, herbs(5));
     for (const from of [await newcomer({ spirit_stones: 250, realm: 'Trúc Cơ' }), await player({ spirit_stones: 250 })]) {
       const r = await give(from, main);
@@ -46,14 +77,53 @@ for (const [name, give] of Object.entries(paths)) {
   });
 }
 
-test('a new account may still write, take a free item and link an email to start giving', async () => {
+test('a new account may still write, take a free item, and give once its linked email is confirmed', async () => {
   const [a, b] = [await newcomer({ spirit_stones: 100 }), await player({}, herbs(1))];
   assert.equal((await a.post('/api/extras/mail/send', { to: b.name, body: 'chào' })).status, 201);
   const { data } = await b.post('/api/economy/trade/offer', { item: 'Linh Thảo', to: a.name, price: 0 });
   assert.equal((await a.post('/api/economy/trade/accept', { id: data.trade.id })).status, 200);
   assert.equal((await paths.mail(a, b)).status, 403);
   assert.equal((await a.post('/api/auth/upgrade', { email: 'linked@example.test', password: 'long enough 1' })).status, 200);
+  assert.equal((await paths.mail(a, b)).status, 403, 'linked is not confirmed');
+  const link = await waitFor(() => linksTo('linked@example.test')[0], 'the mail');
+  assert.equal((await a.get('/api/auth/character')).data.emailVerified, false);
+  assert.deepEqual((await Promise.all([confirm(link), confirm(link)])).map((r) => r.status).sort(), [200, 400], 'single use, also for two requests at once');
+  assert.equal((await a.get('/api/auth/character')).data.emailVerified, true);
   assert.equal((await paths.mail(a, b)).status, 201);
+  assert.equal((await a.post('/api/auth/verify-email/send')).status, 400, 'nothing left to confirm');
+});
+
+test('registering sends the link, and an expired or retired one is refused until a new mail is asked for', async () => {
+  const email = 'signup@example.test';
+  const { data: { token } } = await post('/api/auth/register', undefined, { email, password: 'long enough 1' });
+  const first = await waitFor(() => linksTo(email)[0], 'the mail');
+  await pool.query("update email_verifications set expires_at=now() - interval '1 second'");
+  const late = await confirm(first);
+  assert.equal(late.status, 400);
+  assert.match(late.data.error, /hết hạn/);
+  assert.equal((await get('/api/auth/character', token)).data.emailVerified, false, 'it still signs in');
+
+  const resend = () => post('/api/auth/verify-email/send', token);
+  assert.equal((await resend()).status, 200);
+  assert.equal((await resend()).status, 200);
+  const [, second, third] = linksTo(email);
+  assert.equal((await confirm(second)).status, 400, 'a newer mail retires the older link');
+  brevo.down = true;
+  const log = console.error; console.error = () => {};
+  try { assert.equal((await resend()).status, 502, 'a mail that never left is not reported as sent'); }
+  finally { brevo.down = false; console.error = log; }
+  assert.equal((await resend()).status, 429);
+  assert.equal((await confirm(third)).status, 200, 'the last delivered link still works');
+});
+
+test('a link cannot be asked for without an email, a login or a mail service', async () => {
+  const guest = await newcomer(), old = await unconfirmed();
+  assert.equal((await guest.post('/api/auth/verify-email/send')).status, 400);
+  assert.equal((await post('/api/auth/verify-email/send')).status, 401);
+  assert.equal((await confirm('')).status, 400);
+  delete process.env.BREVO_API_KEY;
+  try { assert.equal((await old.post('/api/auth/verify-email/send')).status, 503); }
+  finally { Object.assign(process.env, MAIL_ENV); }
 });
 
 test('mail and trade share the daily limit of the receiver, sales do not count', async () => {

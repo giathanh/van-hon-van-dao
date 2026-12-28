@@ -209,3 +209,21 @@ create table if not exists party_invites (
   primary key (party_id, invitee_id)
 );
 create index if not exists idx_party_invitee on party_invites(invitee_id);
+
+-- One row per appearance of the world boss that ended in a kill (`turn`: when it came, ms on the world clock), written
+-- before anybody is paid: after a restart the same appearance neither comes back nor pays again.
+create table if not exists world_boss_kills (
+  turn bigint primary key,
+  kill_id uuid not null,
+  killed_at timestamptz not null default now()
+);
+
+-- When the player proved they can read the mailbox. Null for every account made before this existed: those have to confirm as well.
+alter table users add column if not exists email_verified_at timestamptz;
+-- Links that confirm an email, only the hash of each token. A delivered mail retires the account's older links.
+create table if not exists email_verifications (
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+create index if not exists idx_email_verifications_user on email_verifications(user_id);

@@ -19,7 +19,7 @@ Mở <http://localhost:2567>, bấm **Vào luôn** để vào màn **Chọn nhâ
 
 Nếu không đặt `AUTH_SECRET`, server tự sinh khóa mới mỗi lần khởi động và mọi người phải đăng nhập lại. Nhân vật khách khi đó không lấy lại được, nên hãy gắn email trong tab Tài khoản nếu muốn giữ.
 
-Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Lấy lại mật khẩu qua email cần thêm `BREVO_API_KEY`, `MAIL_FROM` và `APP_URL` (xem [DEPLOY.md](DEPLOY.md)).
+Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Nhân vật dưới Trúc Cơ phải xác nhận email (mở liên kết trong thư) mới chuyển được Linh Thạch cho người khác. Lấy lại mật khẩu và xác nhận email cần thêm `BREVO_API_KEY`, `MAIL_FROM` và `APP_URL` (xem [DEPLOY.md](DEPLOY.md)).
 
 ### Server test không giới hạn
 
@@ -109,7 +109,7 @@ Tài khoản đó thấy thêm phần quản trị trong mục **Tài khoản**:
 | Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay |
 | Space, 1–4 | Đánh thường, kỹ năng |
 | G, H | Pháp bảo, dùng Hồi Xuân Đan |
-| P, B | Bật/tắt PvP, gọi boss thế giới |
+| P | Bật/tắt PvP |
 | F | Nói chuyện, đóng hội thoại, qua cổng |
 | T, X | Treo máy (cài đặt ở **Nhiều hơn > Treo máy**), thiền |
 | V | Đổi tạo hình Đạo Ảnh |
@@ -121,6 +121,8 @@ Tài khoản đó thấy thêm phần quản trị trong mục **Tài khoản**:
 | Esc | Đóng hội thoại, bảng nhân vật hoặc phím, bảng của từng mục |
 
 Ô chiêu, ô đan, danh mục và thẻ nhiệm vụ trên màn hình đều bấm được.
+
+Boss thế giới Cổ Lôi Giao ra ở Huyết Nham Hiệp lúc 12, 20 và 22 giờ mỗi ngày (giờ Việt Nam), được báo trước 10 phút và ở lại tối đa 30 phút.
 
 Điểm danh, cửa hàng, chợ, đấu giá, động phủ, thư, tông môn, bang hội và các hệ khác nằm trong nút **Nhiều hơn**.
 
