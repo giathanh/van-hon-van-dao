@@ -19,7 +19,7 @@ Mở <http://localhost:2568>. Lần đầu phải tải thư viện và bộ hì
 | Tắt, giữ dữ liệu | `down` |
 | Mở lại, không build | `up -d --wait` |
 | Cập nhật theo code mới | `up -d --build --wait` |
-| Xoá sạch, tạo lại 8 tài khoản ở lần mở sau | `down -v` |
+| Xoá sạch, tạo lại 8 tài khoản test và tài khoản demo nếu bật ở lần mở sau | `down -v` |
 | Xem log | `logs -f server` |
 
 ## Chạy ở staging
@@ -29,7 +29,8 @@ Server này không có giới hạn và mật khẩu tài khoản test nằm tro
 ```bash
 export TEST_KEY=$(openssl rand -hex 16) AUTH_SECRET=$(openssl rand -hex 32)
 echo "$TEST_KEY"   # cất vào nơi giữ mật khẩu của team, không commit
-TEST_BIND=0.0.0.0 docker compose -f test-server/docker-compose.yml up -d --build --wait
+export TEST_BIND=0.0.0.0
+docker compose -f test-server/docker-compose.yml up -d --build --wait
 ```
 
 - Mỗi trình duyệt mở `http://<máy staging>:2568/?key=<TEST_KEY>` một lần, sau đó dùng bình thường.
@@ -54,6 +55,46 @@ TEST_BIND=0.0.0.0 docker compose -f test-server/docker-compose.yml up -d --build
 | 2 | Test Đao | Trúc Cơ | 6 | Test Quạt | Vấn Đỉnh |
 | 3 | Test Trượng | Kết Đan | 7 | Test Thương | Đại Thiên Tôn |
 | 4 | Test Quyền | Nguyên Anh | 8 | Test Bút | Đạp Thiên |
+
+## Tài khoản demo riêng
+
+Tài khoản **demo@test.local** có nhân vật **Demo Kiếm** và toàn quyền quản trị trong game. Server test dùng cơ sở dữ liệu riêng với [server chính](../README.md#tài-khoản-demo-trên-server-hiện-tại). Tám tài khoản kiểm thử ở trên vẫn hoạt động như cũ.
+
+### Tạo và đăng nhập
+
+Mặc định server tự tạo tài khoản ngay lần khởi động đầu. Nếu chưa đặt `DEMO_PASSWORD`, lấy đường dẫn tệp mật khẩu từ `docker compose -f test-server/docker-compose.yml logs server`, rồi dùng `docker compose -f test-server/docker-compose.yml exec server cat <đường-dẫn>` trước khi thay container.
+
+Nếu muốn đặt mật khẩu riêng ngay từ đầu, chạy các lệnh sau trong Bash hoặc Zsh trước lần khởi động đầu và nhập 16–128 ký tự sau lệnh `read`. Trên staging giữ nguyên các biến bảo vệ máy chủ. Lưu mật khẩu trong trình quản lý mật khẩu.
+
+```bash
+export DEMO_ENABLED=1
+read -rs DEMO_PASSWORD
+export DEMO_PASSWORD
+docker compose -f test-server/docker-compose.yml up -d --build --wait
+unset DEMO_PASSWORD DEMO_ENABLED
+```
+
+Mở <http://localhost:2568> hoặc địa chỉ staging đã mở khóa. Chọn đăng nhập bằng email **demo@test.local** và mật khẩu đã lưu. Mở **Tài khoản** để xem báo cáo và quản lý xử phạt. Mọi thao tác xử phạt đều có nhật ký. Giữ kín cấu hình và thông tin môi trường của container vì chúng có thể chứa mật khẩu.
+
+Nhân vật ở Đạp Thiên tầng 1, đã vượt 9 cầu, Cổ Thần 9 sao, mặc đủ bộ Khởi Nguyên +10, cưỡi Thái Cổ Lôi Long và mang Thất Thải Tiên Dực. Văn Thú đã tiến hóa ở cấp 21. Chỉ số ban đầu là 3.548 máu, 860 linh lực, 572 sức mạnh và 378 công cộng thêm.
+
+Khởi động lại giữ nguyên nhân vật và mật khẩu. Nếu email hoặc tên thuộc người khác, quá trình khởi động báo lỗi và giữ nguyên dữ liệu. Đặt `DEMO_ENABLED=false` rồi khởi động lại để thu hồi quyền và vô hiệu hóa mật khẩu cùng các phiên đăng nhập. Sau khi bật lại, dùng `grant` để cấp quyền mới.
+
+### Chuẩn bị lại hoặc kết thúc buổi demo
+
+Dừng dịch vụ game để ngắt các phiên đang chơi và tránh ghi đè dữ liệu từ phòng cũ. Giữ PostgreSQL chạy. Chọn một lệnh ở bảng dưới để thay cho `reset` nếu cần.
+
+```bash
+docker compose -f test-server/docker-compose.yml stop server
+docker compose -f test-server/docker-compose.yml run --rm --no-deps server node test-server/start.ts reset
+docker compose -f test-server/docker-compose.yml up -d --wait
+```
+
+| Lệnh | Tác dụng |
+|---|---|
+| `reset` | Khôi phục vị trí, trang bị, túi đồ và tiến độ của nhân vật demo. Giữ tài khoản, mật khẩu, quyền, bang hội, bạn bè, thư, nhật ký và các nhân vật khác. |
+| `revoke` | Thu hồi quyền quản trị, vô hiệu hóa mật khẩu, các phiên và liên kết đặt lại mật khẩu cũ. Khởi động lại vẫn giữ trạng thái thu hồi. |
+| `grant` | Cấp lại quyền hoặc đổi mật khẩu cho đúng tài khoản demo đã tạo. Chạy lại hai dòng `read` và `export DEMO_PASSWORD` trước lệnh `run`, rồi `unset DEMO_PASSWORD` trước khi bật lại server. Các phiên cũ hết hiệu lực. |
 
 ## Hướng dẫn cho agent
 
