@@ -465,7 +465,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
   },
   'Phím tắt': async () => [{ keys: isTouch() ? KEYS.filter(row => row.touch) : KEYS }],
   'Tài khoản': async () => {
-    const { guest, email, emailVerified, mailReady, admin, deleteAt, character } = await get('/auth/character');
+    const { guest, email, emailVerified, mailReady, deleteAt, character } = await get('/auth/character');
     const leave: Row = { title: 'Đăng xuất', text: guest ? 'Tài khoản khách chưa gắn email sẽ mất nhân vật khi đăng xuất.' : 'Lưu tiến trình và về màn hình đăng nhập.',
       actions: [{ label: 'Đăng xuất', quiet: true, run: () => window.dispatchEvent(new CustomEvent('cuutieu-ask-logout', { detail: { guest } })) }] };
     // Deleting is scheduled, not done at once: until then the same place takes it back.
@@ -488,11 +488,10 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       actions: emailVerified || !mailReady ? undefined : [{ label: 'Gửi lại thư xác nhận', path: '/auth/verify-email/send' }] },
       { form: 'Đổi mật khẩu', path: '/auth/password', submit: 'Đổi mật khẩu', fields: [
         { name: 'oldPassword', label: 'Mật khẩu cũ', type: 'password' }, { name: 'password', label: 'Mật khẩu mới', type: 'password' }] },
-      leave, ...remove, ...(admin ? await adminRows() : [])];
+      leave, ...remove];
   },
 };
 
-const LOG_ACTIONS: Record<string, string> = { mute: 'cấm chat', unmute: 'bỏ cấm chat', ban: 'khóa', unban: 'mở khóa', resolve: 'đóng báo cáo về' };
 type Person = { name: string; online: boolean };
 type Member = Person & { leader: boolean };
 type PartyView = { limit: number } & (
@@ -552,30 +551,6 @@ function guildRows(g: GuildView): Row[] {
       { label: 'Từ chối', path: '/social/guild/reject', body: { id, name: a.name }, quiet: true },
     ] })), { head: 'Thành viên bang' });
   return rows.concat(roster(g.members, g.leader, id));
-}
-
-const CHANNELS: Record<string, string> = { world: 'Thế giới', guild: 'Bang', friend: 'Riêng', mail: 'Thư' };
-const at = (time: string | number) => new Date(time).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-/** Only drawn for admins; the server checks every one of these calls again. */
-async function adminRows(): Promise<Row[]> {
-  const [{ reports }, { sanctions }, { log }] = await Promise.all(['reports', 'sanctions', 'log'].map(page => get('/moderation/admin/' + page)));
-  const act = (label: string, path: string, body: Record<string, unknown>, confirm?: string): Action => ({ label, path: '/moderation/admin/' + path, body, confirm, quiet: true });
-  const note: Field = { name: 'note', label: 'Ghi chú', optional: true }, name: Field = { name: 'name', label: 'Tên nhân vật' };
-  return [
-    { head: 'Quản trị: báo cáo', note: String(reports.length) },
-    ...reports.map((x: any): Row => ({ title: `${x.target_name}: ${x.reason}`, tag: at(x.created_at),
-      text: [`Người báo cáo: ${x.reporter_name}`, x.detail, ...x.chat.map((c: any) => `[${CHANNELS[c.channel] ?? c.channel} ${at(c.at)}] ${c.text}`)].filter(Boolean).join('\n'),
-      actions: [act('Cấm chat 1 giờ', 'mute', { name: x.target_name, minutes: 60 }), act('Cấm chat 1 ngày', 'mute', { name: x.target_name, minutes: 1440 }),
-        act('Khóa tài khoản', 'ban', { name: x.target_name }, `Khóa tài khoản của ${x.target_name}?`), act('Đã xử lý', 'resolve', { id: x.id })] })),
-    { form: 'Cấm chat', path: '/moderation/admin/mute', submit: 'Cấm chat', fields: [name, { name: 'minutes', label: 'Số phút', type: 'number' }, note] },
-    { form: 'Khóa tài khoản', path: '/moderation/admin/ban', submit: 'Khóa', fields: [name, note] },
-    { head: 'Đang bị phạt', note: String(sanctions.length) },
-    ...sanctions.map((x: any): Row => ({ title: x.name, text: [x.banned ? 'Đã khóa tài khoản' : '', x.muted_until ? `Cấm chat đến ${at(x.muted_until)}` : ''].filter(Boolean).join('\n'),
-      actions: [...(x.banned ? [act('Mở khóa', 'unban', { name: x.name })] : []), ...(x.muted_until ? [act('Bỏ cấm chat', 'unmute', { name: x.name })] : [])] })),
-    { head: 'Nhật ký' },
-    ...log.map((x: any): Row => ({ title: `${x.admin_name} ${LOG_ACTIONS[x.action] ?? x.action} ${x.target_name}`, tag: at(x.created_at),
-      text: [x.until_at ? `Đến ${at(x.until_at)}` : '', x.note].filter(Boolean).join('\n') })),
-  ];
 }
 
 /** The key list has no keys to show on a touch screen, so it goes by another name there. */

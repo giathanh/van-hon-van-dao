@@ -10,7 +10,25 @@ test('static files of the client', { skip }, async (t) => {
   const { port, close } = await boot(); t.after(close);
   const load = (route: string, encoding = 'gzip') => fetch(`http://127.0.0.1:${port}${route}`, { headers: { 'accept-encoding': encoding } });
   const page = await load('/'), html = await page.text();
-  const files = [...html.matchAll(/(?:src|href)="(\/build\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+  const adminPage = await load('/admin'), admin = await adminPage.text();
+  const assets = (markup: string) => [...markup.matchAll(/(?:src|href)="(\/build\/[^"]+\.(?:js|css))"/g)].map(m => m[1]);
+  const gameFiles = assets(html), adminFiles = assets(admin);
+
+  await t.test('the admin entry works without loading the game and vice versa', async () => {
+    assert.equal(adminPage.status, 200);
+    assert.equal(adminPage.headers.get('cache-control'), 'public, max-age=0');
+    assert.equal(await (await load('/admin/')).text(), admin);
+    assert.match(admin, /id="login"/);
+    assert.doesNotMatch(admin, /id="hud"/);
+    assert.match(html, /id="hud"/);
+    for (const [files, other] of [[gameFiles, adminFiles], [adminFiles, gameFiles]]) {
+      const own = files.filter(file => !other.includes(file));
+      assert.deepEqual(own.map(file => file.split('.').pop()).sort(), ['css', 'js']);
+    }
+    for (const file of gameFiles.filter(file => file.endsWith('.js'))) {
+      assert.doesNotMatch(fs.readFileSync('dist' + file, 'utf8'), /\/moderation\/admin\//);
+    }
+  });
 
   await t.test('index.html is checked on every visit', () => {
     assert.equal(page.headers.get('cache-control'), 'public, max-age=0');
@@ -19,13 +37,14 @@ test('static files of the client', { skip }, async (t) => {
   });
 
   await t.test('scripts and styles are compressed and kept for a year', async () => {
-    assert.deepEqual(files.map((f) => f.split('.').pop()).sort(), ['css', 'js']);
-    for (const f of files) {
+    for (const f of new Set([...gameFiles, ...adminFiles])) {
       const raw = fs.readFileSync('dist' + f), type = f.endsWith('.js') ? /^text\/javascript/ : /^text\/css/;
       for (const encoding of ['gzip', 'identity']) {
         const r = await load(f, encoding), sent = Number(r.headers.get('content-length'));
         assert.equal(r.headers.get('content-encoding'), encoding === 'gzip' ? 'gzip' : null);
-        assert.ok(encoding === 'gzip' ? sent < raw.length / 2 : sent === raw.length, `${f}: ${sent} of ${raw.length} bytes`);
+        // Tiny shared modules can have a lower compression ratio than the game bundle.
+        const limit = gameFiles.includes(f) && !adminFiles.includes(f) ? raw.length / 2 : raw.length;
+        assert.ok(encoding === 'gzip' ? sent < limit : sent === raw.length, `${f}: ${sent} of ${raw.length} bytes`);
         assert.equal(r.headers.get('cache-control'), 'public, max-age=31536000, immutable');
         assert.equal(r.headers.get('vary'), 'Accept-Encoding');
         assert.match(r.headers.get('content-type')!, type);
