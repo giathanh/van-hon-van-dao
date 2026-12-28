@@ -452,6 +452,8 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     const pick = (label: string, change: Partial<Settings>, on: boolean): Action => ({ label, on, run: () => { saveSettings({ ...loadSettings(), ...change }); return true; } });
     const percent = (n: number) => (n ? `Dưới ${n}%` : 'Không dùng');
     return [
+      { title: 'Tự ra chiêu', text: 'Tới gần quái thì tự đánh thường, bạn tự đi và tự tung chiêu khác. Không tự đánh khi có người chơi đánh được ở gần, và không tự mở đầu với boss thế giới.',
+        chips: [pick('Bật', { strike: true }, s.strike), pick('Tắt', { strike: false }, !s.strike)] },
       { title: 'Treo máy đánh quái', icon: menuArt('Treo máy'), text: `Tự đánh quái khi đang mở game. Tự di chuyển thì tạm nhường, thả ra thì cày tiếp.${byDevice(' Phím tắt: T.', '')}`,
         actions: [{ label: 'Bật hoặc tắt', run: press => press('farm') }] },
       { head: 'Cách đánh' },
