@@ -79,8 +79,8 @@ test('a drop goes to one of those who fought, is told to that one only and is sa
     await waitFor(() => room.state?.players?.get(room.sessionId), 'join');
   }
   const world = matchMaker.getLocalRoomById(rooms[0].roomId) as any;
-  const mob = [...world.state.monsters].find((m: any) => m.name === 'Cổ Hồn Thủ Vực');
-  for (const m of world.state.monsters) if (m !== mob && m.map === 'dapthien') m.alive = false;
+  const mob = [...world.state.monsters.values()].find((m: any) => m.name === 'Cổ Hồn Thủ Vực');
+  for (const m of world.state.monsters.values()) if (m !== mob && m.map === 'dapthien') m.alive = false;
   for (const room of rooms) { const hp = mob.hp; room.send('skill', 'normal'); await waitFor(() => mob.hp < hp, 'strike'); }
   await sleep(500);
   t.mock.method(Math, 'random', () => 0); // drops, the first piece, to the first in line
