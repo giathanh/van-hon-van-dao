@@ -36,6 +36,18 @@ Xem lại giới hạn của gói miễn phí (server ngủ, database có hạn 
 3. Đặt Caddy hoặc Nginx phía trước để có HTTPS và WSS, trỏ vào `127.0.0.1:2567`.
 4. Bật sao lưu tự động (mục dưới) và thử khôi phục một lần.
 
+## Cách 3: VPS sau Cloudflare (đề xuất)
+
+Chưa triển khai: repo chưa có service `cloudflared` và file Compose cho production.
+
+![Kiến trúc: người chơi đi qua DNS, CDN và Tunnel của Cloudflare tới game trên VPS, database sao lưu sang R2, quản trị viên triển khai qua SSH](docs/cloudflare-architecture.svg)
+
+- **A. Người chơi**: Cloudflare lo HTTPS/WSS và CDN, rồi chuyển qua Tunnel tới `cloudflared` trên VPS. `cloudflared` tự kết nối ra ngoài nên VPS không cần mở cổng web.
+- **B. Sao lưu**: service `backup` gửi bản đã mã hoá lên R2, cài theo mục [Sao lưu tự động](#sao-lưu-tự-động).
+- **C. Quản trị**: vào VPS qua SSH để chạy Docker Compose, chỉ cho đăng nhập bằng khoá SSH.
+
+Vẫn làm bước 1, 2 và 4 của Cách 2; Tunnel thay cho Caddy hoặc Nginx ở bước 3. Đặt `TRUST_PROXY=1` khi Tunnel nối thẳng vào game, `2` nếu còn Caddy hoặc Nginx ở giữa. Tắt Rocket Loader và các tính năng tự chèn script của Cloudflare vì CSP của game có thể chặn chúng.
+
 ## Sao lưu tự động
 
 Chỉ dùng cho production. `docker compose up` bình thường không chạy service này.

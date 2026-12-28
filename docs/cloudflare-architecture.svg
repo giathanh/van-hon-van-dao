@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" role="img" aria-label="Người chơi đi qua DNS, CDN và Tunnel của Cloudflare tới game trên VPS; database sao lưu sang R2; quản trị viên triển khai qua SSH">
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;fill:#171717;font-size:14px;text-anchor:middle}
+.s{font-size:12px;fill:#666}.b{font-weight:700;font-size:16px}.l{text-anchor:start;font-weight:600}
+.z{fill:none;stroke:#888}
+.g{fill:none;stroke:#fff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.a{fill:none;stroke-width:2.5}.p{stroke:#3b82f6}.k{stroke:#16a34a}.d{stroke:#a855f7}
+</style>
+<rect width="960" height="500" fill="#fff"/>
+<defs>
+<marker id="mp" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#3b82f6"/></marker>
+<marker id="mk" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#16a34a"/></marker>
+<marker id="md" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#a855f7"/></marker>
+</defs>
+<rect class="z" x="130" y="15" width="410" height="325"/><rect x="130" y="15" width="22" height="22" fill="#f6821f"/><path class="g" style="stroke-width:1.6" d="M136 30h11a3 3 0 0 0-1-6a4 4 0 0 0-7-1a3.500 3.500 0 0 0-3 7z"/><text class="l" x="160" y="31">Cloudflare</text>
+<rect class="z" x="580" y="15" width="365" height="470"/><rect x="580" y="15" width="22" height="22" fill="#475569"/><path class="g" style="stroke-width:1.6" d="M585 20h12v5h-12zM585 27h12v5h-12z"/><text class="l" x="610" y="31">VPS (Docker)</text>
+<g class="a p" marker-end="url(#mp)"><path marker-end="url(#mp)" d="M88 100H157"/><path marker-end="url(#mp)" d="M220 100H297"/><path marker-end="url(#mp)" d="M360 100H437"/><path marker-end="url(#mp)" d="M500 100H607"/><path marker-end="url(#mp)" d="M670 100H727"/><path marker-end="url(#mp)" d="M790 100H847"/></g>
+<g class="a k"><path marker-end="url(#mk)" d="M880 172V217"/><path marker-end="url(#mk)" d="M850 250H503"/></g>
+<path class="a d" marker-end="url(#md)" d="M88 410H607"/>
+<text class="s" x="675" y="240">pg_dump mỗi ngày, mã hóa</text><text class="s" x="340" y="400">SSH, không đi qua Tunnel</text>
+<text class="b" x="14" y="106">A</text><text class="b" x="14" y="256">B</text><text class="b" x="14" y="416">C</text>
+<g fill="#0ea5e9"><circle cx="62" cy="86" r="11"/><path d="M42 120a20 20 0 0 1 40 0z"/></g><text x="62" y="142">Người chơi</text>
+<text class="s" x="66" y="254">Tự động</text>
+<g fill="#7c3aed"><circle cx="62" cy="396" r="11"/><path d="M42 430a20 20 0 0 1 40 0z"/></g><text x="62" y="452">Quản trị</text>
+<g fill="#f6821f"><rect x="160" y="70" width="60" height="60"/><rect x="300" y="70" width="60" height="60"/><rect x="440" y="70" width="60" height="60"/><rect x="440" y="220" width="60" height="60"/></g>
+<g class="g"><circle cx="190" cy="100" r="18"/><ellipse cx="190" cy="100" rx="8" ry="18"/><path d="M172 100h36"/>
+<path d="M330 81l17 6v12c0 11-8 17-17 21c-9-4-17-10-17-21V87zM332 90l-7 11h10l-6 10"/>
+<path d="M452 117v-14a18 18 0 0 1 36 0v14M461 117v-13a9 9 0 0 1 18 0v13M449 117h42"/>
+<path d="M454 238h32l-4 27h-24zM451 238h38M463 249h14"/></g>
+<text x="190" y="150">DNS</text><text class="s" x="190" y="167">tên miền</text>
+<text x="330" y="150">CDN + Proxy</text><text class="s" x="330" y="167">HTTPS/WSS, chống DDoS</text>
+<text x="470" y="150">Tunnel</text><text class="s" x="470" y="167">che IP máy chủ</text>
+<text x="470" y="300">R2</text><text class="s" x="470" y="317">giữ 14 bản sao lưu</text>
+<rect x="610" y="70" width="60" height="60" fill="#f6821f"/><rect x="730" y="70" width="60" height="60" fill="#2563eb"/><rect x="850" y="70" width="60" height="60" fill="#336791"/><rect x="850" y="220" width="60" height="60" fill="#16a34a"/><rect x="610" y="380" width="60" height="60" fill="#7c3aed"/>
+<g class="g"><path d="M624 100h28M643 90l10 10l-10 10M660 84v32"/>
+<path d="M745 88h30a7 7 0 0 1 7 8l-2 14c-1 6-7 6-9 1l-2-4h-18l-2 4c-2 5-8 5-9-1l-2-14a7 7 0 0 1 7-8zM751 94v8M747 98h8M769 98h1"/>
+<ellipse cx="880" cy="86" rx="16" ry="6"/><path d="M864 86v28c0 8 32 8 32 0V86M864 100c0 8 32 8 32 0"/>
+<path d="M866 238a18 18 0 1 1-3 16M865 230v9h9M880 240v11l7 4"/>
+<path d="M640 392l17 9v18l-17 9l-17-9v-18zM623 401l17 9l17-9M640 410v18"/></g>
+<text x="640" y="150">cloudflared</text><text class="s" x="640" y="167">đầu nối Tunnel</text>
+<text x="760" y="150">Game server</text><text class="s" x="760" y="167">Colyseus :2567</text>
+<text x="880" y="150">PostgreSQL</text><text class="s" x="880" y="167">dữ liệu game</text>
+<text x="880" y="300">Backup</text><text class="s" x="880" y="317">3 giờ sáng</text>
+<text x="640" y="460">Docker Compose</text><text class="s" x="640" y="477">chạy mọi container</text>
+</svg>
