@@ -305,6 +305,11 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .hang>b{flex:0 0 24px;text-align:center;font:700 var(--co-18) Alegreya,serif}
 .hang>span{font-weight:700}
 @container (max-width:300px){#sysrows>.nua{grid-column:1/-1}}
+#sale-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:5px;background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
+.am-luong{margin-bottom:8px;padding:4px 10px;background:var(--men-sang);border-radius:4px}
+.am-luong label{display:grid;grid-template-columns:6em minmax(0,1fr) 3em;align-items:center;gap:6px}
+.am-luong input{min-width:0;margin:0;padding:0;height:38px;accent-color:var(--chu-ngoc)}
+.am-luong span{text-align:right;font-variant-numeric:tabular-nums}
 .phim{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px 12px;margin-top:10px}
 .phim>*{display:flex;gap:12px;align-items:baseline;padding:4px 6px 5px;border-radius:3px;text-align:left}
 .phim button:hover{background:var(--men-sang)}

@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
+import { auctionSold, auctionWon, withNotices, type Notify } from './economy-notices.js';
 import { pool } from './db.js';
-import { GameError, afterTax, giveItem, onlineCharacters, tx, withCharacterLock, withCharacters, type Character } from './character.js';
+import { GameError, afterTax, giveItem, onlineCharacters, tx, withCharacterLock, type Character } from './character.js';
 
 /** How long a player may still change their mind. */
 export const DELETION_GRACE_DAYS = 7;
@@ -28,7 +29,7 @@ async function involved(id: string, name: string): Promise<string[]> {
 }
 
 /** Gives back what other players have tied up with this character, then removes every trace of it. */
-async function settle(c: Character, chars: Map<string, Character>, client: PoolClient) {
+async function settle(c: Character, chars: Map<string, Character>, client: PoolClient, notify: Notify) {
   const other = (id: string) => {
     const found = chars.get(id);
     // Someone joined in after the rows were collected: give up, the next sweep sees them.
@@ -43,10 +44,15 @@ async function settle(c: Character, chars: Map<string, Character>, client: PoolC
     const ended = new Date(a.ends_at).getTime() <= Date.now();
     if (a.seller_character_id === c.id) {
       if (!a.highest_bidder_id) continue;
-      if (ended) giveItem(other(a.highest_bidder_id), a.item_name);
-      else other(a.highest_bidder_id).spirit_stones += a.current_bid;
+      const bidder = other(a.highest_bidder_id);
+      if (ended) {
+        giveItem(bidder, a.item_name);
+        notify(bidder, auctionWon(a.item_name, a.current_bid));
+      } else bidder.spirit_stones += a.current_bid;
     } else if (ended) {
-      other(a.seller_character_id).spirit_stones += afterTax(a.current_bid);
+      const seller = other(a.seller_character_id);
+      seller.spirit_stones += afterTax(a.current_bid);
+      notify(seller, auctionSold(a.item_name, a.current_bid));
       await client.query('update auctions set closed_at=now() where id=$1', [a.id]);
     } else {
       // The bid is withdrawn; the item stays up and returns to the seller if nobody outbids the old price.
@@ -121,9 +127,9 @@ export async function purgeAccount(userId: string): Promise<boolean> {
     });
   }
   let listeners: string[] = [];
-  const gone = await withCharacters(await involved(c.id, c.name), async (chars, client) => {
+  const gone = await withNotices(await involved(c.id, c.name), async (chars, client, notify) => {
     if (!(await client.query(DUE, [userId])).rows[0]) return false;
-    await settle(chars.get(c.id)!, chars, client);
+    await settle(chars.get(c.id)!, chars, client, notify);
     listeners = (await client.query<{ id: string }>(
       `select case when sender_id=$1 then receiver_id else sender_id end as id from friendships
        where accepted and $1 in (sender_id, receiver_id)

@@ -47,9 +47,9 @@ export async function boot() {
   });
   Object.assign(process.env, MAIL_ENV, { DATABASE_URL: url.href, PORT: String(port), AUTH_SECRET: 'test-only-secret-that-is-long-enough-0123456789' });
   const { pool } = await import(pathToFileURL(path.join(DIST, 'db.js')).href);
-  await import(pathToFileURL(path.join(DIST, 'index.js')).href);
+  const { stopAuctionSweep } = await import(pathToFileURL(path.join(DIST, 'index.js')).href);
   /** Drops the database. Not a hook here because load.ts is a plain script without node:test. */
-  const close = async () => { await admin.query(`drop database ${name} with (force)`); await admin.end(); };
+  const close = async () => { await stopAuctionSweep?.(); await admin.query(`drop database ${name} with (force)`); await admin.end(); };
 
   const call = async (method: string, route: string, token?: string, body?: unknown) => {
     const r = await fetch(`http://127.0.0.1:${port}${route}`, {

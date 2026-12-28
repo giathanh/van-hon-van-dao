@@ -227,3 +227,11 @@ create table if not exists email_verifications (
   expires_at timestamptz not null
 );
 create index if not exists idx_email_verifications_user on email_verifications(user_id);
+
+-- Only unacknowledged notices survive a logout. Deleting the character discards its inbox.
+create table if not exists economy_notices (
+  id bigint generated always as identity primary key,
+  character_id uuid not null references characters(id) on delete cascade,
+  text text not null
+);
+create index if not exists idx_economy_notices_owner on economy_notices(character_id, id);
