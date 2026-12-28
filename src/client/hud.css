@@ -585,7 +585,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 /* Phones held sideways, from 667x375 down to the 275px a phone has left under the bars of its browser.
    Top: character, boss or idle strip, map with the quest strip under it. Bottom: chat in the left corner with its tab up to the skills, skills in the middle, menu right with its tab. No stick: a finger on the map steers. */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
-  #hud{--chat-l:4px;--chat-r:min(280px,calc(50vw - 158px));--chat-b:8px} /* left and right edge of the chat frame, its distance from the bottom */
+  #hud{--chat-l:4px;--chat-r:min(280px,calc(50vw - 147px));--chat-b:4px} /* left and right edge of the chat frame, its distance from the bottom */
   .minh{left:8px;top:8px;transform:none}
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
   .minh:not(.gon) .than{width:max-content;min-width:138px;max-width:170px;margin-left:-8px;padding:1px 6px 4px 12px;font-size:var(--co-10);line-height:1.15}.than .ten{font-size:var(--co-12)}
@@ -600,10 +600,10 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .boss{left:50%;top:8px;width:min(260px,calc(100vw - 424px))}
   #hud:has(.treo:not([hidden])) .boss{top:56px}
   .phai{right:8px;top:8px;width:138px;pointer-events:none}.phai :is(button,.gio){pointer-events:auto}.ban-do{width:64px;height:64px;margin:6px 8px 0 auto;box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 14px #0b1f1c80}.gio em{display:none}.gio{width:max-content;max-width:100%;padding:0 6px 1px;margin:8px 4px 0 auto;font-size:var(--co-10);line-height:1.2;white-space:nowrap}
-  /* a narrow tab like the menu's: on the right of the open chat, at the screen edge once folded. It looks 18px wide and takes a finger on 30px */
-  #chattoggle{left:var(--chat-r);top:auto;bottom:var(--chat-b);width:30px;min-width:0;height:44px;background:none;box-shadow:none}#chattoggle[aria-expanded=false]{left:0;bottom:8px}
-  #chattoggle::before{content:"‹";position:absolute;inset:0 12px 0 0;display:grid;place-items:center;border-radius:3px;background:var(--men);box-shadow:var(--vien);color:var(--chu-ngoc);font-weight:700;font-size:var(--co-22);line-height:1}
-  #chattoggle[aria-expanded=false]::before{content:"›"}#chattoggle svg{display:none}#chatdot{right:10px;top:2px}
+  /* a narrow tab like the menu's: on the right of the open chat, at the screen edge once folded. It looks 22px wide and takes a finger on 30px */
+  #chattoggle{left:calc(var(--chat-r) + 4px);top:auto;bottom:var(--chat-b);width:30px;min-width:0;height:44px;justify-content:flex-start;padding-left:3px;background:none;box-shadow:none}#chattoggle[aria-expanded=false]{left:0}
+  #chattoggle::before{content:"";position:absolute;inset:0 8px 0 0;border-radius:3px;background:var(--men);box-shadow:var(--vien)}
+  #chattoggle svg{position:relative;width:16px;height:16px;color:var(--chu-ngoc)}#chatdot{right:6px;top:2px}
   #hud:has(#chat.go:not([hidden])) #chattoggle{display:none}
   #chat{left:var(--chat-l);right:auto;top:auto;bottom:var(--chat-b);width:calc(var(--chat-r) - var(--chat-l));padding:3px 6px 5px}
   #chat.go{left:50%;top:8px;bottom:auto;z-index:4;width:min(300px,calc(100vw - 424px));transform:translateX(-50%)} /* writing: the keyboard takes the lower half */
@@ -620,7 +620,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   /* an open panel or talk ends where the menu begins: the tab would lie on it */
   body:has(:is(#system,.thoai):not([hidden])) .muc:not(.gon) .thu{display:none}
   .toan:not([hidden]){display:grid;place-items:center;position:absolute;left:4px;top:4px;width:44px;height:44px;padding:0}.toan svg{width:22px;height:22px}
-  .chieu{left:min(50%,calc(100vw - 294px));right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:0;padding:3px 4px 7px}.chieu::after{bottom:2px;height:3px}.cach{display:none}
+  .chieu{left:min(50%,calc(100vw - 288px));right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:0;padding:3px 4px 7px}.chieu::after{bottom:2px;height:3px}.cach{display:none}
   .goi{left:50%;right:auto;bottom:62px;transform:translateX(-50%)}
   .chon{left:50%;right:auto;bottom:112px;transform:translateX(-50%);max-width:calc(100vw - 300px);flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;white-space:nowrap}
   .chon .lam{flex:none}
@@ -632,9 +632,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .nguoi{width:236px;padding:2px 10px 9px;font-size:var(--co-12)}.nguoi h2{font-size:var(--co-16)}.nguoi .muc-nguoi{gap:4px}.nguoi .dong{height:36px;min-height:0}
   #more{inset:auto 154px 8px auto;width:332px;max-height:calc(100dvh - 16px)}
 }
-/* too narrow for the chat beside the skills: it stands above them */
+/* too narrow for the chat beside centred skills: they move right, up to the menu tab */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px) and (max-width:739px){
-  #hud{--chat-l:4px;--chat-r:224px;--chat-b:50px}
+  #hud{--chat-l:4px;--chat-r:calc(100vw - 435px)}.chieu{left:calc(100vw - 288px)}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:339px){
   #hud:has(.chon:not([hidden])) .boss p{display:none} /* the choices need its line */
@@ -706,9 +706,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .o-viec .thu{position:relative;inset:auto;display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;width:auto;height:24px;min-height:0;margin-bottom:3px;padding:0 9px;background:var(--men);box-shadow:var(--vien);font-size:var(--co-16)}
   .o-viec .nhan{display:block;font-size:var(--co-12)}.o-viec .nhan::before{content:"";position:absolute;inset:-18px 0 -2px}
   .viec b{padding-right:0}.viec.gon{display:none}.viec.gon+.thu{margin:0}.o-viec .thu.moi::after{top:7px;right:auto;left:66px}
-  /* the tablet looks 30px wide and takes a finger on 36x40: the bar needs no gaps, and is lower than what it takes */
-  .bai,.bai.lon{width:36px;min-width:0;height:40px;min-height:0;margin-block:-5px;border-radius:0;background:none;box-shadow:none;overflow:visible}
-  .bai :is(.hinh,.hoi){inset:5px 3px;border-radius:5px}
+  /* the tablet looks 28px wide and takes a finger on 32x40: the bar needs no gaps, and is lower than what it takes */
+  .bai,.bai.lon{width:32px;min-width:0;height:40px;min-height:0;margin-block:-5px;border-radius:0;background:none;box-shadow:none;overflow:visible}
+  .bai :is(.hinh,.hoi){inset:6px 2px;border-radius:5px}
   .bai .hinh{box-shadow:0 0 0 1px var(--kim),0 0 0 2px var(--go-toi)}.bai.lon .hinh{box-shadow:0 0 0 2px var(--kim),0 0 0 3px var(--go-toi),0 0 10px #ffcf5a88}
   .bai .hoi{font-size:var(--co-16)}.bai em{right:5px;top:3px;font-size:var(--co-12)}
   /* small enough to stay: no fold button, and one folded earlier or on another screen is open here */
