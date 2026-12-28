@@ -1,5 +1,5 @@
 import { gameAudio } from './game-audio';
-// Panel behind the "Nhiều hơn" grid and the menu bar: plain lists and buttons over the REST API.
+// Panel behind the menu bar: every tab sits in one centered popup. Plain lists and buttons over the REST API.
 // Every value goes through textContent, because names, mails and listings are typed by other players.
 
 import type { DailyQuest } from '../server/daily-quests';
@@ -49,13 +49,11 @@ type Row =
   | Card
   | { form: string; path: string; fields: Field[]; submit: string };
 
-/** The character popup holds these five tabs. Old names still open the matching tab. */
-const HERO = ['Nhân vật', 'Túi đồ', 'Tu luyện', 'Ngoại hình', 'Đồng hành'] as const;
+/** Every menu tab lives in the one popup. Old names still open the matching tab. */
+const HERO = ['Nhân vật', 'Túi đồ', 'Nhiệm vụ', 'Tu luyện', 'Ngoại hình', 'Đồng hành', 'Hằng ngày', 'Động phủ', 'Nông trại', 'Cửa hàng', 'Chợ', 'Thư & bạn', 'Tông & bang', 'Xếp hạng', 'Treo máy', 'Phím tắt', 'Tài khoản'] as const;
 const HERO_ALIAS: Record<string, typeof HERO[number]> = { 'Đạo Ảnh': 'Ngoại hình', 'Thời trang': 'Ngoại hình', 'Thú cưỡi': 'Đồng hành' };
 const heroTab = (tab: string) => HERO_ALIAS[tab] ?? tab;
 const inHero = (tab: string) => (HERO as readonly string[]).includes(heroTab(tab));
-/** These have their own button on the menu bar or a tab in the character popup, so the "Nhiều hơn" grid leaves them out. */
-const ON_BAR = ['Nhiệm vụ', 'Túi đồ', 'Tu luyện', 'Nhân vật', 'Ngoại hình', 'Đồng hành', 'Đạo Ảnh', 'Thời trang', 'Thú cưỡi'];
 const MENU_ART = import.meta.glob<string>('./menu/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/anh-hud.py
 const MENU_ICONS: Record<string, string> = { 'Hằng ngày': 'hang-ngay', 'Động phủ': 'dong-phu', 'Nông trại': 'nong-trai', 'Đạo Ảnh': 'dao-anh', 'Thời trang': 'thoi-trang', 'Thú cưỡi': 'thu-cuoi', 'Ngoại hình': 'dao-anh', 'Đồng hành': 'thu-cuoi', 'Chợ': 'cho', 'Cửa hàng': 'cua-hang',
   'Thư & bạn': 'thu-ban', 'Tông & bang': 'tong-bang', 'Xếp hạng': 'xep-hang', 'Treo máy': 'treo-may', 'Phím tắt': 'phim-tat', 'Tài khoản': 'tai-khoan' };
@@ -601,7 +599,7 @@ const putText = (node: Element, text: string) => { if (node.textContent !== text
 
 /** Builds the panel; `toggle` opens it on a given tab. `stones` reads the live Linh Thạch, the API only knows the last save; `live` is the player in the room, for bars that move between saves; `press` runs a HUD action and `send` a room message; both report back through `ask`. */
 export function mountPanel(stones: () => number, press: (action: string, ask: Ask) => void, send: (type: string, payload: string | undefined, ask: Ask) => void, live: () => any = () => undefined) {
-  const root = document.getElementById('system')!, title = document.getElementById('sysname')!, more = document.getElementById('more')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!, tabs = document.getElementById('hoso-the')!;
+  const root = document.getElementById('system')!, title = document.getElementById('sysname')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!, tabs = document.getElementById('hoso-the')!;
   let current = 'Nhiệm vụ', loadId = 0, shelf = 'Vật phẩm', picked = 0, worn: GearSlot = 'weapon', reasonId = 0, shown = ''; // shelf, picked and worn keep the bag and the gear slot where they were after an action
   let friendsOpen = false, viewId = 0, badgeId = 0;
 
@@ -625,9 +623,8 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const load = async (quiet = false, restore = keepFocus(list), keepFriendDraft = false) => {
     const badge = badgeId;
     const id = quiet ? loadId : ++loadId; // a quiet refresh must not cancel a real load
-    const heading = inHero(current) ? 'Nhân vật' : current;
-    const art = el('img'); art.src = BAR_ICONS[heading] ? hudIcon(BAR_ICONS[heading]) : menuArt(heading); art.alt = '';
-    title.replaceChildren(art, tabName(heading));
+    const art = el('img'); art.src = BAR_ICONS[current] ? hudIcon(BAR_ICONS[current]) : menuArt(current); art.alt = '';
+    title.replaceChildren(art, tabName(current));
     let nodes: Node[], data = '';
     try {
       const rows = await TABS[current](friendsOpen, stones);
@@ -1044,15 +1041,15 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     tabs.replaceChildren(...HERO.map(name => {
       const b = el('button'), img = el('img'); b.type = 'button';
       img.src = BAR_ICONS[name] ? hudIcon(BAR_ICONS[name]) : menuArt(name); img.alt = '';
-      b.append(img, document.createTextNode(name));
+      b.append(img, document.createTextNode(tabName(name)));
       b.setAttribute('aria-pressed', String(name === current));
       b.onclick = () => { if (name !== current) show(name); };
+      if (name === current) queueMicrotask(() => b.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
       return b;
     }));
   };
   /** `ready` runs once the rows are there, instead of putting the focus back. */
   const show = (tab: string, ready?: () => void) => {
-    more.hidePopover();
     viewId++;
     friendsOpen = false; mailPage = 0;
     if (tab === 'Đạo Ảnh' || tab === 'Thời trang') lookShelf = tab;
@@ -1067,15 +1064,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   };
   /** From a button in the list: that button goes away, so the focus moves to the panel that opened. */
   const open = (tab: string) => { show(tab); document.getElementById('sysclose')!.focus(); };
-  for (const name of Object.keys(TABS).filter(x => !ON_BAR.includes(x))) {
-    const b = el('button'), img = el('img'); b.type = 'button';
-    img.src = menuArt(name); img.alt = '';
-    const words = document.createTextNode(name);
-    b.append(img, words);
-    onDevice(() => { words.data = tabName(name); });
-    b.onclick = () => show(name);
-    more.append(b);
-  }
   // Kills, herbs and Linh Thạch count up while the panel is open (redrawing the fitting room would make it flicker), and a disabled button cannot be pressed to find out.
   // The cave has nothing to type in and keepFocus() puts the focus back, so it refreshes under a focused button too: pressing one leaves the focus in the list.
   const stale = () => current === 'Động phủ' || current === 'Đồng hành' || (!list.contains(document.activeElement) &&
@@ -1107,6 +1095,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       });
     },
     /** Forgets everything the last player saw. */
-    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); if (more.matches(':popover-open')) more.hidePopover(); list.replaceChildren(); tabs.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; },
+    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = 'Nhiệm vụ'; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; },
   };
 }
