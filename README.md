@@ -6,7 +6,7 @@ Thư mục này là bản đã sửa của gói `cuu-tieu-tien-canh-production.z
 
 ## Chạy thử
 
-Cần Docker.
+Cần Docker. Để chơi ngay bằng nhân vật Đạp Thiên có quyền quản trị, xem [cách đăng nhập tài khoản demo](#tài-khoản-demo-trên-server-hiện-tại).
 
 ```bash
 docker compose up -d --build
@@ -31,14 +31,30 @@ Nhạc nền có sẵn của game và bốn hiệu ứng mới khi ra chiêu, tr
 
 ### Tài khoản demo trên server hiện tại
 
-Trong giai đoạn phát triển, `DEMO_ENABLED=true` là mặc định. Khi có `DATABASE_URL`, server tự tạo **demo@test.local** trước khi nhận kết nối. Đăng nhập tại <http://localhost:2567> để dùng **Demo Kiếm**, quản trị viên Đạp Thiên với bộ Khởi Nguyên +10. Nhân vật dùng chung bản đồ, bảng xếp hạng và kinh tế với người chơi khác. Các giới hạn chiến đấu vẫn áp dụng. Chỉ dùng với dữ liệu phát triển.
+Trong môi trường phát triển, `DEMO_ENABLED=true` là mặc định. Khi có `DATABASE_URL`, server tự tạo tài khoản quản trị **demo@test.local** trước khi nhận kết nối. Nhân vật **Demo Kiếm** ở cảnh giới Đạp Thiên, mặc đủ bộ Khởi Nguyên +10 và tuân theo luật chiến đấu bình thường. Nhân vật dùng chung bản đồ, bảng xếp hạng và kinh tế với người chơi khác. Chỉ dùng với dữ liệu phát triển.
 
-- Muốn tự đặt mật khẩu, đặt `DEMO_PASSWORD` dài 16–128 ký tự trước lần khởi động đầu. Với Compose có thể đặt trong `.env`. Khi chạy Node trực tiếp, xuất biến trong shell.
-- Nếu để trống, server sinh mật khẩu ngẫu nhiên một lần. Log chỉ ghi đường dẫn tệp `~/.vhvd-demo-<id>.password` của người chạy server. Với Docker, xem đường dẫn bằng `docker compose logs server | grep 'Generated password file'`, rồi chạy `docker compose exec server cat /home/node/.vhvd-demo-<id>.password` với ID tương ứng. Lưu mật khẩu ở nơi riêng trước khi thay container vì tệp nằm trong container. Với Apple container dùng `container logs cuutieu-server` và `container exec cuutieu-server cat <đường-dẫn>`.
-- Khởi động lại giữ nguyên nhân vật và mật khẩu. Nếu trùng email hoặc tên với tài khoản khác, server báo lỗi và giữ nguyên dữ liệu. Có thể tắt demo để khởi động tiếp.
-- Đặt `DEMO_ENABLED=false` rồi khởi động lại để thu hồi quyền, mật khẩu và phiên demo. `NODE_ENV=production` luôn thực hiện bước này. Dữ liệu nhân vật vẫn còn. Bật lại cờ sau khi thu hồi cần chạy `grant` để cấp mật khẩu mới.
+#### Đăng nhập lần đầu bằng Docker Compose
 
-Để cấp lại quyền hoặc xử lý mất mật khẩu, bật demo trong môi trường phát triển, giữ PostgreSQL chạy và dừng dịch vụ game. Trong Bash hoặc Zsh, nhập mật khẩu mới sau lệnh `read`.
+1. Nếu muốn tự chọn mật khẩu, đặt `DEMO_PASSWORD` dài 16–128 ký tự trong `.env` trước lần khởi động đầu. Để trống nếu muốn server tự sinh mật khẩu.
+2. Chạy `docker compose up -d --build --wait` từ thư mục gốc. Nếu đã chạy ở bước **Chạy thử**, chuyển sang bước tiếp theo.
+3. Nếu server tự sinh mật khẩu, chạy hai lệnh dưới đây trong terminal riêng. Thay `<id>` ở lệnh thứ hai bằng ID trong đường dẫn mà lệnh đầu trả về. Lưu mật khẩu trước khi thay container vì tệp nằm trong container.
+
+   ```bash
+   docker compose logs server | grep 'Generated password file'
+   docker compose exec server cat '/home/node/.vhvd-demo-<id>.password'
+   ```
+
+4. Mở <http://localhost:2567> trong cửa sổ riêng tư để tránh mất nhân vật khách chưa gắn email. Nhập `demo@test.local` và mật khẩu rồi bấm **Đăng nhập**. Game sẽ mở thẳng nhân vật **Demo Kiếm**.
+
+Khi chạy Node trực tiếp, xuất `DEMO_PASSWORD` trong shell hoặc đọc tệp `~/.vhvd-demo-<id>.password` theo đường dẫn trong log. Với Apple container, dùng `container logs cuutieu-server` rồi `container exec cuutieu-server cat <đường-dẫn>`.
+
+#### Tắt demo hoặc lấy lại quyền truy cập
+
+- Khởi động lại giữ nguyên nhân vật và mật khẩu. Thay đổi `DEMO_PASSWORD` sau lần tạo đầu không đổi mật khẩu đã lưu. Nếu mất tệp mật khẩu hoặc không thấy đường dẫn trong log, dùng `grant` bên dưới.
+- Để tắt demo, đặt `DEMO_ENABLED=false` trong `.env` rồi chạy `docker compose up -d --wait`. Server thu hồi quyền quản trị, mật khẩu và phiên đăng nhập, đồng thời giữ dữ liệu nhân vật. `NODE_ENV=production` luôn thực hiện bước này.
+- Nếu email hoặc tên nhân vật đã thuộc người khác, server báo lỗi và giữ nguyên dữ liệu. Có thể tắt demo để khởi động tiếp.
+
+Để cấp lại quyền hoặc xử lý mất mật khẩu, đặt `DEMO_ENABLED=true` trong môi trường phát triển, giữ PostgreSQL chạy và dừng dịch vụ game. Trong Bash hoặc Zsh, nhập mật khẩu mới sau lệnh `read`.
 
 ```bash
 docker compose stop server
