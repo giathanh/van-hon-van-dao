@@ -301,7 +301,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       const owned = s.daoAnh.includes(name), active = s.activeDaoAnh === name;
       return { half: true, show: true, title: daoAnhName(name), icon: portraitUrl(daoAnhFace(name), 'lanh'), text: x.daoThong, on: active,
         tag: active ? 'Đang dùng' : owned ? 'Đã có' : x.price === null ? 'Chính tuyến' : `${x.price} LT`,
-        actions: active ? [] : owned ? [{ label: 'Dùng', path: '/progression/daoanh/activate', body: { name } }]
+        actions: active ? [{ label: 'Thôi dùng', path: '/progression/daoanh/deactivate', body: {}, quiet: true }] : owned ? [{ label: 'Dùng', path: '/progression/daoanh/activate', body: { name } }]
           : x.price === null ? [] : [{ label: 'Mở', path: '/progression/daoanh/unlock', body: { name }, quiet: true }] };
     });
   },

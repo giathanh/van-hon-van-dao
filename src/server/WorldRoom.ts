@@ -7,6 +7,7 @@ import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
 import { APPEARANCE, appearanceOf } from './appearance.js';
+import { wornDaoAnh } from './dao-anh.js';
 import { lookCode } from './fashion-rules.js';
 import { DUNGEON, MAPS, PORTALS, NPCS, MONSTERS } from './world.js';
 import { worldClock } from './clock.js';
@@ -60,6 +61,7 @@ export class Player extends Schema {
   @type('string') gender = 'nam'; @type('number') speed = 240;
   @type('string') mount = ''; @type('string') wing = ''; // đang cưỡi / đang bay, để mọi người cùng thấy
   @type('string') look = ''; // fashion worn, see lookCode()
+  @type('string') daoAnh = ''; // Đạo Ảnh worn (save key), '' for the own body, see wornDaoAnh()
   @type('string') hair: string = APPEARANCE.hair[0]; @type('string') face: string = APPEARANCE.face[0]; @type('string') robe: string = APPEARANCE.robe[0]; // chosen when the character was made
   @type('number') bonus = 0; @type('number') power = 2; // the skill tooltip adds them to the base damage
   @type('number') kills = 0; // the quest tracker shows it
@@ -162,7 +164,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private sendContacts(client: Client, p: Player) {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
   }
-  private applyStats(p: Player, state: any) { Object.assign(p, derivedStats(p.realm, p.layer, state)); p.hp = Math.min(p.hp, p.maxHp); p.mp = Math.min(p.mp, p.maxMp); p.mount = String(state?.activeMount || ''); p.wing = String(state?.activeWing || ''); p.look = lookCode(state?.fashion?.worn); Object.assign(p, appearanceOf(state?.appearance)); }
+  private applyStats(p: Player, state: any) { Object.assign(p, derivedStats(p.realm, p.layer, state)); p.hp = Math.min(p.hp, p.maxHp); p.mp = Math.min(p.mp, p.maxMp); p.mount = String(state?.activeMount || ''); p.wing = String(state?.activeWing || ''); p.look = lookCode(state?.fashion?.worn); p.daoAnh = wornDaoAnh(state); Object.assign(p, appearanceOf(state?.appearance)); }
   /** Pays for a fight and tells the player the exact amounts, so the auto-farm totals never have to guess. */
   private earn(sessionId: string, p: Player, stones: number, cultivation: number, kill: boolean) {
     p.spiritStones += stones; p.cultivation += cultivation;

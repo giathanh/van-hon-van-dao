@@ -96,7 +96,8 @@ class WorldScene extends Phaser.Scene {
   resolvedTex = new Map<string, string>(); failedTex = new Set<string>();
   lazyCbs = new Map<string, ((texKey: string) => void)[]>(); inflightTex = new Map<string, string>();
   atlases = new Atlases(this); loadingPages = new Set<string>(); brokenAtlases = new Set<string>(); // atlases that failed to load: their sprites come one by one
-  outfitStep = 0; outfit: { kind: 'default' | 'daoanh' | 'donghua'; daoIdx: number; donghuaKey: string } = { kind: 'default', daoIdx: 0, donghuaKey: '' };
+  /** What we see ourselves in. The saved Đạo Ảnh (Player.daoAnh) sets it, key V changes it on this screen only. */
+  outfit: { kind: 'default' | 'daoanh' | 'donghua'; daoIdx: number; donghuaKey: string } = { kind: 'default', daoIdx: 0, donghuaKey: '' };
   castUntil = 0; lastCastAt = 0; castId = 0; castWay = 1; myName = '';
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
@@ -313,7 +314,6 @@ class WorldScene extends Phaser.Scene {
       const chore = CHORES.find(([re]) => re.test(path))?.[1]; if (chore) this.doChore(chore);
       this.farm.apply(e.detail.data);
       if (path.includes('/farm/') && e.detail.data?.message) this.showToast(e.detail.data.message);
-      if (path.includes('/daoanh/activate')) this.wearDaoAnh(DAO_ANH_FORMS.findIndex(f => f.name === e.detail.body?.name));
       void this.fetchStory(); void this.countPills(); // chính tuyến và túi đồ có thể vừa đổi
     });
     this.lighting.create();
@@ -367,7 +367,7 @@ class WorldScene extends Phaser.Scene {
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
     this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
     this.autoFarm = this.pills = undefined; this.meditating = this.pendingSyncState = this.pillBusy = this.farmBusy = false;
-    this.outfitStep = 0; this.outfit = { kind: 'default', daoIdx: 0, donghuaKey: '' };
+    this.outfit = { kind: 'default', daoIdx: 0, donghuaKey: '' };
     this.castUntil = this.lastCastAt = this.rageUntil = 0; this.castId++;
     this.life.leave(); this.bodies.clear();
     this.lighting.create();
@@ -656,8 +656,8 @@ class WorldScene extends Phaser.Scene {
   /** Returns the name of the new look. */
   cycleOutfit(): string { // mặc định -> các Đạo Ảnh đã mở (anim/cast) -> 16 tạo hình tĩnh -> quay vòng
     const owned = DAO_ANH_FORMS.map((f, i) => ({ ...f, i })).filter(f => (this.storyInfo?.daoAnh ?? ['Lâm Nghịch', 'Uyển Nhi']).includes(f.name));
-    this.outfitStep = (this.outfitStep + 1) % (1 + owned.length + 16);
-    const step = this.outfitStep;
+    const worn = this.outfit, now = worn.kind === 'daoanh' ? 1 + owned.findIndex(f => f.i === worn.daoIdx) : worn.kind === 'donghua' ? 1 + owned.length + Number(worn.donghuaKey.split('-').pop()) : 0;
+    const step = (now + 1) % (1 + owned.length + 16);
     if (step >= 1 && step <= owned.length) { this.wearDaoAnh(owned[step - 1].i); return `Đạo Ảnh ${daoAnhName(owned[step - 1].name)}`; }
     if (step === 0) this.wear({ kind: 'default', daoIdx: 0, donghuaKey: '' });
     else {
@@ -668,6 +668,12 @@ class WorldScene extends Phaser.Scene {
     this.refreshBodyFrame();
     return look;
   }
+  /** The saved choice, as the room sends it: on entering the game and after a change in the Đạo Ảnh panel. */
+  wearSaved(name: string) {
+    const index = DAO_ANH_FORMS.findIndex(f => f.name === name);
+    if (index >= 0) this.wearDaoAnh(index);
+    else { this.wear({ kind: 'default', daoIdx: 0, donghuaKey: '' }); this.refreshBodyFrame(); }
+  }
   wearDaoAnh(index: number) {
     const form = DAO_ANH_FORMS[index]; if (!form) return;
     this.wear({ kind: 'daoanh', daoIdx: index, donghuaKey: '' });
@@ -677,9 +683,14 @@ class WorldScene extends Phaser.Scene {
     this.showToast(`Đạo Ảnh: ${daoAnhName(form.name)}`);
     this.refreshBodyFrame();
   }
-  /** Still image of a player as they stand. Only our own outfit is known, others are drawn in the default one. */
+  /** The Đạo Ảnh a player is drawn in: our own may be a local preview (key V), others show the one they saved. */
+  formOf(player: any, isMe: boolean) {
+    return isMe ? (this.outfit.kind === 'daoanh' ? DAO_ANH_FORMS[this.outfit.daoIdx] : undefined) : DAO_ANH_FORMS.find(f => f.name === player?.daoAnh);
+  }
+  /** Still image of a player as they stand. */
   lookOf(player: any, isMe: boolean, dir = 'down'): string {
-    if (isMe && this.outfit.kind === 'daoanh') return `anim-${DAO_ANH_FORMS[this.outfit.daoIdx].anim}-${dir}-0`;
+    const form = this.formOf(player, isMe), formKey = form && `anim-${form.anim}-${dir}-0`;
+    if (formKey && !this.failedTex.has(formKey)) return formKey;
     if (isMe && this.outfit.kind === 'donghua') return this.outfit.donghuaKey; // cao ~250px như char/anim -> cùng scale 0.34 mới ngang tầm
     const plain = `${player?.gender === 'nữ' ? 'charf' : 'char'}-${dir}-0`, dressed = dressedKey(figureCode(player?.look ?? '', player?.weapon), plain);
     return this.failedTex.has(dressed) ? plain : dressed;
@@ -918,7 +929,7 @@ class WorldScene extends Phaser.Scene {
       if (bao) this.ensureTexture(bao.art!, () => { if (c.active && c.look === player.look) c.orb.setScale(treasureFor('down').h / c.orb.height); }); else c.orb.setScale(1);
       if (old !== dressed()) this.unsew(old);
     }
-    const own = isMe && this.outfit.kind !== 'default', dead = player.hp <= 0, dir: Dir = c.figure.dir || 'down', still = this.reducedMotion.matches;
+    const own = isMe ? this.outfit.kind !== 'default' : !!this.formOf(player, false), dead = player.hp <= 0, dir: Dir = c.figure.dir || 'down', still = this.reducedMotion.matches;
     c.orb.x = treasureFor(dir).x;
     if (c.worn.canh) {
       const show = !dead && !own && !(isMe && now < this.rageUntil), { front, wings } = wingsFor(dir);
@@ -1375,6 +1386,7 @@ class WorldScene extends Phaser.Scene {
       this.updateQuestTracker(); this.syncAllMonsters();
     };
     refreshHud(); this.hud.show(); this.drawMinimap(); callbacks.onChange(me, refreshHud);
+    callbacks.listen(me, 'daoAnh', (name: string) => { if (this.room === room) this.wearSaved(name); }); // also runs at once, with the form saved before
     callbacks.onAdd('players', (player: any, id: any) => {
       const isMe = id === sessionId;
       const body = this.lazyImg(0, 0, this.lookOf(player, isMe)).setScale(FIGURE_SCALE);

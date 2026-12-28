@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { Character, GameError, pick, spendStones, withMyCharacter } from './character.js';
 import { REALMS } from './stats.js';
-import { daoAnhName } from './dao-anh.js';
+import { daoAnhName, wornDaoAnh } from './dao-anh.js';
 import { TOP_LAYER, tribulationNeed } from './rules.js';
 import { NPCS } from './world.js';
 
@@ -41,7 +41,7 @@ progressionRouter.get('/story', async (req, res) => {
     const lack = ch ? ch.lack(c) : 'Đã hoàn thành toàn bộ chính tuyến';
     return {
       chapter, total: CHAPTERS.length, current: ch?.name ?? 'Hoàn thành', objective: ch?.objective ?? '', claimable: !lack, lack,
-      daoAnh: c.state.daoAnh, activeDaoAnh: c.state.activeDaoAnh || 'Lâm Nghịch', catalog: DAO_ANH,
+      daoAnh: c.state.daoAnh, activeDaoAnh: wornDaoAnh(c.state), catalog: DAO_ANH,
     };
   }));
 });
@@ -78,6 +78,13 @@ progressionRouter.post('/daoanh/activate', async (req, res) => {
     c.state.daoThong = info.daoThong;
     c.state.outfit = info.outfit;
     return { activeDaoAnh: name, daoThong: info.daoThong, outfit: info.outfit };
+  }));
+});
+/** Back to the character's own body and clothes. */
+progressionRouter.post('/daoanh/deactivate', async (req, res) => {
+  res.json(await withMyCharacter(req, (c) => {
+    delete c.state.activeDaoAnh; delete c.state.daoThong; delete c.state.outfit;
+    return { activeDaoAnh: '' };
   }));
 });
 /** What the tribulation rolls against and what a failure takes. The panel shows these numbers before the player commits. */
