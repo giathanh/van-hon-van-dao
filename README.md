@@ -147,7 +147,10 @@ update users set is_admin = true where email = 'quan-tri@example.com';
 
 Mở [trang quản trị](http://localhost:2567/admin) ở `/admin` trên máy chủ game (khi chạy Vite là [http://localhost:5173/admin](http://localhost:5173/admin)). Đăng nhập bằng email và mật khẩu của tài khoản đã được cấp quyền. Trang này không yêu cầu vào game hay tạo nhân vật. Phiên quản trị được lưu riêng trong tab trình duyệt. Đăng xuất ở đây không đăng xuất game.
 
-Tab **Báo cáo** hiện số báo cáo đang chờ và đoạn chat đi kèm. Tab **Xử phạt** dùng để cấm chat, khóa tài khoản, xem danh sách đang bị phạt và gỡ hình phạt. Tab **Nhật ký** ghi lại các thao tác quản trị. Khi khóa, người chơi bị đưa ra khỏi game và token cũ hết dùng được. Đoạn chat kèm báo cáo là nguyên văn (chưa lọc từ; riêng thư được lưu sau khi đã lọc), lấy từ bộ nhớ của server (tối đa một giờ gần nhất), nên khởi động lại server thì mất; báo cáo đã gửi vẫn còn.
+- **Báo cáo** hiện số báo cáo đang chờ và đoạn chat đi kèm. Server giữ tối đa một giờ chat gần nhất trong bộ nhớ. Báo cáo đã gửi vẫn còn sau khi khởi động lại, kèm nội dung chat nguyên văn và thư đã lọc từ.
+- **Người chơi** hiển thị 20 tài khoản mỗi trang, mới nhất trước. Tìm theo một phần tên nhân vật hoặc email, lọc theo trạng thái rồi chọn một dòng để xem chi tiết và xử phạt. Email được che một phần. Trạng thái trực tuyến được kiểm tra khi tải bảng, còn bản đồ và Linh Thạch lấy từ lần lưu gần nhất.
+- **Xử phạt** dùng để cấm chat, khóa tài khoản, xem danh sách đang bị phạt và gỡ hình phạt. Khi khóa, người chơi bị đưa ra khỏi game và token cũ hết dùng được.
+- **Nhật ký** ghi lại các thao tác quản trị.
 
 ## Phím
 

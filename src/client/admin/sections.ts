@@ -1,7 +1,12 @@
 import { MUTE_MAX_MINUTES } from '../../server/moderation-rules';
 import { icon } from './icons';
+import { actions, at, button, el, initialsAvatar } from './ui';
+import { players } from './players';
+type Icon = Parameters<typeof icon>[0];
 
 export interface AdminApi {
+  query: URLSearchParams;
+  navigate(query: URLSearchParams, focus?: string): void;
   get<T>(page: string): Promise<T>;
   act(action: string, body: Record<string, unknown>): void;
 }
@@ -15,21 +20,6 @@ type LogEntry = {
   admin_name: string; action: string; target_name: string; note: string; until_at: string | null; created_at: string;
 };
 const channels: Record<string, string> = { world: 'Thế giới', guild: 'Bang', friend: 'Riêng', mail: 'Thư' };
-type Icon = Parameters<typeof icon>[0];
-const actions: Record<string, [string, Icon]> = {
-  mute: ['cấm chat', 'mute'], unmute: ['bỏ cấm chat', 'unmute'], ban: ['khóa', 'ban'],
-  unban: ['mở khóa', 'unlock'], resolve: ['đóng báo cáo về', 'check'],
-};
-const clock = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
-const at = (value: string | number) => clock.format(new Date(value));
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', css = '') {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  if (css) node.className = css;
-  return node;
-}
-
 function heading(title: string, count: number, limit: number) {
   const h = el('h2', title);
   h.append(el('span', count === limit ? `${count}+` : String(count)));
@@ -51,22 +41,10 @@ function timestamp(created: string) {
 
 function entry(name: string, report?: Report) {
   const article = el('article'), header = el('header');
-  const words = name.normalize().trim().split(/\s+/);
-  const initials = words.filter((_, i) => i === 0 || i === words.length - 1).map(word => [...word][0]).join('').toUpperCase();
-  const avatar = el('span', initials, 'avatar');
-  avatar.setAttribute('aria-hidden', 'true');
-  header.append(avatar, el('h3', name));
+  header.append(initialsAvatar(name), el('h3', name));
   if (report) header.append(el('span', report.reason, 'reason'), timestamp(report.created_at));
   article.append(header);
   return article;
-}
-
-function button(label: string, symbol: Icon, run: () => void, css = '') {
-  const b = el('button', label, css);
-  b.prepend(icon(symbol));
-  b.type = 'button';
-  b.onclick = run;
-  return b;
 }
 
 function ban(api: AdminApi, name: string, note = '') {
@@ -164,6 +142,7 @@ export const sections = {
     }
     return root;
   },
+  'Người chơi': players,
   'Xử phạt': async (api: AdminApi): Promise<HTMLElement> => {
     const { sanctions } = await api.get<{ sanctions: Sanction[] }>('sanctions');
     const root = el('div', '', 'sanctions'), forms = el('div', '', 'forms');
