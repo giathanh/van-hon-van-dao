@@ -375,7 +375,7 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
       }
       return {};
     });
-    await Promise.all([...refresh].map(id => onlineCharacters.get(id)?.reload()));
+    await Promise.all([...refresh].map(async id => onlineCharacters.get(id)?.reload()));
     res.json(result);
   });
 }

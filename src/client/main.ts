@@ -22,7 +22,7 @@ import { bodyPlan, castFrameAllowed, needsRepaint } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
 import { BOSS_SLOW, clipMs, type Pose } from './poses';
 import { composeFrame } from './dressing';
-import { dressedKey, plainFrame, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
+import { dressedKey, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
 import { figureCode, isRare, itemsOf, parseLook } from '../server/fashion-rules';
 import { WorldLighting, type Actor, type Pond } from './lighting';
 import { SEASON_DRIFT } from './daylight';
@@ -958,7 +958,6 @@ class WorldScene extends Phaser.Scene {
   }
   /** Walks every visible monster to where the server has it, and shows the frame that fits what it is doing. */
   animateMonsters(now: number, dt: number) {
-    const map = (this.room!.state as any).players.get(this.room!.sessionId)?.map;
     for (const v of this.monsterViews.values()) {
       if (!v.c.visible) continue;
       const slow = v.barW > 100 ? BOSS_SLOW : 1;
@@ -1227,7 +1226,7 @@ class WorldScene extends Phaser.Scene {
     if (this.talk.at >= this.talk.lines.length - 1) { this.closeDialogue(); return false; }
     this.talk.at++; this.drawTalk(); return true;
   }
-  npcById(id: string): any { let found: any; this.room?.state && (this.room.state as any).npcs.forEach((n: any) => { if (n.id === id) found = n; }); return found; }
+  npcById(id: string): any { let found: any; if (this.room?.state) (this.room.state as any).npcs.forEach((n: any) => { if (n.id === id) found = n; }); return found; }
   onNpcTalk(m: any) {
     if (!m) return;
     const open = this.hud.talking && m.npcId === this.dialogueNpcId;

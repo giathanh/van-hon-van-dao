@@ -129,6 +129,7 @@ PowerShell dùng `$env:DATABASE_URL = "..."` thay cho `export`.
 
 ```bash
 pnpm run typecheck        # client, server, rồi test và script viết bằng .ts
+pnpm run lint             # quên await, import và biến thừa; chạy sau typecheck
 pnpm test                 # cần PostgreSQL đang chạy, mỗi file test tự tạo rồi xóa database riêng
 node test/load.ts         # LOAD_CLIENTS=50 để đổi số người chơi giả lập
 ```

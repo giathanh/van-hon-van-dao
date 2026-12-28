@@ -9,6 +9,7 @@
     "build": "vite build && pnpm run build:server",
     "start": "node dist-server/index.js",
     "typecheck": "tsc --noEmit && pnpm run build:server && tsc -p tsconfig.tools.json",
+    "lint": "oxlint --type-aware",
     "play": "pnpm run build && pnpm start",
     "test": "pnpm run build:server && node --test --test-force-exit \"test/*.test.ts\"",
     "build:server": "tsc -p tsconfig.server.json",
@@ -29,6 +30,8 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"

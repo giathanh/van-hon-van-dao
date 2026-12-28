@@ -28,7 +28,7 @@ test('CI and Docker fetch through the lock, and the CI cache key follows it', ()
 });
 
 // Runs the real script in a scratch project against a local archive served over file://.
-function fetchIn(sha?: string, args: string[] = [], base?: string) {
+function fetchIn() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assets-'));
   const src = path.join(dir, 'src'); fs.mkdirSync(path.join(src, 'public/assets'), { recursive: true });
   fs.writeFileSync(path.join(src, 'public/assets/a.png'), 'pixels');

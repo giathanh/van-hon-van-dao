@@ -53,7 +53,7 @@ moderationRouter.post('/block', async (req, res) => {
     await client.query('delete from friendships where (sender_id=$1 and receiver_id=$2) or (sender_id=$2 and receiver_id=$1)', [me, other.id]);
   });
   // The character rows did not change, so the rooms have to be told to read the lists again.
-  await Promise.all([me, other.id].map(id => onlineCharacters.get(id)?.reload()));
+  await Promise.all([me, other.id].map(async id => onlineCharacters.get(id)?.reload()));
   res.json({ message: `đã chặn ${other.name}` });
 });
 moderationRouter.post('/unblock', async (req, res) => {
