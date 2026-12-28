@@ -11,6 +11,8 @@ export function mountChat() {
   const recipient = element('chat-recipient');
   const input = element('chatinput') as HTMLInputElement;
   const log = element('chatlog');
+  const news = element('sale-news');
+  let hideNews: number, newsCount = 0, newsRow: HTMLElement | undefined;
   const button = element('chattoggle');
   const labels = ['Thế giới', 'Bang hội', 'Bạn bè'];
   const state = new Conversations<HTMLElement>();
@@ -79,6 +81,7 @@ export function mountChat() {
     state.append(key, row, !!element('hud').hidden || (open && !!log.getClientRects().length));
     if (key === state.current || key === 'system') render();
     else indicators();
+    return row;
   }
   (window as any).__sysLog = (text: string) => append('system', 'Hệ thống', text);
 
@@ -97,6 +100,23 @@ export function mountChat() {
   };
 
   return {
+    economy(messages: string[]) {
+      // A burst of offline deliveries occupies one history slot, even across multiple batches.
+      const newlyUnread = (!open || !log.getClientRects().length) && !unread.has('system');
+      if (!newsRow || newsRow !== log.lastElementChild || newlyUnread) newsRow = append('system', 'Giao dịch', '');
+      for (const message of messages) {
+        if (newsRow.childElementCount > 1) newsRow.append(document.createElement('br'));
+        const line = document.createElement('span');
+        line.textContent = message;
+        newsRow.append(line);
+      }
+      log.scrollTop = log.scrollHeight;
+      newsCount += messages.length;
+      news.textContent = newsCount === 1 ? messages[0] : `Có ${newsCount} thông báo giao dịch. Xem trong khung chat.`;
+      news.hidden = false;
+      clearTimeout(hideNews);
+      hideNews = window.setTimeout(() => { news.hidden = true; newsRow = undefined; newsCount = 0; }, 5000);
+    },
     toggle(value: boolean) { open = value; render(); },
     isFriend: (name: string) => contacts.friends.includes(name),
     /** Turns to the private conversation with a friend. */
@@ -127,6 +147,7 @@ export function mountChat() {
       append(channel === 'friend' ? 'friend:' + peer : channel, from + ':', text, from === contacts.name ? undefined : from);
     },
     reset() {
+      clearTimeout(hideNews); newsRow = undefined; newsCount = 0; news.hidden = true; news.textContent = '';
       state.reset();
       contacts = { name: '', friends: [] };
       friend.replaceChildren();

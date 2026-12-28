@@ -14,6 +14,7 @@ import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { assertNotBanned, verifyToken } from './auth.js';
 import { ACCOUNT_DELETED, periodStamps, lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withDefaults } from './character.js';
+import { ackEconomyNotices, openInbox } from './economy-notices.js';
 import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
@@ -846,6 +847,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         client.send('toast', 'Chưa gửi được tin nhắn, vui lòng thử lại');
       }
     });
+    this.onMessage('ackEconomyNotices', ackEconomyNotices);
     // Client gửi sau mỗi lần gọi API làm thay đổi Linh Thạch/tu vi/trang bị
     // (mua bán, luyện đan, nhận thưởng...) để room nạp lại số liệu + tính lại
     // bonus từ DB, tránh room giữ số cũ rồi ghi đè. Phần thưởng phía room chưa
@@ -1178,6 +1180,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
     this.openView(client, p);
     this.sendContacts(client, p);
+    if (characterId) openInbox(client, characterId);
     const news = this.bossNews(); if (news) client.send('toast', news);
   }
   /** Puts a session out for good. Reaches a connected client only; one that dropped is turned away in onReconnect. */
@@ -1223,6 +1226,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       return;
     }
     if (!id) chatGuests.add(client);
+    else openInbox(client, id);
     this.openView(client, p);
     this.sendContacts(client, p);
     client.send('toast', 'Đã kết nối lại, nhân vật được giữ nguyên');

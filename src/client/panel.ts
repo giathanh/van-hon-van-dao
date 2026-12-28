@@ -1,3 +1,4 @@
+import { gameAudio } from './game-audio';
 // Panel behind the "Nhiều hơn" grid and the menu bar: plain lists and buttons over the REST API.
 // Every value goes through textContent, because names, mails and listings are typed by other players.
 
@@ -733,6 +734,24 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     draw(); box.append(shelves, grid, detail);
     return box;
   };
+  const volumeControls = el('div', '', 'am-luong');
+  for (const channel of ['music', 'effects'] as const) {
+    const label = el('label'), slider = el('input'), value = el('span');
+    slider.type = 'range';
+    slider.setAttribute('aria-label', channel === 'music' ? 'Nhạc nền' : 'Âm thanh hiệu ứng');
+    const sync = () => {
+      slider.value = String(gameAudio.volume(channel));
+      value.textContent = slider.value === '0' ? 'Tắt' : slider.value + '%';
+      slider.setAttribute('aria-valuetext', value.textContent);
+    };
+    slider.oninput = () => gameAudio.setVolume(channel, slider.valueAsNumber);
+    if (channel === 'effects') slider.onchange = () => gameAudio.play('cast');
+    slider.onpointerup = () => slider.blur();
+    window.addEventListener('cuutieu-volume', sync);
+    sync();
+    label.append(channel === 'music' ? 'Nhạc nền' : 'Hiệu ứng', slider, value);
+    volumeControls.append(label);
+  }
   const renderKeys = (rows: KeyRow[]): Node => {
     const box = el('div'), grid = el('div', '', 'phim'), touch = isTouch();
     for (const { key, action, text, touch: name } of rows) {
@@ -747,7 +766,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         if (touch && result[2] && (action === 'interact' || action === 'char')) root.hidden = true;
       } });
     }
-    box.append(el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi, chạm vào người chơi khác để mở menu.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
+    box.append(volumeControls, el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi, chạm vào người chơi khác để mở menu.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
     return box;
   };
   const chip = (a: Action, subject: string) => {

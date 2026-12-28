@@ -21,6 +21,14 @@ Nếu không đặt `AUTH_SECRET`, server tự sinh khóa mới mỗi lần kh�
 
 Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Nhân vật dưới Trúc Cơ phải xác nhận email (mở liên kết trong thư) mới chuyển được Linh Thạch cho người khác. Lấy lại mật khẩu và xác nhận email cần thêm `BREVO_API_KEY`, `MAIL_FROM` và `APP_URL` (xem [DEPLOY.md](DEPLOY.md)).
 
+### Thông báo giao dịch và âm thanh
+
+Khi bán được hàng, thắng đấu giá hoặc bị vượt giá, bạn sẽ thấy thông báo trên màn hình và trong khung chat. Nếu đang ngoại tuyến, bạn sẽ nhận tin khi vào lại nhân vật. Máy chủ tự chốt phiên hết giờ theo đợt tối đa 20 phiên mỗi 2 giây.
+
+Mở **Nhiều hơn → Phím tắt** (trên điện thoại là **Hướng dẫn**) để chỉnh riêng nhạc nền và âm thanh hiệu ứng. Kéo về 0 để tắt. Phím **M** bật hoặc tắt nhạc nền. Trình duyệt lưu lựa chọn trên thiết bị. Nếu trình duyệt tạm dừng âm thanh, chạm vào màn hình để nghe tiếp.
+
+Nhạc nền có sẵn của game và bốn hiệu ứng mới khi ra chiêu, trúng đòn, lên tầng và boss báo vùng đỏ đều được tạo trực tiếp bằng Web Audio trong `src/client/game-audio.ts`. Các hiệu ứng được tổng hợp từ dao động âm, không dùng bản ghi hoặc mẫu âm thanh bên ngoài.
+
 ### Server test không giới hạn
 
 Để kiểm tra đồ hoạ và animation trên máy hoặc staging, chạy cạnh bản chính ở cổng 2568. Xem [test-server/README.md](test-server/README.md).

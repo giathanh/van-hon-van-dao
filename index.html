@@ -96,7 +96,7 @@ function finishLogin(character,token,email){
  // Only persist the new token once the character exists so backing out keeps any previous guest character.
  localStorage.setItem(KEY,token);
  pending=undefined;keep();$('password').value='';
- window.__auth={name:character.name,gender:character.gender,weapon:character.weapon,token,email};
+ window.__auth={id:character.id,name:character.name,gender:character.gender,weapon:character.weapon,token,email};
  msg('');$('login').style.display='none';
  window.dispatchEvent(new Event('cuutieu-login'));
 }
@@ -221,6 +221,7 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
  b.classList.add('nhun');setTimeout(()=>b.classList.remove('nhun'),160)},true);
 </script>
 <div id="hud" hidden>
+<div id="sale-news" role="status" hidden></div>
 <section class="minh" id="minh" data-do="char" title="Nhân vật (C)"><div class="vong men"><svg id="hat" viewBox="0 0 144 144" aria-hidden="true"></svg><img id="chandung" alt=""></div>
 <div class="than men"><div class="ten" id="hudname"></div><p><span id="hudrealm"></span><span id="hudgoal"></span></p>
 <div class="do"><i id="hpfill" style="background:var(--son)"></i><span>Khí huyết</span><span id="hptext"></span></div>

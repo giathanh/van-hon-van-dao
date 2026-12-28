@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { PoolClient } from 'pg';
+import { auctionSold, auctionWon, withNotices } from './economy-notices.js';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
 import { assertCanContact } from './moderation.js';
@@ -42,12 +43,15 @@ economyRouter.post('/market/buy', async (req, res) => {
   const me = await myCharacterId((req as any).userId);
   const { seller_character_id: sellerId } = await row(LISTING, id, 'Món hàng không còn trên chợ');
   if (sellerId === me) throw new GameError('Không thể tự mua hàng của mình');
-  await withCharacters([me, sellerId], async (chars, client) => {
+  await withNotices([me, sellerId], async (chars, client, notify) => {
     const listing = await row(`${LISTING} for update`, id, 'Món hàng không còn trên chợ', client);
     await assertCanTransfer(chars.get(me)!, client);
     spendStones(chars.get(me)!, listing.price);
     giveItem(chars.get(me)!, listing.item_name);
-    chars.get(sellerId)!.spirit_stones += afterTax(listing.price);
+    const seller = chars.get(sellerId)!;
+    const received = afterTax(listing.price);
+    seller.spirit_stones += received;
+    notify(seller, `Đã bán ${listing.item_name} ở chợ, nhận ${received} Linh Thạch sau thuế.`);
     await client.query('update market_listings set sold_at=now() where id=$1', [id]);
   });
   res.json({ ok: true });
@@ -68,7 +72,7 @@ const AUCTION = 'select * from auctions where id=$1 and closed_at is null';
 async function settleAuction(id: string, onlyIfExpired: boolean, requesterId?: string) {
   const a = await row(AUCTION, id, 'Phiên đấu giá không còn mở');
   const parties = [a.seller_character_id, a.highest_bidder_id].filter(Boolean);
-  await withCharacters(parties, async (chars, client) => {
+  await withNotices(parties, async (chars, client, notify) => {
     const locked = await row(`${AUCTION} for update`, id, 'Phiên đấu giá không còn mở', client);
     const winnerId = locked.highest_bidder_id;
     if (winnerId && !chars.has(winnerId)) throw new GameError('Vừa có người trả giá mới, hãy thử lại', 409);
@@ -78,16 +82,32 @@ async function settleAuction(id: string, onlyIfExpired: boolean, requesterId?: s
     if (winnerId) {
       giveItem(chars.get(winnerId)!, locked.item_name);
       seller.spirit_stones += afterTax(locked.current_bid);
+      notify(seller, auctionSold(locked.item_name, locked.current_bid));
+      notify(chars.get(winnerId)!, auctionWon(locked.item_name, locked.current_bid));
     } else giveItem(seller, locked.item_name);
     await client.query('update auctions set closed_at=now() where id=$1', [id]);
   });
 }
-economyRouter.get('/auctions', async (req, res) => {
-  // shortcut: expired auctions settle when someone opens the list, use a scheduled job if that is too late.
-  const expired = await pool.query('select id from auctions where closed_at is null and ends_at <= now() limit 20');
+async function settleExpiredAuctions() {
+  const expired = await pool.query('select id from auctions where closed_at is null and ends_at <= now() order by ends_at limit 20');
   for (const { id } of expired.rows) {
     await settleAuction(id, true).catch((e) => { if (!(e instanceof GameError)) console.error('[auction] settle failed:', id, e); });
   }
+}
+
+export function startAuctionSweep() {
+  let stopped = false, timer: NodeJS.Timeout | undefined;
+  async function sweep() {
+    try { await settleExpiredAuctions(); }
+    catch (error) { console.error('[auction] sweep failed:', error); }
+    if (!stopped) timer = setTimeout(() => { running = sweep(); }, 2000).unref();
+  }
+  let running = sweep();
+  return async () => { stopped = true; clearTimeout(timer); await running; };
+}
+
+economyRouter.get('/auctions', async (req, res) => {
+  await settleExpiredAuctions();
   const r = await pool.query(`select a.id, a.item_name, a.current_bid, a.seller_character_id, a.highest_bidder_id, a.ends_at, c.name as seller_name
     from auctions a join characters c on c.id = a.seller_character_id
     where a.closed_at is null and (c.user_id = $1 or a.highest_bidder_id in (select id from characters where user_id = $1)
@@ -110,14 +130,18 @@ economyRouter.post('/auction/bid', async (req, res) => {
   const me = await myCharacterId((req as any).userId);
   const seen = await row(AUCTION, id, 'Phiên đấu giá không còn mở');
   if (seen.seller_character_id === me) throw new GameError('Không thể tự trả giá hàng của mình');
-  await withCharacters([me, seen.highest_bidder_id].filter(Boolean), async (chars, client) => {
+  await withNotices([me, seen.highest_bidder_id].filter(Boolean), async (chars, client, notify) => {
     const a = await row(`${AUCTION} for update`, id, 'Phiên đấu giá không còn mở', client);
     if (new Date(a.ends_at).getTime() <= Date.now()) throw new GameError('Phiên đấu giá đã kết thúc');
     if (bid <= a.current_bid) throw new GameError(`Phải trả cao hơn ${a.current_bid} linh thạch`);
     if (a.highest_bidder_id && !chars.has(a.highest_bidder_id)) throw new GameError('Vừa có người trả giá mới, hãy thử lại', 409);
     await assertCanTransfer(chars.get(me)!, client);
     // Refund first: when raising your own bid, only the difference is needed.
-    if (a.highest_bidder_id) chars.get(a.highest_bidder_id)!.spirit_stones += a.current_bid;
+    if (a.highest_bidder_id) {
+      const previous = chars.get(a.highest_bidder_id)!;
+      previous.spirit_stones += a.current_bid;
+      if (previous.id !== me) notify(previous, `Có người trả giá cao hơn cho ${a.item_name}. Đã hoàn ${a.current_bid} Linh Thạch.`);
+    }
     spendStones(chars.get(me)!, bid);
     await client.query('update auctions set current_bid=$1,highest_bidder_id=$2 where id=$3', [bid, me, id]);
   });
@@ -162,14 +186,16 @@ economyRouter.post('/trade/accept', async (req, res) => {
   const me = await myCharacterId((req as any).userId);
   const { seller_character_id: sellerId } = await row(TRADE, id, 'Giao dịch không còn hiệu lực');
   if (sellerId === me) throw new GameError('Không thể giao dịch với chính mình');
-  const out = await withCharacters([me, sellerId], async (chars, client) => {
+  const out = await withNotices([me, sellerId], async (chars, client, notify) => {
     const t = await row(`${TRADE} for update`, id, 'Giao dịch không còn hiệu lực', client);
     const buyer = chars.get(me)!;
     if (buyer.name !== t.buyer_name) throw new GameError('Giao dịch này dành cho người khác', 403);
     const sellerReceived = afterTax(t.price);
     await sendStones(buyer, chars.get(sellerId)!, t.price, sellerReceived, client);
     giveItem(buyer, t.item_name);
-    chars.get(sellerId)!.spirit_stones += sellerReceived;
+    const seller = chars.get(sellerId)!;
+    seller.spirit_stones += sellerReceived;
+    notify(seller, `Đã giao dịch riêng ${t.item_name}, nhận ${sellerReceived} Linh Thạch sau thuế.`);
     await client.query("update trades set status='done' where id=$1", [id]);
     return { price: t.price, tax: t.price - sellerReceived, sellerReceived };
   });

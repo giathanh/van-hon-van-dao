@@ -1,3 +1,5 @@
+import { gameAudio } from './game-audio';
+import { noticeReceiver, type EconomyNotice } from './economy-notices';
 import Phaser from 'phaser';
 import { Client, Room, Callbacks } from '@colyseus/sdk';
 import { groundColour, makeTextures, themeOf } from './sprites';
@@ -93,7 +95,7 @@ class WorldScene extends Phaser.Scene {
   worldObjects: Phaser.GameObjects.GameObject[] = [];
   heldKeys = new HeldKeys(); walk = new WalkTarget(); finger = new SteeringFinger(); press = new PlayerPress(); walkMark?: Phaser.GameObjects.Ellipse;
   hud!: ReturnType<typeof mountHud>;
-  musicOn = false; autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this); audioCtx?: AudioContext; musicTimer?: number;
+  autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
   // lazy-load: resolved key -> texture key giữ art vẽ tay (key hoặc key+'~hd' khi key đã có bản procedural)
   resolvedTex = new Map<string, string>(); failedTex = new Set<string>();
   lazyCbs = new Map<string, ((texKey: string) => void)[]>(); inflightTex = new Map<string, string>();
@@ -275,6 +277,9 @@ class WorldScene extends Phaser.Scene {
     });
   }
   create() {
+    for (const event of ['pointerdown', 'touchend', 'keydown']) {
+      window.addEventListener(event, () => gameAudio.unlock(), { capture: true, passive: true });
+    }
     // A query of its own: the browser skips `change` on a list whose `matches` was already read, and update() reads reducedMotion all the time.
     this.ambient.follow(window.matchMedia(this.reducedMotion.media));
     if (this.atlases.arrived(COMMON)) this.openAtlas(COMMON);
@@ -411,14 +416,15 @@ class WorldScene extends Phaser.Scene {
     this.time.addEvent({ delay: 400, loop: true, callback: () => this.drawMinimap() });
     this.time.addEvent({ delay: 20000, loop: true, callback: () => { if (this.room) void this.fetchStory(); } }); // tracker theo kịp khi nhận thưởng chính tuyến
   }
+  private noticeEvents?: AbortController;
   /** Logs out: the server saves on leave, then the scene goes back to how create() left it and waits for the next login. */
   async leaveWorld() {
     const { room } = this; if (!room) return;
     this.room = undefined; // update() and every handler stop here
     this.finger.drop(); this.press.drop(); this.closePerson(); this.stopWalk();
+    this.noticeEvents?.abort(); gameAudio.leave();
     room.removeAllListeners(); // leaving on purpose is not a lost connection
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
-    if (this.musicOn) this.toggleMusic();
     clearTimeout(this.asked?.timer); this.asked = undefined;
     this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
@@ -497,7 +503,7 @@ class WorldScene extends Phaser.Scene {
         break;
       case 'map': this.hud.toggleMap(); this.drawMinimap(); say('đã mở hoặc đóng bản đồ'); break;
       case 'cultivate': this.panel.toggle('Tu luyện'); say('đã mở'); break;
-      case 'music': this.toggleMusic(); say(this.musicOn ? 'đã bật nhạc' : 'đã tắt nhạc'); break;
+      case 'music': say(gameAudio.toggleMusic() ? 'đã bật nhạc' : 'đã tắt nhạc'); break;
       case 'effects': {
         const next = LEVELS[(LEVELS.findIndex(l => l.id === this.effects.level) + 1) % LEVELS.length];
         this.effects.level = next.id; localStorage.setItem(EFFECTS_KEY, next.id);
@@ -1230,28 +1236,6 @@ class WorldScene extends Phaser.Scene {
     const things = (this.worldObjects as any[]).filter(o => o.getData?.('art')).map((o): Thing => ({ art: o.getData('art').replace(/^\w+\//, ''), x: o.x, y: o.y }));
     this.hud.minimap(me, st, `${me.map} ${things.length} ${images.map(Boolean)}`, (w, h) => sketch(w, h, mapSize(me.map), groundColour(me.map), things, images));
   }
-  toggleMusic() {
-    if (this.musicOn) { this.musicOn = false; clearInterval(this.musicTimer); this.audioCtx?.close(); this.audioCtx = undefined; return; }
-    this.musicOn = true;
-    const ctx = new AudioContext(); this.audioCtx = ctx;
-    const scale = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3]; // ngũ cung
-    let step = 0;
-    const pluck = () => {
-      if (!this.musicOn) return;
-      const notes = [0, 2, 4, 3, 5, 4, 2, 1, 0, 4, 5, 7, 5, 4, 2, 0];
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.type = 'triangle'; osc.frequency.value = scale[notes[step % notes.length]];
-      gain.gain.setValueAtTime(0.14, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.4);
-      osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 1.5);
-      if (step % 4 === 0) { const bass = ctx.createOscillator(), bg = ctx.createGain();
-        bass.type = 'sine'; bass.frequency.value = 130.8; bg.gain.setValueAtTime(0.08, ctx.currentTime);
-        bg.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 2.2);
-        bass.connect(bg).connect(ctx.destination); bass.start(); bass.stop(ctx.currentTime + 2.3); }
-      step++;
-    };
-    pluck(); this.musicTimer = window.setInterval(pluck, 620);
-  }
   effects = new EffectBudget(savedEffects());
   skillFx = new SkillFx(this, (x, y, key) => this.lazyImg(x, y, key), (x, y, color, n) => this.burst(x, y, color, n));
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1266,6 +1250,7 @@ class WorldScene extends Phaser.Scene {
     const { main: color, pale } = ELEMENTS[elementOf(v.weapon)];
     const ult = v.skill === 'r';
     if (v.from && v.from === this.myName) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
+      gameAudio.play('cast');
       this.castAttack(['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : v.tx);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
@@ -1275,6 +1260,7 @@ class WorldScene extends Phaser.Scene {
     const wait = this.releaseIn(v);
     if (v.dmg > 0 && !v.pvp && v.target) this.recordMonsterHit(v, wait);
     if (v.skill === 'telegraph') {
+      gameAudio.play('warning');
       const duration = Math.max(500, Number(v.warningMs) || 2500), boss = this.monsterAt(v.from, v.x, v.y);
       this.skillFx.warn(v.x, v.y, v.radius, duration, v.skillName, () => !boss?.dyingAt, this.reducedMotion.matches, this.warnRoom);
       return;
@@ -1448,6 +1434,21 @@ class WorldScene extends Phaser.Scene {
       try { room = await client.joinOrCreate('world', { name: auth.name, weapon: auth.weapon, token: auth.token }); }
       catch (e) { window.dispatchEvent(new CustomEvent('cuutieu-join-error', { detail: 'Không vào được thế giới: ' + ((e as Error).message || 'máy chủ không phản hồi') })); }
     }
+    const receive = noticeReceiver((window as any).__auth.id);
+    let pending: EconomyNotice[] = [];
+    const deliver = () => {
+      if (!pending.length || this.room !== room || document.hidden || document.getElementById('rotate')!.getClientRects().length) return;
+      receive(pending, this.hud.channels.economy, ids => room.send('ackEconomyNotices', ids));
+      pending = [];
+    };
+    this.noticeEvents = new AbortController();
+    const { signal } = this.noticeEvents;
+    document.addEventListener('visibilitychange', deliver, { signal });
+    window.addEventListener('resize', deliver, { signal });
+    room.onMessage('economyNotices', (batch: EconomyNotice[]) => {
+      pending = batch; // The server waits for the ACK before sending the next batch.
+      deliver();
+    });
     room.onMessage('vfx', (v: any) => this.playVfx(v));
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
@@ -1465,6 +1466,7 @@ class WorldScene extends Phaser.Scene {
     room.onDrop(() => { this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => this.showToast('Đã kết nối lại'));
     room.onLeave((_code: number, reason?: string) => {
+      this.noticeEvents?.abort(); gameAudio.leave();
       this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
       this.room = undefined;
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
@@ -1488,9 +1490,13 @@ class WorldScene extends Phaser.Scene {
     this.initMonsterViews(callbacks); this.syncAllMonsters();
     for (const key of [...Object.values(HIT_FX[me.weapon] ?? {}), HIT_FX['Quyền'].normal, BOSS_FX, ...SkillFx.ART]) this.ensureTexture(key); // chiêu của mình, đòn quái, tuyệt kỹ boss
     void this.fetchStory(); void this.countPills();
-    let lastMap = me.map;
+    gameAudio.enter();
+    let lastMap = me.map, lastHp = me.hp, lastLayer = me.layer;
     const refreshHud = () => {
       if (this.room !== room) return; // a last patch after logging out
+      if (me.hp < Math.min(lastHp, me.maxHp)) gameAudio.play('hit');
+      if (me.layer > lastLayer) gameAudio.play('level');
+      lastHp = me.hp; lastLayer = me.layer;
       if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
       if (me.map !== lastMap) { this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me); }
       this.hud.update(me);
@@ -1498,6 +1504,7 @@ class WorldScene extends Phaser.Scene {
       this.updateQuestTracker(); this.syncAllMonsters();
     };
     refreshHud(); this.hud.show(); this.drawMinimap(); callbacks.onChange(me, refreshHud);
+    deliver();
     callbacks.listen(me, 'daoAnh', (name: string) => { if (this.room === room) this.wearSaved(name); }); // also runs at once, with the form saved before
     callbacks.onAdd('players', (player: any, id: any) => {
       const isMe = id === sessionId;
