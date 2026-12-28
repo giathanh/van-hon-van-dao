@@ -9,3 +9,9 @@ export const DAO_ANH_NAMES = {
 
 /** `id` is a save key; an unknown one is shown as it is. */
 export const daoAnhName = (id: string): string => (Object.hasOwn(DAO_ANH_NAMES, id) ? DAO_ANH_NAMES[id as keyof typeof DAO_ANH_NAMES] : id);
+
+/** The form a character wears for everyone, or '' for their own body. Only a form that exists and is unlocked in the save counts. */
+export function wornDaoAnh(state: any): string {
+  const id = state?.activeDaoAnh;
+  return typeof id === 'string' && Object.hasOwn(DAO_ANH_NAMES, id) && Array.isArray(state.daoAnh) && state.daoAnh.includes(id) ? id : '';
+}
