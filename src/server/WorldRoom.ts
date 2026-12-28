@@ -18,6 +18,8 @@ import { ackEconomyNotices, openInbox } from './economy-notices.js';
 import { countSaveError } from './metrics.js';
 import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
+import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
+import { recordFloor, towerBest } from './tower.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
 import { pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
@@ -46,6 +48,7 @@ const TICK_MS = 1100; // monsters act, players recover
 const DOWN_MS = 1200; // ngã xuống (hp = 0) rồi mới hồi sinh, đủ cho client diễn khung chết
 const BOSS_HONOR = 10;
 const WORLD_BOSS_HONOR = 30;
+type TowerRun = { map: string; floor: number; before: { hp: number; mp: number }; timer: { clear(): void } };
 // Ghi điểm spawn (bãi) của quái phía server, không đồng bộ xuống client;
 // AI dùng để leash quái về bãi khi bị kéo quá xa.
 function markSpawn(m: Monster) {
@@ -103,6 +106,7 @@ export class Monster extends Schema {
   @type('number') level = 1; @type('number') hp = 1; @type('number') maxHp = 1;
   @type('number') x = 0; @type('number') y = 0; @type('boolean') alive = true; @type('boolean') boss = false;
   crowd = 1; // server only: how many people it was made for, its health and reward are that many times one player's
+  hit = 0; // server only: damage of its blows where the level does not give it, see guardian()
 }
 export class Portal extends Schema {
   @type('string') id = ''; @type('string') map = ''; @type('number') x = 0; @type('number') y = 0;
@@ -136,6 +140,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private expelled = new Map<string, string>(); // sessionId -> why it may not reconnect (banned, password changed, deleted)
   private dungeonReturn = new Map<string, { map: string; x: number; y: number }>(); // sessionId -> chỗ đứng trước khi vào bí cảnh
   private dungeonClaimed = new Set<string>(); // sessionId đã mở rương bí cảnh lượt này
+  private towerRuns = new Map<string, TowerRun>(); // sessionId -> the floor it is on; dungeonReturn holds the way out
   private pvpRewardAt = new Map<string, number>(); // 'người thắng|người thua' -> mốc được thưởng lại
   private bossAt = 0; // the appearance (BossTurn.at) the world boss in the state belongs to
   private bossFighters = new Set<string>(); // who has hit it during that appearance; each made it stronger once
@@ -318,10 +323,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     } finally { clearTimeout(timer); }
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
-  private damage(sessionId: string, p: Player, amount: number, onHit?: () => void) {
+  private damage(sessionId: string, p: Player, amount: number, onHit?: () => void, onlyOn?: string) {
     const characterId = this.characterIds.get(sessionId);
+    // A blow struck in a tower floor must not land on somebody who has left it meanwhile.
+    const gone = () => this.state.players.get(sessionId) !== p || (!!onlyOn && p.map !== onlyOn);
     const apply = async () => {
-      if (this.isDown(p) || this.state.players.get(sessionId) !== p) return;
+      if (this.isDown(p) || gone()) return;
       const now = Date.now();
       p.lastCombatAt = now; p.meditating = false;
       if (characterId) {
@@ -329,7 +336,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         let before: number;
         let delay = 100;
         do {
-          if (this.state.players.get(sessionId) !== p) return;
+          if (gone()) return;
           before = p.hp;
           try {
             await pool.query(
@@ -337,7 +344,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
              on conflict (character_id) do update set hit_id=excluded.hit_id,hp=excluded.hp,
                mp=excluded.mp,last_combat_at=excluded.last_combat_at,applied_pill=excluded.applied_pill`,
               [characterId, id, Math.max(0, before - amount), p.mp, now, p.appliedPill]);
-            if (this.state.players.get(sessionId) !== p) {
+            if (gone()) {
               await pool.query('delete from damage_checkpoints where character_id=$1 and hit_id=$2', [characterId, id]);
               return;
             }
@@ -374,6 +381,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clock.setTimeout(() => { if (this.state.players.get(sessionId) === p) this.revive(sessionId, p); }, DOWN_MS);
   }
   private revive(sessionId: string, p: Player) {
+    // Falling in the tower costs nothing: the player stands where they entered and may try again at once.
+    if (isTower(p.map)) return this.exitTower(sessionId, p, 'Bại trận ở Tháp Thử Thách, hãy thử lại');
     if (p.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, p.map);
     p.pvp = false;
     p.hp = 1; p.lastCombatAt = Date.now(); p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
@@ -381,7 +390,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** Forgets this player's visit. The realm itself goes with the last one inside; people who are down or reconnecting still count. */
   private leaveDungeon(sessionId: string, map: string) {
     this.dungeonReturn.delete(sessionId); this.dungeonClaimed.delete(sessionId);
+    this.towerRuns.get(sessionId)?.timer.clear(); this.towerRuns.delete(sessionId);
     for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
+    this.removeRealm(map);
+  }
+  private removeRealm(map: string) {
     for (const m of [...this.state.monsters.values()]) {
       if (m.map === map) { this.monsterDamage.delete(m.id); this.bossUltReadyAt.delete(m.id); this.bossShotReadyAt.delete(m.id); this.state.monsters.delete(m.id); }
     }
@@ -471,6 +484,73 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       else if (!going.includes(session(id))) this.toast(session(id), 'Đội đã vào bí cảnh, bạn không còn đủ điều kiện đi cùng');
     }
     if (enough) this.enterDungeon(going);
+  }
+  /** `ask` is 'next' for a new record or 'best' for the record again, see floorFor(). */
+  private async climbTower(client: Client, ask: unknown) {
+    const { sessionId } = client, characterId = this.characterIds.get(sessionId);
+    const refuse = (text: string) => this.reply(client, 'tower', false, text);
+    const refusal = (p: Player) => {
+      if (!characterId) return 'Cần có nhân vật để leo tháp';
+      if (p.realm !== TOWER_REALM) return `Tháp Thử Thách mở khi đạt ${TOWER_REALM}`;
+      if (this.isDown(p) || p.retryingHit) return 'Đang trọng thương, chờ hồi sinh';
+      return p.map.startsWith('bicanh:') && !isTower(p.map) ? 'Đang ở trong bí cảnh' : '';
+    };
+    let p = this.state.players.get(sessionId); if (!p) return;
+    const early = refusal(p); if (early) return refuse(early);
+    let best: number;
+    try { best = await towerBest(characterId!); } catch (e) {
+      console.error('[room] tower record not loaded:', characterId, e);
+      return refuse('Chưa đọc được thành tích, hãy thử lại');
+    }
+    p = this.state.players.get(sessionId); if (!p) return;
+    const late = refusal(p); if (late) return refuse(late);
+    const floor = floorFor(ask, best);
+    if (!floor) return refuse(ask === 'next' ? 'Bạn đã lên đỉnh tháp' : 'Chưa qua tầng nào');
+    this.enterFloor(sessionId, p, floor);
+    this.reply(client, 'tower', true, `Tầng ${floor}: hạ Tháp Linh trong ${TOWER_TIME_MS / 1000} giây`);
+  }
+  /** A floor is a secret realm of its own with one guardian. It pays nothing when it falls, so attempts need no limit. */
+  private enterFloor(sessionId: string, p: Player, floor: number) {
+    const last = this.towerRuns.get(sessionId), map = 'bicanh:thap-' + randomUUID();
+    const before = last?.before ?? { hp: p.hp, mp: p.mp };
+    if (last) { last.timer.clear(); this.removeRealm(last.map); }
+    else this.dungeonReturn.set(sessionId, { map: p.map, x: p.x, y: p.y });
+    const mob = new Monster(), { hp, hit } = guardian(floor);
+    Object.assign(mob, { id: `tower-${map.slice(-36)}`, name: `Tháp Linh tầng ${floor}`, map, level: floor, hp, maxHp: hp, hit, x: 800, y: 350, boss: true, alive: true });
+    this.addMonster(mob);
+    const timer = this.clock.setTimeout(() => {
+      // By map and not by session id: the player may have joined again meanwhile.
+      for (const [id, run] of this.towerRuns) {
+        const player = this.state.players.get(id);
+        if (run.map === map && player && !this.isDown(player) && this.state.monsters.get(mob.id)?.alive) this.exitTower(id, player, `Hết giờ ở tầng ${floor}, hãy thử lại`);
+      }
+    }, TOWER_TIME_MS);
+    this.towerRuns.set(sessionId, { map, floor, before, timer });
+    p.meditating = false;
+    p.map = map; Object.assign(p, DUNGEON.arrival);
+    p.hp = p.maxHp; p.mp = p.maxMp; // every attempt starts the same
+  }
+  /** Back to where the climb began, with the health and spirit power of then: the tower is no free healing. */
+  private exitTower(sessionId: string, p: Player, text: string) {
+    const run = this.towerRuns.get(sessionId), back = this.dungeonReturn.get(sessionId) ?? { map: 'village', ...VILLAGE_SPAWN };
+    const mob = this.state.monsters.get(`tower-${p.map.slice(-36)}`); if (mob) mob.alive = false; // its red zone may still be counting down
+    this.leaveDungeon(sessionId, p.map);
+    p.meditating = false;
+    Object.assign(p, back);
+    if (run) { p.hp = Math.min(run.before.hp, p.maxHp); p.mp = Math.min(run.before.mp, p.maxMp); }
+    this.toast(sessionId, text);
+  }
+  private async clearFloor(sessionId: string, map: string) {
+    const run = this.towerRuns.get(sessionId), characterId = this.characterIds.get(sessionId);
+    if (run?.map !== map || !characterId) return;
+    run.timer.clear();
+    try {
+      const { record, rewards } = await withCharacterLock(characterId, () => recordFloor(characterId, run.floor));
+      this.toast(sessionId, `Qua tầng ${run.floor}${record ? ', kỷ lục mới' : ''}${rewards.length ? `. Nhận ${rewards.join(', ')}` : ''}`);
+    } catch (e) {
+      console.error('[room] tower floor not recorded:', characterId, run.floor, e);
+      this.toast(sessionId, `Chưa ghi được tầng ${run.floor}, hãy leo lại tầng này`);
+    }
   }
   private worldBoss() { return this.state.monsters.get(WORLD_BOSS_ID); }
   /** Brings the world boss, sends it away and announces it, by the world clock. */
@@ -642,17 +722,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     return prey;
   }
   private monsterHit(m: Monster, id: string, victim: Player, onHit?: () => void) {
-    void this.damage(id, victim, meleeDamage(m.level), () => {
+    void this.damage(id, victim, m.hit || meleeDamage(m.level), () => {
       onHit?.();
-      if (this.isDown(victim)) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
-    });
+      if (this.isDown(victim) && !m.hit) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
+    }, m.hit ? m.map : undefined);
   }
   /** A boss that cannot reach its prey throws at it. The shot is announced as it leaves and always lands, unless the target is gone by then. */
   private shoot(m: Monster, id: string, victim: Player) {
     const now = Date.now(), { map } = m;
     if ((this.bossShotReadyAt.get(m.id) || 0) > now) return;
     this.bossShotReadyAt.set(m.id, now + BOSS_SHOT.everyMs);
-    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, target: victim.name, dmg: meleeDamage(m.level), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
+    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, target: victim.name, dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
     this.clock.setTimeout(() => {
       if (victim.map === map && !victim.retryingHit && !this.disconnectedAt.has(id)) this.monsterHit(m, id, victim);
     }, BOSS_SHOT.flightMs);
@@ -798,6 +878,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const mob = target;
         if (mob.id === WORLD_BOSS_ID) { void this.slayWorldBoss(mob, client.sessionId); return; }
         if (mob.id === STORM_BEAST.id) { void this.slayStormBeast(mob, client.sessionId); return; }
+        if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(client.sessionId, mob.map); return; }
         this.payKill(mob, client.sessionId);
         if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
           mob.hp = mob.maxHp; mob.alive = true; (mob as any).returning = false;
@@ -851,7 +932,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         }
         const prey = this.preyOf(m);
         if (prey && prey.dist <= MELEE_RANGE) this.monsterHit(m, prey.id, prey.player, () => {
-          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: prey.player.name, dmg: meleeDamage(m.level), x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
+          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: prey.player.name, dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
         });
       });
     }, TICK_MS);
@@ -873,15 +954,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         firedMaps.add(m.map);
         this.bossUltReadyAt.set(m.id, now + BOSS_ULT.everyMs);
         this.mapUltReadyAt.set(m.map, now + BOSS_ULT.mapGapMs);
-        const { map, x, y } = m;
+        const { map, x, y } = m, blast = m.hit ? m.hit * 3 : BOSS_ULT.damage;
         const area = { weapon: 'Đao', from: m.name, x, y, tx: x, ty: y, radius: BOSS_ULT.radius, warningMs: BOSS_ULT.warningMs };
         this.vfx(map, { ...area, skillName: '⚠ ' + m.name + ' sắp tung tuyệt kỹ, rời vùng đỏ!', skill: 'telegraph' });
         this.clock.setTimeout(() => {
           if (!m.alive || m.map !== map) return;
-          this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: BOSS_ULT.damage });
+          this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast });
           this.state.players.forEach((pl, id) => {
             if (pl.map !== map || this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= BOSS_ULT.radius) return;
-            this.damage(id, pl, BOSS_ULT.damage);
+            this.damage(id, pl, blast, undefined, m.hit ? map : undefined);
           });
         }, BOSS_ULT.warningMs);
       });
@@ -891,6 +972,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.onMessage('dungeon', (client, action: string) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
       if (this.isDown(p)) { this.reply(client, 'dungeon', false, 'Đang trọng thương, chờ hồi sinh'); return; }
+      // A tower floor is left by its own message and has no chest.
+      if (isTower(p.map) && (action === 'chest' || action === 'leave')) { this.reply(client, 'dungeon', false, 'Bạn đang ở Tháp Thử Thách'); return; }
       if (action === 'enter') {
         const no = this.dungeonRefusal(client.sessionId, p);
         if (no) this.reply(client, 'dungeon', false, no); else this.enterDungeon([client.sessionId]);
@@ -913,6 +996,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         Object.assign(p, back);
         this.reply(client, 'dungeon', true, 'Đã rời bí cảnh');
       }
+    });
+    this.onMessage('tower', (client, action: unknown) => {
+      const p = this.state.players.get(client.sessionId); if (!p) return;
+      if (action !== 'leave') { void this.climbTower(client, action); return; }
+      if (!isTower(p.map) || this.isDown(p)) { this.reply(client, 'tower', false, 'Bạn không ở trong tháp'); return; }
+      this.exitTower(client.sessionId, p, 'Đã rời Tháp Thử Thách');
+      this.reply(client, 'tower', true, 'Đã rời tháp');
     });
     // 'setBonus' từ client bị bỏ qua hoàn toàn: bonus do server tự tính từ
     // state DB khi join + mỗi lần syncState (computeBonus). Giữ handler rỗng
@@ -1093,7 +1183,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const at = p.map.startsWith('bicanh:') ? dungeonExit ?? { map: 'village', ...VILLAGE_SPAWN } : p;
       const position = [at.map, Math.round(at.x), Math.round(at.y)];
       savedHit = p.hitId;
-      c.state.vitals = { hp: p.hp, mp: p.mp, lastCombatAt: p.lastCombatAt };
+      // In the tower what is saved is what the player walked in with, like the position.
+      const vitals = (isTower(p.map) && this.towerRuns.get(sessionId)?.before) || p;
+      c.state.vitals = { hp: vitals.hp, mp: vitals.mp, lastCombatAt: p.lastCombatAt };
       c.state.artifact = artifact;
       c.state.visitedMaps = [...p.visitedMaps];
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
@@ -1203,6 +1295,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         };
         moveEntry(this.chatTimes); // giữ rate-limit chat, tránh lách bằng cách join lại
         moveEntry(this.dungeonReturn);
+        moveEntry(this.towerRuns);
         if (this.dungeonClaimed.delete(oldSession)) this.dungeonClaimed.add(client.sessionId);
         for (const [key, at] of [...this.cooldowns]) {
           if (key.startsWith(oldSession)) {

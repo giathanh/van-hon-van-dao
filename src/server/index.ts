@@ -16,6 +16,7 @@ import { lifeRouter } from './life.js';
 import { extrasRouter } from './extras.js';
 import { farmRouter } from './farm.js';
 import { shopRouter } from './shop.js';
+import { towerRouter } from './tower.js';
 import { moderationRouter } from './moderation.js';
 import { flushMetrics, metricsHandler, startMetrics, timeApi } from './metrics.js';
 
@@ -34,6 +35,7 @@ app.use('/api/life', lifeRouter);
 app.use('/api/extras', extrasRouter);
 app.use('/api/farm', farmRouter);
 app.use('/api/shop', shopRouter);
+app.use('/api/tower', towerRouter);
 app.use('/api/moderation', moderationRouter);
 app.use('/api', () => { throw new GameError('API không tồn tại', 404); });
 app.get('/health', async (_req, res) => {

@@ -5,6 +5,7 @@ import { gameAudio } from './game-audio';
 import type { DailyQuest } from '../server/daily-quests';
 import { REPORT_REASONS } from '../server/moderation-rules';
 import { REALMS } from '../server/stats';
+import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-rules';
 import type { DropSource } from '../server/drops';
 import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type Piece } from '../server/shop-rules';
 import { hudIcon, weaponIcons } from './hud';
@@ -48,6 +49,20 @@ const ON_BAR = ['Nhiệm vụ', 'Tu luyện', 'Túi đồ'];
 const MENU_ART = import.meta.glob<string>('./menu/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/anh-hud.py
 const MENU_ICONS: Record<string, string> = { 'Hằng ngày': 'hang-ngay', 'Động phủ': 'dong-phu', 'Nông trại': 'nong-trai', 'Đạo Ảnh': 'dao-anh', 'Thời trang': 'thoi-trang', 'Thú cưỡi': 'thu-cuoi', 'Chợ': 'cho', 'Cửa hàng': 'cua-hang',
   'Thư & bạn': 'thu-ban', 'Tông & bang': 'tong-bang', 'Xếp hạng': 'xep-hang', 'Treo máy': 'treo-may', 'Phím tắt': 'phim-tat', 'Tài khoản': 'tai-khoan' };
+
+/** The trial tower, the goal after the last realm (issue #242). */
+function towerCard(realm: string, t: any): Card {
+  const about = `Một Tháp Linh mỗi tầng, hạ trong ${TOWER_TIME_MS / 1000} giây. Không giới hạn lượt, không thưởng Linh Thạch hay tu vi. Qua tầng 5, 10, 20 nhận ngoại hình; danh hiệu tháp từ tầng 5.`;
+  if (realm !== TOWER_REALM) return { title: 'Tháp Thử Thách', icon: 'ui2-2', tag: 'Chưa mở', text: `Mở khi đạt ${TOWER_REALM}.` };
+  return { title: 'Tháp Thử Thách', icon: 'ui2-2', tag: t.best ? `Kỷ lục tầng ${t.best}` : undefined,
+    text: `${about} Mùa ${t.seasonName}: tầng ${t.seasonBest}.${t.title ? ` Danh hiệu tháp: ${t.title}.` : ''}${t.won.length ? ` Lọt hạng thưởng: ${t.won.join(', ')}.` : ''}`,
+    actions: [
+      { label: 'Leo tầng mới', act: ['tower', 'next'] as [string, string] },
+      ...(t.best ? [{ label: 'Đánh lại kỷ lục', act: ['tower', 'best'] as [string, string], quiet: true }] : []),
+      { label: 'Rời tháp', act: ['tower', 'leave'] as [string, string], quiet: true },
+      ...(t.won.length ? [{ label: 'Nhận thưởng mùa', path: '/tower/claim' }] : []),
+    ] };
+}
 
 const auth = () => (window as any).__auth as { token?: string; sessionId?: string } | undefined;
 /** Receives the outcome of an action: what was pressed, what came of it, and whether it worked. */
@@ -203,6 +218,7 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
       { title: 'Kỳ ngộ', icon: 'item4-10', text: 'Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây.', actions: [{ label: 'Tìm kỳ ngộ', path: '/extras/cultivation/encounter' }] },
       { title: 'Bí cảnh', icon: 'ui2-2', text: 'Chờ 10 phút kể từ khi vào. Vào cùng đội: quái có máu và thưởng nhân theo số người, ai cũng mở được rương.', actions: [
         { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
+      towerCard(c.realm, await get('/tower')),
       { head: 'Thành tựu' },
       { title: c.state.title || 'Chưa đeo danh hiệu', icon: 'ui4-3', text: 'Danh hiệu tăng chỉ số khi đeo.',
         chips: (c.state.titles ?? []).map((title: string) => ({ label: title, path: '/extras/achievements/wear', body: { title }, on: title === c.state.title })),
@@ -416,9 +432,17 @@ const TABS: Record<string, (friendsOpen: boolean, stones: () => number) => Promi
     ];
   },
   'Xếp hạng': async () => {
-    const [{ leaderboard }, c] = await Promise.all([get('/extras/leaderboard'), me()]);
-    return leaderboard.map((x: any, i: number): Row => ({ rank: i + 1, title: x.name, on: x.name === c.name,
-      text: `${x.realm} tầng ${x.layer} · cầu ${x.bridge}/9 · chiến công ${x.honor}`, value: x.cultivation.toLocaleString('vi') }));
+    const [{ leaderboard }, tower, c] = await Promise.all([get('/extras/leaderboard'), get('/tower'), me()]);
+    const floors = (rows: any[]): Row[] => rows.length
+      ? rows.map((x, i): Row => ({ rank: i + 1, title: x.name, on: x.name === c.name, text: x.title || 'Chưa có danh hiệu tháp', value: `Tầng ${x.floor}` }))
+      : [{ title: 'Chưa ai qua tầng nào' }];
+    return [
+      { head: 'Tu vi' },
+      ...leaderboard.map((x: any, i: number): Row => ({ rank: i + 1, title: x.name, on: x.name === c.name,
+        text: `${x.realm} tầng ${x.layer} · cầu ${x.bridge}/9 · chiến công ${x.honor}`, value: x.cultivation.toLocaleString('vi') })),
+      { head: 'Tháp Thử Thách', note: 'tầng cao nhất từ trước tới nay' }, ...floors(tower.boards.all),
+      { head: `Mùa ${tower.seasonName}`, note: `${TOWER_PRIZE_RANKS} hạng đầu nhận thưởng khi hết mùa` }, ...floors(tower.boards.season),
+    ];
   },
   'Treo máy': async () => {
     const s = loadSettings(), names = SKILLS[(window as any).__auth?.weapon] ?? {};
