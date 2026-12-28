@@ -9,8 +9,8 @@ const MAP_GRADE: Record<string, string> = {
   lathien: 'Thánh Khí', dongphugioi: 'Thần Khí', tiencuong: 'Thần Khí', dapthien: 'Đạo Khí',
 };
 /** Percent for one kill. Common monsters come back five times as fast as bosses, so they drop less. `chief` is the strongest monster of a map;
- *  the secret realm opens once in ten minutes, the world boss comes three times a day. */
-const CHANCE = { common: 0.5, boss: 2, chief: 5, dungeon: 20, world: 30 };
+ *  the secret realm opens once in ten minutes, the world boss comes three times a day and always leaves a piece. */
+const CHANCE = { common: 0.5, boss: 2, chief: 5, dungeon: 20, world: 100 };
 
 export type DropSource = { monster: string; place: string; grade: string; chance: number };
 const chiefLevel = (map: string) => Math.max(...MONSTERS.filter((m) => m.map === map).map((m) => m.level));

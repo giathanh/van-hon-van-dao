@@ -46,10 +46,11 @@ test('the rolls follow the chances shown to the players', () => {
     let hits = 0;
     for (let i = 0; i < n; i++) { const d = rollDrop(s.monster, 1, random); if (d) { hits++; got[d] = (got[d] ?? 0) + 1; } }
     const p = s.chance / 100;
-    assert.ok(Math.abs(hits / n - p) < 5 * Math.sqrt(p * (1 - p) / n), `${s.monster}: ${hits / n}`);
+    assert.ok(Math.abs(hits / n - p) <= 5 * Math.sqrt(p * (1 - p) / n), `${s.monster}: ${hits / n}`);
     assert.equal(Object.keys(got).length, 4);
     for (const name of Object.keys(got)) assert.equal(DROP_GEAR[name].grade, s.grade);
   }
+  assert.ok(rollDrop(WORLD_BOSS.name, 1, () => 1 - Number.EPSILON), 'the world boss always leaves a piece');
   assert.equal(rollDrop('Linh Thỏ', 1, () => 0), undefined);
   // Three people in a secret realm: three times the health, the reward and the chance.
   const guard = DROP_SOURCES.find(s => s.place === 'Bí cảnh')!, at = () => (guard.chance * 2) / 100;
