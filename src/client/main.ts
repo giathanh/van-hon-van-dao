@@ -622,7 +622,9 @@ class WorldScene extends Phaser.Scene {
     return step;
   }
   async usePill(report?: Report) {
-    if (this.pillBusy) return;
+    // A new realm refilled us already: the server's "health is full" would give the result away.
+    const held = this.tribulation.hold;
+    if (this.pillBusy || (held && this.self()?.realm !== held.realm)) return;
     this.pillBusy = true;
     await runAction('Hồi Xuân Đan', '/life/alchemy/use', { pill: 'Hồi Xuân Đan' }, report);
     this.pillBusy = false;
