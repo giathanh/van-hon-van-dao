@@ -993,6 +993,7 @@ const extraSpawns: [id: string, source: string, x: number, y: number][] = [
  ['mob-72', 'mob-31', 660, 230],
  ['mob-73', 'mob-31', 960, 900],
 ];
+export const EXTRA_SPAWN_IDS = new Set(extraSpawns.map(([id]) => id));
 const spawnById = new Map(originalSpawns.map((mob) => [mob.id, mob]));
 export const MONSTERS = [
  ...originalSpawns,

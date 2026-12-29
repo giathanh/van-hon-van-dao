@@ -26,7 +26,7 @@ import { pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_STEP_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 export { computeBonus };
@@ -37,7 +37,7 @@ export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5000 }; // tối đa 
 export const NPC_TALK_REWARD = { spiritStones: 50, cultivation: 30 }; // thưởng lần đầu nói chuyện với mỗi NPC
 export const NPC_TALK_RANGE = 260; // phải đứng cùng map và trong tầm này mới nói chuyện được
 export const MONSTER_LEASH_RANGE = 500; // quái xa điểm spawn quá mức này thì bỏ đuổi, quay về bãi
-const MONSTER_SIGHT = 340, MELEE_RANGE = 64;
+const MELEE_RANGE = 64;
 const BOSS_ULT = { radius: 220, damage: 26, warningMs: 2500, everyMs: 12000, mapGapMs: 4500, triggerRange: 650 };
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
 const DUNGEON_CALL_MS = 20_000; // how long party members have to answer a call into the secret realm
@@ -748,7 +748,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const prey = this.preyOf(m);
       if (!prey || prey.dist <= MELEE_RANGE) return;
       go(prey.player.x, prey.player.y, prey.dist, Math.min(step, prey.dist - MELEE_RANGE + 8)); // a little inside, so the blow lands
-      if (m.boss) this.shoot(m, prey.id, prey.player);
+      if (canShoot(m)) this.shoot(m, prey.id, prey.player);
     });
   }
   onCreate() {

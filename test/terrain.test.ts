@@ -1,7 +1,8 @@
 // Water, houses and trees stop everybody and only bridges lead across water, yet every place that matters can still be reached on foot.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DUNGEON, MAPS, MONSTERS, NPCS, PORTALS } from '../dist-server/world.js';
+import { DUNGEON, EXTRA_SPAWN_IDS, MAPS, MONSTERS, NPCS, PORTALS } from '../dist-server/world.js';
+import { MONSTER_SIGHT } from '../dist-server/rules.js';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../dist-server/map-size.js';
 import { PLACES } from '../dist-server/village-life.js';
 import { canStand, headFor, nearestGround, walk, type Point } from '../dist-server/terrain.js';
@@ -75,8 +76,9 @@ test('outdoor hunting maps have spaced camps and leave room around portal arriva
       for (const other of mobs.slice(i + 1)) {
         assert.ok(Math.hypot(other.x - mob.x, other.y - mob.y) >= 150, `${mob.id} is too close to ${other.id}`);
       }
+      const minArrivalGap = EXTRA_SPAWN_IDS.has(mob.id) ? MONSTER_SIGHT : 250;
       for (const portal of PORTALS.filter((p) => p.to === map)) {
-        assert.ok(Math.hypot(portal.tx - mob.x, portal.ty - mob.y) >= 250, `${mob.id} is too close to a portal arrival`);
+        assert.ok(Math.hypot(portal.tx - mob.x, portal.ty - mob.y) >= minArrivalGap, `${mob.id} is too close to a portal arrival`);
       }
     }
   }
