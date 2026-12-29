@@ -686,6 +686,14 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 }
 /* On touch screens the panel takes the whole screen: there is no pointer to use what would stick out around it. */
 @media(pointer:coarse){#system{inset:8px;width:auto;max-height:none}#sysrows{flex:1}}
+/* Covers the world while the art of a map is on its way; above the login card, under #rotate and #lost. */
+#loading{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;background:radial-gradient(ellipse at 50% 40%,#2e6b5a 0%,#1d4a44 55%,#0b1f1c 100%);color:#e8f0e8;transition:opacity .35s ease-out,display .35s allow-discrete}
+#loading[hidden]{opacity:0;pointer-events:none}
+#loading img{width:64px;height:64px;object-fit:contain;filter:drop-shadow(0 0 8px #d9a93f66)}
+#loading p{margin:0;font:700 var(--co-22) Charm,Alegreya,serif}
+#loading-bar{width:min(320px,80vw);height:12px;overflow:hidden;border-radius:6px;background:#0b1f1c;box-shadow:0 0 0 1px var(--kim),0 0 0 4px #5b3422}
+#loading-bar i{display:block;width:0;height:100%;background:linear-gradient(#a5e3c9,#2c6f62);transition:width .15s linear}
+@media(prefers-reduced-motion:reduce){#loading,#loading-bar i{transition:none}}
 /* A phone held upright in the world has room for nothing but this. The login form (no #hud yet) and #lost stay usable. */
 #rotate{display:none;position:fixed;inset:0;z-index:15;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;touch-action:none;background:radial-gradient(ellipse at 50% 40%,#2e6b5a 0%,#1d4a44 55%,#0b1f1c 100%);color:#e8f0e8}
 #rotate svg{width:96px;height:96px;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}

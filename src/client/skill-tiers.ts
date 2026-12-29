@@ -75,3 +75,18 @@ export const secondsLeft = (ms: number) => Math.max(1, Math.ceil(ms / 1000));
 export type WarnRoom = { top: number; clear: number };
 /** Height of the warning's title: above the zone, or just below the boss bar while the zone reaches the screen but its top does not. */
 export const warnTitleY = (y: number, radius: number, { top, clear }: WarnRoom) => y + radius > top ? Math.max(y - radius - 20, clear) : y - radius - 20;
+
+/** Subtle camera zoom pulse when the player lands a high-realm ultimate (issue #221). Peak <= 6%, total duration <= 500 ms. */
+export const CAMERA_ZOOM = { peak: 1.06, inMs: 120, outMs: 320 } as const;
+export type ZoomCheck = {
+  skill: string;
+  mine: boolean;
+  bossAoE: boolean;
+  realm?: string;
+  reducedMotion: boolean;
+  effectLevel: Level;
+  bossWarning: boolean;
+};
+/** Only the player's own high-realm ultimate zooms in, never during reduced motion, "lean" effects or an active boss warning. */
+export const shouldZoomOnCast = ({ skill, mine, bossAoE, realm, reducedMotion, effectLevel, bossWarning }: ZoomCheck): boolean =>
+  skill === 'r' && mine && !bossAoE && tierOf(realm) >= 3 && !reducedMotion && effectLevel !== 'lean' && !bossWarning;
