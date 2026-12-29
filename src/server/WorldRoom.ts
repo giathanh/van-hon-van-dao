@@ -29,6 +29,7 @@ import { nearestGround, walk } from './terrain.js';
 import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
+import { ONBOARDING_DONE, normalizeOnboardingStep } from './onboarding-rules.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
@@ -74,6 +75,7 @@ export class Player extends Schema {
   @view(OWNER) @type('number') bonus = 0; @view(OWNER) @type('number') power = 2; // the skill tooltip adds them to the base damage
   @view(OWNER) @type('number') kills = 0; // the quest tracker shows it
   @view(OWNER) @type('number') sessionSeq = 0; // monotonic join number so a reloading tab knows whether a newer session took over
+  @view(OWNER) @type('number') onboardingStep: number = ONBOARDING_DONE; // private to the owner; 0..5 while active, 6 when done or skipped
   @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client shows who shares a party or guild
   @type('boolean') meditating = false; // everybody sees who sits
   @type('boolean') guest = true; // plays without a character: nobody can befriend, invite or trade with them
@@ -1098,8 +1100,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const client = this.clients.getById(sessionId);
         if (client) this.sendContacts(client, p);
         this.applyStats(p, state);
+        p.onboardingStep = normalizeOnboardingStep(c.onboarding_step);
         this.levelUp(sessionId, p);
-        this.clients.getById(sessionId)?.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, realm: p.realm, layer: p.layer, synced: true });
+        this.clients.getById(sessionId)?.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, realm: p.realm, layer: p.layer, onboardingStep: p.onboardingStep, synced: true });
       } catch (e) {
         console.error('[room] reload failed:', characterId, e);
         this.toast(sessionId, 'Chưa đồng bộ được Linh Thạch/tu vi từ máy chủ');
@@ -1237,6 +1240,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
           cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, boneShare: c.state.stats.boneShare, honor: c.state.honor || 0,
           artifact: c.state.artifact || p.artifact, meditation: c.state.meditation,
+          onboardingStep: normalizeOnboardingStep(c.onboarding_step),
         });
         if (Array.isArray(c.state.visitedMaps)) {
           for (const id of c.state.visitedMaps) if (typeof id === 'string' && Object.hasOwn(MAPS, id)) p.visitedMaps.add(id);
@@ -1266,6 +1270,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           p.appliedPill = oldPlayer.appliedPill;
           const { map, x, y, cultivation, spiritStones, artifact, honor, kills, boneShare, lastMove, pendingDaily, pendingItems, meditation, meditatedMs } = oldPlayer;
           Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, honor, kills, boneShare, lastMove, pendingDaily, pendingItems, meditation, meditatedMs });
+          p.onboardingStep = Math.max(p.onboardingStep, oldPlayer.onboardingStep);
           this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
           p.pendingPill = oldPlayer.pendingPill;
           p.defeats = oldPlayer.defeats;

@@ -8,6 +8,7 @@ import { appearanceOf } from './appearance.js';
 import { newFarm } from './farm-rules.js';
 import { GEAR } from './shop-rules.js';
 import { currentSect } from './sects.js';
+import { normalizeOnboardingStep } from './onboarding-rules.js';
 
 /** An error whose message is safe to show to the player. Everything else becomes a generic 500. */
 export class GameError extends Error {
@@ -17,7 +18,7 @@ export class GameError extends Error {
 export interface Character {
   id: string; user_id: string; name: string; gender: string; weapon: string;
   map: string; x: number; y: number; realm: string; layer: number;
-  cultivation: number; spirit_stones: number; state: any;
+  cultivation: number; spirit_stones: number; onboarding_step: number; state: any;
 }
 
 /**
@@ -115,6 +116,7 @@ export function withDefaults(c: Character): Character {
   const daily = s.quests.daily;
   // A legacy claim already paid the full daily budget.
   daily.tasks ??= dailyQuests(stamps.daily, c.realm, daily.claimed);
+  c.onboarding_step = normalizeOnboardingStep(c.onboarding_step);
   return c;
 }
 
@@ -141,9 +143,9 @@ export async function lockCharacters(client: PoolClient, ids: string[]): Promise
  */
 export async function saveCharacter(client: PoolClient, c: Character) {
   await client.query(
-    `update characters set realm=$1,layer=$2,cultivation=$3,spirit_stones=$4,state=$5,updated_at=now() where id=$6
-      and (realm,layer,cultivation,spirit_stones,state) is distinct from ($1,$2,$3,$4,$5)`,
-    [c.realm, c.layer, c.cultivation, c.spirit_stones, JSON.stringify(c.state), c.id]);
+    `update characters set realm=$1,layer=$2,cultivation=$3,spirit_stones=$4,state=$5,onboarding_step=$6,updated_at=now() where id=$7
+      and (realm,layer,cultivation,spirit_stones,state,onboarding_step) is distinct from ($1,$2,$3,$4,$5,$6)`,
+    [c.realm, c.layer, c.cultivation, c.spirit_stones, JSON.stringify(c.state), normalizeOnboardingStep(c.onboarding_step), c.id]);
 }
 
 /** Runs fn with the player's row locked, then saves it. */
