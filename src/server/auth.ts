@@ -311,8 +311,8 @@ authRouter.post('/character', authMiddleware, async (req, res) => {
     const user = await client.query('select id from users where id=$1 for update', [userId]);
     if (!user.rows[0]) throw new GameError('Tài khoản không tồn tại', 401);
     if ((await client.query('select id from characters where user_id=$1', [userId])).rows[0]) throw new GameError('Tài khoản đã có nhân vật', 409);
-    const r = await client.query('insert into characters(user_id,name,gender,weapon,state) values($1,$2,$3,$4,$5) returning *',
-      [userId, name, g, weapon, JSON.stringify({ inventory: { 'Linh Thảo': 1 }, daoAnh: ['Lâm Nghịch', 'Uyển Nhi'], appearance: appearanceOf(req.body) })])
+    const r = await client.query('insert into characters(user_id,name,gender,weapon,onboarding_step,state) values($1,$2,$3,$4,0,$5) returning *',
+      [userId, name, g, weapon, JSON.stringify({ inventory: { 'Linh Thảo': 1, 'Hồi Xuân Đan': 1 }, daoAnh: ['Lâm Nghịch', 'Uyển Nhi'], appearance: appearanceOf(req.body) })])
       .catch(conflict('Tên nhân vật đã có người dùng'));
     return r.rows[0];
   });

@@ -1056,6 +1056,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     tabs.hidden = false;
     tabs.replaceChildren(...HERO.map(name => {
       const b = el('button'), img = el('img'); b.type = 'button';
+      b.dataset.section = name;
       img.src = BAR_ICONS[name] ? hudIcon(BAR_ICONS[name]) : menuArt(name); img.alt = '';
       b.append(img, document.createTextNode(tabName(name)));
       b.setAttribute('aria-pressed', String(name === current.section));
@@ -1087,6 +1088,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     title.replaceChildren(art, current.section);
     if (changedSection || tabs.hidden) drawHeroTabs();
     root.hidden = false;
+    window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: true } }));
     void load(false, ready);
     if (current.view === 'Tông & bang' || current.view === 'Xếp hạng') void refreshBadge();
   };
@@ -1107,7 +1109,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   setInterval(() => { if (stale()) void load(true, keepFocus(list), false, true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   // Keep .hoso/.tui and the tab strip while hidden=true so the exit transition fades in place instead of snapping to the old corner box.
-  const close = () => { root.hidden = true; };
+  const close = () => { root.hidden = true; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); };
   document.getElementById('sysclose')!.onclick = close;
   return {
     toggle(tab: PanelName) {
@@ -1124,6 +1126,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     writeTo,
     close,
     /** Forgets everything the last player saw. */
-    reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = panelRoute('Nhiệm vụ'); inviteCount = undefined; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; },
+    reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = panelRoute('Nhiệm vụ'); inviteCount = undefined; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); },
   };
 }

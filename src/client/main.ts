@@ -6,11 +6,13 @@ import { Client, Room, Callbacks } from '@colyseus/sdk';
 import { mountLoading } from './loading-screen';
 import { FileShares, SHOW_DELAY_MS } from './loading-gate';
 import { groundColour, makeTextures, themeOf } from './sprites';
-import { logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
+import { call, logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
 import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
-import { KEY_ACTIONS, byDevice } from './keys';
+import { KEY_ACTIONS, byDevice, isTouch, onDevice } from './keys';
+import { OnboardingTracker, type OnboardingPayload, type StepChange } from './onboarding';
+import type { OnboardingStep } from '../server/onboarding-rules';
 import { HeldKeys } from './held-keys';
 import { PlayerPress, figuresAt, menuFor, type Figure, type MenuAction } from './player-menu';
 import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from './walk-target';
@@ -140,6 +142,15 @@ class WorldScene extends Phaser.Scene {
   /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
   person?: { ids: string[]; id: string; info: boolean; at: Point };
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
+  onboarding = new OnboardingTracker(
+    payload => this.persistOnboarding(payload),
+    {
+      store: () => { try { return localStorage; } catch { return undefined; } },
+      onReconcile: () => { this.lastOnboardingKey = ''; this.refreshOnboarding(); },
+    },
+  );
+  panelOpen = false; panelView = ''; lastOnboardingKey = '';
+  guideRing?: Phaser.GameObjects.Ellipse; guideArrow?: Phaser.GameObjects.Triangle;
   fileShares = new FileShares();
   private atlasParts(group: string): number[] {
     if (!this.atlases.has(group)) return [];
@@ -400,11 +411,21 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('cuutieu-api-success', (e: any) => {
       if (this.room) this.room.send('syncState'); else this.pendingSyncState = true;
       const path = String(e.detail?.path || '');
+      if (path === '/api/life/alchemy/use') this.advanceOnboarding('pill');
       const chore = CHORES.find(([re]) => re.test(path))?.[1]; if (chore) this.doChore(chore);
       this.farm.apply(e.detail.data);
       if (path.includes('/farm/') && e.detail.data?.message) this.showToast(e.detail.data.message);
       void this.fetchStory(); void this.countPills(); // chính tuyến và túi đồ có thể vừa đổi
     });
+    window.addEventListener('cuutieu-panel-view', (e: any) => {
+      const { view, open } = e.detail ?? {};
+      this.panelOpen = !!open;
+      this.panelView = open ? String(view ?? '') : '';
+      if (open && view === 'Túi đồ') this.advanceOnboarding('bag');
+      else if (open && view === 'Tu luyện') this.advanceOnboarding('realm');
+      else this.refreshOnboarding();
+    });
+    onDevice(() => { this.lastOnboardingKey = ''; this.refreshOnboarding(); });
     this.lighting.create();
     this.createFadeCurtain();
     this.startTimers();
@@ -412,6 +433,7 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('cuutieu-tribulation', (e: any) => { e.detail.shown = this.tribulation.run(e.detail.answer); });
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
+    window.addEventListener('online', () => this.onboarding.retryPending());
     window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
     void this.connect();
   }
@@ -506,9 +528,10 @@ class WorldScene extends Phaser.Scene {
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     this.mapFade.reset(); this.fadeCurtain = undefined;
     for (const o of this.children.getAll()) o.destroy();
-    this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.resetCameraZoom();
+    this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.guideRing = undefined; this.guideArrow = undefined; this.resetCameraZoom();
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
     this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
+    this.onboarding.reset(); this.panelOpen = false; this.panelView = ''; this.lastOnboardingKey = '';
     this.autoStrike = new AutoStrike(); this.bossJoined = this.lastSkillAt = 0; this.dropped = false;
     this.hud?.auto(); // a new session starts with the button off
     this.autoFarm = this.pills = undefined; this.meditating = this.pendingSyncState = this.pillBusy = this.farmBusy = false;
@@ -592,7 +615,15 @@ class WorldScene extends Phaser.Scene {
       case 'endtalk': this.closeDialogue(); break;
       case 'nexttalk': this.nextLine(); break;
       case 'closesheet': this.hud.closeSheet(); break;
-      case 'escape': this.closePerson(); this.closeDialogue(); this.hud.closeSheet(); this.hud.toggleMap(false); document.getElementById('system')!.hidden = true; break;
+      case 'skipOnboarding':
+        if (this.onboarding.skip()) {
+          this.clearOnboardingGuide();
+          this.lastOnboardingKey = '';
+          this.hud.onboarding(null);
+          this.showToast('Đã bỏ qua hướng dẫn tân thủ');
+        }
+        break;
+      case 'escape': this.closePerson(); this.closeDialogue(); this.hud.closeSheet(); this.hud.toggleMap(false); this.panel.close(); break;
       default: this.sendSkill(action, ask);
     }
   }
@@ -632,7 +663,110 @@ class WorldScene extends Phaser.Scene {
     this.pillBusy = false;
   }
   async countPills() {
-    try { this.pills = Number((await loadMe()).state.inventory?.['Hồi Xuân Đan'] ?? 0); this.hud.pills(this.pills); } catch { /* the next successful action asks again */ }
+    try { this.pills = Number((await loadMe()).state.inventory?.['Hồi Xuân Đan'] ?? 0); this.hud.pills(this.pills); this.refreshOnboarding(); } catch { /* the next successful action asks again */ }
+  }
+  persistOnboarding(payload: OnboardingPayload): Promise<{ step?: number } | void> {
+    if (!(window as any).__auth?.token) return Promise.resolve();
+    return call('POST', '/progression/onboarding', payload);
+  }
+  finishOnboardingStep(result: StepChange) {
+    if (!result.advanced) return;
+    if (result.finished) {
+      this.clearOnboardingGuide();
+      this.showToast('Hoàn thành hướng dẫn tân thủ! Chúc đạo hữu tu luyện thuận lợi.', 3500);
+      (window as any).__sysLog?.('Hoàn thành hướng dẫn tân thủ!');
+    }
+    this.lastOnboardingKey = '';
+    this.refreshOnboarding();
+  }
+  advanceOnboarding(step: OnboardingStep) {
+    this.finishOnboardingStep(this.onboarding.complete(step));
+  }
+  clearOnboardingGuide() {
+    this.guideRing?.destroy(); this.guideRing = undefined;
+    this.guideArrow?.destroy(); this.guideArrow = undefined;
+  }
+  refreshOnboarding() {
+    if (!this.room || !this.hud) return;
+    const self = this.self();
+    const hasHealPill = this.pills === undefined ? true : this.pills > 0;
+    const early = this.onboarding.checkEarlyPill(hasHealPill);
+    if (early.advanced) { this.finishOnboardingStep(early); return; }
+    const panelOpen = this.panelOpen && !document.getElementById('system')!.hidden;
+    const panelHit = this.onboarding.checkOpenPanel(panelOpen, this.panelView);
+    if (panelHit.advanced) { this.finishOnboardingStep(panelHit); return; }
+    if (this.onboarding.done) {
+      if (this.lastOnboardingKey !== 'done') {
+        this.lastOnboardingKey = 'done';
+        this.clearOnboardingGuide();
+        this.hud.onboarding(null);
+      }
+      return;
+    }
+    const near = this.nearestNpc(), gate = this.portalHere(), nearNpc = this.talksFirst(near, gate);
+    const view = this.onboarding.view({
+      touch: isTouch(),
+      nearNpc,
+      npcName: near?.npc?.name,
+      hasHealPill,
+      fullVitals: !!self && self.hp >= self.maxHp && self.mp >= self.maxMp,
+      panelOpen,
+      skillsFolded: this.hud.isFolded('chieu'),
+      menuFolded: this.hud.isFolded('muc'),
+    });
+    const key = JSON.stringify(view);
+    if (key === this.lastOnboardingKey) return;
+    this.lastOnboardingKey = key;
+    this.hud.onboarding(view);
+  }
+  nearestAliveMonster(): { mob: any; dist: number } | null {
+    if (!this.room) return null;
+    const st: any = this.room.state, me: any = st.players.get(this.room.sessionId); if (!me) return null;
+    let best: any = null, bestDist = 1e9;
+    st.monsters.forEach((m: any) => {
+      if (!m.alive || m.map !== me.map) return;
+      const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
+      if (d < bestDist) { bestDist = d; best = m; }
+    });
+    return best ? { mob: best, dist: bestDist } : null;
+  }
+  /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
+  drawOnboardingGuide(self: any, me: Phaser.GameObjects.Container, now: number) {
+    const step = this.onboarding.current;
+    if (step !== 'move' && step !== 'talk' && step !== 'attack') { this.clearOnboardingGuide(); return; }
+    let ringAt: { x: number; y: number } | undefined;
+    let pointTo: { x: number; y: number; minDist: number } | undefined;
+    if (step === 'move') {
+      ringAt = { x: me.x, y: me.y + FOOT };
+    } else if (step === 'talk') {
+      const near = this.nearestNpc();
+      if (near) {
+        ringAt = { x: near.npc.x, y: near.npc.y + FOOT };
+        pointTo = { x: near.npc.x, y: near.npc.y, minDist: 115 };
+      }
+    } else if (step === 'attack') {
+      const near = this.nearestAliveMonster();
+      if (near) {
+        ringAt = { x: near.mob.x, y: near.mob.y + 18 };
+        pointTo = { x: near.mob.x, y: near.mob.y, minDist: 185 };
+      }
+    }
+    const pulse = this.reducedMotion.matches ? 1 : 0.9 + Math.sin(now / 260) * 0.14;
+    if (ringAt) {
+      if (!this.guideRing?.active) {
+        this.guideRing = this.add.ellipse(ringAt.x, ringAt.y, 72, 34, 0xffe08a, 0.14).setStrokeStyle(3, 0xffd24a, 0.95).setDepth(1.2);
+      }
+      this.guideRing.setPosition(ringAt.x, ringAt.y).setScale(pulse).setVisible(true);
+    } else this.guideRing?.setVisible(false);
+    if (pointTo && Math.hypot(pointTo.x - me.x, pointTo.y - me.y) > pointTo.minDist) {
+      const angle = Math.atan2(pointTo.y - me.y, pointTo.x - me.x);
+      const ax = me.x + Math.cos(angle) * 76, ay = me.y + Math.sin(angle) * 58;
+      if (!this.guideArrow?.active) {
+        this.guideArrow = this.add.triangle(ax, ay, 0, -10, 20, 0, 0, 10, 0xffd24a, 0.95).setStrokeStyle(2, 0x3a2010, 0.9).setDepth(8.6);
+      }
+      this.guideArrow.setPosition(ax, ay).setRotation(angle).setScale(pulse).setVisible(true);
+    } else this.guideArrow?.setVisible(false);
+    if (!self) this.clearOnboardingGuide();
   }
   /** Live xianxia village backdrop shown behind #login before joining a room. */
   enterLoginBg() {
@@ -1333,6 +1467,7 @@ class WorldScene extends Phaser.Scene {
     const reward = m.reward ? `+${m.reward.spiritStones} Linh Thạch, +${m.reward.cultivation} tu vi` : '';
     if (open && reward) { this.talk.reward = `Quà gặp mặt: ${reward}`; this.drawTalk(); }
     if (m.reward) this.showToast(`${m.name}: ${reward}`);
+    this.advanceOnboarding('talk');
     void this.fetchStory(); // gặp NPC có thể mở bước chính tuyến tiếp theo
   }
   closeDialogue() { this.dialogueNpcId = ''; this.hud.endTalk(); }
@@ -1351,6 +1486,7 @@ class WorldScene extends Phaser.Scene {
     if (talk) this.hud.prompt(`Nói chuyện với ${near.npc.name}`);
     else if (leave) this.hud.prompt(leave);
     else this.hud.prompt(spot?.text ?? '', !!spot && !spot.primary);
+    this.refreshOnboarding();
   }
   tickClock() {
     this.farm.tick();
@@ -1415,6 +1551,7 @@ class WorldScene extends Phaser.Scene {
       gameAudio.play('cast');
       this.castAttack(['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : v.tx);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
+      if (v.dmg > 0 && v.target) this.advanceOnboarding('attack');
       if (v.target === WORLD_BOSS.name) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
       if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
@@ -1643,7 +1780,7 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
     room.onDrop(() => { this.dropped = true; this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
-    room.onReconnect(() => { this.dropped = false; this.showToast('Đã kết nối lại'); });
+    room.onReconnect(() => { this.dropped = false; this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
@@ -1660,6 +1797,7 @@ class WorldScene extends Phaser.Scene {
     const me: any = (room.state as any).players.get(sessionId);
     if (typeof me.sessionSeq === 'number' && me.sessionSeq > 0) window.dispatchEvent(new CustomEvent('cuutieu-session', { detail: me.sessionSeq }));
     this.pos = { x: me.x, y: me.y }; this.posMap = me.map;
+    this.onboarding.load(me.onboardingStep, (window as any).__auth?.id ?? ''); this.lastOnboardingKey = '';
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);
     this.exitLoginBg();
     this.renderWorld(me.map, me.map !== 'village');
@@ -1688,6 +1826,7 @@ class WorldScene extends Phaser.Scene {
       }
       if (me.hp <= 0) this.tribulation.stop(); // also while the tab is hidden
       this.hud.update(maskPlayer(me, this.tribulation.hold)); this.panel.pulse();
+      this.onboarding.sync(me.onboardingStep); this.refreshOnboarding();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();
     };
@@ -1851,6 +1990,8 @@ class WorldScene extends Phaser.Scene {
     }
     // 60 ms một gói, và gửi tiếp cho tới khi server bắt kịp vị trí dừng.
     if (now >= this.nextSendAt && Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 0.5) { this.nextSendAt = now + 60; this.room.send('move', this.pos); }
+    this.finishOnboardingStep(this.onboarding.recordMove(this.pos.x, this.pos.y, self.map));
+    this.drawOnboardingGuide(self, me, now);
     this.animator.tick(now);
     this.animateMonsters(now, dt);
     for (const { img, art, from } of this.idlers) if (img.active) this.animator.play(img, art, 'idle', now + from);

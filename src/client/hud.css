@@ -849,6 +849,34 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 /* Events stay readable where the weather line is left out to save room. */
 .gio #hudsk:not([hidden]){display:block;white-space:normal}
 
+/* New player onboarding guide (issue #238): compact non-intrusive card and pulse ring on the target control. */
+.huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 560px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
+.hd-dau{display:flex;align-items:center;gap:8px}
+.hd-buoc{flex:none;padding:1px 7px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;white-space:nowrap}
+.hd-ten{flex:1;min-width:0;font-family:Charm,Alegreya,serif;font-size:var(--co-18);line-height:1.15;color:var(--chu-ngoc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd-bo{flex:none;padding:2px 9px 3px;font-size:var(--co-12);font-weight:700;white-space:nowrap}
+.hd-loi{margin-top:5px!important;font-size:var(--co-14);line-height:1.35}
+.hd-thanh{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:7px}
+.hd-thanh i{display:block;height:4px;border-radius:var(--bo-nut);background:var(--men-toi)}
+.hd-thanh i.xong{background:var(--ngoc)}
+.hd-thanh i.dang{background:var(--kim)}
+@keyframes hd-chay{0%,100%{box-shadow:0 0 0 2px var(--kim),0 0 0 5px #d9a93f55,0 0 14px #ffe08a99}50%{box-shadow:0 0 0 3px var(--kim),0 0 0 9px #d9a93f22,0 0 22px #ffe08acc}}
+.huong-dan-diem{outline:2px solid var(--kim)!important;outline-offset:2px;animation:hd-chay 1.4s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.huong-dan-diem{animation:none;box-shadow:0 0 0 3px var(--kim),0 0 0 6px #d9a93f44}}
+@media(max-width:1000px),(max-height:560px){.huong-dan{top:104px;width:min(380px,calc(100vw - 320px))}}
+@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.huong-dan{left:10px;transform:none;width:calc(100vw - 150px);min-width:0}}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .huong-dan{top:8px;width:min(300px,calc(100vw - 360px));min-width:180px;padding:5px 8px 6px;font-size:var(--co-12);line-height:1.25}
+  .hd-buoc{padding:1px 5px;font-size:var(--co-10)}
+  .hd-ten{font-size:var(--co-14)}
+  .hd-bo{min-width:0;min-height:28px;padding:2px 8px;font-size:var(--co-10)}
+  .hd-loi{margin-top:4px!important;font-size:var(--co-12);line-height:1.25}
+  .hd-thanh{margin-top:5px;gap:3px}
+  body:has(#system:not([hidden])) .huong-dan{top:auto;bottom:6px;left:8px;transform:none;width:min(240px,calc(100vw - 170px))}
+}
+#hud:has(.boss:not([hidden])) .huong-dan{top:106px}
+#hud:has(.announce:not([hidden])) .huong-dan{top:68px}
+
 /* One popup for every menu tab, centred, switching without closing. */
 #system.hoso{display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;inset:auto;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(920px,calc(100vw - 40px));max-height:min(720px,calc(100vh - 40px));min-height:min(460px,calc(100vh - 40px));padding:12px 16px 14px}
 #system.hoso.tui{width:min(920px,calc(100vw - 40px));min-height:min(460px,calc(100vh - 40px))}
