@@ -532,7 +532,10 @@ function villageMob(id: string, kind: typeof rabbit, x: number, y: number) {
   return { id, map: 'village', ...kind, maxHp: kind.hp, x, y, alive: true, respawnAt: 0, boss: false };
 }
 
-export const MONSTERS = [
+export const MOB_RESPAWN_MS = 6_000;
+export const BOSS_RESPAWN_MS = 30_000;
+
+const originalSpawns = [
  // The first three keep their original IDs. The two clearings are outside the west and east gates.
  villageMob('mob-0', rabbit, 619, 817), villageMob('mob-1', rabbit, 420, 1165), villageMob('mob-2', fox, 3940, 947),
  villageMob('mob-32', rabbit, 396, 778), villageMob('mob-33', rabbit, 230, 970), villageMob('mob-34', rabbit, 385, 921),
@@ -649,7 +652,7 @@ export const MONSTERS = [
   "y": 360,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-11",
@@ -663,7 +666,7 @@ export const MONSTERS = [
   "y": 820,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-12",
@@ -691,7 +694,7 @@ export const MONSTERS = [
   "y": 720,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-14",
@@ -705,7 +708,7 @@ export const MONSTERS = [
   "y": 700,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-15",
@@ -733,7 +736,7 @@ export const MONSTERS = [
   "y": 720,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-17",
@@ -747,7 +750,7 @@ export const MONSTERS = [
   "y": 700,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-18",
@@ -761,7 +764,7 @@ export const MONSTERS = [
   "y": 520,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-19",
@@ -775,7 +778,7 @@ export const MONSTERS = [
   "y": 720,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-20",
@@ -803,7 +806,7 @@ export const MONSTERS = [
   "y": 500,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-22",
@@ -817,7 +820,7 @@ export const MONSTERS = [
   "y": 720,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-23",
@@ -845,7 +848,7 @@ export const MONSTERS = [
   "y": 520,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-25",
@@ -873,7 +876,7 @@ export const MONSTERS = [
   "y": 700,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-27",
@@ -887,7 +890,7 @@ export const MONSTERS = [
   "y": 500,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-28",
@@ -901,7 +904,7 @@ export const MONSTERS = [
   "y": 720,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  },
  {
   "id": "mob-29",
@@ -943,9 +946,60 @@ export const MONSTERS = [
   "y": 650,
   "alive": true,
   "respawnAt": 0,
-  "boss": true
+  "boss": false
  }
 ];
+// Additional spawns use the same stats and drops as their existing species.
+const extraSpawns: [id: string, source: string, x: number, y: number][] = [
+ // sect
+ ['mob-43', 'mob-3', 210, 930],
+ ['mob-44', 'mob-4', 710, 230],
+ ['mob-45', 'mob-5', 1260, 930],
+ // battlefield
+ ['mob-46', 'mob-6', 210, 930],
+ ['mob-47', 'mob-7', 760, 930],
+ ['mob-48', 'mob-6', 1410, 230],
+ // sea
+ ['mob-49', 'mob-11', 1410, 780],
+ ['mob-50', 'mob-10', 960, 930],
+ ['mob-51', 'mob-11', 810, 230],
+ // chutuoc
+ ['mob-52', 'mob-14', 210, 230],
+ ['mob-53', 'mob-13', 610, 230],
+ ['mob-54', 'mob-14', 810, 880],
+ // tuyetvuc
+ ['mob-55', 'mob-16', 460, 230],
+ ['mob-56', 'mob-17', 810, 930],
+ ['mob-57', 'mob-16', 210, 480],
+ // thienvan
+ ['mob-58', 'mob-19', 210, 230],
+ ['mob-59', 'mob-18', 810, 930],
+ ['mob-60', 'mob-19', 610, 230],
+ // lathien
+ ['mob-61', 'mob-22', 210, 230],
+ ['mob-62', 'mob-21', 810, 930],
+ ['mob-63', 'mob-22', 610, 230],
+ // dongphugioi
+ ['mob-64', 'mob-26', 210, 230],
+ ['mob-65', 'mob-24', 810, 930],
+ ['mob-66', 'mob-26', 610, 230],
+ // tiencuong
+ ['mob-67', 'mob-27', 460, 230],
+ ['mob-68', 'mob-28', 810, 930],
+ ['mob-69', 'mob-27', 210, 480],
+ // dapthien
+ ['mob-70', 'mob-31', 210, 310],
+ ['mob-71', 'mob-31', 1410, 900],
+ ['mob-72', 'mob-31', 660, 230],
+ ['mob-73', 'mob-31', 960, 900],
+];
+export const EXTRA_SPAWN_IDS = new Set(extraSpawns.map(([id]) => id));
+const spawnById = new Map(originalSpawns.map((mob) => [mob.id, mob]));
+export const MONSTERS = [
+ ...originalSpawns,
+ ...extraSpawns.map(([id, source, x, y]) => ({ ...spawnById.get(source)!, id, x, y })),
+];
+
 /** The secret realm: where the visitor arrives and who waits there. */
 export const DUNGEON = {
   arrival: { x: 800, y: 850 },

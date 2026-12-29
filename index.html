@@ -100,7 +100,7 @@ function setMode(next){
  msg('')}
 function showHero(next){
  pending=next;$('auth').hidden=true;$('hero').hidden=false;
- $('herohint').textContent=next.guest?'Nhân vật khách chỉ nằm trên trình duyệt này. Nên gắn email trong mục Tài khoản để không bị mất.':'Chọn diện mạo và binh khí khởi đầu cho nhân vật mới.';
+ $('herohint').textContent=next.guest?'Nhân vật khách chỉ nằm trên trình duyệt này. Nên gắn email ở Cài đặt > Tài khoản để không bị mất.':'Chọn diện mạo và binh khí khởi đầu cho nhân vật mới.';
  $('name').placeholder=next.guest?'Để trống sẽ tự đặt':'Ví dụ: Mộc Phong';$('name').required=!next.guest;
  msg('');$('login').scrollTop=0;
  if(!matchMedia('(pointer:coarse)').matches)$('name').focus()}
@@ -247,6 +247,8 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
  if(!b||b.classList.contains('nhun'))return;
  b.classList.add('nhun');setTimeout(()=>b.classList.remove('nhun'),160)},true);
 </script>
+<div id="loading" hidden><img src="/logo.webp" alt="" width="64" height="64"><p id="loading-title" role="status" aria-live="polite"></p>
+<div id="loading-bar" role="progressbar" aria-labelledby="loading-title" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="loading-percent" aria-hidden="true"></span></div>
 <div id="hud" hidden>
 <div id="sale-news" role="status" hidden></div>
 <div id="announce-live" class="an" role="status" aria-live="polite" aria-atomic="true"></div>

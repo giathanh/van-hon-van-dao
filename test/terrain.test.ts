@@ -1,7 +1,8 @@
 // Water, houses and trees stop everybody and only bridges lead across water, yet every place that matters can still be reached on foot.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DUNGEON, MAPS, MONSTERS, NPCS, PORTALS } from '../dist-server/world.js';
+import { DUNGEON, EXTRA_SPAWN_IDS, MAPS, MONSTERS, NPCS, PORTALS } from '../dist-server/world.js';
+import { MONSTER_SIGHT } from '../dist-server/rules.js';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../dist-server/map-size.js';
 import { PLACES } from '../dist-server/village-life.js';
 import { canStand, headFor, nearestGround, walk, type Point } from '../dist-server/terrain.js';
@@ -57,6 +58,28 @@ test('gates, arrivals, people and monsters of every map can be reached from the 
       assert.ok(canStand(map, { x, y }), `${map} ${x},${y} is blocked`);
       const end = travel(map, spawn, { x, y }).at(-1)!;
       assert.ok(Math.hypot(end.x - x, end.y - y) < 1e-6, `${map} ${x},${y}`);
+    }
+  }
+});
+
+test('outdoor hunting maps have spaced camps and leave room around portal arrivals', () => {
+  const maps = [...new Set(MONSTERS.filter((mob) => mob.map !== 'village').map((mob) => mob.map))];
+  assert.equal(maps.length, 10);
+  assert.equal(new Set(MONSTERS.map((mob) => mob.id)).size, MONSTERS.length);
+  for (const map of maps) {
+    const mobs = MONSTERS.filter((mob) => mob.map === map);
+    const bosses = mobs.filter((mob) => mob.boss);
+    assert.ok(mobs.length >= 6 && mobs.length <= 8, map);
+    assert.equal(bosses.length, map === 'sect' ? 0 : 1, map);
+    if (bosses.length) assert.equal(bosses[0].level, Math.max(...mobs.map((mob) => mob.level)), map);
+    for (const [i, mob] of mobs.entries()) {
+      for (const other of mobs.slice(i + 1)) {
+        assert.ok(Math.hypot(other.x - mob.x, other.y - mob.y) >= 150, `${mob.id} is too close to ${other.id}`);
+      }
+      const minArrivalGap = EXTRA_SPAWN_IDS.has(mob.id) ? MONSTER_SIGHT : 250;
+      for (const portal of PORTALS.filter((p) => p.to === map)) {
+        assert.ok(Math.hypot(portal.tx - mob.x, portal.ty - mob.y) >= minArrivalGap, `${mob.id} is too close to a portal arrival`);
+      }
     }
   }
 });

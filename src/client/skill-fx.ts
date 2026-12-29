@@ -138,6 +138,8 @@ export class SkillFx {
     this.onWarnings?.(true);
   }
   private warnings: { x: number; y: number; stop: () => void }[] = [];
+  /** Whether any boss warning is currently shown on the map. */
+  get hasWarning() { return this.warnings.length > 0; }
   /** Told whether any boss warning is on the map. */
   onWarnings?: (on: boolean) => void;
   /** The blow has landed at this place, or everything ends (no place) when the map changes. */

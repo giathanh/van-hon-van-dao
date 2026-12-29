@@ -41,7 +41,7 @@ for (const [map, id, x, y] of [['battlefield', 'mob-8', 1250, 600], ['sea', 'mob
   });
 
 test('with only a player in reach a strike finds nothing and costs nothing', async () => {
-  const at = { map: 'battlefield', x: 200, y: 900 }; // far from every monster
+  const at = { map: 'battlefield', x: 200, y: 550 }; // near the west arrival, away from the hunting camps
   const one = await enter(await player(at)), two = await enter(await player({ ...at, x: 230 }));
   for (const skill of ['normal', 'q', 'w', 'r']) one.room.send('skill', skill);
   await waitFor(() => one.answers.length === 4, 'four refusals');

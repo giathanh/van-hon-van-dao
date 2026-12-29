@@ -1,6 +1,6 @@
 # AGENTS.md — Vạn Hồn Vấn Đạo
 
-Hướng dẫn và quy ước bắt buộc khi làm việc với repo `tu-tien-web`.
+Hướng dẫn và quy ước bắt buộc khi làm việc với repo `van-hon-van-dao`.
 
 ## Tổng quan & Tech Stack
 
@@ -54,6 +54,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/moderation.ts`, `moderation-rules.ts` | Chặn, báo cáo và quản trị: API `/api/moderation/*`, giới hạn dùng chung với client |
 | `src/server/announcement.ts`, `src/client/announcement.ts`, `src/client/admin/announcement.ts` | Thông báo toàn server của quản trị viên: lưu trong `server_announcement` và gửi tới mọi bản đồ qua `state.announcement`, dải thông báo trên HUD cùng chỗ đặt nó, tab Thông báo của `/admin` (`test/announcement.test.ts`) |
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
+| `src/client/loading-gate.ts`, `loading-screen.ts` | Màn hình loading `#loading`: che khi vào game và khi đổi sang bản đồ chưa có atlas hay nền, tự đóng sau 10 giây khi đổi bản đồ; khi vào game thì sau 10 giây không có tiến triển, tối đa 30 giây (`test/loading-gate.test.ts`) |
 | `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
 | `src/server/account-deletion.ts` | Xóa tài khoản sau 7 ngày chờ: trả lại những gì người khác đang gửi gắm (đấu giá, giao dịch, thư), chuyển chức bang và đội, rồi xóa hẳn |
@@ -83,6 +84,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `design/sprite-dung.ts`, `catalog.py`, `portal/` | Danh sách sprite mà game có thể gọi tới, và trang catalog ghi trạng thái từng sprite |
 | `src/client/v4-preview.ts`, `design/v4-test.py` | Xem thử hình V4 bằng `?art=v4`: nền bản đồ, đạo cụ, nhân vật nam, quái, chiêu. Không trộn hai bộ: hình chưa có V4 hiện thành khối xám, hiệu ứng V3 bị ẩn, riêng HUD vẫn là V3. Script chép bản nháp từ repo catalog vào `public/v4-test/` (không nằm trong git, chưa duyệt nên không commit hay phát hành) (`test/v4-preview.test.ts`) |
 | `src/client/poses.ts`, `animator.ts` | Khung chuyển động của mọi nhân vật (số liệu thuần và phần chạy trong scene) |
+| `src/client/tribulation.ts`, `tribulation-fx.ts` | Cảnh độ kiếp quanh nhân vật của mình: dòng thời gian, số HUD được hiện trước khi công bố kết quả (luật thuần, `test/tribulation.test.ts`) và phần vẽ từ art trong `chieu/` |
 | `src/client/skill-tiers.ts`, `skill-fx.ts`, `chieu/` | Lớp hiệu ứng chiêu theo cảnh giới, màu theo hệ, mức hiệu ứng (số liệu thuần, phần vẽ, và ảnh sinh bằng `design/chieu-canh-gioi.py`) |
 | `src/server/fashion-rules.ts`, `src/client/{wardrobe,dressing,fashion-panel}.ts` | Thời trang: danh mục và mã `look` dùng chung, tô lớp và vị trí đồ (số liệu thuần), ghép khung, bảng thử đồ |
 | `src/client/lop/`, `trang-suc/` | Bản đồ lớp của 32 khung đi mặc định và các món cắt từ ảnh mẫu; sinh bằng `design/tach-lop.py` |
@@ -124,8 +126,8 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 ### 4. Luật gameplay, kinh tế & cân bằng
 - **Hạ quái**: `payKill` chia Linh Thạch và tu vi theo sát thương (`monsterDamage`, `splitReward`), tổng đúng bằng thưởng một người đánh; bonus bang/đội tính riêng cho từng người. Ai góp sát thương cũng được `+1` lượt hạ quái. Thú Cốt cộng dồn theo phần sát thương (`stats.boneShare`), đủ 3 thì được 1. Quái hồi đầy máu thì xóa sát thương đã ghi.
-- **Boss**: chỉ `world-boss` (`Thái Cổ Lôi Long`) chia thưởng thêm `600` Linh Thạch / `300` tu vi và chia `30` chiến công theo sát thương. Nó ra theo lịch trong `world-boss.ts` (12, 20, 22 giờ theo đồng hồ thế giới, báo trước 10 phút, ở lại 30 phút), không ai gọi được. Máu 20.000, mỗi nhân vật đánh thêm cộng 10.000 một lần cho mỗi lần ra (mọi khách không có nhân vật tính chung là một). Lần hạ ghi vào `world_boss_kills` trước khi trả thưởng, để khởi động lại không ra hay trả lần nữa. Boss thường thưởng theo cấp (`level * 8` LT, `25 + level * 10` tu vi), `+10` chiến công cho người kết liễu, hồi sinh sau `60s`.
-- **Quái đuổi**: tốc độ ở `chaseSpeed` (`rules.ts`): 60 px/giây ở Sương Khẩu, 120 ở bản đồ khác, 160 với boss; về bãi nhanh gấp `HOMING`. Boss không với tới ai thì phóng linh đạn (`BOSS_SHOT`, 2,5 giây một lần, tầm 340px, sát thương bằng đòn cận chiến). Đổi các số này thì chạy `test/boss-kite.test.ts`: người mới chạy vòng quanh không được hạ boss trên Lv20.
+- **Boss**: chỉ `world-boss` (`Thái Cổ Lôi Long`) chia thưởng thêm `600` Linh Thạch / `300` tu vi và chia `30` chiến công theo sát thương. Nó ra theo lịch trong `world-boss.ts` (12, 20, 22 giờ theo đồng hồ thế giới, báo trước 10 phút, ở lại 30 phút), không ai gọi được. Máu 20.000, mỗi nhân vật đánh thêm cộng 10.000 một lần cho mỗi lần ra (mọi khách không có nhân vật tính chung là một). Lần hạ ghi vào `world_boss_kills` trước khi trả thưởng, để khởi động lại không ra hay trả lần nữa. Boss thường thưởng theo cấp (`level * 8` LT, `25 + level * 10` tu vi), `+10` chiến công cho người kết liễu, hồi sinh sau `30s`. Quái thường hồi sinh sau `6s`.
+- **Quái đuổi**: tốc độ ở `chaseSpeed` (`rules.ts`): 60 px/giây ở Sương Khẩu, 120 ở bản đồ khác, 160 với boss; về bãi nhanh gấp `HOMING`. Boss và quái trên Lv20 không với tới ai thì phóng linh đạn (`BOSS_SHOT`, 2,5 giây một lần, tầm 340px, sát thương bằng đòn cận chiến). Đổi các số này thì chạy `test/boss-kite.test.ts`: người mới chạy vòng quanh không được hạ quái trên Lv20.
 - **Sự kiện** (`world-events.ts`, `tickEvents` trong `WorldRoom.ts`): Lôi Văn Thú ra ở Huyết Nham Hiệp khi trời giông trong khoảng 17–20 giờ (`STORM_HOURS`, báo trước 5 phút, khoảng 3 cơn mỗi ngày), thưởng như 5 người săn, mỗi cơn giông chỉ trả một lần (`storm_beast_kills`). Dạ Linh Thảo mọc ở Thiên Phong Sơn 30 phút từ nửa đêm (báo trước 10 phút), mỗi nhân vật hái một lần mỗi đêm, được 5 Linh Thảo (`night_herb_picks`). Client chỉ hiện theo `state.events` và `state.nightHerb`, không tự tính. Xem thử bằng `WORLD_CLOCK=2026-12-24T23:55`.
 - **Cảnh giới nên có** của bản đồ (`realmOfMap`) là cảnh giới của quái yếu nhất ở đó, client nhận qua `Portal.realm`. Chỉ để báo trên cổng, bản đồ và khi vào vùng quá sức, không chặn ai.
 - **Vùng đỏ boss (telegraph)**: giãn nhịp tối thiểu `4.5s` giữa hai boss cùng bản đồ (`mapUltReadyAt`), `12s` mỗi boss (`bossUltReadyAt`), chỉ báo khi có người trong tầm `650px`.
@@ -195,8 +197,17 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 ### Issue tracker
 
-Issue và spec nằm trong GitHub Issues của `giathanh/tu-tien-web` (dùng `gh`). Xem `docs/agents/issue-tracker.md`.
+Issue và spec nằm trong GitHub Issues của `giathanh/van-hon-van-dao` (dùng `gh`). Xem `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
 Single-context: một `GLOSSARY.md` và `docs/adr/` ở gốc repo, chỉ tạo khi cần. Xem `docs/agents/domain.md`.
+
+### Skill trong `.claude/`
+
+Bộ Claude Code Game Studios 1.3.0, viết chủ yếu cho Godot, Unity và Unreal. Với game này:
+
+- **Nên dùng:** `/balance-check` khi đổi số liệu cân bằng; `/quick-design` cho thay đổi gameplay nhỏ; `/ux-design` và `/ux-review` cho màn hình mới; `/perf-profile` khi đã có số đo thật.
+- **Chỉ dùng khi được yêu cầu:** các skill `team-*`, vì gọi nhiều agent và tốn token.
+- **Không dùng:** `/asset-audit` (không quét đúng thư mục hình của game); `/art-bible` và `/asset-spec` (đã có `design/chuan-phong-cach.md`).
+- Luật trong file này được ưu tiên hơn hướng dẫn của skill.

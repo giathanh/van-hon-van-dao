@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { COOLDOWN_MS, SKILLS, SKILL_STATS } from '../dist-server/rules.js';
 import { REALMS, realmOfLevel } from '../dist-server/stats.js';
+import { KEY_ACTIONS } from '../src/client/keys.ts';
+import { panelRoute } from '../src/client/panel-navigation.ts';
 import { MONSTERS } from '../dist-server/world.js';
 const source = (name: string) => fs.readFileSync(new URL(`../src/client/${name}`, import.meta.url), 'utf8');
 
@@ -19,10 +21,30 @@ test('every monster stands at a realm', () => {
   assert.deepEqual([realmOfLevel(0), realmOfLevel(1), realmOfLevel(2), realmOfLevel(99)], [REALMS[0], REALMS[0], REALMS[1], REALMS.at(-1)]);
 });
 
-test('hot keys open panels that exist', () => {
-  const opened = [...source('main.ts').matchAll(/panel\.toggle\('(.+?)'\)/g)].map((m) => m[1]);
-  assert.ok(['Chợ', 'Thư & bạn', 'Tông & bang', 'Đạo Ảnh', 'Nhân vật'].every((x) => opened.includes(x)));
-  for (const tab of opened) assert.ok(source('panel.ts').includes(`'${tab}': async`), tab);
+test('hot keys open the intended popup views', () => {
+  const keys = Object.fromEntries([...source('keys.ts').matchAll(/key: '([^']+)', action: '([^']+)'/g)].map(([, key, action]) => [key, action]));
+  const main = source('main.ts'), panel = source('panel.ts');
+  const opened = Object.fromEntries([...main.matchAll(/case '([^']+)': this\.panel\.toggle\('([^']+)'\)/g)].map(([, action, tab]) => [action, tab]));
+  for (const [key, link, section, view] of [
+    ['C', 'Nhân vật', 'Nhân vật', 'Tổng quan'], ['B', 'Túi đồ', 'Túi đồ', 'Túi đồ'],
+    ['L', 'Nhiệm vụ', 'Nhiệm vụ', 'Nhiệm vụ'], ['Q', 'Đạo Ảnh', 'Nhân vật', 'Ngoại hình'],
+    ['Y', 'Chợ', 'Chợ', 'Sạp hàng'], ['U', 'Thư & bạn', 'Cộng đồng', 'Hộp thư'],
+    ['O', 'Tông & bang', 'Cộng đồng', 'Tông & bang'], ['J', 'Phím tắt', 'Cài đặt', 'Phím tắt'],
+  ] as const) {
+    assert.equal(KEY_ACTIONS[key], keys[key], key);
+    assert.equal(opened[KEY_ACTIONS[key]], link, key);
+    assert.deepEqual(panelRoute(link), { section, view });
+    assert.ok(panel.includes(`'${view}': async`), view);
+  }
+  assert.equal(opened.autoset, 'Treo máy');
+});
+
+test('player menu actions open the matching form with the selected name', () => {
+  const main = source('main.ts'), panel = source('panel.ts');
+  assert.match(main, /panel\.writeTo\(name, 'mail'\)/);
+  assert.match(main, /panel\.writeTo\(name, 'trade'\)/);
+  assert.match(panel, /show\(what === 'mail' \? 'Hộp thư' : 'Giao dịch',[\s\S]*?to.value = name/);
+  assert.match(panel, /addEventListener\('cuutieu-player',[\s\S]*?show\('Bạn bè',[\s\S]*?input.value = name/);
 });
 
 test('the pill tooltip names the panel that brews pills', () => {
@@ -112,7 +134,7 @@ test('the login screen shows the live village backdrop without a fake player aur
   const css = source('hud.css'), main = source('main.ts'), lighting = source('lighting.ts');
   assert.match(css, /body\.login-bg>canvas\{[^}]*object-fit:cover/);
   assert.match(main, /this\.enterLoginBg\(\);[\s\S]*this\.enterLoginBg\(\);/);
-  assert.match(main, /this\.exitLoginBg\(\);\s*this\.renderWorld\(me\.map\);/);
+  assert.match(main, /this\.exitLoginBg\(\);\s*this\.renderWorld\(me\.map,/);
   assert.match(main, /this\.lighting\.follow\(actors\);/);
   assert.match(lighting, /follow\(actors: Map<object, Actor>, self\?:/);
   assert.match(lighting, /else this\.aura\.setVisible\(false\)/);

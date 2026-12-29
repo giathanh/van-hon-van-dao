@@ -55,9 +55,10 @@ async function kite(id: string, seconds: number) {
   return result;
 }
 
-test('keeping its distance does not let a new character beat a boss above level 20', async () => {
-  const bosses = MONSTERS.filter((m: any) => m.level > 20);
-  const fights = await Promise.all(bosses.map((m: any) => kite(m.id, 50)));
+test('keeping its distance does not let a new character beat a monster above level 20', async () => {
+  const high = MONSTERS.filter((m: any) => m.level > 20);
+  assert.ok(high.some((m: any) => m.boss) && high.some((m: any) => !m.boss));
+  const fights = await Promise.all(high.map((m: any) => kite(m.id, 50)));
   for (const f of fights) assert.ok(!f.won, `${f.id} was beaten in ${f.seconds} s, ${f.taken} damage taken`);
 });
 

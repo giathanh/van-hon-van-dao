@@ -107,6 +107,14 @@ export function treasureFor(dir: Dir): { x: number; y: number; h: number } {
   return { x: 36 * -FIST.char[dir].side, y: -22, h: 17 };
 }
 
+/** A drawn part, in map pixels from the figure's centre. */
+export type Box = { x: number; y: number; w: number; h: number };
+/** The zoom and vertical shift that keep every part inside a canvas. The figure stays centred sideways and never exceeds `most`. */
+export function fitDoll(width: number, height: number, most: number, parts: Box[]): { zoom: number; shift: number } {
+  const side = Math.max(...parts.map(p => Math.max(-p.x, p.x + p.w))), top = Math.min(...parts.map(p => p.y)), bottom = Math.max(...parts.map(p => p.y + p.h));
+  return { zoom: Math.min(most, width / 2 / side, height / (bottom - top)), shift: (-top - bottom) / 2 };
+}
+
 /** Texture key of a dressed frame: the body slots, then the key of the plain frame. */
 export const dressedKey = (code: string, frame: string) => (code ? `ao|${code}|${frame}` : frame);
 export function readDressed(key: string): { code: string; frame: string } | undefined {
