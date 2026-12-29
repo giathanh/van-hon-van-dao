@@ -24,6 +24,8 @@
   --go-chu:#f3e3bd;   /* text on wood: 9.6:1 */
   --chu-ngoc:#1d4a44; /* jade as text */
   --chu-son:#a03126;  /* cinnabar as text */
+  /* the two corners of the interface: what is pressed or typed in, and cards and small panels. Pills, circles, bars, tags and wooden frames keep their own */
+  --bo-nut:6px;--bo-the:10px;
   --vien:0 0 0 1px #d9a93f99 inset,0 0 0 3px var(--go),0 0 0 4px var(--go-toi),0 6px 18px #0b1f1c66;
 }
 /* Night: the same names, dark glaze. Text stays at 9:1 or better on every surface. */
@@ -59,17 +61,19 @@ body.login-bg>canvas{position:fixed;inset:0;width:100vw!important;height:100dvh!
 #hud,#login,#system,#lost{color:var(--muc)}
 :is(#hud,#login,#system,#lost) :is(*,*::before){box-sizing:border-box}
 :is(#hud,#system) :is(p,h2){margin:0}
-button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;border-radius:var(--bo-nut);touch-action:manipulation}
 /* An ink ring between two light ones: 12:1 against its own halo, so it shows on glaze, jade, a selected cell or the canvas.
    :root raises it above the box-shadow and outline of every control below. */
 :root :is(button,input,select,[tabindex]):focus-visible{outline:3px solid var(--muc);outline-offset:2px;box-shadow:0 0 0 2px var(--men-sang),0 0 0 7px var(--men-sang)}
-input,select{font:inherit;color:inherit;width:100%;box-sizing:border-box;padding:7px 10px 8px;border:1px solid var(--ngoc);border-radius:3px;background:var(--men-sang)}
+input,select{font:inherit;color:inherit;width:100%;box-sizing:border-box;padding:7px 10px 8px;border:1px solid var(--ngoc);border-radius:var(--bo-nut);background:var(--men-sang)}
 /* The one look of a chosen tab, slot or button: jade ground, a gold line inside and a tick on the corner. The id-free :root outranks the ground each button has of its own. */
 :root [aria-pressed=true]{position:relative;background:var(--ngoc);color:#fff;font-weight:700;outline:2px solid var(--kim);outline-offset:var(--lui,-2px)}
 [aria-pressed=true]::after{content:"✓";position:absolute;z-index:1;right:-6px;top:-6px;width:15px;border-radius:50%;background:var(--kim);color:#15302f;font:700 var(--co-12)/15px "Alegreya Sans",sans-serif;text-align:center;text-shadow:none}
 h1,h2,.ten{font-family:Charm,Alegreya,serif;font-weight:700}
-.men{background:var(--men);box-shadow:var(--vien);border-radius:4px}
-.lam{background:var(--ngoc);color:#fff;font-weight:700;padding:7px 16px 8px;border-radius:3px}
+.men{background:var(--men);box-shadow:var(--vien);border-radius:var(--bo-the)}
+/* a prompt and a corner button that wear the wooden face of a panel, but are buttons */
+button:is(.goi,.toan){border-radius:var(--bo-nut)}
+.lam{background:var(--ngoc);color:#fff;font-weight:700;padding:7px 16px 8px;}
 .lam:hover{background:#28635b}
 .phu{background:none;color:var(--chu-ngoc);box-shadow:0 0 0 1px var(--ngoc) inset}.phu:hover{background:var(--men-sang)}
 /* off: hollow, dashed and struck from the jade buttons by shape, with text still at 8.5:1 */
@@ -116,7 +120,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 
 /* skills */
 .chieu{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:8px}
-.bai{position:relative;width:66px;height:84px;background:var(--go);border-radius:7px;box-shadow:0 0 0 1px var(--kim),0 0 0 3px var(--go),0 0 0 4px var(--go-toi);overflow:hidden;touch-action:none}
+.bai{position:relative;width:66px;height:84px;background:var(--go);border-radius:var(--bo-nut);box-shadow:0 0 0 1px var(--kim),0 0 0 3px var(--go),0 0 0 4px var(--go-toi);overflow:hidden;touch-action:none}
 .bai .hinh{position:absolute;inset:0 0 25px;box-shadow:0 0 0 1px #0008 inset,0 -8px 10px #0006 inset}
 .bai.can .hinh{filter:saturate(.35) brightness(.7) hue-rotate(20deg)} /* not enough spirit power */
 .bai kbd{position:absolute;inset:auto 0 0;height:25px;background:var(--go);color:var(--go-chu);line-height:22px;text-align:center;border-top:1px solid var(--kim)}
@@ -126,13 +130,13 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .bai.het .hinh{filter:grayscale(1);opacity:.5}
 .cach{width:14px}
 /* the wooden stand under the skills, with the way to the next realm along its foot */
-.chieu{padding:8px 12px 15px;border-radius:8px;background:linear-gradient(#6b402a,#3c2116);box-shadow:0 0 0 1px #d9a93f99 inset,0 0 0 2px var(--go-toi),0 6px 16px #0b1f1c80}
+.chieu{padding:8px 12px 15px;border-radius:var(--bo-the);background:linear-gradient(#6b402a,#3c2116);box-shadow:0 0 0 1px #d9a93f99 inset,0 0 0 2px var(--go-toi),0 6px 16px #0b1f1c80}
 .chieu::after{content:"";position:absolute;inset:auto 12px 5px;height:5px;border-radius:3px;box-shadow:0 0 0 1px #0009;background:linear-gradient(90deg,#4fd0ae,#d8f6a8) 0/calc(var(--tu,0) * 100%) 100% no-repeat #1a0f0a}
 .giai{position:fixed;z-index:4;width:228px;padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
 .giai h3{margin:0 0 4px;font:700 var(--co-22)/1.15 Charm,Alegreya,serif;color:var(--chu-ngoc)}
 .giai dl{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;margin:0}.giai dd{margin:0;font-weight:700;text-align:right}
 /* fold buttons: a corner of the character and the quest, the free strip above the small tablets of the skill bar */
-.thu{position:absolute;top:2px;right:2px;z-index:1;width:28px;height:28px;border-radius:3px;color:var(--chu-ngoc);font-weight:700;font-size:var(--co-22);line-height:1}
+.thu{position:absolute;top:2px;right:2px;z-index:1;width:28px;height:28px;color:var(--chu-ngoc);font-weight:700;font-size:var(--co-22);line-height:1}
 .thu:hover{background:var(--men-sang)}
 .thu::before{content:"−"}.thu[aria-expanded=false]::before{content:"+"}
 .thu .nhan{display:none}
@@ -164,14 +168,14 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .ban-lon>div{display:flex;gap:18px}
 .map-tools{flex:0 0 190px;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:var(--co-16);overflow:auto;touch-action:pan-y}
 .map-tools :is(button,select){min-height:38px;flex:none}
-#teleport{background:#1d4a44;color:#fff;border-radius:4px}
+#teleport{background:#1d4a44;color:#fff;border-radius:var(--bo-nut)}
 #teleport:disabled{opacity:.6;cursor:default}
-#lon{cursor:crosshair;touch-action:manipulation;flex:1;min-width:0;aspect-ratio:1600/1100;border-radius:3px;box-shadow:0 0 0 2px var(--kim),0 0 0 4px var(--go)}
+#lon{cursor:crosshair;touch-action:manipulation;flex:1;min-width:0;aspect-ratio:1600/1100;border-radius:var(--bo-the);box-shadow:0 0 0 2px var(--kim),0 0 0 4px var(--go)}
 #chu-giai{margin:0;padding:0;list-style:none;font-size:var(--co-16)}
 #chu-giai li{display:flex;align-items:center;gap:8px;padding:4px 0}#chu-giai canvas{width:22px;height:22px;flex:none}
-/* carved cloud corners on the large surfaces */
-:is(#system,.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;box-shadow:0 8px 26px #0b1f1c99}
-:is(.viec,.than,.ru).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/34px/7px stretch;box-shadow:0 6px 16px #0b1f1c80}
+/* carved cloud corners on the large surfaces. The frame is the corner of a framed surface: its ground keeps 4px, or a gap shows inside the wood */
+:is(#system,.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;border-radius:4px;box-shadow:0 8px 26px #0b1f1c99}
+:is(.viec,.than,.ru).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/34px/7px stretch;border-radius:4px;box-shadow:0 6px 16px #0b1f1c80}
 .giai.men{border-image-width:34px}
 .goi{position:fixed;left:50%;bottom:142px;transform:translateX(-50%);padding:6px 16px 7px;white-space:nowrap}
 .goi b{margin-right:10px}
@@ -184,12 +188,12 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .ru{position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:6;width:min(340px,calc(100vw - 32px));padding:12px 16px 14px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;text-align:center}
 .ru[hidden]{display:none}
 .ru p{flex:0 0 100%}
-.ru button{min-height:38px;padding:5px 16px 6px;border-radius:3px;font-weight:700}
+.ru button{min-height:38px;padding:5px 16px 6px;font-weight:700}
 
 /* the menu of another player, beside them and above the skills (placeMenu() in player-menu.ts) */
 .nguoi{position:fixed;z-index:4;width:268px;max-width:calc(100vw - 16px);overflow-y:auto;padding:6px 12px 12px;font-size:var(--co-14)}
 .nguoi header{display:flex;align-items:center;gap:8px}.nguoi h2{flex:1;min-width:0;padding-bottom:3px;font-size:var(--co-18)}.nguoi .dong{margin-right:-8px}
-.nguoi .muc-nguoi{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nguoi .muc-nguoi>button{min-height:38px;padding:4px 8px 5px;border-radius:3px;font-weight:700}
+.nguoi .muc-nguoi{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nguoi .muc-nguoi>button{min-height:38px;padding:4px 8px 5px;font-weight:700}
 .nguoi .muc-nguoi>button:only-child,.nguoi .mot-cot>button{grid-column:1/-1}
 .nguoi .mot-cot>button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}.nguoi .mot-cot small{font-size:var(--co-12);font-weight:500;white-space:nowrap}
 .nguoi .phu:disabled{background:var(--men-toi);color:var(--muc);box-shadow:none;outline:1px dashed var(--muc);outline-offset:-1px;font-weight:500;cursor:not-allowed}
@@ -198,7 +202,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 
 /* menu */
 .muc{position:fixed;right:24px;bottom:22px;display:flex;gap:4px;padding:7px 8px 5px}
-.muc button{width:60px;font-size:var(--co-16);padding:2px 0;border-radius:3px;white-space:nowrap}
+.muc button{width:60px;font-size:var(--co-16);padding:2px 0;white-space:nowrap}
 .muc button:not([aria-pressed]):hover,.muc button[aria-pressed=false]:hover{background:var(--men-sang)}
 .muc :is(img,svg){display:block;width:36px;height:36px;object-fit:contain;margin:0 auto 1px}
 .muc svg{fill:#2c6f62;stroke:var(--kim);stroke-width:1.5}
@@ -208,7 +212,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #hud:has(#more:popover-open) #sysopen{background:var(--men-sang);box-shadow:0 0 0 2px var(--ngoc) inset}
 #more{position:fixed;inset:auto 24px 106px auto;margin:0;border:0;width:332px;max-height:calc(100vh - 126px);overflow-y:auto;padding:10px;color:inherit}
 #more:popover-open{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-#more button{min-height:64px;padding:6px 0;border-radius:3px;font-size:var(--co-14);white-space:nowrap}
+#more button{min-height:64px;padding:6px 0;font-size:var(--co-14);white-space:nowrap}
 #more button:hover{background:var(--men-sang)}
 #more img{display:block;width:36px;height:36px;object-fit:contain;margin:0 auto 3px}
 
@@ -228,7 +232,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .loi{flex:1;min-width:0;display:flex;flex-direction:column}
 .loi header{flex-wrap:wrap}.loi #thoairole{opacity:.85}
 .canh{padding:0 8px 2px;border-radius:2px;background:var(--ngoc);color:#fff;font-size:var(--co-14);white-space:nowrap}
-.tiep{align-self:flex-end;margin-top:auto;padding:5px 14px 6px;border-radius:3px;background:var(--ngoc);color:#fff;font-weight:700}
+.tiep{align-self:flex-end;margin-top:auto;padding:5px 14px 6px;background:var(--ngoc);color:#fff;font-weight:700}
 .tiep:hover{background:#28635b}
 .thoai .buoc{margin-bottom:8px;padding-top:8px;border-top:1px solid var(--ke);font-size:var(--co-16)}
 
@@ -241,25 +245,25 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 /* Dark glass by day and by night: light text on it reads the same over snow and over a cave. It takes the names of the night palette, so the controls inside follow.
    Two shapes: at rest only the last lines on a thin shade, and with .mo (hud.ts) or .go the whole frame with tabs and input. */
 :is(#chat,#chattoggle){--men:#10231f;--men-sang:#21423a;--men-toi:#0a1815;--muc:#f4eedd;--ngoc:#2c6f62;--chu-ngoc:#93e2c6;--chu-son:#ff9d8a;--ke:#ffffff24;color:var(--muc)}
-#chat{position:fixed;left:74px;bottom:22px;width:300px;padding:6px 10px;border-radius:12px;background:#0c1c19a6;cursor:pointer;transition:background .2s,box-shadow .2s}
+#chat{position:fixed;left:74px;bottom:22px;width:300px;padding:6px 10px;border-radius:var(--bo-the);background:#0c1c19a6;cursor:pointer;transition:background .2s,box-shadow .2s}
 #chat:is(.mo,.go){padding:6px 8px 8px;background:#0c1c19db;box-shadow:0 0 0 1px #d9a93f59,0 8px 24px #0006;cursor:auto}
 #chat:not(.mo,.go)>:not(#chatlog,#emo){display:none}
 #chat:not(.mo,.go) #chatlog{height:auto;max-height:calc(4lh + 6px);overflow:hidden;pointer-events:none;text-shadow:0 1px 2px #000,0 0 3px #000}
 /* The button stays on the chat's corner and the frame sits beside it, so neither covers the other. */
-#chattoggle{position:fixed;left:24px;bottom:22px;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:12px;background:#0c1c19c4;box-shadow:0 0 0 1px #d9a93f59,0 4px 12px #0005}
+#chattoggle{position:fixed;left:24px;bottom:22px;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:var(--bo-nut);background:#0c1c19c4;box-shadow:0 0 0 1px #d9a93f59,0 4px 12px #0005}
 #chattoggle:hover{background:#21423ae6}
 #chattoggle svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 #chattoggle[aria-expanded=false] svg{fill:currentColor;fill-opacity:.18}
 #chatdot{position:absolute;right:5px;top:5px;width:10px;height:10px;border-radius:50%;background:#ff6b57;box-shadow:0 0 0 2px var(--men)}
-#chat-tabs{display:flex;gap:2px;margin-bottom:5px;padding:2px;border-radius:9px;background:#0005}
-#chat-tabs button{position:relative;flex:1 1 auto;min-width:0;min-height:0;height:26px;padding:0 6px 1px;border-radius:7px;color:#c9d6cd;font-size:var(--co-14);font-weight:700;white-space:nowrap}
+#chat-tabs{display:flex;gap:2px;margin-bottom:5px;padding:2px;border-radius:var(--bo-the);background:#0005}
+#chat-tabs button{position:relative;flex:1 1 auto;min-width:0;min-height:0;height:26px;padding:0 6px 1px;color:#c9d6cd;font-size:var(--co-14);font-weight:700;white-space:nowrap}
 #chat-tabs button:not([aria-selected=true]):hover{background:#ffffff14}
 #chat-tabs [aria-selected=true]{background:var(--ngoc);color:#fff}
 /* the chosen tab has a line as well as a colour; a border, because forced colours drop backgrounds */
 #chat-tabs [aria-selected=true]::after{content:"";position:absolute;inset:auto 30% 2px;border-bottom:2px solid var(--kim);border-radius:2px}
 #chat-tabs .moi::before{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#ff6b57}
 /* Keep the native picker and let the visible name wrap to distinguish similar recipients. */
-#chat-recipient{position:relative;display:flex;align-items:center;gap:5px;margin-bottom:4px;padding:2px 8px 3px;border-radius:7px;background:#ffffff14;font-size:var(--co-14);font-weight:700;line-height:1.15}
+#chat-recipient{position:relative;display:flex;align-items:center;gap:5px;margin-bottom:4px;padding:2px 8px 3px;border-radius:var(--bo-nut);background:#ffffff14;font-size:var(--co-14);font-weight:700;line-height:1.15}
 #chat-recipient::before{content:"Tới";color:#c9d6cd;font-weight:500}
 #chat-name{overflow-wrap:anywhere;white-space:pre-wrap;color:var(--chu-ngoc)}
 #chat-recipient::after{content:"";margin:-3px 2px 0 auto;flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -282,19 +286,19 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #chatlog .tin-he{color:#e6d3a3}
 #chatlog .tin-he b{margin-right:2px;padding:0 5px 1px;border-radius:4px;background:#f2cf7c2e;color:#f7dfa2;font-size:var(--co-12)}
 /* one rounded field that holds the text, the emoji and the send button */
-#chatrow{display:flex;align-items:center;gap:2px;margin-top:6px;padding:2px;border-radius:10px;background:#0006;box-shadow:0 0 0 1px #ffffff2e inset}
+#chatrow{display:flex;align-items:center;gap:2px;margin-top:6px;padding:2px;border-radius:var(--bo-nut);background:#0006;box-shadow:0 0 0 1px #ffffff2e inset}
 #chatrow:focus-within{box-shadow:0 0 0 2px var(--kim) inset}
 #chatinput{min-width:0;flex:1;height:30px;padding:0 8px 1px;border:0;background:none}
 :root #chatinput:focus-visible{outline:0;box-shadow:none} /* the ring is on the field around it */
 #chatinput::placeholder{color:#b9c8bf;opacity:1}
-#chatrow button{flex:none;display:grid;place-items:center;width:32px;height:30px;border-radius:8px}
+#chatrow button{flex:none;display:grid;place-items:center;width:32px;height:30px;}
 #chatrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #chatemo:hover{background:#ffffff1f}
 #chatsend{background:var(--ngoc);color:#fff}#chatsend:hover{background:#38897a}
 #chatrow button:disabled{opacity:.45;cursor:default}
-#emo{position:fixed;inset:auto;margin:0;border:0;border-radius:12px;background:#0c1c19f2;box-shadow:0 0 0 1px #d9a93f59,0 8px 24px #0006;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;cursor:auto;width:262px;overflow-y:auto;padding:8px;color:inherit}
+#emo{position:fixed;inset:auto;margin:0;border:0;border-radius:var(--bo-the);background:#0c1c19f2;box-shadow:0 0 0 1px #d9a93f59,0 8px 24px #0006;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;cursor:auto;width:262px;overflow-y:auto;padding:8px;color:inherit}
 #emo:popover-open{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
-#emo button{height:38px;font-size:var(--co-22);line-height:1;border-radius:8px}
+#emo button{height:38px;font-size:var(--co-22);line-height:1;}
 #emo button:hover{background:var(--men-sang)}
 
 /* touch */
@@ -305,9 +309,9 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #system h2{flex:1;display:flex;align-items:center;gap:9px;font-size:var(--co-22)}
 #system h2 img{width:32px;height:32px;object-fit:contain}
 .the{display:flex;flex-wrap:wrap;gap:4px;flex:1;border-bottom:1px solid var(--ke)}
-.the button{padding:3px 9px 5px;border-radius:3px}
+.the button{padding:3px 9px 5px;}
 /* result of the last action; outside the scrolling list, so it is always in view */
-#sysstatus{flex:none;margin:8px 0 2px!important;padding:5px 10px 6px;border-top:2px solid var(--ngoc);border-radius:0 0 3px 3px;background:var(--men-sang);max-height:4.4em;overflow-y:auto;overflow-wrap:anywhere}
+#sysstatus{flex:none;margin:8px 0 2px!important;padding:5px 10px 6px;border-top:2px solid var(--ngoc);border-radius:0 0 var(--bo-the) var(--bo-the);background:var(--men-sang);max-height:4.4em;overflow-y:auto;overflow-wrap:anywhere}
 #sysstatus.loi{border-color:var(--son)}#sysstatus.loi b{color:var(--chu-son)}
 /* two columns of cards; everything that is not a half card spans both */
 #sysrows{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0 -8px;padding:10px 8px 4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start;container-type:inline-size;scrollbar-width:thin;scrollbar-color:var(--men-toi) transparent}
@@ -317,7 +321,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .nhom:first-child{margin-top:0!important}
 .nhom::after{content:"";order:1;flex:1;align-self:center;height:1px;background:var(--ke)}
 .nhom small{order:2;font:500 var(--co-14) "Alegreya Sans",sans-serif;opacity:.75}
-.tam,.mau,.hang{background:var(--men-sang);border-radius:4px;box-shadow:0 0 0 1px var(--ke) inset}
+.tam,.mau,.hang{background:var(--men-sang);border-radius:var(--bo-the);box-shadow:0 0 0 1px var(--ke) inset}
 .sang{box-shadow:0 0 0 2px var(--ngoc) inset,0 0 0 4px var(--kim) inset}
 .tam{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px}
 .tam>img{width:44px;height:44px;flex:none;object-fit:contain;image-rendering:pixelated}
@@ -328,7 +332,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .chu em{font:700 var(--co-12)/1.4 "Alegreya Sans",sans-serif;padding:0 7px 1px;border-radius:9px;background:var(--men-toi)}
 .sang .chu em{background:var(--kim);color:#15302f}
 .nut{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto}
-#system :is(.lam,.phu){font-size:var(--co-14);font-weight:700;padding:5px 12px 6px;border-radius:3px}
+#system :is(.lam,.phu){font-size:var(--co-14);font-weight:700;padding:5px 12px 6px;}
 .chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 100%}
 .chip{padding:3px 11px 4px;border-radius:14px;font-size:var(--co-14);background:var(--men);box-shadow:0 0 0 1px var(--ke) inset}
 .chip:hover:not(:disabled){box-shadow:0 0 0 1px var(--ngoc) inset}
@@ -349,13 +353,13 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .hang>b{flex:0 0 24px;text-align:center;font:700 var(--co-18) Alegreya,serif}
 .hang>span{font-weight:700}
 @container (max-width:300px){#sysrows>.nua{grid-column:1/-1}}
-#sale-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:5px;background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
-.am-luong{margin-bottom:8px;padding:4px 10px;background:var(--men-sang);border-radius:4px}
+#sale-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:var(--bo-the);background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
+.am-luong{margin-bottom:8px;padding:4px 10px;background:var(--men-sang);border-radius:var(--bo-the)}
 .am-luong label{display:grid;grid-template-columns:6em minmax(0,1fr) 3em;align-items:center;gap:6px}
 .am-luong input{min-width:0;margin:0;padding:0;height:38px;accent-color:var(--chu-ngoc)}
 .am-luong span{text-align:right;font-variant-numeric:tabular-nums}
 .phim{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px 12px;margin-top:10px}
-.phim>*{display:flex;gap:12px;align-items:baseline;padding:4px 6px 5px;border-radius:3px;text-align:left}
+.phim>*{display:flex;gap:12px;align-items:baseline;padding:4px 6px 5px;border-radius:var(--bo-nut);text-align:left}
 .phim button:hover{background:var(--men-sang)}
 .phim kbd{flex:0 0 66px;white-space:nowrap;text-align:center;background:var(--men-toi);border-radius:3px}
 .err{color:var(--chu-son);font-weight:700}
@@ -366,7 +370,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .thu-ban button:not([aria-pressed]){margin-left:auto}
 #sysrows:has(.thu-ban){scroll-padding-top:48px}
 .luoi{display:grid;grid-template-columns:repeat(6,minmax(0,64px));gap:6px;padding:3px;justify-content:center}
-.o{position:relative;aspect-ratio:1;background:var(--men-toi);border-radius:3px;box-shadow:0 1px 3px #15302f66 inset;padding:8px}
+.o{position:relative;aspect-ratio:1;background:var(--men-toi);border-radius:var(--bo-nut);box-shadow:0 1px 3px #15302f66 inset;padding:8px}
 .o img{width:100%;height:100%;object-fit:contain;display:block;image-rendering:pixelated}
 .o b{position:absolute;right:5px;bottom:1px;text-shadow:0 0 3px var(--men-sang),0 0 3px var(--men-sang),0 0 3px var(--men-sang)}
 .o[aria-pressed=true] b{text-shadow:0 0 3px #000,0 0 3px #000}
@@ -398,10 +402,10 @@ body.dem .brand h1{text-shadow:0 1px 3px #0b1f1c99}
 .brand .sub{text-align:left;margin:1px 0 0;color:var(--chu-ngoc)}
 h1{margin:0;text-align:center;font-size:var(--co-28);line-height:1.15}
 .sub{text-align:center;margin:2px 0 6px}
-.hero-art{width:fit-content;margin:8px auto 2px;padding:10px 16px 8px;border-radius:6px;display:grid;justify-items:center;gap:4px;background:radial-gradient(ellipse at 50% 62%,var(--men-sang),var(--men-toi));box-shadow:inset 0 0 0 1px #d9a93f66,0 0 0 1px var(--ke) inset}
+.hero-art{width:fit-content;margin:8px auto 2px;padding:10px 16px 8px;border-radius:var(--bo-the);display:grid;justify-items:center;gap:4px;background:radial-gradient(ellipse at 50% 62%,var(--men-sang),var(--men-toi));box-shadow:inset 0 0 0 1px #d9a93f66,0 0 0 1px var(--ke) inset}
 #preview{display:block;width:auto;height:184px;max-width:100%;aspect-ratio:200/260;object-fit:contain;filter:drop-shadow(0 6px 10px #0b1f1c44)}
 .hero-turn{display:flex;align-items:center;gap:6px;color:var(--chu-ngoc);font-size:var(--co-12);font-weight:700}
-.hero-turn button{width:26px;height:24px;padding:0;border-radius:4px;background:linear-gradient(180deg,var(--men-sang),var(--men-toi));color:var(--chu-ngoc);box-shadow:0 0 0 1px var(--ke) inset,inset 0 1px 0 #ffffff55;font-size:var(--co-16);line-height:1;transition:background .15s,transform .12s}
+.hero-turn button{width:26px;height:24px;padding:0;background:linear-gradient(180deg,var(--men-sang),var(--men-toi));color:var(--chu-ngoc);box-shadow:0 0 0 1px var(--ke) inset,inset 0 1px 0 #ffffff55;font-size:var(--co-16);line-height:1;transition:background .15s,transform .12s}
 .hero-turn button:hover{background:var(--men-sang)}
 .hero-turn button:active:not(:disabled){transform:translateY(1px)}
 .hero-turn span{min-width:38px;text-align:center}
@@ -424,15 +428,15 @@ label{display:block;margin:8px 0 0}
 @media(pointer:coarse){#passrow label{margin-top:0;line-height:38px}.lien-ket{top:0;min-height:38px}}
 .card label{color:var(--chu-ngoc);font-weight:700;letter-spacing:.015em}
 .card label+input,.card label+select{margin-top:4px;height:40px}
-.card :is(input,select){padding:7px 11px 8px;border:1px solid color-mix(in srgb,var(--ngoc) 78%,var(--go));border-radius:4px;background:linear-gradient(180deg,color-mix(in srgb,var(--men-toi) 22%,var(--men-sang)),var(--men-sang));box-shadow:inset 0 2px 4px #0b1f1c1c,inset 0 0 0 1px #d9a93f33,0 1px 0 #ffffff66;transition:border-color .16s,box-shadow .16s,background .16s}
+.card :is(input,select){padding:7px 11px 8px;border:1px solid color-mix(in srgb,var(--ngoc) 78%,var(--go));border-radius:var(--bo-nut);background:linear-gradient(180deg,color-mix(in srgb,var(--men-toi) 22%,var(--men-sang)),var(--men-sang));box-shadow:inset 0 2px 4px #0b1f1c1c,inset 0 0 0 1px #d9a93f33,0 1px 0 #ffffff66;transition:border-color .16s,box-shadow .16s,background .16s}
 .card :is(input,select)::placeholder{color:color-mix(in srgb,var(--muc) 55%,transparent)}
 .card :is(input,select):hover{border-color:var(--ngoc);box-shadow:inset 0 2px 4px #0b1f1c18,inset 0 0 0 1px #d9a93f66,0 1px 0 #ffffff66}
 .card :is(input,select):focus{border-color:var(--ngoc);box-shadow:inset 0 1px 3px #0b1f1c18,0 0 0 2px #d9a93f99}
 .card select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%231d4a44' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),linear-gradient(180deg,color-mix(in srgb,var(--men-toi) 22%,var(--men-sang)),var(--men-sang));background-repeat:no-repeat;background-position:right 11px center,0 0;background-size:12px 8px,100% 100%}
 body.dem .card select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%23f3e3bd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),linear-gradient(180deg,color-mix(in srgb,var(--men-toi) 22%,var(--men-sang)),var(--men-sang))}
-.che-do{--ngoc:var(--go);--che-do-chu:var(--go);display:flex;gap:3px;padding:3px;margin-top:10px;border-radius:5px;background:linear-gradient(180deg,color-mix(in srgb,var(--go) 14%,var(--men-toi)),color-mix(in srgb,var(--men-toi) 72%,var(--men-sang)));box-shadow:inset 0 1px 4px #2a171033,0 0 0 1px #5b342299,0 0 0 2px #d9a93f55}
+.che-do{--ngoc:var(--go);--che-do-chu:var(--go);display:flex;gap:3px;padding:3px;margin-top:10px;border-radius:var(--bo-the);background:linear-gradient(180deg,color-mix(in srgb,var(--go) 14%,var(--men-toi)),color-mix(in srgb,var(--men-toi) 72%,var(--men-sang)));box-shadow:inset 0 1px 4px #2a171033,0 0 0 1px #5b342299,0 0 0 2px #d9a93f55}
 body.dem .che-do{--che-do-chu:var(--go-chu)}
-.che-do button{flex:1;padding:7px 4px 8px;border-radius:3px;color:var(--che-do-chu);font-weight:700;transition:background .15s,color .15s}
+.che-do button{flex:1;padding:7px 4px 8px;color:var(--che-do-chu);font-weight:700;transition:background .15s,color .15s}
 .che-do button:hover{background:color-mix(in srgb,var(--men-sang) 65%,transparent)}
 #modehint{color:color-mix(in srgb,var(--muc) 86%,transparent);margin:6px 0 4px}
 #logout{width:min(400px,calc(100vw - 32px));box-sizing:border-box;border:0;padding:18px 22px 20px;color:var(--muc)}
@@ -440,11 +444,11 @@ body.dem .che-do{--che-do-chu:var(--go-chu)}
 #logout :is(h2,p){margin:0 0 6px}#logout.canh-bao p{color:var(--chu-son);font-weight:700}
 .row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
 .weapons{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
-.weapons button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:7px 4px 6px;border-radius:4px;background:linear-gradient(180deg,color-mix(in srgb,var(--men-sang) 42%,var(--men-toi)),var(--men-toi));box-shadow:inset 0 1px 0 #ffffff4d,inset 0 0 0 1px var(--ke);line-height:1.15;transition:background .15s,transform .12s}
+.weapons button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:7px 4px 6px;background:linear-gradient(180deg,color-mix(in srgb,var(--men-sang) 42%,var(--men-toi)),var(--men-toi));box-shadow:inset 0 1px 0 #ffffff4d,inset 0 0 0 1px var(--ke);line-height:1.15;transition:background .15s,transform .12s}
 .weapons button:hover{background:var(--men-sang)}
 .weapons button:active:not(:disabled){transform:translateY(1px)}
 .weapons img{width:30px;height:30px;flex:none;object-fit:contain;pointer-events:none;filter:drop-shadow(0 1px 2px #0b1f1c66)}
-.btn,.btn2{width:100%;margin-top:12px;padding:9px 14px 10px;border-radius:5px;font-weight:700;letter-spacing:.02em;transition:background .16s,border-color .16s,box-shadow .16s,transform .12s}
+.btn,.btn2{width:100%;margin-top:12px;padding:9px 14px 10px;font-weight:700;letter-spacing:.02em;transition:background .16s,border-color .16s,box-shadow .16s,transform .12s}
 .btn{background:linear-gradient(180deg,#74442d 0%,#5b3422 52%,#3f2216 100%);color:var(--go-chu);border:1px solid #d9a93fbb;box-shadow:inset 0 1px 0 #f3e3bd40,inset 0 0 0 2px #d9a93f33,0 2px 0 #2a1710aa,0 4px 10px #0b1f1c44}
 .btn:hover:not(:disabled){background:linear-gradient(180deg,#865036 0%,#6a3d28 52%,#4b291b 100%);border-color:#e5be63;box-shadow:inset 0 1px 0 #f3e3bd55,inset 0 0 0 2px #d9a93f55,0 2px 0 #2a1710aa,0 6px 14px #0b1f1c55}
 .btn:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 3px #2a171088,inset 0 0 0 2px #d9a93f40,0 1px 0 #2a1710aa}
@@ -484,7 +488,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 @media(min-width:640px){
   .card:has(#hero:not([hidden])){width:min(700px,94vw)}
   #hero{display:grid;grid-template-columns:228px 1fr;grid-template-rows:auto auto 1fr;grid-template-areas:"art title" "art hint" "art info";column-gap:24px;align-items:start}
-  .hero-art{grid-area:art;align-self:stretch;width:auto;margin:4px 0 0;padding:12px 14px 10px;display:grid;grid-template-rows:1fr auto;place-items:center;gap:6px;border-radius:6px}
+  .hero-art{grid-area:art;align-self:stretch;width:auto;margin:4px 0 0;padding:12px 14px 10px;display:grid;grid-template-rows:1fr auto;place-items:center;gap:6px;border-radius:var(--bo-the)}
   .hero-title{grid-area:title;text-align:left}
   #herohint{grid-area:hint;text-align:left;margin:2px 0 4px}
   .hero-info{grid-area:info;min-width:0}
@@ -536,7 +540,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   /* the skill bar is as tall as the menu bar beside it; the key sits on the foot of a square icon */
   .chieu,.muc{height:59px}.chieu.gon{height:auto}
   .chieu{bottom:18px;gap:8px;padding:6px 11px 10px;align-items:center}.chieu::after{bottom:3px;height:3px}.cach{width:4px}
-  .bai,.bai.lon{width:43px;height:43px;border-radius:5px}
+  .bai,.bai.lon{width:43px;height:43px;}
   .bai{box-shadow:0 0 0 1px var(--kim),0 0 0 2px var(--go-toi)}.bai.lon{box-shadow:0 0 0 2px var(--kim),0 0 0 3px var(--go-toi),0 0 10px #ffcf5a88}
   .bai kbd{height:15px;font-size:var(--co-12);line-height:14px;border:0;background:#2a1710d9}.bai :is(.hoi,.hinh){bottom:0}.bai .hoi{font-size:var(--co-16)}.bai em{right:3px;top:-2px;font-size:var(--co-14)}
   .chieu .thu{order:1}
@@ -638,10 +642,10 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .phai{right:8px;top:8px;width:138px;pointer-events:none}.phai :is(button,.gio){pointer-events:auto}.ban-do{width:64px;height:64px;margin:6px 8px 0 auto;box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 14px #0b1f1c80}.gio em{display:none}.gio{width:max-content;max-width:100%;padding:0 6px 1px;margin:8px 4px 0 auto;font-size:var(--co-10);line-height:1.2;white-space:nowrap}
   /* a narrow tab like the menu's: on the right of the open chat, at the screen edge once folded. It looks 22px wide and takes a finger on 30px */
   #chattoggle{left:calc(var(--chat-r) + 4px);top:auto;bottom:var(--chat-b);width:30px;min-width:0;height:44px;justify-content:flex-start;padding-left:3px;background:none;box-shadow:none}#chattoggle[aria-expanded=false]{left:0}
-  #chattoggle::before{content:"";position:absolute;inset:0 8px 0 0;border-radius:7px;background:#0c1c19c4;box-shadow:0 0 0 1px #d9a93f59}
+  #chattoggle::before{content:"";position:absolute;inset:0 8px 0 0;border-radius:var(--bo-nut);background:#0c1c19c4;box-shadow:0 0 0 1px #d9a93f59}
   #chattoggle svg{position:relative;width:16px;height:16px;color:var(--chu-ngoc)}#chatdot{right:4px;top:-3px}
   #hud:has(#chat.go:not([hidden])) #chattoggle{display:none}
-  #chat{left:var(--chat-l);right:auto;top:auto;bottom:var(--chat-b);width:calc(var(--chat-r) - var(--chat-l));padding:3px 7px;border-radius:10px}#chat:is(.mo,.go){padding:4px 5px 5px}
+  #chat{left:var(--chat-l);right:auto;top:auto;bottom:var(--chat-b);width:calc(var(--chat-r) - var(--chat-l));padding:3px 7px;border-radius:var(--bo-the)}#chat:is(.mo,.go){padding:4px 5px 5px}
   #chat.go{left:50%;top:8px;bottom:auto;z-index:4;width:min(300px,calc(100vw - 424px));transform:translateX(-50%)} /* writing: the keyboard takes the lower half */
   /* the open frame ends under the character, whose picture stands 76px down */
   #chatlog{height:min(132px,calc(100dvh - 168px));font-size:var(--co-12);line-height:1.3}#chat.go #chatlog{height:62px}
@@ -706,15 +710,15 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 @media(prefers-reduced-motion:reduce){body,:is(.do i,.mau-boss i,.card input,.card select,.che-do button,.btn,.btn2,.weapons button,.hero-turn button){transition:none}.btn2.name-suggest svg.spin{animation:none}#chat{transition:none}#chatlog>.moi{animation:none}}
 /* Wardrobe: four views on top, then slots, then the pieces */
 #sysrows>.tudo{grid-column:1/-1}
-.tudo-soi{position:sticky;top:-10px;z-index:1;display:grid;justify-items:center;gap:6px;padding:6px;border-radius:4px;background:radial-gradient(circle at 50% 60%,#8fb08a,#5c7f63)}
+.tudo-soi{position:sticky;top:-10px;z-index:1;display:grid;justify-items:center;gap:6px;padding:6px;border-radius:var(--bo-the);background:radial-gradient(circle at 50% 60%,#8fb08a,#5c7f63)}
 .tudo-soi.hiem{box-shadow:0 0 0 2px var(--kim) inset}
 .tudo-lon{height:clamp(150px,30vh,300px);max-width:100%;object-fit:contain}
 .tudo-huong{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%}
-.tudo-huong button{display:grid;justify-items:center;min-width:0;padding:2px 0 3px;border-radius:4px;background:#10241a33;font-size:var(--co-14);font-weight:700;color:#fff;text-shadow:0 1px 2px #10241a}
+.tudo-huong button{display:grid;justify-items:center;min-width:0;padding:2px 0 3px;background:#10241a33;font-size:var(--co-14);font-weight:700;color:#fff;text-shadow:0 1px 2px #10241a}
 .tudo-huong canvas{height:52px}
 .tudo-ghi{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0;font-size:var(--co-14)}
 .tudo-do{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.tudo-xem{padding:4px;border-radius:6px;background:none}
+.tudo-xem{padding:4px;background:none}
 .tudo-them{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 4px}
 .tudo-do .nut{flex-wrap:wrap}.tudo-do .thieu{flex:1 1 100%;margin:0;font-size:var(--co-12)}
 #sysrows>.quay{grid-column:1/-1;margin-bottom:4px}
@@ -725,9 +729,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .tudo>*{grid-column:2}.tudo-soi{grid-column:1;grid-row:1/span 4;top:0}
   .tudo-lon{height:clamp(260px,calc(100vh - 350px),394px)}.tudo-huong canvas{height:74px}
 }
-.tudo-mau{position:relative;display:inline-grid;place-items:center;width:64px;height:64px;border-radius:5px;border:3px solid transparent;background:#6f8f73}
+.tudo-mau{position:relative;display:inline-grid;place-items:center;width:64px;height:64px;border-radius:var(--bo-the);border:3px solid transparent;background:#6f8f73}
 .tudo-mau img{max-width:58px;max-height:58px;object-fit:contain}
-.tudo-mau.nhuom::after{content:"";position:absolute;inset:0;border-radius:3px;background:var(--nhuom);mix-blend-mode:multiply}
+.tudo-mau.nhuom::after{content:"";position:absolute;inset:0;border-radius:calc(var(--bo-the) - 3px);background:var(--nhuom);mix-blend-mode:multiply}
 @media(max-height:560px){
   .tudo{display:grid;grid-template-columns:minmax(210px,34%) 1fr;gap:4px 12px;align-items:start}
   .tudo>*{grid-column:2}.tudo-soi{grid-column:1;grid-row:1/span 4;top:0}
@@ -749,7 +753,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .viec b{padding-right:0}.viec.gon{display:none}.viec.gon+.thu{margin:0}.o-viec .thu.moi::after{top:7px;right:auto;left:66px}
   /* the tablet looks 28px wide and takes a finger on 32x40: the bar needs no gaps, and is lower than what it takes */
   .bai,.bai.lon{width:32px;min-width:0;height:40px;min-height:0;margin-block:-5px;border-radius:0;background:none;box-shadow:none;overflow:visible}
-  .bai :is(.hinh,.hoi){inset:6px 2px;border-radius:5px}
+  .bai :is(.hinh,.hoi){inset:6px 2px;border-radius:var(--bo-nut)}
   .bai .hinh{box-shadow:0 0 0 1px var(--kim),0 0 0 2px var(--go-toi)}.bai.lon .hinh{box-shadow:0 0 0 2px var(--kim),0 0 0 3px var(--go-toi),0 0 10px #ffcf5a88}
   .bai .hoi{font-size:var(--co-16)}.bai em{right:5px;top:3px;font-size:var(--co-12)}
   /* small enough to stay: no fold button, and one folded earlier or on another screen is open here */
@@ -770,7 +774,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #sysrows{gap:5px;padding-top:4px}
   #sysstatus{margin:6px 0 0!important;padding:2px 8px 3px;max-height:2.8em;line-height:1.3}
   #sysstatus.cho{height:0;margin:0!important;padding:0;border:0;overflow:hidden} /* nothing has been pressed yet */
-  #system :is(.lam,.phu,.chip,.the button){padding-block:0;border:4px solid transparent;border-radius:8px;background-clip:padding-box}
+  #system :is(.lam,.phu,.chip,.the button){padding-block:0;border:4px solid transparent;background-clip:padding-box}
+  #system :is(.lam,.phu,.the button){border-radius:calc(var(--bo-nut) + 4px)} /* the clear border is part of the corner */
+  #system .chip{border-radius:8px}
   #system :is(.chip,.the button){--lui:-6px} /* the gold line of a chosen one goes round what is painted */
   #system :is(.lam,.phu):disabled{background-clip:padding-box;outline-offset:-5px}
   #system :is(.lam,.phu){padding-inline:9px}#system .chip{padding-inline:7px}#system .the button{padding-inline:5px}
@@ -808,13 +814,13 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #lon{height:100%}
 }
 /* The admins' announcement: a dark strip with a coloured tag at the top. placeBanner() in hud.ts moves it below the boss bar and the rest of the top. */
-.announce{--tone:#2c6f62;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2;width:min(560px,calc(100vw - 640px));display:flex;align-items:center;gap:6px;padding:5px 4px 5px 12px;border-radius:5px;background:var(--go-toi);color:var(--go-chu);box-shadow:0 0 0 1px var(--kim),0 0 0 3px var(--tone),0 6px 16px #0b1f1c99;font-size:var(--co-14);line-height:1.35}
+.announce{--tone:#2c6f62;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2;width:min(560px,calc(100vw - 640px));display:flex;align-items:center;gap:6px;padding:5px 4px 5px 12px;border-radius:var(--bo-the);background:var(--go-toi);color:var(--go-chu);box-shadow:0 0 0 1px var(--kim),0 0 0 3px var(--tone),0 6px 16px #0b1f1c99;font-size:var(--co-14);line-height:1.35}
 .announce[data-kind=maintenance]{--tone:var(--son)}.announce[data-kind=event]{--tone:#8a5a12}
 .announce p{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .announce.gon p{-webkit-line-clamp:1}
 .announce.mo{z-index:3;max-height:var(--room)}
 .announce.mo p{display:block;align-self:stretch;max-height:calc(var(--room) - 10px);overflow-y:auto}
-.them-chu{flex:none;padding:3px 8px 4px;border-radius:3px;box-shadow:0 0 0 1px var(--kim) inset;color:var(--go-chu);font-size:var(--co-12);font-weight:700;white-space:nowrap}
+.them-chu{flex:none;padding:3px 8px 4px;box-shadow:0 0 0 1px var(--kim) inset;color:var(--go-chu);font-size:var(--co-12);font-weight:700;white-space:nowrap}
 .them-chu:hover{background:var(--go)}
 .announce b{display:inline-block;margin-right:4px;padding:0 7px 1px;border-radius:2px;background:var(--tone);color:#fff;font-size:var(--co-12);line-height:1.5}
 .announce .dong{width:30px;height:30px;font-size:var(--co-22);color:var(--go-chu)}
@@ -842,12 +848,12 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 #system.hoso .hoso-the{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;padding:8px 8px 8px 0;overflow:auto}
 #system.hoso #sysrows{grid-column:2;grid-row:2;min-height:0}
 #system.hoso #sysstatus{grid-column:1/-1}
-.hoso-the button{display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;border-radius:4px;text-align:left;font-size:var(--co-14);font-weight:700}
+.hoso-the button{display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;text-align:left;font-size:var(--co-14);font-weight:700}
 .hoso-the img{width:22px;height:22px;object-fit:contain;flex:none}
 #sysrows>.hoso-than{grid-column:1/-1;display:flex;flex-direction:column;gap:10px}
 .hoso-trang{display:grid;grid-template-columns:80px minmax(0,1fr) 80px;grid-template-areas:"weapon figure boots" "armor figure ring";gap:8px;align-items:stretch}
 .hoso-trang .weapon{grid-area:weapon}.hoso-trang .armor{grid-area:armor}.hoso-trang .boots{grid-area:boots}.hoso-trang .ring{grid-area:ring}
-.hoso-hinh{grid-area:figure;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 6px;border-radius:4px;background:radial-gradient(circle at 50% 42%,#8fb08a,#5c7f63);color:#f3e6c4;text-align:center}
+.hoso-hinh{grid-area:figure;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 6px;border-radius:var(--bo-the);background:radial-gradient(circle at 50% 42%,#8fb08a,#5c7f63);color:#f3e6c4;text-align:center}
 .hoso-hinh canvas{width:140px;max-width:100%;height:154px;object-fit:contain}
 .hoso-hinh b{font-family:Charm,Alegreya,serif;font-size:var(--co-18);line-height:1.1}
 .hoso-hinh span,.hoso-hinh em{font-size:var(--co-12);font-style:normal}
