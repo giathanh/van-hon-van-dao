@@ -47,7 +47,7 @@ import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
 import { Ambient, treeSway } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
-import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, tierOf, type Level } from './skill-tiers';
+import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
@@ -455,7 +455,7 @@ class WorldScene extends Phaser.Scene {
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     this.mapFade.reset(); this.fadeCurtain = undefined;
     for (const o of this.children.getAll()) o.destroy();
-    this.worldObjects = []; this.idlers = []; this.dragonImg = undefined;
+    this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.resetCameraZoom();
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
     this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
     this.autoStrike = new AutoStrike(); this.bossJoined = this.lastSkillAt = 0; this.dropped = false;
@@ -533,6 +533,7 @@ class WorldScene extends Phaser.Scene {
       case 'effects': {
         const next = LEVELS[(LEVELS.findIndex(l => l.id === this.effects.level) + 1) % LEVELS.length];
         this.effects.level = next.id; localStorage.setItem(EFFECTS_KEY, next.id);
+        if (next.id === 'lean') this.resetCameraZoom();
         if (ask) say('mức ' + next.name); else (window as any).__sysLog?.('Hiệu ứng: mức ' + next.name);
         break;
       }
@@ -632,6 +633,7 @@ class WorldScene extends Phaser.Scene {
     this.fadeCurtain.setPosition(this.scale.width / 2, this.scale.height / 2).setAlpha(alpha).setVisible(true);
   }
   renderWorld(map: string, fade = true) {
+    this.resetCameraZoom();
     const runId = this.mapFade.begin(performance.now(), !fade || this.reducedMotion.matches);
     this.fadeRun = runId;
     this.fadeCollecting = fade && !this.reducedMotion.matches;
@@ -1032,7 +1034,7 @@ class WorldScene extends Phaser.Scene {
     const body = c.figure as Phaser.GameObjects.Image, dir = (body as any).dir || 'down', dead = player.hp <= 0;
     if (dead && !c.deadAt) {
       c.deadAt = now; c.act = undefined;
-      if (isMe) { this.stopMeditate(false); this.castUntil = 0; this.lastMoveAt = now; }
+      if (isMe) { this.stopMeditate(false); this.resetCameraZoom(); this.castUntil = 0; this.lastMoveAt = now; }
       if (c.visible) this.animator.motes(c.x, c.y + 14, 26, { delay: 420, colours: GOLD });
     } else if (!dead && c.deadAt) c.deadAt = 0;
     if (player.hp < c.lastHp && !dead) {
@@ -1349,6 +1351,7 @@ class WorldScene extends Phaser.Scene {
     if (v.dmg > 0 && v.target) this.recordMonsterHit(v, wait);
     if (v.skill === 'telegraph') {
       gameAudio.play('warning');
+      this.resetCameraZoom();
       const duration = Math.max(500, Number(v.warningMs) || 2500), boss = this.monsterAt(v.from, v.x, v.y);
       this.skillFx.warn(v.x, v.y, v.radius, duration, v.skillName, () => !boss?.dyingAt, this.reducedMotion.matches, this.warnRoom);
       return;
@@ -1470,6 +1473,15 @@ class WorldScene extends Phaser.Scene {
       const glow = this.add.rectangle(this.scale.width / 2, 400, MAX_VIEW_W, 800, 0xfff0c8, 0.2).setDepth(27).setScrollFactor(0); // camera flash is opaque and hid the fight
       this.tweens.add({ targets: glow, alpha: 0, duration: 200, onComplete: () => glow.destroy() });
       this.cameras.main.shake(220, 0.006);
+      if (!!me && me.hp > 0 && (!v.map || me.map === v.map) && shouldZoomOnCast({
+        skill: v.skill,
+        mine,
+        bossAoE: !!v.radius,
+        realm: v.realm,
+        reducedMotion: this.reducedMotion.matches,
+        effectLevel: this.effects.level,
+        bossWarning: this.skillFx.hasWarning,
+      })) this.pulseCameraZoom();
     }
     if (!v.radius) this.damageText(v.tx, v.ty, v.dmg, ult);
     else if (me) (this.room!.state as any).players.forEach((p: any) => { // chiêu vùng: số hiện trên người đứng trong vùng
@@ -1629,7 +1641,43 @@ class WorldScene extends Phaser.Scene {
     });
     callbacks.onRemove('players', (p: any, id: any) => { const c: any = this.sprites.get(id); if (c) this.tweens.killTweensOf([c.orb, c.aura]); c?.label.destroy(); c?.destroy(); this.sprites.delete(id); this.unsew(figureCode(c?.look ?? '', p.weapon)); });
   }
-  rageUntil = 0; dragonImg?: Phaser.GameObjects.Image;
+  rageUntil = 0; dragonImg?: Phaser.GameObjects.Image; rageHud?: Phaser.GameObjects.Container;
+  private zoomTween?: Phaser.Tweens.Tween; private zoomState = { value: 1 };
+  /** Keeps the left-corner rage cut-in pinned in screen pixels while the main camera zooms. */
+  private syncRageHud() {
+    const hud = this.rageHud; if (!hud?.active) return;
+    const cam = this.cameras.main, z = cam.zoom || 1, cx = cam.width / 2, cy = cam.height / 2;
+    hud.setPosition(cx * (1 - 1 / z), cy * (1 - 1 / z)).setScale(1 / z);
+  }
+  private resetCameraZoom() {
+    this.zoomTween?.stop(); this.zoomTween = undefined;
+    this.zoomState.value = 1;
+    this.cameras.main.setZoom(1);
+    this.syncRageHud();
+  }
+  /** Brief zoom pulse toward a fixed peak so repeated casts never stack zoom. */
+  private pulseCameraZoom() {
+    this.zoomTween?.stop(); this.zoomTween = undefined;
+    const cam = this.cameras.main;
+    this.zoomState.value = cam.zoom;
+    this.zoomTween = this.tweens.add({
+      targets: this.zoomState,
+      value: CAMERA_ZOOM.peak,
+      duration: CAMERA_ZOOM.inMs,
+      ease: 'Quad.Out',
+      onUpdate: () => { cam.setZoom(this.zoomState.value); this.syncRageHud(); },
+      onComplete: () => {
+        this.zoomTween = this.tweens.add({
+          targets: this.zoomState,
+          value: 1,
+          duration: CAMERA_ZOOM.outMs,
+          ease: 'Quad.InOut',
+          onUpdate: () => { cam.setZoom(this.zoomState.value); this.syncRageHud(); },
+          onComplete: () => { cam.setZoom(1); this.zoomState.value = 1; this.zoomTween = undefined; this.syncRageHud(); },
+        });
+      },
+    });
+  }
   rageMode() {
     if (!this.room || this.time.now < this.rageUntil) return;
     for (let i = 0; i < 4; i++) this.ensureTexture(`rage-face-${i}`);
@@ -1640,18 +1688,25 @@ class WorldScene extends Phaser.Scene {
     // Chỉ chớp tối nhẹ trong thoáng chốc và hiện cut-in nhỏ ở góc trái để không che vùng đỏ của boss
     const dim = this.add.rectangle(cx, 400, MAX_VIEW_W, 800, 0x0a0014, 1).setAlpha(0).setDepth(28).setScrollFactor(0);
     this.tweens.add({ targets: dim, alpha: 0.16, duration: 160, yoyo: true, hold: 180, onComplete: () => dim.destroy() });
-    const face = this.lazyImg(118, 250, 'rage-face-0').setDepth(30).setScrollFactor(0).setScale(0.34).setAlpha(0);
+    this.rageHud?.destroy();
+    const hud = this.add.container(0, 0).setDepth(30).setScrollFactor(0);
+    this.rageHud = hud;
+    this.syncRageHud();
+    const face = this.lazyImg(118, 250, 'rage-face-0').setScale(0.34).setAlpha(0);
     const label = this.add.text(118, 336, 'HẮC LONG NỘ', { ...TYPE, fontSize: '20px', color: '#d8a6ff', fontStyle: 'bold', stroke: '#140024', strokeThickness: 4 })
-      .setOrigin(0.5).setDepth(31).setScrollFactor(0).setAlpha(0);
+      .setOrigin(0.5).setAlpha(0);
+    hud.add([face, label]);
     this.tweens.add({ targets: [face, label], alpha: 0.94, duration: 160 });
     [1, 2, 3].forEach((stage, i) => this.time.delayedCall(220 * (i + 1), () => {
+      if (!hud.active) return;
       this.applyTexture(face, `rage-face-${stage}`);
       if (!this.reducedMotion.matches) this.cameras.main.shake(90, 0.0025);
-      const fx = this.lazyImg(118, 250, `critfx-${stage + 3}`).setDepth(29).setScrollFactor(0).setScale(0.65).setAlpha(0.75);
+      const fx = this.lazyImg(118, 250, `critfx-${stage + 3}`).setScale(0.65).setAlpha(0.75);
+      hud.addAt(fx, 0);
       this.tweens.add({ targets: fx, alpha: 0, scale: 0.95, duration: 300, onComplete: () => fx.destroy() });
     }));
     this.time.delayedCall(950, () => this.tweens.add({ targets: [face, label], alpha: 0, duration: 280,
-      onComplete: () => { face.destroy(); label.destroy(); } }));
+      onComplete: () => { hud.destroy(); if (this.rageHud === hud) this.rageHud = undefined; } }));
     // rồng đen bao quanh người + thân ảnh bóng tối
     const me = this.sprites.get(this.room!.sessionId);
     if (me) {
