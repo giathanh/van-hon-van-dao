@@ -88,11 +88,11 @@ function stormyView() {
   const objects: any[] = [], killed = new Set();
   const make = () => {
     const o = thing(), self = () => o;
-    for (const m of ['setStrokeStyle', 'setScrollFactor', 'setBlendMode', 'strokePoints', 'fillGradientStyle', 'fillRect', 'fillStyle', 'fillCircle', 'setRotation']) o[m] = self;
+    for (const m of ['setStrokeStyle', 'setScrollFactor', 'setBlendMode', 'strokePoints', 'fillGradientStyle', 'fillRect', 'fillStyle', 'fillCircle', 'setRotation', 'setOrigin', 'setScale', 'setPosition', 'setAlpha']) o[m] = self;
     objects.push(o); return o;
   };
   const view = new WeatherView({
-    add: { ellipse: make, graphics: make, rectangle: make },
+    add: { ellipse: make, graphics: make, rectangle: make, image: make },
     tweens: { add: () => ({}), killTweensOf: (o: unknown) => killed.add(o) },
     cameras: { main: { width: 800, height: 600, scrollX: 0, scrollY: 0 } },
     reducedMotion: { matches: false }, textures: { exists: () => true }, time: { now: 0 },

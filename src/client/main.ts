@@ -584,6 +584,7 @@ class WorldScene extends Phaser.Scene {
         const next = LEVELS[(LEVELS.findIndex(l => l.id === this.effects.level) + 1) % LEVELS.length];
         this.effects.level = next.id; localStorage.setItem(EFFECTS_KEY, next.id);
         if (next.id === 'lean') this.resetCameraZoom();
+        this.tickClock(); // fog goes or comes back now, not at the next tick
         if (ask) say('mức ' + next.name); else (window as any).__sysLog?.('Hiệu ứng: mức ' + next.name);
         break;
       }
@@ -641,7 +642,7 @@ class WorldScene extends Phaser.Scene {
     this.switchAtlas('village');
     this.farm.leave(); this.life.leave(); this.bodies.clear();
     const now = this.clock.now();
-    this.sky.enter('village', now); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = housesAwake(now);
+    this.sky.enter('village', now, this.effects.level === 'lean'); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = housesAwake(now);
     this.renderVillage();
     // Spawn named village NPCs purely on the client without labels or quest marks so the backdrop stays calm.
     for (const who of NEIGHBOURS) {
@@ -695,7 +696,7 @@ class WorldScene extends Phaser.Scene {
       this.switchAtlas(map);
       this.hud.place(placeName(map), this.realmFor(map));
       this.farm.leave(); this.life.leave(); this.bodies.clear();
-      this.sky.enter(map, this.clock.now()); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
+      this.sky.enter(map, this.clock.now(), this.effects.level === 'lean'); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
       if (map === 'village') this.renderVillage();
       else if (baseMap(map) === FARM_MAP) {
         this.mapFade.watch(runId, '__farm__');
@@ -1355,7 +1356,7 @@ class WorldScene extends Phaser.Scene {
     const now = this.clock.now(), gameMin = Math.floor(this.clock.hour() * 60);
     const hh = Math.floor(gameMin / 60), mm = gameMin % 60;
     const phase = hh < 5 ? 'Đêm' : hh < 11 ? 'Sáng' : hh < 17 ? 'Chiều' : hh < 20 ? 'Hoàng hôn' : 'Đêm';
-    if (this.sky.tick(now)) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
+    if (this.sky.tick(now, this.effects.level === 'lean')) { this.lighting.tint = WEATHER_TINT[this.sky.now]; if (this.room) (window as any).__sysLog?.(`Thời tiết đổi: ${WEATHER_NAMES[this.sky.now]}`); }
     this.hud.time(`${phase}, ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, WEATHER_NAMES[this.sky.now] + this.bossNotice(now), (this.room?.state as any)?.events ?? '');
     if (this.lighting.awake) this.lighting.awake = housesAwake(now);
     this.lighting.tick(now);
