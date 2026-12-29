@@ -3,6 +3,8 @@ import { donateOpen } from './donate/status';
 import { noticeReceiver, type EconomyNotice } from './economy-notices';
 import Phaser from 'phaser';
 import { Client, Room, Callbacks } from '@colyseus/sdk';
+import { mountLoading } from './loading-screen';
+import { FileShares, SHOW_DELAY_MS } from './loading-gate';
 import { groundColour, makeTextures, themeOf } from './sprites';
 import { logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
@@ -95,6 +97,15 @@ const TYPE = { fontFamily: '"Alegreya Sans"', fontStyle: '500' };
 const TAG_DEPTH = 8.4; // just under the names of people and gates (8.5), above roofs and the light layer (8)
 const TAG_TOP = -63, TAG_BOTTOM = -14; // a monster's name, bar and numbers, measured from its centre
 const EFFECTS_KEY = 'cuutieu-hieu-ung';
+const loading = mountLoading();
+let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has made it
+const ENTERING = 'Đang vào tiên cảnh…';
+const placeName = (map: string) => MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
+/** Covers the world from the sign-in until connect() knows where we are. */
+const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
+window.addEventListener('cuutieu-login', coverEntry);
+window.addEventListener('cuutieu-join-error', () => loading.close());
+if ((window as any).__auth) coverEntry(); // signed in before this module ran
 const savedEffects = (): Level => LEVELS.find(l => l.id === localStorage.getItem(EFFECTS_KEY))?.id ?? 'auto';
 class WorldScene extends Phaser.Scene {
   room?: Room;
@@ -126,10 +137,41 @@ class WorldScene extends Phaser.Scene {
   /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
   person?: { ids: string[]; id: string; info: boolean; at: Point };
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
+  fileShares = new FileShares();
+  private atlasParts(group: string): number[] {
+    if (!this.atlases.has(group)) return [];
+    return this.atlases.pages(group).map(([page]) => this.fileShares.of(page, this.brokenAtlases.has(group) || this.textures.exists(page)));
+  }
+  /** Before the map is known: the shared atlas, and room in the bar for what comes after. */
+  entryParts(): number[] { return [...this.atlasParts(COMMON), 0, 0, 0]; }
+  /** Painted ground of a map. The farm paints its own, and a cave is laid with tiles. */
+  private groundsOf(map: string): string[] {
+    if (map === 'village') return VILLAGE_GROUND;
+    if (baseMap(map) === FARM_MAP) return [];
+    const theme = themeOf(map);
+    return [theme === 'cave' ? 'tile-wood' : `nen/${GROUNDS.has(theme) ? theme : 'lathien'}`];
+  }
+  /** What a map needs before it is worth looking at. */
+  private mapParts(map: string): number[] {
+    return [
+      ...this.atlasParts(COMMON), ...this.atlasParts(atlasOfMap(map)),
+      ...this.groundsOf(map).map(key => this.fileShares.of(key, this.resolvedTex.has(key) || this.failedTex.has(key))),
+      ...baseMap(map) === FARM_MAP ? [this.farm.built ? 1 : 0] : [],
+    ];
+  }
+  /** Asks for what the map needs, so that nothing waits for a picture nobody has asked for. */
+  private fetchMap(map: string) {
+    for (const key of this.groundsOf(map)) this.ensureTexture(key);
+    this.flushLazy();
+    return { title: `Đang vào ${placeName(map)}…`, parts: () => this.mapParts(map) };
+  }
   preload() {
+    entryParts = () => this.entryParts();
+    this.load.on('fileprogress', (file: any, share: number) => this.fileShares.note(file.key, share));
     // Only the shared atlas (players, gates). Everything else loads on demand through ensureTexture()/lazyImg(), mostly as the atlas of the current map.
-    this.load.on('filecomplete', (key: string) => this.resolvedTex.set(key, key));
+    this.load.on('filecomplete', (key: string) => { this.resolvedTex.set(key, key); this.fileShares.settle(key); });
     this.load.on('loaderror', (file: any) => {
+      this.fileShares.settle(file.key);
       const sheet = /^atlas\/(.+)-\d+$/.exec(file.key); // its sprites fall back to their own files
       if (sheet) { this.brokenAtlases.add(sheet[1]); this.loadingPages.delete(file.key); return; }
       const key = this.inflightTex.get(file.key);
@@ -138,10 +180,6 @@ class WorldScene extends Phaser.Scene {
         (this.lazyCbs.get(key) || []).forEach(cb => cb(key)); this.lazyCbs.delete(key);
       } else this.failedTex.add(file.key);
     });
-    const loading = this.add.text(this.scale.width / 2, 400, 'Đang vào tiên cảnh… 0%', { ...TYPE, fontSize: '24px', color: '#ffe9a8' }).setOrigin(0.5);
-    const showProgress = (v: number) => loading.setText(`Đang vào tiên cảnh… ${Math.round(v * 100)}%`);
-    this.load.on('progress', showProgress);
-    this.load.once('complete', () => { this.load.off('progress', showProgress); loading.destroy(); }); // lazy loads reuse this loader
     for (const [key, url] of this.atlases.pages(COMMON)) this.load.image(key, url);
   }
   // ---- lazy-load theo nhu cầu: load.image khi cần, xong thì refresh (setTexture) tại chỗ ----
@@ -178,7 +216,8 @@ class WorldScene extends Phaser.Scene {
   }
   flushLazy() {
     if (this.load.isLoading()) return; // sự kiện 'complete' của loader sẽ flush tiếp phần đang xếp hàng
-    let added = false;
+    const own = this.atlases.map; // the whole map is wanted, even before one of its sprites is
+    let added = this.atlases.has(own) && !this.brokenAtlases.has(own) && !this.atlases.arrived(own) && this.loadAtlas(own);
     for (const key of [...this.lazyCbs.keys()]) {
       if (readDressed(key)) continue;
       if (this.resolvedTex.has(key) || this.failedTex.has(key)) continue;
@@ -186,14 +225,7 @@ class WorldScene extends Phaser.Scene {
       if (group && !this.brokenAtlases.has(group)) {
         if (this.atlases.arrived(group)) { this.openAtlas(group); if (this.resolvedTex.has(key)) continue; }
         else {
-          for (const [page, url] of this.atlases.pages(group)) if (!this.textures.exists(page) && !this.loadingPages.has(page)) {
-            this.loadingPages.add(page); this.load.image(page, url); added = true;
-            this.load.once(`filecomplete-image-${page}`, () => {
-              this.loadingPages.delete(page);
-              if (!this.atlases.wanted(group)) this.textures.remove(page); // we have left that map already
-              else if (this.atlases.arrived(group)) this.openAtlas(group);
-            });
-          }
+          if (this.loadAtlas(group)) added = true;
           continue;
         }
       }
@@ -218,6 +250,19 @@ class WorldScene extends Phaser.Scene {
       added = true;
     }
     if (added) this.load.start();
+  }
+  /** Queues the pages of an atlas that are neither here nor on their way. True if it queued any. */
+  private loadAtlas(group: string): boolean {
+    let added = false;
+    for (const [page, url] of this.atlases.pages(group)) if (!this.textures.exists(page) && !this.loadingPages.has(page)) {
+      this.loadingPages.add(page); this.load.image(page, url); added = true;
+      this.load.once(`filecomplete-image-${page}`, () => {
+        this.loadingPages.delete(page);
+        if (!this.atlases.wanted(group)) this.textures.remove(page); // we have left that map already
+        else if (this.atlases.arrived(group)) this.openAtlas(group);
+      });
+    }
+    return added;
   }
   /** An atlas has arrived: every sprite in it is ready, and whoever waited for one gets it now. */
   openAtlas(group: string) {
@@ -444,6 +489,7 @@ class WorldScene extends Phaser.Scene {
   async leaveWorld() {
     const { room } = this; if (!room) return;
     this.room = undefined; // update() and every handler stop here
+    loading.close();
     this.finger.drop(); this.press.drop(); this.closePerson(); this.stopWalk();
     this.noticeEvents?.abort(); gameAudio.leave();
     room.removeAllListeners(); // leaving on purpose is not a lost connection
@@ -641,7 +687,7 @@ class WorldScene extends Phaser.Scene {
     try {
       this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
       this.switchAtlas(map);
-      this.hud.place(MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map), this.realmFor(map));
+      this.hud.place(placeName(map), this.realmFor(map));
       this.farm.leave(); this.life.leave(); this.bodies.clear();
       this.sky.enter(map, this.clock.now()); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
       if (map === 'village') this.renderVillage();
@@ -1570,7 +1616,7 @@ class WorldScene extends Phaser.Scene {
       this.noticeEvents?.abort(); gameAudio.leave();
       this.mapFade.reset(); this.syncFadeCurtain(0);
       this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
-      this.room = undefined;
+      this.room = undefined; loading.close();
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
     });
     const { sessionId } = room;
@@ -1582,6 +1628,7 @@ class WorldScene extends Phaser.Scene {
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);
     this.exitLoginBg();
     this.renderWorld(me.map, me.map !== 'village');
+    const entry = this.fetchMap(me.map); loading.aim(entry.title, entry.parts);
     if (this.pendingSyncState) { this.pendingSyncState = false; room.send('syncState'); }
     const callbacks = Callbacks.get(room) as any;
     callbacks.listen('time', (time: number) => this.clock.sync(time, (room.state as any).timeSpeed));
@@ -1600,7 +1647,10 @@ class WorldScene extends Phaser.Scene {
       if (me.layer > lastLayer) gameAudio.play('level');
       lastHp = me.hp; lastLayer = me.layer;
       if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
-      if (me.map !== lastMap) { this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me); }
+      if (me.map !== lastMap) {
+        this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me);
+        const next = this.fetchMap(me.map); loading.open(next.title, next.parts, { delay: SHOW_DELAY_MS });
+      }
       this.hud.update(me); this.panel.pulse();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();

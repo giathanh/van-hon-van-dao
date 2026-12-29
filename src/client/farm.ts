@@ -39,6 +39,8 @@ export class FarmView {
   /** Painted ground for the minimap, once it exists. */
   get ground() { return this.scene.textures.exists(GROUND) ? this.scene.textures.get(GROUND).getSourceImage() as HTMLCanvasElement : undefined; }
 
+  /** The farm of this visit stands on the map. */
+  get built() { return this.ready; }
   leave() {
     this.visit++; this.ready = false; this.sync.invalidate();
     for (const key of [...this.views.keys()]) this.drop(key);
