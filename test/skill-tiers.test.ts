@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, secondsLeft, tierOf, warnTitleY } from '../src/client/skill-tiers.ts';
+import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, secondsLeft, shouldZoomOnCast, tierOf, warnTitleY } from '../src/client/skill-tiers.ts';
 import { SKILLS } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
@@ -61,4 +61,26 @@ test('the title of a boss warning stays below the boss bar', () => {
   assert.equal(warnTitleY(650, 220, room), 436); // would be behind the bar
   assert.equal(warnTitleY(300, 220, room), 436); // boss at the very top
   assert.equal(warnTitleY(60, 220, room), -180); // zone off the screen: nothing to leave, no title
+});
+
+test('camera zoom pulse stays within limits and triggers only for own high-realm ultimates', () => {
+  assert.ok(CAMERA_ZOOM.peak > 1 && CAMERA_ZOOM.peak <= 1.06);
+  assert.ok(CAMERA_ZOOM.inMs > 0 && CAMERA_ZOOM.outMs > 0 && CAMERA_ZOOM.inMs + CAMERA_ZOOM.outMs <= 500);
+  const base = { skill: 'r', mine: true, bossAoE: false, realm: 'Nguyên Anh', reducedMotion: false, effectLevel: 'auto' as const, bossWarning: false };
+  assert.equal(shouldZoomOnCast(base), true);
+  assert.equal(shouldZoomOnCast({ ...base, realm: 'Hóa Thần' }), true);
+  assert.equal(shouldZoomOnCast({ ...base, effectLevel: 'full' }), true);
+  // Early realms stay small.
+  assert.equal(shouldZoomOnCast({ ...base, realm: 'Kết Đan' }), false);
+  assert.equal(shouldZoomOnCast({ ...base, realm: undefined }), false);
+  // Other players, ordinary skills and boss ultimates never zoom.
+  assert.equal(shouldZoomOnCast({ ...base, mine: false }), false);
+  assert.equal(shouldZoomOnCast({ ...base, skill: 'q' }), false);
+  assert.equal(shouldZoomOnCast({ ...base, skill: 'w' }), false);
+  assert.equal(shouldZoomOnCast({ ...base, skill: 'normal' }), false);
+  assert.equal(shouldZoomOnCast({ ...base, bossAoE: true }), false);
+  // Reduced motion, lean effects and active boss warnings suppress zoom.
+  assert.equal(shouldZoomOnCast({ ...base, reducedMotion: true }), false);
+  assert.equal(shouldZoomOnCast({ ...base, effectLevel: 'lean' }), false);
+  assert.equal(shouldZoomOnCast({ ...base, bossWarning: true }), false);
 });
