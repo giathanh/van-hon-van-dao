@@ -247,6 +247,8 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
  if(!b||b.classList.contains('nhun'))return;
  b.classList.add('nhun');setTimeout(()=>b.classList.remove('nhun'),160)},true);
 </script>
+<div id="loading" hidden><img src="/logo.webp" alt="" width="64" height="64"><p id="loading-title" role="status" aria-live="polite"></p>
+<div id="loading-bar" role="progressbar" aria-labelledby="loading-title" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="loading-percent" aria-hidden="true"></span></div>
 <div id="hud" hidden>
 <div id="sale-news" role="status" hidden></div>
 <div id="announce-live" class="an" role="status" aria-live="polite" aria-atomic="true"></div>
