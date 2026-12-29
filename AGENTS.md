@@ -1,6 +1,6 @@
 # AGENTS.md — Vạn Hồn Vấn Đạo
 
-Hướng dẫn và quy ước bắt buộc khi làm việc với repo `tu-tien-web`.
+Hướng dẫn và quy ước bắt buộc khi làm việc với repo `van-hon-van-dao`.
 
 ## Tổng quan & Tech Stack
 
@@ -196,8 +196,17 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 ### Issue tracker
 
-Issue và spec nằm trong GitHub Issues của `giathanh/tu-tien-web` (dùng `gh`). Xem `docs/agents/issue-tracker.md`.
+Issue và spec nằm trong GitHub Issues của `giathanh/van-hon-van-dao` (dùng `gh`). Xem `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
 Single-context: một `GLOSSARY.md` và `docs/adr/` ở gốc repo, chỉ tạo khi cần. Xem `docs/agents/domain.md`.
+
+### Skill trong `.claude/`
+
+Bộ Claude Code Game Studios 1.3.0, viết chủ yếu cho Godot, Unity và Unreal. Với game này:
+
+- **Nên dùng:** `/balance-check` khi đổi số liệu cân bằng; `/quick-design` cho thay đổi gameplay nhỏ; `/ux-design` và `/ux-review` cho màn hình mới; `/perf-profile` khi đã có số đo thật.
+- **Chỉ dùng khi được yêu cầu:** các skill `team-*`, vì gọi nhiều agent và tốn token.
+- **Không dùng:** `/asset-audit` (không quét đúng thư mục hình của game); `/art-bible` và `/asset-spec` (đã có `design/chuan-phong-cach.md`).
+- Luật trong file này được ưu tiên hơn hướng dẫn của skill.
