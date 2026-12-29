@@ -283,3 +283,6 @@ create table if not exists donate_page (
   singleton boolean primary key default true check (singleton),
   enabled boolean not null
 );
+
+-- Raised on every room join; a reloading tab compares it to its own number so it never takes the character back from a newer session.
+alter table characters add column if not exists session_seq int not null default 0;

@@ -107,6 +107,7 @@ const placeName = (map: string) => MAP_NAMES[baseMap(map)] || (isTower(map) ? 'T
 const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
 window.addEventListener('cuutieu-login', coverEntry);
 window.addEventListener('cuutieu-join-error', () => loading.close());
+window.addEventListener('cuutieu-stale', () => loading.close());
 if ((window as any).__auth) coverEntry(); // signed in before this module ran
 const savedEffects = (): Level => LEVELS.find(l => l.id === localStorage.getItem(EFFECTS_KEY))?.id ?? 'auto';
 class WorldScene extends Phaser.Scene {
@@ -1603,8 +1604,14 @@ class WorldScene extends Phaser.Scene {
     let room: Room | undefined;
     while (!room) {
       const auth: any = (window as any).__auth || await new Promise(r => window.addEventListener('cuutieu-login', () => r((window as any).__auth), { once: true }));
-      try { room = await client.joinOrCreate('world', { name: auth.name, weapon: auth.weapon, token: auth.token }); }
-      catch (e) { window.dispatchEvent(new CustomEvent('cuutieu-join-error', { detail: 'Không vào được thế giới: ' + ((e as Error).message || 'máy chủ không phản hồi') })); }
+      const options: Record<string, unknown> = { name: auth.name, weapon: auth.weapon, token: auth.token };
+      if (typeof auth.expectedSession === 'number') options.expectedSession = auth.expectedSession;
+      try { room = await client.joinOrCreate('world', options); }
+      catch (e) {
+        const err = e as { code?: number; message?: string };
+        if (err.code === 4009) window.dispatchEvent(new Event('cuutieu-stale'));
+        else window.dispatchEvent(new CustomEvent('cuutieu-join-error', { detail: 'Không vào được thế giới: ' + (err.message || 'máy chủ không phản hồi') }));
+      }
     }
     const receive = noticeReceiver((window as any).__auth.id);
     let pending: EconomyNotice[] = [];
@@ -1651,6 +1658,7 @@ class WorldScene extends Phaser.Scene {
     this.room = room;
     (window as any).__auth.sessionId = sessionId; // a password change keeps this session
     const me: any = (room.state as any).players.get(sessionId);
+    if (typeof me.sessionSeq === 'number' && me.sessionSeq > 0) window.dispatchEvent(new CustomEvent('cuutieu-session', { detail: me.sessionSeq }));
     this.pos = { x: me.x, y: me.y }; this.posMap = me.map;
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);
     this.exitLoginBg();
