@@ -53,6 +53,7 @@ import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, seasonAt, tribula
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
+import { MapFade } from './map-fade';
 
 // The sign-in form keeps its donate link hidden until the server says the page is open.
 void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
@@ -119,6 +120,7 @@ class WorldScene extends Phaser.Scene {
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
+  mapFade = new MapFade(); fadeCurtain?: Phaser.GameObjects.Rectangle; fadeRun = 0; fadeCollecting = false;
   farm = new FarmView(this); farmBusy = false; loginBg = false; loginAt = { ms: 0, now: 0 }; // loginAt: the moment the login backdrop shows, held with reduced motion
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
   /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
@@ -255,11 +257,22 @@ class WorldScene extends Phaser.Scene {
     const origSDS = img.setDisplaySize.bind(img), origSS = img.setScale.bind(img);
     (img as any).setDisplaySize = (w: number, h: number) => { dw = w; dh = h; return origSDS(w, h); };
     (img as any).setScale = (sx: number, sy?: number) => { dw = 0; dh = 0; return origSS(sx, sy); };
-    this.ensureTexture(key, texKey => {
-      if (!img.active || this.failedTex.has(key)) return;
-      img.setTexture(texKey);
-      if (dw) origSDS(dw, dh);
-    });
+    if (this.fadeCollecting && !this.failedTex.has(key)) {
+      const runId = this.fadeRun;
+      this.mapFade.watch(runId, key);
+      this.ensureTexture(key, texKey => {
+        this.mapFade.done(runId, key, performance.now());
+        if (!img.active || this.failedTex.has(key)) return;
+        img.setTexture(texKey);
+        if (dw) origSDS(dw, dh);
+      });
+    } else {
+      this.ensureTexture(key, texKey => {
+        if (!img.active || this.failedTex.has(key)) return;
+        img.setTexture(texKey);
+        if (dw) origSDS(dw, dh);
+      });
+    }
     return img;
   }
   // đổi texture cho ảnh đang sống (thân nhân vật/mặt nộ): chưa tải xong thì giữ khung cũ, xong mới refresh
@@ -345,6 +358,7 @@ class WorldScene extends Phaser.Scene {
       void this.fetchStory(); void this.countPills(); // chính tuyến và túi đồ có thể vừa đổi
     });
     this.lighting.create();
+    this.createFadeCurtain();
     this.startTimers();
     this.enterLoginBg();
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
@@ -439,6 +453,7 @@ class WorldScene extends Phaser.Scene {
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
+    this.mapFade.reset(); this.fadeCurtain = undefined;
     for (const o of this.children.getAll()) o.destroy();
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.resetCameraZoom();
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
@@ -450,6 +465,7 @@ class WorldScene extends Phaser.Scene {
     this.castUntil = this.lastCastAt = this.rageUntil = 0; this.castId++;
     this.life.leave(); this.bodies.clear();
     this.lighting.create();
+    this.createFadeCurtain();
     this.startTimers();
     this.enterLoginBg();
     window.dispatchEvent(new Event('cuutieu-left')); // the login form reads __auth, then clears it
@@ -607,18 +623,42 @@ class WorldScene extends Phaser.Scene {
     document.body.classList.remove('login-bg');
     this.cameras.main.setZoom(1);
   }
-  renderWorld(map: string) {
+  private createFadeCurtain() {
+    this.fadeCurtain = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W * 2, 1600, 0x0b1f1c, 1)
+      .setDepth(27).setScrollFactor(0).setAlpha(0).setVisible(false);
+  }
+  private syncFadeCurtain(alpha: number) {
+    if (!this.fadeCurtain) return;
+    if (alpha <= 0) { this.fadeCurtain.setAlpha(0).setVisible(false); return; }
+    this.fadeCurtain.setPosition(this.scale.width / 2, this.scale.height / 2).setAlpha(alpha).setVisible(true);
+  }
+  renderWorld(map: string, fade = true) {
     this.resetCameraZoom();
-    this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
-    this.switchAtlas(map);
-    this.hud.place(MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map), this.realmFor(map));
-    this.farm.leave(); this.life.leave(); this.bodies.clear();
-    this.sky.enter(map, this.clock.now()); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
-    if (map === 'village') this.renderVillage(); else if (baseMap(map) === FARM_MAP) void this.farm.enter(); else this.renderScatter(map);
-    this.renderInhabitants(baseMap(map));
-    if (map === 'village') this.life.enter(this.bodies, village.pond as Pond);
-    this.lighting.enter(map, this.clock.now(), map === 'village' ? village.pond as Pond : undefined);
-    this.tickClock(); // the new map shows its own weather at once
+    const runId = this.mapFade.begin(performance.now(), !fade || this.reducedMotion.matches);
+    this.fadeRun = runId;
+    this.fadeCollecting = fade && !this.reducedMotion.matches;
+    this.syncFadeCurtain(this.mapFade.alpha);
+    try {
+      this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
+      this.switchAtlas(map);
+      this.hud.place(MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map), this.realmFor(map));
+      this.farm.leave(); this.life.leave(); this.bodies.clear();
+      this.sky.enter(map, this.clock.now()); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
+      if (map === 'village') this.renderVillage();
+      else if (baseMap(map) === FARM_MAP) {
+        this.mapFade.watch(runId, '__farm__');
+        void this.farm.enter().finally(() => this.mapFade.done(runId, '__farm__', performance.now()));
+      } else this.renderScatter(map);
+      this.renderInhabitants(baseMap(map));
+      if (map === 'village') this.life.enter(this.bodies, village.pond as Pond);
+      this.lighting.enter(map, this.clock.now(), map === 'village' ? village.pond as Pond : undefined);
+      this.tickClock(); // the new map shows its own weather at once
+    } finally {
+      this.fadeCollecting = false;
+      const now = performance.now();
+      this.mapFade.seal(runId, now);
+      this.syncFadeCurtain(this.mapFade.update(now, this.reducedMotion.matches));
+    }
   }
   addCover(art: string, x: number, footY: number, scale: number, flip = false) {
     const key = art.replace(/^village\//, '');
@@ -1523,11 +1563,12 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
-    room.onDrop(() => { this.dropped = true; this.stopWalk(); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
+    room.onDrop(() => { this.dropped = true; this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => { this.dropped = false; this.showToast('Đã kết nối lại'); });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
+      this.mapFade.reset(); this.syncFadeCurtain(0);
       this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
       this.room = undefined;
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
@@ -1540,7 +1581,7 @@ class WorldScene extends Phaser.Scene {
     this.pos = { x: me.x, y: me.y }; this.posMap = me.map;
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);
     this.exitLoginBg();
-    this.renderWorld(me.map);
+    this.renderWorld(me.map, me.map !== 'village');
     if (this.pendingSyncState) { this.pendingSyncState = false; room.send('syncState'); }
     const callbacks = Callbacks.get(room) as any;
     callbacks.listen('time', (time: number) => this.clock.sync(time, (room.state as any).timeSpeed));
@@ -1682,6 +1723,7 @@ class WorldScene extends Phaser.Scene {
     }
   }
   update(_time: number, deltaMs: number) {
+    if (this.mapFade.active) this.syncFadeCurtain(this.mapFade.update(performance.now(), this.reducedMotion.matches));
     const now = this.time.now, dt = Math.min(deltaMs, 100) / 1000;
     if (!this.room) {
       if (!this.loginBg) return;
