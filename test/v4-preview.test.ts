@@ -1,7 +1,7 @@
 // Which V4 picture stands in for a V3 pose, and that both styles keep the same height and ground line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawnRows, filesOf, fitTo, skillSet, stand, v4File, v4Wanted } from '../src/client/v4-preview.ts';
+import { V4Preview, drawnRows, filesOf, fitTo, skillSet, stand, v4File, v4Wanted } from '../src/client/v4-preview.ts';
 import { SKILLS } from '../dist-server/rules.js';
 
 const all = (file: string) => filesOf(file.startsWith('char/') ? 'char' : file.split('/')[0]).includes(file);
@@ -60,4 +60,12 @@ test('empty rows around a figure do not count as its height', () => {
   for (const y of [3, 4, 7]) data[(y * 4 + 2) * 4 + 3] = 255;
   data[(9 * 4) * 4 + 3] = 20; // a trace of a soft edge
   assert.deepEqual(drawnRows({ data, width: 4, height: 10 }), { top: 3, bottom: 8 });
+});
+
+test('a figure without a name, like a rider over the village, does not stop the game', () => {
+  const v4 = new V4Preview({} as never), drawn: number[] = [], view = { tall: false, sync: (_: number, light: number) => drawn.push(light) }, label = { y: 100 };
+  const bodies = [{ parentContainer: { visible: true } }, { parentContainer: { visible: true, label } }];
+  Object.assign(v4, { armed: new Map(bodies.map(b => [b, view])) });
+  v4.sweep({ time: { now: 0 }, game: { loop: { actualFps: 60 } }, effects: { lean: () => false }, reducedMotion: { matches: false }, myBody: () => bodies[1], children: { list: [] } } as never);
+  assert.deepEqual([drawn, label.y], [[0.35, 1], 92]);
 });

@@ -9,7 +9,7 @@ import type { Holds, Moment } from './v4-weapon';
 type Source = HTMLImageElement | HTMLCanvasElement;
 type Img = Phaser.GameObjects.Image;
 type Host = Phaser.Scene & { resolvedTex: Map<string, string>; ensureTexture(key: string): void };
-type Named = Phaser.GameObjects.Container & { label: Phaser.GameObjects.Text };
+type Named = Phaser.GameObjects.Container & { label?: Phaser.GameObjects.Text };
 type World = Host & { reducedMotion: MediaQueryList; effects: { lean(now: number, fps: number, mine: boolean): boolean }; myBody(): Img | undefined };
 /** v4-weapon.ts, handed in by main.ts for the reason above. */
 type Weapons = Pick<typeof import('./v4-weapon'), 'WeaponView' | 'kindOf' | 'mirrored' | 'swing'>;
@@ -134,7 +134,8 @@ export class V4Preview {
   private arm(scene: World) {
     const now = scene.time.now, off = scene.effects.lean(now, scene.game.loop.actualFps, true), mine = scene.myBody();
     for (const [body, view] of this.armed) if (body.parentContainer?.visible) {
-      (body.parentContainer as Named).label.y -= view.tall ? 18 : 8; // he is taller than the V3 figure, and the head of a pole taller still; update() puts the name back every frame
+      const { label } = body.parentContainer as Named; // the riders over the village wear his picture and have no name
+      if (label) label.y -= view.tall ? 18 : 8; // he is taller than the V3 figure, and the head of a pole taller still; update() puts the name back every frame
       view.sync(scene.reducedMotion.matches ? 0 : now / 1000, off ? 0 : body === mine ? 1 : 0.35);
     }
   }
