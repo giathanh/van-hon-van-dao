@@ -100,7 +100,7 @@ function setMode(next){
  msg('')}
 function showHero(next){
  pending=next;$('auth').hidden=true;$('hero').hidden=false;
- $('herohint').textContent=next.guest?'Nhân vật khách chỉ nằm trên trình duyệt này. Nên gắn email trong mục Tài khoản để không bị mất.':'Chọn diện mạo và binh khí khởi đầu cho nhân vật mới.';
+ $('herohint').textContent=next.guest?'Nhân vật khách chỉ nằm trên trình duyệt này. Nên gắn email ở Cài đặt > Tài khoản để không bị mất.':'Chọn diện mạo và binh khí khởi đầu cho nhân vật mới.';
  $('name').placeholder=next.guest?'Để trống sẽ tự đặt':'Ví dụ: Mộc Phong';$('name').required=!next.guest;
  msg('');$('login').scrollTop=0;
  if(!matchMedia('(pointer:coarse)').matches)$('name').focus()}
