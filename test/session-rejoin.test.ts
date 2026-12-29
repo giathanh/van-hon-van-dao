@@ -4,9 +4,10 @@ import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
 import { boot, sleep, waitFor } from './helpers.ts';
 
-const { ws, player, close } = await boot();
+const { ws, pool, player, close } = await boot();
 after(close);
-const { STALE_SESSION_CODE } = await import('../dist-server/WorldRoom.js');
+const { STALE_SESSION_CODE, WorldRoom } = await import('../dist-server/WorldRoom.js');
+const { onlineCharacters } = await import('../dist-server/character.js');
 
 async function enter(token: string, expectedSession?: number) {
   const options: Record<string, unknown> = { token };
@@ -82,4 +83,85 @@ test('normal F5 refresh auto-rejoins while a disconnected tab cannot reclaim fro
   assert.equal(takeover.self.sessionSeq, 5);
   await waitFor(() => tabB.left.code === 4000, 'desktop session kicked on explicit takeover');
   await takeover.room.leave();
+});
+
+test('a stale expectedSession is refused before writeUnsaved runs', async () => {
+  const a = await player();
+  const { id } = await a.me();
+  const live = await enter(a.token);
+  assert.equal(live.self.sessionSeq, 1);
+
+  let flushed = false;
+  const unsaved: Map<string, () => Promise<void>> = (WorldRoom as any).unsaved;
+  unsaved.set(id, async () => {
+    flushed = true;
+    throw new Error('must not flush for a stale tab');
+  });
+  try {
+    await assert.rejects(
+      enter(a.token, 0),
+      (e: { code?: number }) => e.code === STALE_SESSION_CODE,
+    );
+    assert.equal(flushed, false, 'stale join never triggered writeUnsaved');
+    assert.equal(unsaved.has(id), true, 'unsaved entry remained untouched');
+    assert.equal(live.left.code, undefined, 'active session remained connected');
+    assert.equal((await a.get('/api/auth/character')).data.character.session_seq, 1);
+  } finally {
+    unsaved.delete(id);
+    await live.room.leave();
+  }
+});
+
+test('a failed join or mid-join ban does not increment session_seq', async () => {
+  const a = await player();
+  const { id, user_id: userId } = await a.me();
+  const first = await enter(a.token);
+  assert.equal(first.self.sessionSeq, 1);
+  await first.room.leave();
+  await waitFor(() => !onlineCharacters.has(id), 'first session left');
+
+  const proto = WorldRoom.prototype as any;
+  const originalLoadSocial = proto.loadSocial;
+
+  // 1. Failure during loadSocial leaves session_seq at 1.
+  let failOnce = true;
+  proto.loadSocial = async function (...args: unknown[]) {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error('transient social query failure');
+    }
+    return originalLoadSocial.apply(this, args);
+  };
+  try {
+    await assert.rejects(enter(a.token, 1), /transient social query failure/);
+    assert.equal((await a.get('/api/auth/character')).data.character.session_seq, 1);
+    assert.equal(onlineCharacters.has(id), false);
+  } finally {
+    proto.loadSocial = originalLoadSocial;
+  }
+
+  // 2. A ban committed after the initial pre-lock assertNotBanned still rejects inside the lock
+  //    without deadlocking onLeave and without incrementing session_seq.
+  let banOnce = true;
+  proto.loadSocial = async function (...args: unknown[]) {
+    if (banOnce) {
+      banOnce = false;
+      await pool.query('update users set banned_at=now() where id=$1', [userId]);
+    }
+    return originalLoadSocial.apply(this, args);
+  };
+  try {
+    await assert.rejects(enter(a.token, 1), /Tài khoản đã bị khóa/);
+    assert.equal((await pool.query('select session_seq from characters where id=$1', [id])).rows[0].session_seq, 1);
+    assert.equal(onlineCharacters.has(id), false);
+  } finally {
+    proto.loadSocial = originalLoadSocial;
+    await pool.query('update users set banned_at=null where id=$1', [userId]);
+  }
+
+  // After unbanning, the original expectedSession (1) still matches and auto-rejoins cleanly.
+  const retry = await enter(a.token, 1);
+  assert.equal(retry.self.sessionSeq, 2);
+  assert.equal((await a.get('/api/auth/character')).data.character.session_seq, 2);
+  await retry.room.leave();
 });
