@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { containsBannedWord, maskBannedWords } from './text-filter.js';
 import { VILLAGE_SPAWN } from './map-size.js';
-import { Room, Client } from '@colyseus/core';
+import { Room, Client, ServerError } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, StateView, type, view } from '@colyseus/schema';
 import { APPEARANCE, appearanceOf } from './appearance.js';
 import { wornDaoAnh } from './dao-anh.js';
@@ -33,6 +33,7 @@ export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
 export const RECONNECT_GRACE_SECONDS = 30; // giữ player trong room 30s sau khi rớt mạng
+export const STALE_SESSION_CODE = 4009; // an auto-rejoining tab's session number is older than the latest join
 export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5000 }; // tối đa 5 tin / 5 giây / session
 export const NPC_TALK_REWARD = { spiritStones: 50, cultivation: 30 }; // thưởng lần đầu nói chuyện với mỗi NPC
 export const NPC_TALK_RANGE = 260; // phải đứng cùng map và trong tầm này mới nói chuyện được
@@ -72,6 +73,7 @@ export class Player extends Schema {
   @type('string') hair: string = APPEARANCE.hair[0]; @type('string') face: string = APPEARANCE.face[0]; @type('string') robe: string = APPEARANCE.robe[0]; // chosen when the character was made
   @view(OWNER) @type('number') bonus = 0; @view(OWNER) @type('number') power = 2; // the skill tooltip adds them to the base damage
   @view(OWNER) @type('number') kills = 0; // the quest tracker shows it
+  @view(OWNER) @type('number') sessionSeq = 0; // monotonic join number so a reloading tab knows whether a newer session took over
   @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client shows who shares a party or guild
   @type('boolean') meditating = false; // everybody sees who sits
   @type('boolean') guest = true; // plays without a character: nobody can befriend, invite or trade with them
@@ -1184,7 +1186,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
     this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
   }
-  async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
+  async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string; expectedSession?: number } = {}) {
     const p = new Player();
     // Khách không có token chơi thử được nhưng không lưu; tiền tố chặn mạo danh nhân vật thật.
     const guestName = String(options.name || 'Đạo hữu').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
@@ -1212,12 +1214,26 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         console.error('[room] join refused, earlier progress not saved yet:', characterId, e);
         throw new Error('Chưa lưu xong tiến độ của lần chơi trước. Hãy thử lại sau giây lát.');
       });
-      const row = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
-      if (!row) throw new Error(ACCOUNT_DELETED);
+      const expected = options.expectedSession;
+      let row;
+      if (expected !== undefined) {
+        if (!Number.isSafeInteger(expected) || expected < 0 || expected > 2_147_483_647) {
+          throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
+        }
+        row = (await pool.query('update characters set session_seq=session_seq+1 where id=$1 and session_seq=$2 returning *', [characterId, expected])).rows[0];
+        if (!row) {
+          const exists = (await pool.query('select 1 from characters where id=$1', [characterId])).rows[0];
+          if (!exists) throw new Error(ACCOUNT_DELETED);
+          throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
+        }
+      } else {
+        row = (await pool.query('update characters set session_seq=session_seq+1 where id=$1 returning *', [characterId])).rows[0];
+        if (!row) throw new Error(ACCOUNT_DELETED);
+      }
       const c = withDefaults(row);
       if (c.state.vitals?.pillReserved) await recoverReservedPill(characterId);
       Object.assign(p, {
-        guildId: c.state.guildId ?? null, guest: false,
+        guildId: c.state.guildId ?? null, guest: false, sessionSeq: row.session_seq,
         name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
         cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, boneShare: c.state.stats.boneShare, honor: c.state.honor || 0,
         artifact: c.state.artifact || p.artifact, meditation: c.state.meditation,

@@ -73,7 +73,7 @@ const KEY='cuutieu-token';
 // Set while this tab plays, so a reload goes straight back in. Per tab: a new tab waits for a tap, or it would push the playing one out.
 const RESUME='cuutieu-resume';
 const playing=()=>{try{return JSON.parse(sessionStorage.getItem(RESUME))}catch{return null}};
-const remember=({id,name})=>sessionStorage.setItem(RESUME,JSON.stringify({id,name}));
+const remember=({id,name,session_seq},force)=>sessionStorage.setItem(RESUME,JSON.stringify({id,name,session:session_seq,force:force||undefined}));
 const forget=()=>sessionStorage.removeItem(RESUME);
 const showForm=()=>$('login').classList.remove('resuming');
 /** Throws the message and puts the cursor where the player has to type. */
@@ -105,11 +105,11 @@ function showHero(next){
  msg('');$('login').scrollTop=0;
  if(!matchMedia('(pointer:coarse)').matches)$('name').focus()}
 function keep(character,token){saved=character&&{name:character.name,token};$('resume').hidden=!saved||mode!=='login'||!$('hero').hidden;if(saved)$('resume').textContent='Tiếp tục: '+saved.name}
-function finishLogin(character,token,email){
+function finishLogin(character,token,email,expectedSession){
  // Only persist the new token once the character exists so backing out keeps any previous guest character.
  localStorage.setItem(KEY,token);remember(character);showForm();
  pending=undefined;keep();$('password').value='';
- window.__auth={id:character.id,name:character.name,gender:character.gender,weapon:character.weapon,token,email};
+ window.__auth={id:character.id,name:character.name,gender:character.gender,weapon:character.weapon,token,email,session_seq:character.session_seq,expectedSession};
  msg('');$('login').style.display='none';
  window.dispatchEvent(new Event('cuutieu-login'));
 }
@@ -217,8 +217,10 @@ if(stored)api('GET','/character',null,stored,AbortSignal.timeout?.(10000)).then(
  if(resuming)await loaded; // the game module listens for cuutieu-login
  if(window.__auth)return;
  if(character)keep(character,stored);
- if(resuming&&character&&resuming.id===character.id&&mode!=='reset'){finishLogin(character,stored,email||null);return}
- if(resuming){showForm();msg('')}
+ const forced=resuming&&typeof resuming.force==='number'&&Date.now()-resuming.force<30000;
+ const sameSession=resuming&&character&&(forced||(typeof resuming.session==='number'&&resuming.session===character.session_seq));
+ if(sameSession&&resuming.id===character.id&&mode!=='reset'){finishLogin(character,stored,email||null,forced?undefined:resuming.session);return}
+ if(resuming){if(mode!=='reset')forget();showForm();msg('')}
 }).catch(e=>{
  showForm();
  if(window.__auth)return;
@@ -228,6 +230,10 @@ if(stored)api('GET','/character',null,stored,AbortSignal.timeout?.(10000)).then(
  if(resuming)keep(resuming,stored);
  msg(e.message)});
 window.addEventListener('cuutieu-join-error',e=>{setMode('login');keep(window.__auth,window.__auth?.token);window.__auth=undefined;$('login').style.display='flex';msg(e.detail)});
+// Another device entered between GET /character and the room join: stop here instead of taking the character back.
+window.addEventListener('cuutieu-stale',()=>{forget();setMode('login');keep(window.__auth,window.__auth?.token);window.__auth=undefined;$('login').style.display='flex'});
+// Remember the monotonic join number assigned by the room so only a reload of this session enters automatically.
+window.addEventListener('cuutieu-session',e=>{if(!window.__auth)return;window.__auth.session_seq=e.detail;if(playing()?.id===window.__auth.id)remember(window.__auth)});
 // A password change hands this browser a new token; the old one is dead.
 window.addEventListener('cuutieu-token',e=>{if(!window.__auth)return;window.__auth.token=e.detail;localStorage.setItem(KEY,e.detail)});
 // The world has been left and saved: back to the login form without loading the page again.
@@ -323,7 +329,7 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
 window.addEventListener('cuutieu-lost',e=>{const p=document.getElementById('emo');if(p.matches(':popover-open'))p.hidePopover();document.getElementById('giai').hidden=true;document.getElementById('losttext').textContent=e.detail;document.getElementById('lost').hidden=false});
 // Pushed out on purpose (signed in elsewhere, banned): a reload must not take the character back. The button still does.
 window.addEventListener('cuutieu-kicked',forget);
-document.getElementById('reconnect').onclick=()=>{if(window.__auth)remember(window.__auth);location.reload()};
+document.getElementById('reconnect').onclick=()=>{if(window.__auth)remember(window.__auth,Date.now());location.reload()};
 </script>
 <dialog id="logout" class="men" aria-labelledby="logoutname" aria-describedby="logouttext"><h2 id="logoutname">Đăng xuất?</h2><p id="logouttext"></p>
 <div class="row"><button class="btn2" id="logoutno" type="button">Ở lại</button><button class="btn" id="logoutyes" type="button">Đăng xuất</button></div></dialog>
