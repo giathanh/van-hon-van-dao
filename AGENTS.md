@@ -54,7 +54,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/moderation.ts`, `moderation-rules.ts` | Chặn, báo cáo và quản trị: API `/api/moderation/*`, giới hạn dùng chung với client |
 | `src/server/announcement.ts`, `src/client/announcement.ts`, `src/client/admin/announcement.ts` | Thông báo toàn server của quản trị viên: lưu trong `server_announcement` và gửi tới mọi bản đồ qua `state.announcement`, dải thông báo trên HUD cùng chỗ đặt nó, tab Thông báo của `/admin` (`test/announcement.test.ts`) |
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
-| `src/client/loading-gate.ts`, `loading-screen.ts` | Màn hình loading `#loading`: che khi vào game và khi đổi sang bản đồ chưa có atlas hay nền, tự đóng sau 10 giây (`test/loading-gate.test.ts`) |
+| `src/client/loading-gate.ts`, `loading-screen.ts` | Màn hình loading `#loading`: che khi vào game và khi đổi sang bản đồ chưa có atlas hay nền, tự đóng sau 10 giây khi đổi bản đồ; khi vào game thì sau 10 giây không có tiến triển, tối đa 30 giây (`test/loading-gate.test.ts`) |
 | `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
 | `src/server/account-deletion.ts` | Xóa tài khoản sau 7 ngày chờ: trả lại những gì người khác đang gửi gắm (đấu giá, giao dịch, thư), chuyển chức bang và đội, rồi xóa hẳn |

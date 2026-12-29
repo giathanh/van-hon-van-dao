@@ -23,10 +23,10 @@ export function mountLoading() {
   };
   return {
     aim, close,
-    open(name: string, parts: () => number[], delay = 0) {
+    open(name: string, parts: () => number[], { delay = 0, patient = false } = {}) {
       clearInterval(timer);
-      root.hidden = true; draw(0);
-      gate.begin(performance.now(), delay);
+      draw(0);
+      gate.begin(performance.now(), root.hidden ? delay : 0, patient); // already covering: stay, or it blinks
       timer = window.setInterval(tick, 100);
       aim(name, parts);
     },

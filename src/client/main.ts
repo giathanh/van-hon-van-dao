@@ -4,7 +4,7 @@ import { noticeReceiver, type EconomyNotice } from './economy-notices';
 import Phaser from 'phaser';
 import { Client, Room, Callbacks } from '@colyseus/sdk';
 import { mountLoading } from './loading-screen';
-import { SHOW_DELAY_MS } from './loading-gate';
+import { FileShares, SHOW_DELAY_MS } from './loading-gate';
 import { groundColour, makeTextures, themeOf } from './sprites';
 import { logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
@@ -102,7 +102,7 @@ let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has m
 const ENTERING = 'Đang vào tiên cảnh…';
 const placeName = (map: string) => MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
 /** Covers the world from the sign-in until connect() knows where we are. */
-const coverEntry = () => loading.open(ENTERING, () => entryParts());
+const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
 window.addEventListener('cuutieu-login', coverEntry);
 window.addEventListener('cuutieu-join-error', () => loading.close());
 if ((window as any).__auth) coverEntry(); // signed in before this module ran
@@ -137,13 +137,10 @@ class WorldScene extends Phaser.Scene {
   /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
   person?: { ids: string[]; id: string; info: boolean; at: Point };
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
-  /** How much of each file the loader is fetching has arrived. */
-  fileShare = new Map<string, number>();
-  /** 1 for a texture that has arrived, and for one that never will. */
-  private share(key: string, here: boolean) { return here ? 1 : Math.min(this.fileShare.get(key) ?? 0, 0.99); }
+  fileShares = new FileShares();
   private atlasParts(group: string): number[] {
     if (!this.atlases.has(group)) return [];
-    return this.atlases.pages(group).map(([page]) => this.share(page, this.brokenAtlases.has(group) || this.textures.exists(page)));
+    return this.atlases.pages(group).map(([page]) => this.fileShares.of(page, this.brokenAtlases.has(group) || this.textures.exists(page)));
   }
   /** Before the map is known: the shared atlas, and room in the bar for what comes after. */
   entryParts(): number[] { return [...this.atlasParts(COMMON), 0, 0, 0]; }
@@ -158,7 +155,7 @@ class WorldScene extends Phaser.Scene {
   private mapParts(map: string): number[] {
     return [
       ...this.atlasParts(COMMON), ...this.atlasParts(atlasOfMap(map)),
-      ...this.groundsOf(map).map(key => this.share(key, this.resolvedTex.has(key) || this.failedTex.has(key))),
+      ...this.groundsOf(map).map(key => this.fileShares.of(key, this.resolvedTex.has(key) || this.failedTex.has(key))),
       ...baseMap(map) === FARM_MAP ? [this.farm.built ? 1 : 0] : [],
     ];
   }
@@ -170,10 +167,11 @@ class WorldScene extends Phaser.Scene {
   }
   preload() {
     entryParts = () => this.entryParts();
-    this.load.on('fileprogress', (file: any, share: number) => this.fileShare.set(file.key, share));
+    this.load.on('fileprogress', (file: any, share: number) => this.fileShares.note(file.key, share));
     // Only the shared atlas (players, gates). Everything else loads on demand through ensureTexture()/lazyImg(), mostly as the atlas of the current map.
-    this.load.on('filecomplete', (key: string) => this.resolvedTex.set(key, key));
+    this.load.on('filecomplete', (key: string) => { this.resolvedTex.set(key, key); this.fileShares.settle(key); });
     this.load.on('loaderror', (file: any) => {
+      this.fileShares.settle(file.key);
       const sheet = /^atlas\/(.+)-\d+$/.exec(file.key); // its sprites fall back to their own files
       if (sheet) { this.brokenAtlases.add(sheet[1]); this.loadingPages.delete(file.key); return; }
       const key = this.inflightTex.get(file.key);
@@ -1651,7 +1649,7 @@ class WorldScene extends Phaser.Scene {
       if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
       if (me.map !== lastMap) {
         this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me);
-        const next = this.fetchMap(me.map); loading.open(next.title, next.parts, SHOW_DELAY_MS);
+        const next = this.fetchMap(me.map); loading.open(next.title, next.parts, { delay: SHOW_DELAY_MS });
       }
       this.hud.update(me); this.panel.pulse();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
