@@ -743,20 +743,18 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     const draw = () => {
       const restore = keepFocus(box), me = live() ?? {}, item = gearOf(worn, sheet.equipment[worn], sheet.weapon);
       const board = el('div', '', 'hoso-trang'), figure = el('div', '', 'hoso-hinh'), canvas = el('canvas');
-      canvas.width = 220; canvas.height = 240; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
-      const zoom = Math.min(2, devicePixelRatio || 1);
-      void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', zoom / FIGURE_SCALE).catch(() => {});
+      canvas.width = 240; canvas.height = 264; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
+      // Source pixels at most; smaller when a halo, treasure or footprints would leave the canvas.
+      void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', 1 / FIGURE_SCALE, true).catch(() => {});
       figure.append(canvas, el('b', sheet.name), el('span', sheet.realm === REALMS[0] ? `${sheet.realm}, tầng ${sheet.layer}` : sheet.realm));
       if (sheet.title) figure.append(el('em', sheet.title));
       const slotButton = (slot: GearSlot) => {
         const piece = sheet.equipment[slot], b = el('button', '', `o mon ${slot}${piece ? '' : ' trong'}`); b.type = 'button';
-        b.setAttribute('aria-pressed', String(slot === worn)); b.setAttribute('aria-label', piece?.name ?? GEAR_SLOTS[slot]);
+        b.setAttribute('aria-pressed', String(slot === worn)); b.setAttribute('aria-label', piece ? `${GEAR_SLOTS[slot]}: ${piece.name}` : GEAR_SLOTS[slot]);
         b.append(picture(slot === 'weapon' ? weaponIcons(sheet.weapon)[piece && piece.plus >= 8 ? 2 : piece && piece.plus >= 4 ? 1 : 0] : gearIcon(slot, piece?.plus)));
         if (piece) b.append(el('b', `+${piece.plus}`));
-        const words = el('span'); words.append(el('strong', piece?.name ?? GEAR_SLOTS[slot]));
-        const extra = [piece?.atk ? `+${piece.atk} công` : '', piece?.hp ? `+${piece.hp} HP` : ''].filter(Boolean).join(', ');
-        if (extra) words.append(document.createTextNode(extra));
-        b.append(words);
+        b.title = piece?.name ?? GEAR_SLOTS[slot];
+        b.append(el('span', GEAR_SLOTS[slot]));
         b.onclick = () => { worn = slot; draw(); };
         return b;
       };
@@ -789,7 +787,10 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       chips.append(...(sheet.titles.length ? sheet.titles.map(name => chip(wear(name), 'Danh hiệu')) : [el('p', 'Chưa có danh hiệu')]));
       const claim = actionButton({ label: 'Nhận thành tựu', path: '/extras/achievements/claim' }, 'Danh hiệu');
       titles.append(chips, claim);
-      box.replaceChildren(board, bars, facts, detail, titles);
+      const gear = el('div', '', 'hoso-gear'), stats = el('div', '', 'hoso-stats');
+      gear.append(board, detail);
+      stats.append(bars, facts, titles);
+      box.replaceChildren(gear, stats);
       restore();
     };
     draw();
@@ -805,7 +806,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return bar;
   };
   const renderBag = (bag: Record<string, Item[]>): Node => {
-    const box = el('div'), shelves = el('div', '', 'the'), grid = el('div', '', 'luoi'), detail = el('div', '', 'ta');
+    const box = el('div', '', 'tui-than'), shelves = el('div', '', 'the'), grid = el('div', '', 'luoi'), detail = el('div', '', 'ta');
     const draw = () => {
       const restore = keepFocus(box);
       if (!bag[shelf]) { shelf = Object.keys(bag)[0]; picked = 0; }
@@ -821,7 +822,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         b.append(picture(x.icon)); if (x.badge) b.append(el('b', x.badge));
         b.onclick = () => { picked = i; draw(); };
         return b;
-      }), ...Array.from({ length: Math.max(0, 18 - items.length) }, () => el('span', '', 'o')));
+      }), ...Array.from({ length: Math.max(3, Math.ceil(items.length / 6)) * 6 - items.length }, () => el('span', '', 'o')));
       if (!item) { detail.replaceChildren(el('p', 'Túi trống. Hái Linh Thảo hoặc câu cá ở mục Hằng ngày.')); restore(); return; }
       const words = el('div'); words.append(el('p', item.name, 'ten'), el('p', item.text));
       const buttons = (item.actions ?? []).map(a => actionButton(a, item.name));
