@@ -4,17 +4,21 @@
 // Values imported from other modules would stop test/v4-preview.test.ts from loading this file directly: types only.
 import type Phaser from 'phaser';
 import type { Pose } from './poses';
+import type { Holds, Moment } from './v4-weapon';
 
 type Source = HTMLImageElement | HTMLCanvasElement;
 type Img = Phaser.GameObjects.Image;
 type Host = Phaser.Scene & { resolvedTex: Map<string, string>; ensureTexture(key: string): void };
+type Named = Phaser.GameObjects.Container & { label: Phaser.GameObjects.Text };
+type World = Host & { reducedMotion: MediaQueryList; effects: { lean(now: number, fps: number, mine: boolean): boolean }; myBody(): Img | undefined };
+/** v4-weapon.ts, handed in by main.ts for the reason above. */
+type Weapons = Pick<typeof import('./v4-weapon'), 'WeaponView' | 'kindOf' | 'mirrored' | 'swing'>;
 
 export const v4Wanted = (search: string) => new URLSearchParams(search).get('art') === 'v4';
 
 const DIRS = ['down', 'left', 'right', 'up'], MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'], SKILL_FRAMES = 8, SKILL_MS = 50;
-/** The player. Standing and walking have a picture for each side; the others are drawn facing right and last as long as the V3 clip (poses.ts). */
-export const STEPS = { idle: { frames: 4, ms: 400 }, walk: { frames: 8, ms: 80 }, attack: { frames: 6, ms: 60 }, cast: { frames: 6, ms: 63 }, hurt: { frames: 3, ms: 80 }, down: { frames: 6, ms: 150 } };
-const DOES: Partial<Record<Pose, keyof typeof STEPS>> = { idle: 'idle', walk: 'walk', attack: 'attack', cast: 'cast', hurt: 'hurt', death: 'down' };
+/** The player walks in eight pictures for each side. Every other pose is the standing one, which exists for each weapon as body, weapon and fingers and faces left. */
+const WALK = { frames: 8, ms: 80 }, KINDS = ['kiem', 'dao', 'thuong', 'truong', 'cung', 'quat', 'but'];
 
 /** The folder that dresses a V3 figure: the male player, dressed or plain, or a monster. Nobody else has V4 pictures. */
 export const setOf = (art: string) => /(?:^|\|)char-(?:down|left|right|up)-\d$/.test(art) ? 'char' : /^(mob|boss)/.test(art) ? art : undefined;
@@ -22,22 +26,22 @@ export const skillSet = (name: string) => 'chieu/' + name.normalize('NFD').repla
 /** Every picture of a set, a standing one first: it gives the size. */
 export function filesOf(set: string): string[] {
   const count = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}-${i}`);
-  if (set === 'char') return Object.entries(STEPS).flatMap(([step, { frames }]) => step === 'idle' || step === 'walk' ? DIRS.flatMap(dir => count(`char/${dir}-${step}`, frames)) : count(`char/${step}`, frames));
+  if (set === 'char') return ['char/khong-body', ...KINDS.flatMap(kind => ['body', 'weapon', 'hand'].map(part => `char/${kind}-${part}`)),
+    ...DIRS.flatMap(dir => count(`char/${dir}-walk`, WALK.frames).flatMap(file => dir === 'up' ? file : [file, file + '-hand']))]; // seen from behind, the weapon is behind him
   return set.startsWith('chieu/') ? count(set, SKILL_FRAMES) : MOB_FILES.map(file => `${set}/${file}`);
 }
 
-/** The V4 picture for a pose of the V3 figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the V3 clip. */
-export function v4File(art: string, pose: Pose, elapsed: number, frame: number, has: (file: string) => boolean): string | undefined {
+/** The V4 picture for a pose of the V3 figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the V3 clip, `kind` the weapon of the player. */
+export function v4File(art: string, pose: Pose, elapsed: number, frame: number, has: (file: string) => boolean, kind = 'khong'): string | undefined {
   const set = setOf(art); if (!set) return undefined;
   if (set !== 'char') { // an ordinary blow has no wind-up of its own: its first step, before the hit leaves, is one
     const files: Partial<Record<Pose, string>> = { walk: frame < 2 ? 'run' : 'idle', charge: 'windup', attack: frame ? 'attack' : 'windup', hurt: 'hurt', death: 'down' };
     return [`${set}/${files[pose]}`, `${set}/idle`].find(has);
   }
-  const step = DOES[pose] ?? 'idle', { frames, ms } = STEPS[step], loops = step === 'idle' || step === 'walk', at = Math.floor(elapsed / ms);
-  const name = loops ? `char/${/(\w+)-\d$/.exec(art)![1]}-${step}` : `char/${step}`;
+  const walk = `char/${/(\w+)-\d$/.exec(art)![1]}-walk-`;
   // A missing step holds the one before it instead of flickering.
-  for (let i = loops ? at % frames : Math.min(at, frames - 1); i >= 0; i--) if (has(`${name}-${i}`)) return `${name}-${i}`;
-  return step === 'idle' ? undefined : v4File(art, 'idle', elapsed, frame, has);
+  if (pose === 'walk') for (let i = Math.floor(elapsed / WALK.ms) % WALK.frames; i >= 0; i--) if (has(walk + i)) return walk + i;
+  return [`char/${kind}-body`, 'char/khong-body'].find(has);
 }
 
 /** Effects and worn pieces: a grey shape of them would only hide the fight. The red zone of a boss stays, players must see it. */
@@ -69,6 +73,7 @@ function rowsOf(src: Source): Box {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(src, 0, 0);
   return drawnRows(ctx.getImageData(0, 0, src.width, src.height));
 }
+const FEET = 42; // FOOT of fx.ts
 const WHOLE = /^map\/(nen\/|ground)/; // painted for the size they are shown at
 const FILL = 1, GROUND = 0x59645f, THING = 0x929d98; // Phaser.TintModes.FILL
 
@@ -78,6 +83,9 @@ export class V4Preview {
   private sizes = new Map<string, { stand: Box; lowest: number }>();
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
+  private holds?: Holds; private armed = new Map<Img, InstanceType<Weapons['WeaponView']>>();
+  private weapons: Weapons;
+  constructor(weapons: Weapons) { this.weapons = weapons; }
 
   private async fetch(file: string, type: string) {
     const pic = new Image(); pic.src = `v4-test/${file}.${type}`;
@@ -87,7 +95,8 @@ export class V4Preview {
   load(set: string): Promise<unknown> {
     const known = this.asked.get(set); if (known) return known;
     const files = filesOf(set), skill = set.startsWith('chieu/');
-    const done = Promise.all(files.map(file => this.fetch(file, skill ? 'webp' : 'png'))).then(() => {
+    const numbers = set === 'char' && fetch('v4-test/char/hold.json').then(async r => { this.holds = await r.json(); }).catch(() => { /* not there: he walks without a weapon */ });
+    const done = Promise.all([numbers, ...files.map(file => this.fetch(file, skill ? 'webp' : 'png'))]).then(() => {
       const rows = skill ? [] : files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
       if (rows.length && rows[0].bottom > rows[0].top) this.sizes.set(set, { stand: rows[0], lowest: Math.max(...rows.map(r => r.bottom)) });
     });
@@ -98,13 +107,36 @@ export class V4Preview {
   show(scene: Host, img: Img, art: string, pose: Pose, elapsed: number, frame: number, way: 1 | -1): boolean {
     const set = setOf(art); if (!set) return false;
     void this.load(set);
-    const file = v4File(art, pose, elapsed, frame, this.has), fit = file && this.fitOf(scene, set);
+    const kind = this.weapons.kindOf(art), file = v4File(art, pose, elapsed, frame, this.has, kind), fit = file && this.fitOf(scene, set);
     if (!fit) return false;
-    const key = `v4/${file}`;
-    if (!scene.textures.exists(key)) { const pic = this.pics.get(file)!; this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX)); }
+    const part = (name: string) => {
+      const key = `v4/${name}`, pic = this.pics.get(name);
+      if (pic && !scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX));
+      return pic && key;
+    };
+    const key = part(file)!;
     if (img.texture.key !== key) img.setTexture(key).setOrigin(0.5, fit.originY);
-    img.setFlipX(way < 0 && !/-(idle|walk)-/.test(file)); // drawn facing right, except what the player has for each side
+    const step = /-walk-(\d)$/.exec(file)?.[1], dir = /(\w+)-\d$/.exec(art)?.[1] ?? '';
+    img.setFlipX(set === 'char' ? !step && way > 0 : way < 0); // monsters are drawn facing right, the standing player left; he walks in a picture for each side
+    if (set !== 'char') return true;
+    // Breath and the lean into a blow turn and stretch him around his soles.
+    const lean = pose === 'attack' ? this.weapons.swing(kind, elapsed).lean * way : 0, high = pose === 'idle' ? 1 + 0.009 * (1 - Math.cos(elapsed / 400)) : 1;
+    img.setRotation(lean).setX(FEET * Math.sin(lean)).setScale(img.scaleX, img.scaleX * high); img.y -= FEET * (high - 1);
+    if (!this.holds || !img.parentContainer) return true;
+    let view = this.armed.get(img);
+    if (!view) { this.armed.set(img, view = new this.weapons.WeaponView(scene, img)); img.once('destroy', () => this.armed.delete(img)); }
+    const now: Moment = { kind, holds: this.holds, pose, ms: elapsed, dir, step: step ? +step : undefined, flip: (step ? this.weapons.mirrored(dir) : way > 0) ? -1 : 1, scale: fit.scale, row: fit.originY * fit.height / fit.scale,
+      part: name => part(`char/${name}`), hand: step ? (dir === 'up' ? undefined : `${dir}-walk-${step}-hand`) : `${kind}-hand` };
+    view.set(now);
     return true;
+  }
+  /** Weapons follow the bodies, which have their places now. Their energy obeys the settings for fewer effects and less motion; that of others is fainter. */
+  private arm(scene: World) {
+    const now = scene.time.now, off = scene.effects.lean(now, scene.game.loop.actualFps, true), mine = scene.myBody();
+    for (const [body, view] of this.armed) if (body.parentContainer?.visible) {
+      (body.parentContainer as Named).label.y -= view.tall ? 18 : 8; // he is taller than the V3 figure, and the head of a pole taller still; update() puts the name back every frame
+      view.sync(scene.reducedMotion.matches ? 0 : now / 1000, off ? 0 : body === mine ? 1 : 0.35);
+    }
   }
   /** Plays the frames of a skill where it lands, at full strength to the last one. Those drawn sideways point right. */
   async strike(scene: Host, name: string, x: number, y: number, left: boolean) {
@@ -115,7 +147,8 @@ export class V4Preview {
     scene.time.delayedCall(keys.length * SKILL_MS, () => img.destroy());
   }
   /** After every update: whatever still shows a V3 picture gets its V4 version, turns grey or disappears. */
-  sweep(scene: Host, list: Phaser.GameObjects.GameObject[] = scene.children.list) {
+  sweep(scene: World, list: Phaser.GameObjects.GameObject[] = scene.children.list) {
+    if (list === scene.children.list) this.arm(scene);
     for (const o of list as (Img & { list?: Phaser.GameObjects.GameObject[] })[]) {
       if (o.list) { this.sweep(scene, o.list); continue; }
       if (o.type !== 'Image') continue;

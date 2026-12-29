@@ -12,29 +12,23 @@ test('only ?art=v4 turns the preview on', () => {
 });
 
 test('a set asks for the files design/v4-test.py puts there', () => {
-  assert.equal(filesOf('char').length, 69);
-  assert.deepEqual([filesOf('char')[0], filesOf('boss4-11').length, filesOf('chieu/ngu-kiem')[7]], ['char/down-idle-0', 6, 'chieu/ngu-kiem-7']);
+  assert.equal(filesOf('char').length, 78);
+  assert.deepEqual([filesOf('char')[0], filesOf('boss4-11').length, filesOf('chieu/ngu-kiem')[7]], ['char/khong-body', 6, 'chieu/ngu-kiem-7']);
   for (const names of Object.values(SKILLS)) for (const name of Object.values(names)) assert.match(skillSet(name), /^chieu\/[a-z]+(-[a-z]+)*$/, name);
 });
 
 test('a pose that is not drawn yet shows the standing V4 picture, never V3', () => {
-  const four = (file: string) => /^char\/\w+-idle-0$/.test(file);
-  for (const dir of ['down', 'left', 'right', 'up']) for (const pose of ['idle', 'walk', 'attack', 'cast', 'hurt', 'death', 'sit'] as const)
-    assert.equal(v4File(`char-${dir}-1`, pose, 99_999, 0, four), `char/${dir}-idle-0`);
-  assert.equal(v4File('char-up-1', 'sit', 0, 0, all), 'char/up-idle-0');
+  for (const dir of ['down', 'left', 'right', 'up']) for (const pose of ['idle', 'walk', 'attack', 'cast', 'hurt', 'death', 'sit'] as const) {
+    assert.equal(v4File(`char-${dir}-1`, pose, 99_999, 0, file => file === 'char/khong-body', 'dao'), 'char/khong-body');
+    if (pose !== 'walk') assert.equal(v4File(`char-${dir}-1`, pose, 500, 0, all, 'dao'), 'char/dao-body');
+  }
   assert.equal(v4File('boss4-11', 'hurt', 0, 0, file => file === 'boss4-11/idle'), 'boss4-11/idle');
   assert.equal(v4File('mob-rabbit', 'idle', 0, 0, () => false), undefined);
 });
 
-test('the player walks 8 steps in 640 ms and breathes 4 in 1600 ms, whatever is worn', () => {
-  const steps = (pose: 'idle' | 'walk', ms: number, n: number) => Array.from({ length: n }, (_, i) => v4File('ao|y1.wKiếm|char-left-1', pose, i * ms, 0, all));
-  assert.deepEqual(steps('walk', 80, 9), [0, 1, 2, 3, 4, 5, 6, 7, 0].map(i => `char/left-walk-${i}`));
-  assert.deepEqual(steps('idle', 400, 5), [0, 1, 2, 3, 0].map(i => `char/left-idle-${i}`));
-});
-
-test('a blow of the player plays once and holds its last frame', () => {
-  assert.deepEqual([0, 60, 359, 5000].map(ms => v4File('char-left-1', 'attack', ms, 0, all)), ['attack-0', 'attack-1', 'attack-5', 'attack-5'].map(f => 'char/' + f));
-  assert.equal(v4File('char-left-1', 'death', 5000, 0, all), 'char/down-5');
+test('the player walks 8 steps in 640 ms, whatever is worn', () => {
+  const steps = Array.from({ length: 9 }, (_, i) => v4File('ao|binhkhi:Kiếm|char-left-1', 'walk', i * 80, 0, all));
+  assert.deepEqual(steps, [0, 1, 2, 3, 4, 5, 6, 7, 0].map(i => `char/left-walk-${i}`));
 });
 
 test('women and spirit forms have no V4 set', () => {
