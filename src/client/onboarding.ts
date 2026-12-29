@@ -4,11 +4,18 @@ import type { OnboardingStep } from '../server/onboarding-rules';
 export const MOVE_THRESHOLD = 40;
 export const CLIENT_ONBOARDING_STEPS: readonly OnboardingStep[] = ['move', 'talk', 'attack', 'pill', 'bag', 'realm'];
 const DONE = CLIENT_ONBOARDING_STEPS.length;
+const PILL_INDEX = CLIENT_ONBOARDING_STEPS.indexOf('pill');
+export const EARLY_PILL_KEY_PREFIX = 'cuutieu-onboarding-early-pill:';
+export const DEFAULT_RETRY_BACKOFF_MS: readonly number[] = [1000, 2000, 4000, 8000];
 
 function normalizeStep(value: unknown): number {
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
   if (!Number.isInteger(n) || n < 0) return DONE;
   return Math.min(DONE, n);
+}
+
+function targetStepOf(payload: OnboardingPayload): number {
+  return 'skip' in payload ? DONE : CLIENT_ONBOARDING_STEPS.indexOf(payload.step) + 1;
 }
 
 export interface OnboardingContext {
@@ -32,6 +39,16 @@ export interface OnboardingView {
 }
 
 export type OnboardingPayload = { step: OnboardingStep } | { skip: true };
+export type OnboardingSend = (payload: OnboardingPayload) => Promise<{ step?: number } | void>;
+export type OnboardingStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export interface OnboardingOptions {
+  store?: () => OnboardingStore | undefined;
+  schedule?: (fn: () => void, ms: number) => unknown;
+  cancel?: (handle: unknown) => void;
+  backoffMs?: readonly number[];
+  onReconcile?: () => void;
+}
 
 /** Returns step title and concise Vietnamese guidance tailored to keyboard/mouse or touch controls. */
 export function onboardingCopy(step: OnboardingStep, ctx: OnboardingContext): { title: string; body: string } {
@@ -142,41 +159,178 @@ export interface StepChange {
   finished: boolean;
 }
 
-/** Tracks local onboarding progress, keeps it monotonic against server patches, and persists each transition. */
+/**
+ * Tracks local onboarding progress, serializes persistence requests sequentially with retry/reconciliation,
+ * and remembers per-character early pill usage across reloads so players never lose progress or soft-lock.
+ */
 export class OnboardingTracker {
   private step: number = DONE;
   private moveOrigin?: { x: number; y: number; map: string };
+  private characterId = '';
   private earlyPill = false;
-  private persist: (payload: OnboardingPayload) => void;
+  private queue: OnboardingPayload[] = [];
+  private inFlight = false;
+  private failures = 0;
+  private retryTimer: unknown;
+  private generation = 0;
+  private send: OnboardingSend;
+  private store: () => OnboardingStore | undefined;
+  private schedule: (fn: () => void, ms: number) => unknown;
+  private cancel: (handle: unknown) => void;
+  private backoffMs: readonly number[];
+  private onReconcile?: () => void;
 
-  constructor(persist: (payload: OnboardingPayload) => void) {
-    this.persist = persist;
+  constructor(send: OnboardingSend, options: OnboardingOptions = {}) {
+    this.send = send;
+    this.store = options.store ?? (() => undefined);
+    this.schedule = options.schedule ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
+    this.cancel = options.cancel ?? ((handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>));
+    this.backoffMs = options.backoffMs ?? DEFAULT_RETRY_BACKOFF_MS;
+    this.onReconcile = options.onReconcile;
   }
 
   get stepIndex(): number { return this.step; }
   get current(): OnboardingStep | null { return this.step < DONE ? CLIENT_ONBOARDING_STEPS[this.step] : null; }
   get done(): boolean { return this.step >= DONE; }
+  get pendingCount(): number { return this.queue.length; }
+
+  private earlyPillKey(): string {
+    return this.characterId ? `${EARLY_PILL_KEY_PREFIX}${this.characterId}` : '';
+  }
+
+  private readEarlyPill(): boolean {
+    const key = this.earlyPillKey();
+    if (!key) return false;
+    try { return this.store()?.getItem(key) === '1'; } catch { return false; }
+  }
+
+  private writeEarlyPill(on: boolean) {
+    this.earlyPill = on;
+    const key = this.earlyPillKey();
+    if (!key) return;
+    try {
+      const s = this.store();
+      if (!s) return;
+      if (on) s.setItem(key, '1');
+      else s.removeItem(key);
+    } catch { /* blocked storage falls back to in-memory only */ }
+  }
+
+  private clearEarlyPillIfPast() {
+    if (this.step > PILL_INDEX) this.writeEarlyPill(false);
+  }
+
+  private clearRetry() {
+    if (this.retryTimer !== undefined) {
+      this.cancel(this.retryTimer);
+      this.retryTimer = undefined;
+    }
+  }
+
+  private dropSatisfied(serverStep: number) {
+    // Keep index 0 while it is actively in flight; drop any queued items already covered by serverStep.
+    const start = this.inFlight ? 1 : 0;
+    this.queue = [...this.queue.slice(0, start), ...this.queue.slice(start).filter(p => targetStepOf(p) > serverStep)];
+  }
+
+  private enqueue(payload: OnboardingPayload) {
+    if ('skip' in payload) {
+      // Skip supersedes any not-yet-started step saves behind the active request.
+      this.queue = this.inFlight ? [this.queue[0], payload] : [payload];
+    } else {
+      this.queue.push(payload);
+    }
+    this.failures = 0;
+    this.clearRetry();
+    void this.flush();
+  }
+
+  /** Flushes pending onboarding saves strictly one at a time, retrying failures with bounded backoff. */
+  async flush(): Promise<void> {
+    if (this.inFlight || !this.queue.length) return;
+    this.clearRetry();
+    this.inFlight = true;
+    const gen = this.generation;
+    const payload = this.queue[0];
+    try {
+      const res = await this.send(payload);
+      if (gen !== this.generation) return;
+      this.queue.shift();
+      this.failures = 0;
+      this.inFlight = false;
+      if (res && typeof res.step === 'number') {
+        const serverStep = normalizeStep(res.step);
+        this.dropSatisfied(serverStep);
+        if (serverStep > this.step) {
+          this.step = serverStep;
+          this.moveOrigin = undefined;
+          this.clearEarlyPillIfPast();
+          this.onReconcile?.();
+        } else if (this.queue.length === 0 && serverStep < this.step) {
+          this.step = serverStep;
+          this.onReconcile?.();
+        }
+      }
+      if (this.queue.length > 0) void this.flush();
+    } catch {
+      if (gen !== this.generation) return;
+      this.inFlight = false;
+      if (this.failures < this.backoffMs.length) {
+        const delay = this.backoffMs[this.failures++];
+        this.retryTimer = this.schedule(() => {
+          this.retryTimer = undefined;
+          void this.flush();
+        }, delay);
+      }
+    }
+  }
+
+  /** Retries any pending saves whose automatic backoff retries were exhausted (e.g. after reconnect). */
+  retryPending() {
+    if (!this.queue.length || this.inFlight) return;
+    this.failures = 0;
+    this.clearRetry();
+    void this.flush();
+  }
 
   /** Initializes state when a character enters the world. */
-  load(serverStep: unknown) {
+  load(serverStep: unknown, characterId = '') {
+    this.generation++;
+    this.clearRetry();
+    this.queue = [];
+    this.inFlight = false;
+    this.failures = 0;
     this.step = normalizeStep(serverStep);
     this.moveOrigin = undefined;
-    this.earlyPill = false;
+    this.characterId = characterId;
+    if (this.step > PILL_INDEX) {
+      this.writeEarlyPill(false);
+    } else {
+      this.earlyPill = this.readEarlyPill();
+    }
   }
 
   /** Merges a subsequent server patch without rolling back optimistic client advances. */
   sync(serverStep: unknown) {
     const next = normalizeStep(serverStep);
+    this.dropSatisfied(next);
     if (next > this.step) {
       this.step = next;
       if (this.step > 0) this.moveOrigin = undefined;
+      this.clearEarlyPillIfPast();
     }
   }
 
-  /** Resets on logout so no previous character's state leaks to the next login. */
+  /** Resets on logout so no previous character's in-memory state or in-flight saves leak to the next login. */
   reset() {
+    this.generation++;
+    this.clearRetry();
+    this.queue = [];
+    this.inFlight = false;
+    this.failures = 0;
     this.step = DONE;
     this.moveOrigin = undefined;
+    this.characterId = '';
     this.earlyPill = false;
   }
 
@@ -193,23 +347,32 @@ export class OnboardingTracker {
     return { advanced: false, finished: false };
   }
 
-  /** Completes the named step if it is active. Drinking a pill early is remembered so the player cannot soft-lock. */
+  /** Completes the named step if it is active. Drinking a pill early is persisted per character so the player cannot soft-lock. */
   complete(step: OnboardingStep): StepChange {
     if (this.done) return { advanced: false, finished: false };
     const idx = CLIENT_ONBOARDING_STEPS.indexOf(step);
-    if (step === 'pill' && idx > this.step) this.earlyPill = true;
+    if (step === 'pill' && idx > this.step) this.writeEarlyPill(true);
     if (idx !== this.step) return { advanced: false, finished: false };
     this.step = Math.min(DONE, this.step + 1);
     if (step === 'move') this.moveOrigin = undefined;
-    this.persist({ step });
+    this.clearEarlyPillIfPast();
+    this.enqueue({ step });
     return { advanced: true, finished: this.done };
   }
 
-  /** Auto-completes the pill step if the player already drank their starter pill earlier in this session and has none left. */
+  /** Auto-completes the pill step if the player already drank their starter pill earlier and has none left. */
   checkEarlyPill(hasHealPill: boolean): StepChange {
     if (this.current === 'pill' && this.earlyPill && !hasHealPill) {
       return this.complete('pill');
     }
+    return { advanced: false, finished: false };
+  }
+
+  /** Auto-completes panel steps if the player already has the target view open (e.g. drank a pill inside Túi đồ). */
+  checkOpenPanel(panelOpen: boolean, panelView: string): StepChange {
+    if (!panelOpen) return { advanced: false, finished: false };
+    if (this.current === 'bag' && panelView === 'Túi đồ') return this.complete('bag');
+    if (this.current === 'realm' && panelView === 'Tu luyện') return this.complete('realm');
     return { advanced: false, finished: false };
   }
 
@@ -218,7 +381,8 @@ export class OnboardingTracker {
     if (this.done) return false;
     this.step = DONE;
     this.moveOrigin = undefined;
-    this.persist({ skip: true });
+    this.writeEarlyPill(false);
+    this.enqueue({ skip: true });
     return true;
   }
 

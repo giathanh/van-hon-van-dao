@@ -142,8 +142,14 @@ class WorldScene extends Phaser.Scene {
   /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
   person?: { ids: string[]; id: string; info: boolean; at: Point };
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
-  onboarding = new OnboardingTracker(payload => this.persistOnboarding(payload));
-  panelOpen = false; lastOnboardingKey = '';
+  onboarding = new OnboardingTracker(
+    payload => this.persistOnboarding(payload),
+    {
+      store: () => { try { return localStorage; } catch { return undefined; } },
+      onReconcile: () => { this.lastOnboardingKey = ''; this.refreshOnboarding(); },
+    },
+  );
+  panelOpen = false; panelView = ''; lastOnboardingKey = '';
   guideRing?: Phaser.GameObjects.Ellipse; guideArrow?: Phaser.GameObjects.Triangle;
   fileShares = new FileShares();
   private atlasParts(group: string): number[] {
@@ -414,6 +420,7 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('cuutieu-panel-view', (e: any) => {
       const { view, open } = e.detail ?? {};
       this.panelOpen = !!open;
+      this.panelView = open ? String(view ?? '') : '';
       if (open && view === 'Túi đồ') this.advanceOnboarding('bag');
       else if (open && view === 'Tu luyện') this.advanceOnboarding('realm');
       else this.refreshOnboarding();
@@ -426,6 +433,7 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('cuutieu-tribulation', (e: any) => { e.detail.shown = this.tribulation.run(e.detail.answer); });
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
+    window.addEventListener('online', () => this.onboarding.retryPending());
     window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
     void this.connect();
   }
@@ -523,7 +531,7 @@ class WorldScene extends Phaser.Scene {
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.guideRing = undefined; this.guideArrow = undefined; this.resetCameraZoom();
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
     this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
-    this.onboarding.reset(); this.panelOpen = false; this.lastOnboardingKey = '';
+    this.onboarding.reset(); this.panelOpen = false; this.panelView = ''; this.lastOnboardingKey = '';
     this.autoStrike = new AutoStrike(); this.bossJoined = this.lastSkillAt = 0; this.dropped = false;
     this.hud?.auto(); // a new session starts with the button off
     this.autoFarm = this.pills = undefined; this.meditating = this.pendingSyncState = this.pillBusy = this.farmBusy = false;
@@ -657,9 +665,9 @@ class WorldScene extends Phaser.Scene {
   async countPills() {
     try { this.pills = Number((await loadMe()).state.inventory?.['Hồi Xuân Đan'] ?? 0); this.hud.pills(this.pills); this.refreshOnboarding(); } catch { /* the next successful action asks again */ }
   }
-  persistOnboarding(payload: OnboardingPayload) {
-    if (!(window as any).__auth?.token) return;
-    void call('POST', '/progression/onboarding', payload).catch(() => { /* retried on next action or reload */ });
+  persistOnboarding(payload: OnboardingPayload): Promise<{ step?: number } | void> {
+    if (!(window as any).__auth?.token) return Promise.resolve();
+    return call('POST', '/progression/onboarding', payload);
   }
   finishOnboardingStep(result: StepChange) {
     if (!result.advanced) return;
@@ -684,6 +692,9 @@ class WorldScene extends Phaser.Scene {
     const hasHealPill = this.pills === undefined ? true : this.pills > 0;
     const early = this.onboarding.checkEarlyPill(hasHealPill);
     if (early.advanced) { this.finishOnboardingStep(early); return; }
+    const panelOpen = this.panelOpen && !document.getElementById('system')!.hidden;
+    const panelHit = this.onboarding.checkOpenPanel(panelOpen, this.panelView);
+    if (panelHit.advanced) { this.finishOnboardingStep(panelHit); return; }
     if (this.onboarding.done) {
       if (this.lastOnboardingKey !== 'done') {
         this.lastOnboardingKey = 'done';
@@ -699,7 +710,7 @@ class WorldScene extends Phaser.Scene {
       npcName: near?.npc?.name,
       hasHealPill,
       fullVitals: !!self && self.hp >= self.maxHp && self.mp >= self.maxMp,
-      panelOpen: this.panelOpen && !document.getElementById('system')!.hidden,
+      panelOpen,
       skillsFolded: this.hud.isFolded('chieu'),
       menuFolded: this.hud.isFolded('muc'),
     });
@@ -1769,7 +1780,7 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
     room.onDrop(() => { this.dropped = true; this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
-    room.onReconnect(() => { this.dropped = false; this.showToast('Đã kết nối lại'); });
+    room.onReconnect(() => { this.dropped = false; this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
@@ -1786,7 +1797,7 @@ class WorldScene extends Phaser.Scene {
     const me: any = (room.state as any).players.get(sessionId);
     if (typeof me.sessionSeq === 'number' && me.sessionSeq > 0) window.dispatchEvent(new CustomEvent('cuutieu-session', { detail: me.sessionSeq }));
     this.pos = { x: me.x, y: me.y }; this.posMap = me.map;
-    this.onboarding.load(me.onboardingStep); this.lastOnboardingKey = '';
+    this.onboarding.load(me.onboardingStep, (window as any).__auth?.id ?? ''); this.lastOnboardingKey = '';
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);
     this.exitLoginBg();
     this.renderWorld(me.map, me.map !== 'village');

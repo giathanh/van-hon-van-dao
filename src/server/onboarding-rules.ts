@@ -26,7 +26,8 @@ export function isOnboardingDone(step: number): boolean {
 
 /**
  * Computes the next persisted onboarding_step for a client update.
- * Progress is strictly monotonic: stale or out-of-order steps never go backwards or skip ahead.
+ * Progress is monotonic: a later step arriving before an earlier one (or after a dropped save) advances
+ * instead of stalling, while older/duplicate steps never roll progress back.
  * Returns null when the payload is malformed.
  */
 export function nextOnboardingStep(current: number, input: { step?: unknown; skip?: unknown }): number | null {
@@ -35,8 +36,7 @@ export function nextOnboardingStep(current: number, input: { step?: unknown; ski
   if (!isOnboardingStep(input.step)) return null;
   if (cur >= ONBOARDING_DONE) return ONBOARDING_DONE;
   const idx = ONBOARDING_STEPS.indexOf(input.step);
-  if (idx === cur) return Math.min(ONBOARDING_DONE, cur + 1);
-  return cur;
+  return Math.max(cur, Math.min(ONBOARDING_DONE, idx + 1));
 }
 
 export interface OnboardingProgress {

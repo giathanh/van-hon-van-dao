@@ -69,11 +69,9 @@ test('onboarding persistence and WorldRoom sync', async (t) => {
       await waitFor(() => first.me().onboardingStep === i + 1, `live sync step ${i + 1}`);
     }
 
-    // Out-of-order and already-completed steps do not skip or regress
+    // Duplicate earlier steps never roll progress back
     const dup = await a.post('/api/progression/onboarding', { step: 'move' });
     assert.equal(dup.data.step, 3);
-    const ahead = await a.post('/api/progression/onboarding', { step: 'realm' });
-    assert.equal(ahead.data.step, 3);
     await first.room.leave();
 
     // Simulate page reload by joining fresh: progress stays at step 3 (pill)
@@ -93,6 +91,27 @@ test('onboarding persistence and WorldRoom sync', async (t) => {
     const third = await join(a.token);
     assert.equal(third.me().onboardingStep, ONBOARDING_DONE);
     await third.room.leave();
+  });
+
+  await t.test('out-of-order step delivery advances monotonically without stalling progress', async () => {
+    const a = await player();
+    assert.equal((await a.post('/api/progression/onboarding', { step: 'move' })).data.step, 1);
+    assert.equal((await a.post('/api/progression/onboarding', { step: 'talk' })).data.step, 2);
+
+    // Simulate pill arriving before attack (e.g. concurrent early-pill requests or dropped earlier save)
+    const pillFirst = await a.post('/api/progression/onboarding', { step: 'pill' });
+    assert.equal(pillFirst.status, 200);
+    assert.equal(pillFirst.data.step, 4);
+
+    // Late attack arrival is idempotent and never rolls progress back
+    const lateAttack = await a.post('/api/progression/onboarding', { step: 'attack' });
+    assert.equal(lateAttack.status, 200);
+    assert.equal(lateAttack.data.step, 4);
+
+    // Reloading continues from step 4 (bag)
+    const { room, me } = await join(a.token);
+    assert.equal(me().onboardingStep, 4);
+    await room.leave();
   });
 
   await t.test('skip completes onboarding at any step and persists across reload', async () => {
