@@ -60,6 +60,7 @@ import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, t
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
+import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, WORLD_ZOOM, fixedView, sharpness, viewWidth } from './view';
 
 // The sign-in form keeps its donate link hidden until the server says the page is open.
 void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
@@ -87,10 +88,10 @@ const CHAPTER_OBJECTIVES = [
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
-// Keep the viewport within the narrowest maps.
-const MAX_VIEW_W = 1600;
 const VILLAGE_GROUND = ['village/ground', 'village/ground-east'];
-const viewWidth = () => Math.round(Phaser.Math.Clamp(800 * window.innerWidth / window.innerHeight, 1280, MAX_VIEW_W));
+const sharp = () => sharpness(window.innerWidth, window.innerHeight, window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches);
+/** The size of the canvas in pixels. */
+const canvasSize = () => ({ width: Math.round(viewWidth(window.innerWidth, window.innerHeight) * sharp()), height: Math.round(VIEW_H * sharp()) });
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
 const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 'Thất Thải Tiên Dực': 0xffb0f0 }; // the flying sword of the others keeps its own blue
 const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/plant|\/farm\/(water|fertilize)/, 'plant'], [/\/gather\/herb|\/(cave|farm)\/harvest|\/animal\/collect/, 'pick'], [/\/alchemy\/craft/, 'brew']];
@@ -359,7 +360,8 @@ class WorldScene extends Phaser.Scene {
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
     this.load.on('complete', () => this.flushLazy()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
     this.ensureTexture('fx-slash'); // the effects atlas, before the first fight
-    this.cameras.main.setBackgroundColor('#183826').setZoom(1);
+    this.cameras.main.setBackgroundColor('#183826');
+    this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * WORLD_ZOOM); });
     this.heldKeys.listen(window, document);
     // On the canvas itself, so a click that lands on the HUD, a panel or the chat never gets here.
     const { canvas } = this.game;
@@ -415,8 +417,17 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('cuutieu-tribulation', (e: any) => { e.detail.shown = this.tribulation.run(e.detail.answer); });
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
-    window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
+    window.addEventListener('resize', () => this.fitCanvas());
     void this.connect();
+  }
+  /** The window changed: the same spot stays in the middle, drawn with the pixels of the new size. */
+  private fitCanvas() {
+    const { width, height } = canvasSize(); if (width === this.scale.width && height === this.scale.height) return;
+    const cam = this.cameras.main, { x, y } = cam.midPoint;
+    this.scale.setGameSize(width, height);
+    this.setZoom(this.zoomState.value); cam.centerOn(x, y);
+    const sharpen = (list: Phaser.GameObjects.GameObject[]) => { for (const o of list) if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * WORLD_ZOOM); else if (o instanceof Phaser.GameObjects.Container) sharpen(o.list); };
+    sharpen(this.children.getAll());
   }
   /** The other players drawn under a point of the page. */
   playersUnder(page: Point, finger: boolean): string[] {
@@ -671,14 +682,14 @@ class WorldScene extends Phaser.Scene {
     }
     this.life.enter(this.bodies, village.pond as Pond, true);
     this.lighting.enter('village', now, village.pond as Pond);
-    this.cameras.main.setZoom(1.12).centerOn(cx, cy);
+    this.resetCameraZoom(); this.cameras.main.centerOn(cx, cy);
     this.tickClock();
   }
   exitLoginBg() {
     if (!this.loginBg) return;
     this.loginBg = false;
     document.body.classList.remove('login-bg');
-    this.cameras.main.setZoom(1);
+    this.resetCameraZoom();
   }
   private createFadeCurtain() {
     this.fadeCurtain = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W * 2, 1600, 0x0b1f1c, 1)
@@ -754,9 +765,10 @@ class WorldScene extends Phaser.Scene {
     }
   }
   followShadows(me: Phaser.GameObjects.Container) {
-    const actors = new Map<object, Actor>();
-    this.sprites.forEach(c => actors.set(c, { body: (c as any).mountArt ? (c as any).mount : (c as any).figure, x: c.x, feet: c.y + FOOT, visible: c.visible }));
-    for (const v of this.monsterViews.values()) actors.set(v, { body: v.img, x: v.c.x, feet: v.c.y + v.img.displayHeight * (1 - v.img.originY), visible: v.c.visible });
+    const actors = new Map<object, Actor>(), left = (since: number) => since ? Math.max(0, 1 - (this.time.now - since) / clipMs('death')) : 1; // a dying body turns into light
+    this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1) }); });
+    for (const v of this.monsterViews.values()) actors.set(v, { body: v.img, x: v.c.x, feet: v.c.y + v.img.displayHeight * (1 - v.img.originY), visible: v.c.visible, weight: left(v.dyingAt) });
+    for (const o of this.worldObjects as Phaser.GameObjects.Image[]) if (o.getData?.('shadow')) actors.set(o, { body: o, x: o.x, feet: o.y + o.displayHeight * (1 - o.originY), visible: o.visible });
     this.life.addActors(actors);
     this.lighting.follow(actors, me);
   }
@@ -849,8 +861,9 @@ class WorldScene extends Phaser.Scene {
 
   // ---- Đạo Ảnh: phím V đổi tạo hình, cast khi đánh ----
   showToast(text: string, ms = 1500, y = 120, color = '#ffe9a8') {
-    const t = this.add.text(this.scale.width / 2, y, text, { ...TYPE, fontSize: '22px', color, stroke: '#3a2a10', strokeThickness: 4 })
-      .setOrigin(0.5).setDepth(31).setScrollFactor(0);
+    const view = fixedView(this.cameras.main), k = view.height / VIEW_H; // `y` is measured on a screen VIEW_H high
+    const t = this.add.text(this.scale.width / 2, view.y + y * k, text, { ...TYPE, fontSize: '22px', color, stroke: '#3a2a10', strokeThickness: 4 })
+      .setOrigin(0.5).setScale(k).setDepth(31).setScrollFactor(0);
     this.tweens.add({ targets: t, alpha: 0, duration: ms, ease: ms > 1500 ? 'Quint.In' : undefined, onComplete: () => t.destroy() });
   }
   myBody(): Phaser.GameObjects.Image | undefined {
@@ -1551,7 +1564,7 @@ class WorldScene extends Phaser.Scene {
     // Chớp và rung chỉ dành cho chiêu của mình hoặc boss ở gần, và tắt theo cài đặt giảm chuyển động.
     const mine = !!v.from && v.from === this.myName, nearBoss = !!v.radius && !!me && Math.hypot(me.x - v.tx, me.y - v.ty) < 650;
     if (ult && ((mine && tier >= 3) || nearBoss) && !this.reducedMotion.matches) {
-      const glow = this.add.rectangle(this.scale.width / 2, 400, MAX_VIEW_W, 800, 0xfff0c8, 0.2).setDepth(27).setScrollFactor(0); // camera flash is opaque and hid the fight
+      const glow = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W, VIEW_H, 0xfff0c8, 0.2).setDepth(27).setScrollFactor(0); // camera flash is opaque and hid the fight
       this.tweens.add({ targets: glow, alpha: 0, duration: 200, onComplete: () => glow.destroy() });
       this.cameras.main.shake(220, 0.006);
       if (!!me && me.hp > 0 && (!v.map || me.map === v.map) && shouldZoomOnCast({
@@ -1734,34 +1747,36 @@ class WorldScene extends Phaser.Scene {
   /** Keeps the left-corner rage cut-in pinned in screen pixels while the main camera zooms. */
   private syncRageHud() {
     const hud = this.rageHud; if (!hud?.active) return;
-    const cam = this.cameras.main, z = cam.zoom || 1, cx = cam.width / 2, cy = cam.height / 2;
-    hud.setPosition(cx * (1 - 1 / z), cy * (1 - 1 / z)).setScale(1 / z);
+    const view = fixedView(this.cameras.main);
+    hud.setPosition(view.x, view.y).setScale(view.height / VIEW_H);
+  }
+  /** `pulse` 1 is the normal view. The only place that sets the zoom: it also carries the pixels of the screen. */
+  private setZoom(pulse: number) {
+    this.zoomState.value = pulse;
+    this.cameras.main.setZoom(sharp() * (this.loginBg ? LOGIN_ZOOM : WORLD_ZOOM) * pulse);
+    this.syncRageHud();
   }
   private resetCameraZoom() {
     this.zoomTween?.stop(); this.zoomTween = undefined;
-    this.zoomState.value = 1;
-    this.cameras.main.setZoom(1);
-    this.syncRageHud();
+    this.setZoom(1);
   }
   /** Brief zoom pulse toward a fixed peak so repeated casts never stack zoom. */
   private pulseCameraZoom() {
     this.zoomTween?.stop(); this.zoomTween = undefined;
-    const cam = this.cameras.main;
-    this.zoomState.value = cam.zoom;
     this.zoomTween = this.tweens.add({
       targets: this.zoomState,
       value: CAMERA_ZOOM.peak,
       duration: CAMERA_ZOOM.inMs,
       ease: 'Quad.Out',
-      onUpdate: () => { cam.setZoom(this.zoomState.value); this.syncRageHud(); },
+      onUpdate: () => this.setZoom(this.zoomState.value),
       onComplete: () => {
         this.zoomTween = this.tweens.add({
           targets: this.zoomState,
           value: 1,
           duration: CAMERA_ZOOM.outMs,
           ease: 'Quad.InOut',
-          onUpdate: () => { cam.setZoom(this.zoomState.value); this.syncRageHud(); },
-          onComplete: () => { cam.setZoom(1); this.zoomState.value = 1; this.zoomTween = undefined; this.syncRageHud(); },
+          onUpdate: () => this.setZoom(this.zoomState.value),
+          onComplete: () => { this.setZoom(1); this.zoomTween = undefined; },
         });
       },
     });
@@ -1772,9 +1787,8 @@ class WorldScene extends Phaser.Scene {
     for (let i = 0; i < 8; i++) this.ensureTexture(`critfx-${i}`);
     this.ensureTexture('black-dragon'); this.ensureTexture('rage-shadow');
     this.rageUntil = this.time.now + 9000;
-    const cx = this.scale.width / 2;
     // Chỉ chớp tối nhẹ trong thoáng chốc và hiện cut-in nhỏ ở góc trái để không che vùng đỏ của boss
-    const dim = this.add.rectangle(cx, 400, MAX_VIEW_W, 800, 0x0a0014, 1).setAlpha(0).setDepth(28).setScrollFactor(0);
+    const dim = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W, VIEW_H, 0x0a0014, 1).setAlpha(0).setDepth(28).setScrollFactor(0);
     this.tweens.add({ targets: dim, alpha: 0.16, duration: 160, yoyo: true, hold: 180, onComplete: () => dim.destroy() });
     this.rageHud?.destroy();
     const hud = this.add.container(0, 0).setDepth(30).setScrollFactor(0);
@@ -1902,4 +1916,4 @@ class WorldScene extends Phaser.Scene {
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
 mountHeroPreview();
-void Promise.allSettled([v4?.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, width: viewWidth(), height: 800, scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));
+void Promise.allSettled([v4?.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, ...canvasSize(), scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));

@@ -94,7 +94,7 @@ function stormyView() {
   const view = new WeatherView({
     add: { ellipse: make, graphics: make, rectangle: make, image: make },
     tweens: { add: () => ({}), killTweensOf: (o: unknown) => killed.add(o) },
-    cameras: { main: { width: 800, height: 600, scrollX: 0, scrollY: 0 } },
+    cameras: { main: { width: 800, height: 600, scrollX: 0, scrollY: 0, zoom: 1 } },
     reducedMotion: { matches: false }, textures: { exists: () => true }, time: { now: 0 },
   } as any);
   view.now = 'giong'; view.update(10000, 0.016);

@@ -111,7 +111,7 @@ export class V4Preview {
     if (!fit) return false;
     const part = (name: string) => {
       const key = `v4/${name}`, pic = this.pics.get(name);
-      if (pic && !scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX));
+      if (pic && !scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX) * scene.cameras.main.zoom); // the camera's zoom holds the sharpness of the canvas
       return pic && key;
     };
     const key = part(file)!;

@@ -76,6 +76,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/held-keys.ts` | Phím di chuyển đang giữ, tự nhả khi trình duyệt có thể nuốt mất `keyup` (Cmd trên macOS, menu chuột phải, mất focus) |
 | `src/client/auto-farm.ts` | Tự ra chiêu (`AutoStrike`) và treo máy: chọn mục tiêu, chiêu, hồi máu, điểm dừng (luật thuần, `test/auto-farm.test.ts`) và cài đặt lưu trên máy người chơi |
 | `src/client/walk-target.ts` | Điểm đến khi click chuột hoặc chạm (`WalkTarget`), ngón tay giữ trên bản đồ để lái (`SteeringFinger`): hướng đi, dừng khi tới, giới hạn vùng đi được, đổi tọa độ trang sang bản đồ (luật thuần) |
+| `src/client/view.ts` | Độ phóng của thế giới, số điểm ảnh thật của canvas (có trần) và vùng nhìn thấy của vật gắn cố định trên màn hình (số liệu thuần) |
 | `src/client/player-menu.ts` | Menu khi bấm vào người chơi khác: bấm trúng ai, thế nào là một cú chạm, các mục và chỗ đặt menu (luật thuần, `test/player-menu.test.ts`); phần vẽ là `person()` trong `hud.ts` |
 | `src/server/terrain.ts`, `water-map.ts`, `scenery.ts` | Nước, nhà, cây và đồ vật chặn mọi nhân vật, qua nước chỉ bằng cầu: luật dùng chung cho server và client, kèm tìm đường vòng cho click chuột và treo máy. `water-map.ts` do `design/vung-nuoc.py` sinh. `scenery.ts` do `design/vat-can.ts` sinh: vật gì đứng ở đâu trên mọi bản đồ (client vẽ các vùng ngoài làng từ đây) và phần chân không đi qua được |
 | `src/client/region.ts` | Cây, nhà, đạo cụ, người và thú nhỏ của từng bản đồ (`REGIONS`), chỗ đặt chúng (`dress`), art của NPC (`npcArt`) |
