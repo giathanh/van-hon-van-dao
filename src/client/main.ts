@@ -309,8 +309,6 @@ class WorldScene extends Phaser.Scene {
     this.load.on('complete', () => this.flushLazy()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
     this.ensureTexture('fx-slash'); // the effects atlas, before the first fight
     this.cameras.main.setBackgroundColor('#183826').setZoom(1);
-    this.fadeCurtain = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W * 2, 1600, 0x0b1f1c, 1)
-      .setDepth(27).setScrollFactor(0).setAlpha(0).setVisible(false);
     this.heldKeys.listen(window, document);
     // On the canvas itself, so a click that lands on the HUD, a panel or the chat never gets here.
     const { canvas } = this.game;
@@ -360,6 +358,7 @@ class WorldScene extends Phaser.Scene {
       void this.fetchStory(); void this.countPills(); // chính tuyến và túi đồ có thể vừa đổi
     });
     this.lighting.create();
+    this.createFadeCurtain();
     this.startTimers();
     this.enterLoginBg();
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
@@ -454,6 +453,7 @@ class WorldScene extends Phaser.Scene {
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
+    this.mapFade.reset(); this.fadeCurtain = undefined;
     for (const o of this.children.getAll()) o.destroy();
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined;
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
@@ -465,6 +465,7 @@ class WorldScene extends Phaser.Scene {
     this.castUntil = this.lastCastAt = this.rageUntil = 0; this.castId++;
     this.life.leave(); this.bodies.clear();
     this.lighting.create();
+    this.createFadeCurtain();
     this.startTimers();
     this.enterLoginBg();
     window.dispatchEvent(new Event('cuutieu-left')); // the login form reads __auth, then clears it
@@ -621,15 +622,19 @@ class WorldScene extends Phaser.Scene {
     document.body.classList.remove('login-bg');
     this.cameras.main.setZoom(1);
   }
+  private createFadeCurtain() {
+    this.fadeCurtain = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W * 2, 1600, 0x0b1f1c, 1)
+      .setDepth(27).setScrollFactor(0).setAlpha(0).setVisible(false);
+  }
   private syncFadeCurtain(alpha: number) {
     if (!this.fadeCurtain) return;
     if (alpha <= 0) { this.fadeCurtain.setAlpha(0).setVisible(false); return; }
     this.fadeCurtain.setPosition(this.scale.width / 2, this.scale.height / 2).setAlpha(alpha).setVisible(true);
   }
-  renderWorld(map: string) {
-    const runId = this.mapFade.begin(performance.now(), this.reducedMotion.matches);
+  renderWorld(map: string, fade = true) {
+    const runId = this.mapFade.begin(performance.now(), !fade || this.reducedMotion.matches);
     this.fadeRun = runId;
-    this.fadeCollecting = !this.reducedMotion.matches;
+    this.fadeCollecting = fade && !this.reducedMotion.matches;
     this.syncFadeCurtain(this.mapFade.alpha);
     try {
       this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
@@ -1564,7 +1569,7 @@ class WorldScene extends Phaser.Scene {
     this.pos = { x: me.x, y: me.y }; this.posMap = me.map;
     this.clock.sync((room.state as any).time, (room.state as any).timeSpeed);
     this.exitLoginBg();
-    this.renderWorld(me.map);
+    this.renderWorld(me.map, me.map !== 'village');
     if (this.pendingSyncState) { this.pendingSyncState = false; room.send('syncState'); }
     const callbacks = Callbacks.get(room) as any;
     callbacks.listen('time', (time: number) => this.clock.sync(time, (room.state as any).timeSpeed));

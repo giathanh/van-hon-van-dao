@@ -98,7 +98,6 @@ export class MapFade {
   }
 
   get active() { return this.phase !== 'idle'; }
-  get currentRun() { return this.runId; }
 
   private startFade(now: number) {
     this.phase = 'fading';
