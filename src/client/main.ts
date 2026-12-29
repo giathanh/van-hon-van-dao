@@ -517,6 +517,7 @@ class WorldScene extends Phaser.Scene {
       case 'effects': {
         const next = LEVELS[(LEVELS.findIndex(l => l.id === this.effects.level) + 1) % LEVELS.length];
         this.effects.level = next.id; localStorage.setItem(EFFECTS_KEY, next.id);
+        if (next.id === 'lean') this.resetCameraZoom();
         if (ask) say('mức ' + next.name); else (window as any).__sysLog?.('Hiệu ứng: mức ' + next.name);
         break;
       }
@@ -1432,7 +1433,7 @@ class WorldScene extends Phaser.Scene {
       const glow = this.add.rectangle(this.scale.width / 2, 400, MAX_VIEW_W, 800, 0xfff0c8, 0.2).setDepth(27).setScrollFactor(0); // camera flash is opaque and hid the fight
       this.tweens.add({ targets: glow, alpha: 0, duration: 200, onComplete: () => glow.destroy() });
       this.cameras.main.shake(220, 0.006);
-      if (shouldZoomOnCast({
+      if (!!me && me.hp > 0 && (!v.map || me.map === v.map) && shouldZoomOnCast({
         skill: v.skill,
         mine,
         bossAoE: !!v.radius,
