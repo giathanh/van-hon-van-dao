@@ -3,7 +3,7 @@
 // A few figures have frames drawn by hand (DRAWN). All others get theirs by bending their one still image, so a new
 // monster is animated as soon as its file exists. Every frame keeps the feet on the same spot.
 
-export type Pose = 'idle' | 'walk' | 'attack' | 'cast' | 'hurt' | 'charge' | 'death' | 'bend' | 'sit';
+export type Pose = 'idle' | 'walk' | 'attack' | 'cast' | 'hurt' | 'charge' | 'death' | 'bend' | 'kneel' | 'sit';
 /** How one frame differs from the still image. Lengths are fractions of the figure's height, measured up from the feet. */
 export type Shape = {
   sx?: number; sy?: number; // stretch around the feet
@@ -28,6 +28,7 @@ export const CLIPS: Record<Pose, Clip> = {
   death: { ms: 150, frames: [{ sy: 0.94, lean: -0.14, glow: [...WHITE, 0.45] }, { sx: 1.04, sy: 0.84, lean: -0.2, gone: 0.08 }, { sx: 1.05, sy: 0.76, lean: -0.22, gone: 0.24 },
     { sx: 1.05, sy: 0.74, lean: -0.22, gone: 0.42 }, { sx: 1.04, sy: 0.76, lean: -0.2, gone: 0.62 }, { sy: 0.8, lean: -0.18, gone: 0.82 }] },
   bend: { ms: 190, frames: [{ sy: 0.93, lean: 0.1 }, { sx: 1.03, sy: 0.82, lean: 0.24 }, { sx: 1.03, sy: 0.8, lean: 0.26 }, { sx: 1.03, sy: 0.82, lean: 0.23 }, { sy: 0.94, lean: 0.08 }] },
+  kneel: { ms: 150, frames: [{ sy: 0.94, lean: 0.08 }, { sit: 0.7, sx: 1.03, lean: 0.17 }, { sit: 0.42, sx: 1.05, sy: 0.95, lean: 0.24 }] }, // sinks and stays down
   sit: { ms: 620, loop: true, frames: [{ sit: 0.34, sx: 1.05 }, { sit: 0.34, sx: 1.05, sy: 1.015, sway: 0.004 }] },
 };
 

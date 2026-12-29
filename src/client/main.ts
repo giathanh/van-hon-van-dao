@@ -49,6 +49,8 @@ import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
 import { Ambient, treeSway } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
+import { TribulationFx } from './tribulation-fx';
+import { maskPlayer } from './tribulation';
 import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
@@ -406,6 +408,7 @@ class WorldScene extends Phaser.Scene {
     this.createFadeCurtain();
     this.startTimers();
     this.enterLoginBg();
+    window.addEventListener('cuutieu-tribulation', (e: any) => { e.detail.shown = this.tribulation.run(e.detail.answer); });
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
     window.addEventListener('resize', () => { if (viewWidth() !== this.scale.width) this.scale.setGameSize(viewWidth(), 800); });
@@ -496,6 +499,7 @@ class WorldScene extends Phaser.Scene {
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
     clearTimeout(this.asked?.timer); this.asked = undefined;
     this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
+    this.tribulation.forget(); this.refreshHud = undefined;
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
@@ -618,7 +622,9 @@ class WorldScene extends Phaser.Scene {
     return step;
   }
   async usePill(report?: Report) {
-    if (this.pillBusy) return;
+    // A new realm refilled us already: the server's "health is full" would give the result away.
+    const held = this.tribulation.hold;
+    if (this.pillBusy || (held && this.self()?.realm !== held.realm)) return;
     this.pillBusy = true;
     await runAction('Hồi Xuân Đan', '/life/alchemy/use', { pill: 'Hồi Xuân Đan' }, report);
     this.pillBusy = false;
@@ -679,7 +685,7 @@ class WorldScene extends Phaser.Scene {
     this.fadeCurtain.setPosition(this.scale.width / 2, this.scale.height / 2).setAlpha(alpha).setVisible(true);
   }
   renderWorld(map: string, fade = true) {
-    this.resetCameraZoom();
+    this.resetCameraZoom(); this.tribulation.stop();
     const runId = this.mapFade.begin(performance.now(), !fade || this.reducedMotion.matches);
     this.fadeRun = runId;
     this.fadeCollecting = fade && !this.reducedMotion.matches;
@@ -1201,7 +1207,7 @@ class WorldScene extends Phaser.Scene {
     } catch { /* offline/guest chưa có nhân vật: tracker dùng nhiệm vụ thôn cục bộ */ }
   }
   updateQuestTracker() {
-    const me: any = this.room?.state.players.get(this.room.sessionId);
+    const own = this.self(), me: any = own && maskPlayer(own, this.tribulation.hold);
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
     const { chapter, total, current } = this.storyInfo;
     const progress = chapter === 3 && me ? `Đã hạ ${Math.min(5, me.kills)}/5 quái`
@@ -1372,6 +1378,25 @@ class WorldScene extends Phaser.Scene {
     this.hud.minimap(me, st, `${me.map} ${things.length} ${images.map(Boolean)}`, (w, h) => sketch(w, h, mapSize(me.map), groundColour(me.map), things, images));
   }
   effects = new EffectBudget(savedEffects());
+  tribulation = new TribulationFx(this, {
+    me: () => this.self(),
+    anchor: () => { const me = this.self(); return me && me.hp > 0 ? this.sprites.get(this.room!.sessionId) : undefined; },
+    lean: () => this.effects.lean(this.time.now, this.game.loop.actualFps, true),
+    calm: () => this.reducedMotion.matches,
+    warned: () => this.skillFx.hasWarning,
+    img: (x, y, key) => this.lazyImg(x, y, key),
+    pose: (pose, ms) => {
+      const c: any = this.room && this.sprites.get(this.room.sessionId);
+      if (!c || this.time.now < this.rageUntil) return;
+      c.act = undefined; this.pose(c, pose, undefined, ms, true); // walking ends it
+    },
+    motes: (x, y, count, colours) => this.animator.motes(x, y, count, { colours, spread: 40 }),
+    open: () => { this.panel.close(); this.stopMeditate(false); this.lastMoveAt = this.time.now; }, // do not sit down in the middle of it
+    release: () => this.refreshHud?.(),
+  });
+  refreshHud?: () => void;
+  /** Our own player in the room. */
+  self(): any { return (this.room?.state as any)?.players.get(this.room!.sessionId); }
   skillFx = new SkillFx(this, (x, y, key) => this.lazyImg(x, y, key), (x, y, color, n) => this.burst(x, y, color, n));
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** Decorative tweens go through here, so they stop and start with the OS setting (followed in create()). */
@@ -1615,6 +1640,7 @@ class WorldScene extends Phaser.Scene {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
       this.mapFade.reset(); this.syncFadeCurtain(0);
+      this.tribulation.stop(); this.refreshHud = undefined;
       this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
       this.room = undefined; loading.close();
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
@@ -1651,11 +1677,12 @@ class WorldScene extends Phaser.Scene {
         this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me);
         const next = this.fetchMap(me.map); loading.open(next.title, next.parts, { delay: SHOW_DELAY_MS });
       }
-      this.hud.update(me); this.panel.pulse();
+      if (me.hp <= 0) this.tribulation.stop(); // also while the tab is hidden
+      this.hud.update(maskPlayer(me, this.tribulation.hold)); this.panel.pulse();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();
     };
-    refreshHud(); this.hud.show(); this.drawMinimap(); callbacks.onChange(me, refreshHud);
+    this.refreshHud = refreshHud; refreshHud(); this.hud.show(); this.drawMinimap(); callbacks.onChange(me, refreshHud);
     callbacks.listen('announcement', (raw: string) => { if (this.room === room) this.hud.announce(raw); }); // also runs at once
     deliver();
     callbacks.listen(me, 'daoAnh', (name: string) => { if (this.room === room) this.wearSaved(name); }); // also runs at once, with the form saved before

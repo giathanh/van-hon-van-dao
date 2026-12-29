@@ -83,6 +83,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/icon/` | Icon trang bị và linh thú cho bảng, cũng do `design/dong-atlas.py` sinh |
 | `design/sprite-dung.ts`, `catalog.py`, `portal/` | Danh sách sprite mà game có thể gọi tới, và trang catalog ghi trạng thái từng sprite |
 | `src/client/poses.ts`, `animator.ts` | Khung chuyển động của mọi nhân vật (số liệu thuần và phần chạy trong scene) |
+| `src/client/tribulation.ts`, `tribulation-fx.ts` | Cảnh độ kiếp quanh nhân vật của mình: dòng thời gian, số HUD được hiện trước khi công bố kết quả (luật thuần, `test/tribulation.test.ts`) và phần vẽ từ art trong `chieu/` |
 | `src/client/skill-tiers.ts`, `skill-fx.ts`, `chieu/` | Lớp hiệu ứng chiêu theo cảnh giới, màu theo hệ, mức hiệu ứng (số liệu thuần, phần vẽ, và ảnh sinh bằng `design/chieu-canh-gioi.py`) |
 | `src/server/fashion-rules.ts`, `src/client/{wardrobe,dressing,fashion-panel}.ts` | Thời trang: danh mục và mã `look` dùng chung, tô lớp và vị trí đồ (số liệu thuần), ghép khung, bảng thử đồ |
 | `src/client/lop/`, `trang-suc/` | Bản đồ lớp của 32 khung đi mặc định và các món cắt từ ảnh mẫu; sinh bằng `design/tach-lop.py` |

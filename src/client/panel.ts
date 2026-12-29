@@ -18,6 +18,7 @@ import { keepFocus } from './keep-focus';
 import { HERO, panelRoute, panelTabs, type PanelName, type PanelView } from './panel-navigation';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
+import type { TribulationAsk } from './tribulation-fx';
 import { CAVE_SEED_COST, SKILLS, bridgeLack, pillRefusal, tribulationText } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
@@ -200,6 +201,7 @@ const tradeItem = (c: { state: { inventory?: Record<string, number> } }): Field 
 });
 
 let mailPage = 0;
+let lastTribulation = ''; // told again on the tribulation card, as the scene takes the panel away
 const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi', (stones: () => number) => Promise<Row[]>> = {
   'Nhiệm vụ': async () => {
     const [q, story, c] = await Promise.all([get('/extras/quests'), get('/progression/story'), me()]);
@@ -251,7 +253,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const done: string[] = c.state.hoaPhamDone ?? [];
     const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
     return [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${risk ?? ''}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
       { head: 'Rèn luyện' },
       { title: 'Cổ Thần thể', icon: 'item4-6', text: 'Mỗi lần luyện cần 2 Thú Cốt.', meters: [['Sao', c.state.bodyStar || 0, 9]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body' }] },
       { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: crossed && !REALMS.slice(-2).includes(c.realm) ? 'Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : undefined,
@@ -596,7 +598,15 @@ export async function runAction(label: string, path: string, body: Record<string
   const token = auth()?.token;
   try {
     // The server signs out every other place; this names the one to keep.
-    const data = await call('POST', path, path === '/auth/password' ? { ...body, sessionId: auth()?.sessionId } : body);
+    const answer = call('POST', path, path === '/auth/password' ? { ...body, sessionId: auth()?.sessionId } : body);
+    // The game plays a scene for a tribulation and says when the result may be told.
+    let scene: TribulationAsk | undefined;
+    if (path === '/progression/tribulation') {
+      scene = { answer: answer.catch(() => undefined) };
+      window.dispatchEvent(new CustomEvent('cuutieu-tribulation', { detail: scene }));
+    }
+    const data = await answer;
+    await scene?.shown;
     if (token !== auth()?.token) return false; // logged out or switched account while the request was in flight
     if (path === '/auth/password') window.dispatchEvent(new CustomEvent('cuutieu-token', { detail: data.token }));
     report(label, summarize(data), true);
@@ -621,6 +631,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const root = document.getElementById('system')!, title = document.getElementById('sysname')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!, tabs = document.getElementById('hoso-the')!;
   let current = panelRoute('Nhiệm vụ'), loadId = 0, shelf = 'Vật phẩm', picked = 0, worn: GearSlot = 'weapon', reasonId = 0, shown = ''; // shelf, picked and worn keep the bag and the gear slot where they were after an action
   let viewId = 0, badgeId = 0, inviteCount: number | undefined;
+  window.addEventListener('cuutieu-api-success', (e: any) => { if (e.detail.path === '/api/progression/tribulation') lastTribulation = summarize(e.detail.data); });
 
   // Update the invitation count without replacing a mail draft or its focus.
   const refreshBadge = async () => {
@@ -1111,7 +1122,8 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       const box = list.querySelector<HTMLElement>('.hoso-than'); if (box) paintCurrencies(box);
     },
     writeTo,
+    close,
     /** Forgets everything the last player saw. */
-    reset() { viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = panelRoute('Nhiệm vụ'); inviteCount = undefined; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; },
+    reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = panelRoute('Nhiệm vụ'); inviteCount = undefined; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; },
   };
 }
