@@ -119,8 +119,8 @@ test('onboarding persistence and WorldRoom sync', async (t) => {
     await waitFor(() => sa.room.state.players.size >= 2, 'both players visible on village');
     const seenByA = sa.room.state.players.get(sb.room.sessionId);
     assert.ok(seenByA, 'player A sees player B');
-    // Default Schema value on non-owner clients stays ONBOARDING_DONE, never revealing B's live private step 0
-    assert.equal(seenByA.onboardingStep, ONBOARDING_DONE);
+    // Colyseus omits @view(OWNER) fields for other clients, leaving them undefined on non-owner player instances.
+    assert.equal(seenByA.onboardingStep, undefined);
     assert.equal(sb.me().onboardingStep, 0);
     await sa.room.leave();
     await sb.room.leave();
