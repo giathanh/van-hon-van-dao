@@ -1086,7 +1086,8 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     if (list.querySelector('form:focus-within')) return false;
     // A focused button in the cave or companion tab should not hold up progress meters.
     if (view === 'Động phủ' || view === 'Đồng hành') return true;
-    if (list.contains(document.activeElement)) return false;
+    // Subtab and shop counter bars live inside #sysrows and receive focus on click.
+    if (list.contains(document.activeElement) && !document.activeElement?.closest('.the')) return false;
     if (view === 'Tông & bang') return !Array.from(list.querySelectorAll('input')).some(input => input.value);
     if (view === 'Cửa hàng') return counter !== 'Trang phục';
     return view === 'Nhiệm vụ' || view === 'Hoạt động' || view === 'Tu luyện' || view === 'Tổng quan' || view === 'Trang bị';
