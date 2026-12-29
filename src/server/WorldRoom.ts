@@ -9,7 +9,7 @@ import { Schema, MapSchema, ArraySchema, StateView, type, view } from '@colyseus
 import { APPEARANCE, appearanceOf } from './appearance.js';
 import { wornDaoAnh } from './dao-anh.js';
 import { lookCode } from './fashion-rules.js';
-import { DUNGEON, MAPS, PORTALS, NPCS, MONSTERS } from './world.js';
+import { BOSS_RESPAWN_MS, DUNGEON, MAPS, MOB_RESPAWN_MS, MONSTERS, NPCS, PORTALS } from './world.js';
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { assertNotBanned, verifyToken } from './auth.js';
@@ -41,8 +41,6 @@ const MONSTER_SIGHT = 340, MELEE_RANGE = 64;
 const BOSS_ULT = { radius: 220, damage: 26, warningMs: 2500, everyMs: 12000, mapGapMs: 4500, triggerRange: 650 };
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
 const DUNGEON_CALL_MS = 20_000; // how long party members have to answer a call into the secret realm
-const MOB_RESPAWN_MS = 12000;
-const BOSS_RESPAWN_MS = 60_000;
 const REST_DELAY_MS = 4000;
 const TICK_MS = 1100; // monsters act, players recover
 const DOWN_MS = 1200; // ngã xuống (hp = 0) rồi mới hồi sinh, đủ cho client diễn khung chết

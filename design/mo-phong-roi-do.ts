@@ -2,12 +2,12 @@
 // Rolls the real table of src/server/drops.ts. Checked by test/drops.test.ts.
 import { DROP_SOURCES, rollDrop } from '../dist-server/drops.js';
 import { DROP_GEAR, GEAR, GRADES, SHARDS_PER_PIECE } from '../dist-server/shop-rules.js';
-import { MONSTERS } from '../dist-server/world.js';
+import { BOSS_RESPAWN_MS, MOB_RESPAWN_MS, MONSTERS } from '../dist-server/world.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 import { COOLDOWN_MS, SKILL_STATS } from '../dist-server/rules.js';
 
-/** Respawn times of WorldRoom.ts, and a guess for the walk between two monsters. */
-const RESPAWN = { common: 12, boss: 60 }, WALK = 4;
+/** Estimated seconds to walk between two monsters. */
+const WALK = 4;
 
 /** Repeatable numbers (mulberry32), so the test never fails by bad luck. */
 export function seeded(seed: number): () => number {
@@ -31,7 +31,7 @@ function hunt(grade: string, map: string, random: () => number) {
   while (owned.size + Math.floor(spare / SHARDS_PER_PIECE) < 4) {
     const mob = mobs.reduce((a, b) => (b.ready < a.ready ? b : a)); // whichever is back first
     now = Math.max(now, mob.ready) + WALK + Math.ceil(mob.maxHp / strike) * COOLDOWN_MS.normal / 1000;
-    mob.ready = now + (mob.boss ? RESPAWN.boss : RESPAWN.common);
+    mob.ready = now + (mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS) / 1000;
     const drop = rollDrop(mob.name, 1, random);
     if (!drop) continue;
     first ||= now;

@@ -61,6 +61,27 @@ test('gates, arrivals, people and monsters of every map can be reached from the 
   }
 });
 
+test('outdoor hunting maps have spaced camps and leave room around portal arrivals', () => {
+  const maps = [...new Set(MONSTERS.filter((mob) => mob.map !== 'village').map((mob) => mob.map))];
+  assert.equal(maps.length, 10);
+  assert.equal(new Set(MONSTERS.map((mob) => mob.id)).size, MONSTERS.length);
+  for (const map of maps) {
+    const mobs = MONSTERS.filter((mob) => mob.map === map);
+    const bosses = mobs.filter((mob) => mob.boss);
+    assert.ok(mobs.length >= 6 && mobs.length <= 8, map);
+    assert.equal(bosses.length, map === 'sect' ? 0 : 1, map);
+    if (bosses.length) assert.equal(bosses[0].level, Math.max(...mobs.map((mob) => mob.level)), map);
+    for (const [i, mob] of mobs.entries()) {
+      for (const other of mobs.slice(i + 1)) {
+        assert.ok(Math.hypot(other.x - mob.x, other.y - mob.y) >= 150, `${mob.id} is too close to ${other.id}`);
+      }
+      for (const portal of PORTALS.filter((p) => p.to === map)) {
+        assert.ok(Math.hypot(portal.tx - mob.x, portal.ty - mob.y) >= 250, `${mob.id} is too close to a portal arrival`);
+      }
+    }
+  }
+});
+
 test('the town walls block movement except at the four gates', () => {
   for (const at of [feet(1040, 620), feet(3360, 620), feet(1760, 200), feet(1760, 1660)]) {
     assert.ok(!canStand('village', at), JSON.stringify(at));

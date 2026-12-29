@@ -49,10 +49,10 @@ sub('shop-rules.ts',
 sub('farm-rules.ts', ['const MINUTE = 60_000;', 'const MINUTE = 5_000;']);
 // The world boss comes every hour and stays until the next one.
 sub('world-boss.ts', ['HOURS = [12, 20, 22]', 'HOURS = Array.from({ length: 24 }, (_, h) => h)'], ['STAY_MS = 30 *', 'STAY_MS = 60 *']);
+sub('world.ts', ['MOB_RESPAWN_MS = 6_000', 'MOB_RESPAWN_MS = 3000'], ['BOSS_RESPAWN_MS = 30_000', 'BOSS_RESPAWN_MS = 5000']);
 sub('WorldRoom.ts',
   ['maxMessages: 5, windowMs', 'maxMessages: 1e9, windowMs'],
   ['DUNGEON_COOLDOWN_MS = 10 * 60_000', 'DUNGEON_COOLDOWN_MS = 0'],
-  ['MOB_RESPAWN_MS = 12000', 'MOB_RESPAWN_MS = 3000'], ['BOSS_RESPAWN_MS = 60_000', 'BOSS_RESPAWN_MS = 5000'],
   ['export class WorldRoom extends', 'export const devRoom: { it?: any } = {};\nexport class WorldRoom extends'],
   ["import { assertNotBanned, verifyToken } from './auth.js';", "import { assertNotBanned, verifyToken } from './auth.js';\nimport { admits } from './dev.js';"],
   ['  maxClients = 200;\n', '  maxClients = 200;\n  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) { return admits(context.headers); }\n'],
