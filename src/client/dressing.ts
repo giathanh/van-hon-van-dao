@@ -2,7 +2,7 @@
 import { figureCode, heldWeapon, itemsOf, isRare, parseLook } from '../server/fashion-rules';
 import { FIGURE_SCALE, FOOT } from './fx';
 import { artUrl } from './repo-art';
-import { CROWN_SPOT, FIST, HELD, LAYER, WEAPON_SPOT, dress, dressedKey, readDressed, treasureFor, wingsFor, type Dir, type Fist, type Held, type Spot } from './wardrobe';
+import { CROWN_SPOT, FIST, HELD, LAYER, WEAPON_SPOT, dress, dressedKey, fitDoll, readDressed, treasureFor, wingsFor, type Box, type Dir, type Fist, type Held, type Spot } from './wardrobe';
 
 const pictures = new Map<string, Promise<HTMLImageElement>>();
 const picture = (key: string) => {
@@ -67,20 +67,29 @@ const tinted = (img: HTMLImageElement, tint = 0xffffff) => {
 };
 
 /** One figure as it stands on the map, for the preview. `zoom` 1 is map size. */
-export async function drawDoll(canvas: HTMLCanvasElement, gender: string, weapon: string, code: string, dir: Dir, zoom: number) {
+export async function drawDoll(canvas: HTMLCanvasElement, gender: string, weapon: string, code: string, dir: Dir, zoom: number, fit = false) {
   const items = itemsOf(code), frame = `${gender === 'nữ' ? 'charf' : 'char'}-${dir}-1`, body = figureCode(code, weapon);
   const [figure, right, left, ring, treasure, step] = await Promise.all([body ? composeFrame(dressedKey(body, frame)) : picture(frame),
     items.canh && picture('trang-suc/canh-phai'), items.canh && picture('trang-suc/canh-trai'), items.quang && picture(items.quang.art!), items.bao && picture(items.bao.art!), items.dau && picture('trang-suc/dau-chan')]);
-  const ctx = canvas.getContext('2d')!, cx = canvas.width / 2, cy = canvas.height / 2;
+  const ctx = canvas.getContext('2d')!, cx = canvas.width / 2;
+  const w = figure.width * FIGURE_SCALE, h = figure.height * FIGURE_SCALE, spot = treasureFor(dir);
+  const halo: Box | undefined = ring && { x: -44, y: FOOT - 26, w: 88, h: 88 * ring.height / ring.width };
+  const wide = treasure ? spot.h * treasure.width / treasure.height : 0;
+  const charm: Box | undefined = treasure && { x: spot.x - wide / 2, y: spot.y - spot.h / 2, w: wide, h: spot.h };
+  const steps = step ? [{ x: -26, y: 44, w: 11, h: 8, alpha: 0.9 }, { x: -34, y: 50, w: 11, h: 8, alpha: 0.6 }] : [];
+  let cy = canvas.height / 2;
+  if (fit) {
+    const view = fitDoll(canvas.width, canvas.height, zoom, [{ x: -w / 2, y: -h / 2, w, h }, ...(halo ? [halo] : []), ...(charm ? [charm] : []), ...steps]);
+    zoom = view.zoom; cy += view.shift * zoom;
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(zoom, 0, 0, zoom, cx, cy); ctx.imageSmoothingQuality = 'high';
-  if (ring) ctx.drawImage(tinted(ring, items.quang!.tint), -44, FOOT - 26, 88, 88 * ring.height / ring.width);
-  if (step) for (const [x, y, a] of [[-26, 44, 0.9], [-34, 50, 0.6]]) { ctx.globalAlpha = a; ctx.drawImage(tinted(step, items.dau!.tint), x, y, 11, 8); ctx.globalAlpha = 1; }
+  if (ring && halo) ctx.drawImage(tinted(ring, items.quang!.tint), halo.x, halo.y, halo.w, halo.h);
+  if (step) for (const s of steps) { ctx.globalAlpha = s.alpha; ctx.drawImage(tinted(step, items.dau!.tint), s.x, s.y, s.w, s.h); ctx.globalAlpha = 1; }
   const { front, wings } = wingsFor(dir);
   const spread = () => { if (right && left) for (const w of wings) { ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(w.angle * Math.PI / 180); ctx.drawImage(tinted(w.side > 0 ? right : left, items.canh!.tint), w.side > 0 ? 0 : -w.w, -w.h * 0.72, w.w, w.h); ctx.restore(); } };
   if (!front) spread();
-  const w = figure.width * FIGURE_SCALE, h = figure.height * FIGURE_SCALE;
   ctx.imageSmoothingEnabled = zoom * FIGURE_SCALE < 1; ctx.drawImage(figure, -w / 2, -h / 2, w, h); ctx.imageSmoothingEnabled = true; // enlarged pixels keep hard edges
   if (front) spread();
-  if (treasure) { const { x, y, h: high } = treasureFor(dir), wide = high * treasure.width / treasure.height; ctx.drawImage(treasure, x - wide / 2, y - high / 2, wide, high); }
+  if (treasure && charm) ctx.drawImage(treasure, charm.x, charm.y, charm.w, charm.h);
 }
 export const rareLook = (code: string) => isRare(parseLook(code));

@@ -744,13 +744,13 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       const restore = keepFocus(box), me = live() ?? {}, item = gearOf(worn, sheet.equipment[worn], sheet.weapon);
       const board = el('div', '', 'hoso-trang'), figure = el('div', '', 'hoso-hinh'), canvas = el('canvas');
       canvas.width = 240; canvas.height = 264; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
-      // Keep the full 180 × 246 source frame inside the canvas at every display density.
-      void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', 1 / FIGURE_SCALE).catch(() => {});
+      // Source pixels at most; smaller when a halo, treasure or footprints would leave the canvas.
+      void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', 1 / FIGURE_SCALE, true).catch(() => {});
       figure.append(canvas, el('b', sheet.name), el('span', sheet.realm === REALMS[0] ? `${sheet.realm}, tầng ${sheet.layer}` : sheet.realm));
       if (sheet.title) figure.append(el('em', sheet.title));
       const slotButton = (slot: GearSlot) => {
         const piece = sheet.equipment[slot], b = el('button', '', `o mon ${slot}${piece ? '' : ' trong'}`); b.type = 'button';
-        b.setAttribute('aria-pressed', String(slot === worn)); b.setAttribute('aria-label', piece?.name ?? GEAR_SLOTS[slot]);
+        b.setAttribute('aria-pressed', String(slot === worn)); b.setAttribute('aria-label', piece ? `${GEAR_SLOTS[slot]}: ${piece.name}` : GEAR_SLOTS[slot]);
         b.append(picture(slot === 'weapon' ? weaponIcons(sheet.weapon)[piece && piece.plus >= 8 ? 2 : piece && piece.plus >= 4 ? 1 : 0] : gearIcon(slot, piece?.plus)));
         if (piece) b.append(el('b', `+${piece.plus}`));
         b.title = piece?.name ?? GEAR_SLOTS[slot];
