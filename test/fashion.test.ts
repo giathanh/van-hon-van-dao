@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 import { Client } from '@colyseus/sdk';
 import { boot, waitFor } from './helpers.ts';
 import { BODY_SLOTS, FASHION, FASHION_SLOTS, bodyCode, figureCode, heldWeapon, itemsOf, lookCode, parseLook } from '../dist-server/fashion-rules.js';
-import { BODY_HIGH, FIST, HELD, LAYER, dress, dressedKey, plainFrame, rampAt, readDressed, treasureFor, wingsFor } from '../src/client/wardrobe.ts';
+import { BODY_HIGH, FIST, HELD, LAYER, dress, dressedKey, fitDoll, plainFrame, rampAt, readDressed, treasureFor, wingsFor } from '../src/client/wardrobe.ts';
 
 let app: any;
 before(async () => { app = await boot(); });
@@ -94,6 +94,18 @@ test('accessories stay small beside the figure, and the treasure keeps clear of 
     const { x, h } = treasureFor(dir);
     assert.ok(h <= BODY_HIGH * 0.22, dir);
     for (const kind of Object.values(FIST)) assert.equal(Math.sign(x), -kind[dir].side, `${dir}: away from the weapon hand`);
+  }
+});
+
+test('the character sheet shrinks and shifts the figure until every accessory fits', () => {
+  const body = { x: -30.6, y: -41.8, w: 61.2, h: 83.6 }, halo = { x: -44, y: 16, w: 88, h: 47.4 }, treasure = { x: 26.7, y: -30.5, w: 18.6, h: 17 };
+  assert.deepEqual(fitDoll(240, 264, 1 / 0.34, [body]), { zoom: 1 / 0.34, shift: 0 }); // a plain figure keeps its source pixels
+  for (const parts of [[body, halo], [body, treasure], [body, halo, treasure]]) {
+    const { zoom, shift } = fitDoll(240, 264, 1 / 0.34, parts);
+    for (const p of parts) {
+      assert.ok(120 + p.x * zoom >= -1e-9 && 120 + (p.x + p.w) * zoom <= 240 + 1e-9);
+      assert.ok(132 + (p.y + shift) * zoom >= -1e-9 && 132 + (p.y + p.h + shift) * zoom <= 264 + 1e-9);
+    }
   }
 });
 
