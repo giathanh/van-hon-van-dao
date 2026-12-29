@@ -1,50 +1,61 @@
-// The menu popup (issue #277): every tab in one window, old shortcuts, and the items that left the old panels.
+// The menu popup groups related views while preserving the existing entry points.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { HERO, panelRoute, panelTabs } from '../src/client/panel-navigation.ts';
 
 const source = (name: string) => fs.readFileSync(new URL(`../src/client/${name}`, import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('the menu bar keeps Nhân vật, Túi đồ and Nhiệm vụ, and every tab lives in the popup', () => {
+test('the menu bar keeps its four shortcuts and the popup has nine sections', () => {
   const bar = html.match(/<nav class="muc men"[\s\S]*?<\/nav>/)![0];
-  assert.match(bar, /data-do="char"/);
-  assert.match(bar, /data-do="bag"/);
-  assert.match(bar, /data-do="quest"/);
-  assert.doesNotMatch(bar, /data-do="cultivate"/);
-  assert.doesNotMatch(bar, /id="sysopen"/);
+  for (const action of ['char', 'bag', 'quest', 'farm']) assert.ok(bar.includes(`data-do="${action}"`), action);
+  assert.match(html, /id="treo"[^>]*data-do="autoset"/);
+  assert.doesNotMatch(bar, /data-do="cultivate"|id="sysopen"/);
   assert.doesNotMatch(html, /id="more"/);
   assert.match(html, /id="hoso-the"/);
-  const panel = source('panel.ts');
-  const tabs = panel.match(/const HERO = \[([^\]]+)\]/)![1];
-  for (const name of ['Nhân vật', 'Túi đồ', 'Nhiệm vụ', 'Tu luyện', 'Ngoại hình', 'Đồng hành', 'Hằng ngày', 'Động phủ', 'Nông trại', 'Cửa hàng', 'Chợ', 'Thư & bạn', 'Tông & bang', 'Xếp hạng', 'Treo máy', 'Phím tắt', 'Tài khoản'])
-    assert.match(tabs, new RegExp(`'${name}'`));
+  assert.deepEqual(HERO, ['Nhân vật', 'Túi đồ', 'Tu luyện', 'Nhiệm vụ', 'Nông trại', 'Cửa hàng', 'Chợ', 'Cộng đồng', 'Cài đặt']);
+  assert.deepEqual(HERO.map(panelTabs), [
+    ['Tổng quan', 'Trang bị', 'Ngoại hình', 'Đồng hành'], [], [],
+    ['Nhiệm vụ', 'Hoạt động'], ['Nông trại', 'Động phủ'], [],
+    ['Sạp hàng', 'Đấu giá', 'Giao dịch', 'Nông sản'],
+    ['Hộp thư', 'Bạn bè', 'Tông & bang', 'Xếp hạng'], ['Treo máy', 'Phím tắt', 'Tài khoản'],
+  ]);
 });
 
-test('character shortcuts open the matching tab of the popup', () => {
-  const main = source('main.ts'), panel = source('panel.ts');
-  assert.match(main, /case 'char': this\.panel\.toggle\('Nhân vật'\)/);
-  assert.match(main, /case 'bag': this\.panel\.toggle\('Túi đồ'\)/);
-  assert.match(main, /case 'quest': this\.panel\.toggle\('Nhiệm vụ'\)/);
-  assert.match(main, /case 'cultivate': this\.panel\.toggle\('Tu luyện'\)/);
-  assert.match(main, /case 'forms': this\.panel\.toggle\('Đạo Ảnh'\)/);
-  assert.match(panel, /'Đạo Ảnh': 'Ngoại hình'/);
-  for (const tab of ['Nhân vật', 'Túi đồ', 'Nhiệm vụ', 'Tu luyện', 'Ngoại hình', 'Đồng hành'])
-    assert.ok(panel.includes(`'${tab}': async`) || panel.includes(`'${tab}': async (`), tab);
+test('legacy names and section links open the intended views', () => {
+  for (const [name, section, view] of [
+    ['Đạo Ảnh', 'Nhân vật', 'Ngoại hình'], ['Thời trang', 'Nhân vật', 'Ngoại hình'],
+    ['Thú cưỡi', 'Nhân vật', 'Đồng hành'], ['Hằng ngày', 'Nhiệm vụ', 'Hoạt động'],
+    ['Chợ', 'Chợ', 'Sạp hàng'], ['Giao dịch', 'Chợ', 'Giao dịch'],
+    ['Thư & bạn', 'Cộng đồng', 'Hộp thư'], ['Bạn bè', 'Cộng đồng', 'Bạn bè'],
+    ['Tông & bang', 'Cộng đồng', 'Tông & bang'], ['Xếp hạng', 'Cộng đồng', 'Xếp hạng'],
+    ['Treo máy', 'Cài đặt', 'Treo máy'], ['Phím tắt', 'Cài đặt', 'Phím tắt'], ['Tài khoản', 'Cài đặt', 'Tài khoản'],
+    ['Động phủ', 'Nông trại', 'Động phủ'],
+  ] as const) assert.deepEqual(panelRoute(name), { section, view }, name);
+  for (const section of HERO) {
+    for (const view of panelTabs(section)) assert.deepEqual(panelRoute(view), { section, view });
+  }
 });
 
-test('titles, beasts, looks and mounts left the old panels', () => {
+test('gear, farm stock and activities render in their new views', () => {
   const panel = source('panel.ts');
-  const daily = panel.slice(panel.indexOf("'Hằng ngày': async"), panel.indexOf("'Tu luyện': async"));
-  const cave = panel.slice(panel.indexOf("'Động phủ': async"), panel.indexOf("'Nông trại': async"));
-  assert.doesNotMatch(daily, /achievements/);
-  assert.doesNotMatch(cave, /\/life\/beasts/);
-  assert.match(panel, /\/extras\/equipment\/enhance/);
-  assert.match(panel, /\/life\/alchemy\/craft/);
-  assert.match(panel, /\/progression\/tribulation/);
-  assert.match(panel, /\/progression\/daoanh\/activate/);
-  assert.match(panel, /renderWardrobe/);
-  assert.match(panel, /\/life\/beasts\/feed/);
+  const view = (name: string) => panel.split(`\n  '${name}': async`)[1].split('\n  },')[0];
+  assert.match(view('Trang bị'), /dropItems\(/);
+  assert.doesNotMatch(view('Túi đồ'), /'Trang bị'|dropItems\(/);
+  assert.match(view('Túi đồ'), /'Vật phẩm':[\s\S]*'Luyện đan':/);
+  assert.doesNotMatch(view('Nông trại'), /Kho nông sản|\/farm\/sell/);
+  assert.match(view('Nông sản'), /\/farm\/sell[\s\S]*Kho nông sản/);
+  assert.match(view('Hoạt động'), /\/extras\/gather\/fish/);
+  assert.match(view('Động phủ'), /Dược viên/);
+});
+
+test('overview keeps titles and live currencies without duplicating the HUD bars', () => {
+  const panel = source('panel.ts');
+  assert.doesNotMatch(panel + source('hud.css'), /\.hoso-do|class="hoso-so"|el\('div', '', 'hoso-so'\)/);
+  assert.match(panel, /'Danh hiệu'/);
+  assert.match(panel, /data-live=stones/);
+  assert.match(panel, /data-live=honor/);
 });
 
 test('the menu popup sits in the middle and phones swipe the tabs in one row', () => {
@@ -63,7 +74,7 @@ test('closing the popup keeps its layout classes until reopened so it fades out 
   assert.doesNotMatch(closeFn, /classList\.remove/);
   assert.doesNotMatch(closeFn, /tabs\.hidden = true/);
   assert.match(panel, /onclick = close/);
-  const toggleFn = panel.slice(panel.indexOf('toggle(tab: string)'), panel.indexOf('pulse()'));
+  const toggleFn = panel.slice(panel.indexOf('toggle(tab: PanelName)'), panel.indexOf('pulse()'));
   assert.match(toggleFn, /close\(\)/);
   assert.doesNotMatch(toggleFn, /classList\.remove/);
 });

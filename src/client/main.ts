@@ -72,10 +72,10 @@ const DAO_ANH_FORMS = [
 // mục tiêu chính tuyến khớp CHAPTERS phía server (progression.ts), chỉ để hiển thị tracker
 const CHAPTER_OBJECTIVES = [
   '', // depends on the device, see objective()
-  'Bái nhập một tông môn (Nhân vật > Tông & bang)',
+  'Bái nhập một tông môn (Cộng đồng > Tông & bang)',
   'Hạ 5 quái trên đường tu luyện',
   'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
-  'Hái 6 linh thảo (Nhân vật > Hằng ngày)',
+  'Hái 6 linh thảo (Nhiệm vụ > Hoạt động)',
   'Đạt 100 chiến công (hạ boss)',
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
