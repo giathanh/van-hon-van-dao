@@ -33,6 +33,7 @@ function scatter(map: string): Placed[] {
   const isWet = (x: number, y: number) => wet?.[Math.floor(y / 50)]?.[Math.floor(x / 50)] === '1';
   const isCosmic = ['thienvan', 'lathien', 'dapthien', 'dongphugioi'].includes(theme), out: [art: string, x: number, y: number, scale: number][] = [];
   const clear = [{ x: 800, y: 620 }, { x: 800, y: 240 }, ...(map === 'bicanh' ? [DUNGEON.arrival, ...DUNGEON.monsters] : [...PORTALS, ...NPCS, ...MONSTERS].filter((o) => o.map === map))];
+  for (const portal of PORTALS) if (portal.to === map) clear.push({ x: portal.tx, y: portal.ty });
   // Roads stay free, and nothing hides a gate, a person or a monster.
   const onPath = (x: number, y: number) => (theme === 'sect' || theme === 'cave') && (Math.abs(x - 800) < 105 || Math.abs(y - 606) < 88);
   const isClear = (x: number, y: number, pad = 115) => !onPath(x, y) && !isWet(x, y) && clear.every((p) => Math.hypot(p.x - x, p.y - y) >= pad);

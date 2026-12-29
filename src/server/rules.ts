@@ -25,12 +25,14 @@ export const healAmount = (maxHp: number, pct: number) => Math.round(maxHp * pct
 export const mpRegen = (maxMp: number) => Math.round(maxMp / 40);
 // Monsters. Players walk at 240 px/s, so nobody on foot is caught while running, only while standing still to strike.
 export const MONSTER_STEP_MS = 220; // how often the room moves them; the client glides over each step
+export const MONSTER_SIGHT = 340; // how far a monster spots a player
 export const chaseSpeed = (map: string, boss: boolean) => boss ? 160 : map === 'village' ? 60 : 120; // px per second
 export const HOMING = 1.5; // back to its ground a monster runs this much faster than it chases
 export const meleeDamage = (level: number) => 4 + level * 2;
-/** What a boss throws at somebody it cannot reach. It follows the target for `flightMs`, long enough to see where it came from.
- *  At 3 s a new character still beat a level 21 boss by running in circles (test/boss-kite.test.ts). */
-export const BOSS_SHOT = { everyMs: 2500, flightMs: 500 };
+/** What a boss or high-level monster throws at somebody it cannot reach. It follows the target for `flightMs`, long enough to see where it came from.
+ *  At 3 s a new character still beat a level 21 monster by running in circles (test/boss-kite.test.ts). */
+export const BOSS_SHOT = { everyMs: 2500, flightMs: 500, minLevel: 21 };
+export const canShoot = (mob: { boss: boolean; level: number }) => mob.boss || mob.level >= BOSS_SHOT.minLevel;
 export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has them
 export const LAYER_CULTIVATION = 120; // total cultivation needed per layer
 export const tribulationNeed = (realmIndex: number) => (realmIndex + 1) * 500;

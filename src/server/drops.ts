@@ -14,8 +14,9 @@ const CHANCE = { common: 0.5, boss: 2, chief: 5, dungeon: 20, world: 100 };
 
 export type DropSource = { monster: string; place: string; grade: string; chance: number };
 const chiefLevel = (map: string) => Math.max(...MONSTERS.filter((m) => m.map === map).map((m) => m.level));
+const species = new Map(MONSTERS.filter((m) => Object.hasOwn(MAP_GRADE, m.map)).map((m) => [m.name, m]));
 export const DROP_SOURCES: DropSource[] = [
-  ...MONSTERS.filter((m) => Object.hasOwn(MAP_GRADE, m.map)).map((m) => ({
+  ...Array.from(species.values(), (m) => ({
     monster: m.name, place: MAPS[m.map as keyof typeof MAPS].name, grade: MAP_GRADE[m.map],
     chance: m.level === chiefLevel(m.map) ? CHANCE.chief : m.boss ? CHANCE.boss : CHANCE.common })),
   { monster: DUNGEON.monsters.reduce((a, b) => (b.level > a.level ? b : a)).name, place: 'Bí cảnh', grade: 'Linh Bảo', chance: CHANCE.dungeon },
