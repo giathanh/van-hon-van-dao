@@ -29,6 +29,7 @@ export class Atlases {
     if (shared) return shared;
     return GROUPS[this.map] && Object.hasOwn(GROUPS[this.map].frames, key) ? this.map : undefined;
   }
+  has(group: string) { return Object.hasOwn(GROUPS, group); }
   /** Shared, or the map we stand on. */
   wanted(group: string) { return !MAPS.has(group) || group === this.map; }
   /** Files of an atlas, as [texture key, url]. */
