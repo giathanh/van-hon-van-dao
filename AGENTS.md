@@ -85,6 +85,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/poses.ts`, `animator.ts` | Khung chuyển động của mọi nhân vật (số liệu thuần và phần chạy trong scene) |
 | `src/client/tribulation.ts`, `tribulation-fx.ts` | Cảnh độ kiếp quanh nhân vật của mình: dòng thời gian, số HUD được hiện trước khi công bố kết quả (luật thuần, `test/tribulation.test.ts`) và phần vẽ từ art trong `chieu/` |
 | `src/client/skill-tiers.ts`, `skill-fx.ts`, `chieu/` | Lớp hiệu ứng chiêu theo cảnh giới, màu theo hệ, mức hiệu ứng (số liệu thuần, phần vẽ, và ảnh sinh bằng `design/chieu-canh-gioi.py`) |
+| `src/client/skill-frames.ts`, `spell-art.ts`, `atlas/chieu-<vũ khí>-0.webp` | Bộ 8 khung vẽ sẵn của 40 chiêu: nhịp và chỗ đặt (số liệu thuần, `test/skill-frames.test.ts`), và phần phát. Tên khung suy từ tên chiêu (`spellFrames` trong `fx.ts`). Atlas của vũ khí chỉ nạp khi sắp đánh, và bỏ khi rời bản đồ; chưa nạp xong thì hiện ảnh cũ trong `HIT_FX` |
 | `src/server/fashion-rules.ts`, `src/client/{wardrobe,dressing,fashion-panel}.ts` | Thời trang: danh mục và mã `look` dùng chung, tô lớp và vị trí đồ (số liệu thuần), ghép khung, bảng thử đồ |
 | `src/client/lop/`, `trang-suc/` | Bản đồ lớp của 32 khung đi mặc định và các món cắt từ ảnh mẫu; sinh bằng `design/tach-lop.py` |
 | `src/client/daylight.ts`, `lighting.ts` | Ánh sáng, bóng đổ và đèn theo giờ, theo mùa (số liệu thuần và phần vẽ) |

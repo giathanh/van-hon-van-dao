@@ -72,12 +72,12 @@ export const HELD: Record<string, Held> = {
 export type Fist = { at: [x: number, y: number][]; side: 1 | -1; lean?: number; under: boolean };
 export const FIST: Record<'char' | 'charf', Record<Dir, Fist>> = {
   char: {
-    down: { at: [[48, 139], [56, 139], [62, 138], [57, 139]], side: -1, under: false }, left: { at: [[67, 143], [71, 143], [71, 143], [70, 143]], side: -1, lean: 14, under: false },
-    right: { at: [[109, 144], [111, 144], [111, 144], [113, 144]], side: 1, lean: 14, under: false }, up: { at: [[141, 146], [140, 146], [138, 146], [140, 146]], side: 1, under: true },
+    down: { at: [[48, 142], [59, 143], [60, 132], [60, 143]], side: -1, under: false }, left: { at: [[43, 104], [70, 143], [101, 143], [69, 143]], side: -1, lean: 14, under: false },
+    right: { at: [[137, 104], [110, 143], [79, 143], [111, 143]], side: 1, lean: 14, under: false }, up: { at: [[141, 137], [139, 144], [142, 136], [141, 144]], side: 1, under: true },
   },
   charf: {
-    down: { at: [[54, 119], [56, 120], [56, 117], [55, 120]], side: -1, under: false }, left: { at: [[44, 139], [45, 138], [46, 138], [45, 138]], side: -1, under: false },
-    right: { at: [[148, 139], [145, 139], [148, 139], [142, 139]], side: 1, under: false }, up: { at: [[152, 143], [146, 143], [150, 143], [147, 143]], side: 1, under: true },
+    down: { at: [[54, 121], [55, 123], [55, 121], [56, 124]], side: -1, under: false }, left: { at: [[43, 139], [45, 139], [43, 139], [45, 140]], side: -1, under: false },
+    right: { at: [[149, 139], [147, 139], [149, 139], [147, 140]], side: 1, under: false }, up: { at: [[153, 144], [151, 146], [154, 144], [149, 146]], side: 1, under: true },
   },
 };
 
