@@ -25,6 +25,7 @@ export const healAmount = (maxHp: number, pct: number) => Math.round(maxHp * pct
 export const mpRegen = (maxMp: number) => Math.round(maxMp / 40);
 // Monsters. Players walk at 240 px/s, so nobody on foot is caught while running, only while standing still to strike.
 export const MONSTER_STEP_MS = 220; // how often the room moves them; the client glides over each step
+export const NPC_TALK_RANGE = 260;
 export const MONSTER_SIGHT = 340; // how far a monster spots a player
 export const chaseSpeed = (map: string, boss: boolean) => boss ? 160 : map === 'village' ? 60 : 120; // px per second
 export const HOMING = 1.5; // back to its ground a monster runs this much faster than it chases
