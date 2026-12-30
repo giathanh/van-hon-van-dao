@@ -29,7 +29,7 @@ const firstSpell = (wanted: (at: number) => boolean) => {
 const STORM = firstSpell(at => inHours(at) && !wet(at - SPELL_MS) && wet(at) && !wet(at + SPELL_MS));
 
 async function enter(token?: string, roomId?: string) {
-  const options = token ? { token } : { name: 'Khách thử' };
+  const options = { token: token ?? (await player()).token };
   const room: any = roomId ? await new Client(ws).joinById(roomId, options) : await new Client(ws).create('world', options);
   const toasts: string[] = [], results: any[] = [];
   room.onMessage('*', () => {});
@@ -92,8 +92,6 @@ test('the midnight herb: everybody sees it at the same time and picks it once a 
   await waitFor(() => one.room.state.nightHerb && guest.room.state.nightHerb, 'grown');
   await waitFor(() => one.toasts.some(t => t.includes('đang mọc')) && guest.toasts.some(t => t.includes('đang mọc')), 'both told');
   assert.match((await guest.pick()).text, /lại gần/);
-  guest.standAt(NIGHT_HERB.x, NIGHT_HERB.y);
-  assert.match((await guest.pick()).text, /tạo nhân vật/);
   one.standAt(NIGHT_HERB.x + NIGHT_HERB.reach + 5, NIGHT_HERB.y);
   assert.equal((await one.pick()).ok, false, 'too far');
   one.standAt(NIGHT_HERB.x, NIGHT_HERB.y);

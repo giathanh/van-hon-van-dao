@@ -2,7 +2,7 @@ import { advanceDaily } from './daily-quests.js';
 import { leaveParty } from './party.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { containsBannedWord, maskBannedWords } from './text-filter.js';
+import { maskBannedWords } from './text-filter.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { Room, Client, ServerError } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, StateView, type, view } from '@colyseus/schema';
@@ -17,7 +17,7 @@ import { ACCOUNT_DELETED, periodStamps, lockCharacters, recoverReservedPill, myC
 import { ackEconomyNotices, openInbox } from './economy-notices.js';
 import { countSaveError } from './metrics.js';
 import { announcementState } from './announcement.js';
-import { chatGuests, friendNames, readChat, routeChat } from './chat.js';
+import { friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
 import { recordFloor, towerBest } from './tower.js';
@@ -49,6 +49,7 @@ const BOSS_ULT = { radius: 220, damage: 26, warningMs: 2500, everyMs: 12000, map
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
 const DUNGEON_CALL_MS = 20_000; // how long party members have to answer a call into the secret realm
 const REST_DELAY_MS = 4000;
+const ARTIFACT_COMBAT_MS = 10_000; // Nghịch Mệnh Châu chỉ cho tu vi khi vừa giao tranh trong khoảng này
 const TICK_MS = 1100; // monsters act, players recover
 const DOWN_MS = 1200; // ngã xuống (hp = 0) rồi mới hồi sinh, đủ cho client diễn khung chết
 const BOSS_HONOR = 10;
@@ -83,7 +84,7 @@ export class Player extends Schema {
   @view(OWNER) @type('number') onboardingStep: number = ONBOARDING_DONE; // private to the owner; 0..5 while active, 6 when done or skipped
   @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client shows who shares a party or guild
   @type('boolean') meditating = false; // everybody sees who sits
-  @type('boolean') guest = true; // plays without a character: nobody can befriend, invite or trade with them
+  @type('boolean') guest = false;
   // Không có @type nên chỉ tồn tại phía server
   meditatedMs = 0; // towards the next payment
   meditation = { day: '', gained: 0 }; // cultivation from meditation today; replaced, never changed in place, so a running save keeps its copy
@@ -141,6 +142,7 @@ export class WorldState extends Schema {
 }
 export class WorldRoom extends Room<{ state: WorldState }> {
   maxClients = 200;
+  maxMessagesPerSecond = 60;
   // Trạng thái phía server (không đồng bộ xuống client), khóa theo sessionId
   // trừ sessionByCharacter khóa theo characterId.
   private characterIds = new Map<string, string>(); // sessionId -> characterId
@@ -617,7 +619,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       broadcast: (message) => { this.broadcast('toast', message); },
       payKill: (mob, finisherId, dealt) => this.payKill(mob, finisherId, dealt),
       savePlayer: (sessionId) => this.savePlayer(sessionId),
-      fighterKey: (sessionId) => this.characterIds.get(sessionId) ?? 'guest',
+      fighterKey: (sessionId) => this.characterIds.get(sessionId) ?? sessionId,
       createMonster: () => new Monster(),
     };
   }
@@ -854,8 +856,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (now - (this.cooldowns.get(key) || 0) < COOLDOWN_MS.artifact) { this.reply(client, 'artifact', false, 'Pháp bảo đang hồi chiêu'); return; }
       this.cooldowns.set(key, now); p.meditating = false;
       const healed = this.heal(p, artifactHealPct(p.artifact));
-      if (p.artifact === 'Nghịch Mệnh Châu') { p.cultivation += 10; this.levelUp(client.sessionId, p); this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: +10 tu vi, hồi ${healed} HP`); }
-      else this.reply(client, 'artifact', true, `${p.artifact}: hộ thể hồi ${healed} HP`);
+      if (p.artifact === 'Nghịch Mệnh Châu') {
+        if (p.lastCombatAt > 0 && now - p.lastCombatAt <= ARTIFACT_COMBAT_MS) {
+          p.cultivation += 10; this.levelUp(client.sessionId, p);
+          this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: +10 tu vi, hồi ${healed} HP`);
+        } else {
+          this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: hộ thể hồi ${healed} HP (cần vừa giao tranh để nhận tu vi)`);
+        }
+      } else this.reply(client, 'artifact', true, `${p.artifact}: hộ thể hồi ${healed} HP`);
       this.vfx(p.map, { skillName: p.artifact, skill: 'artifact', weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
     });
     this.onMessage('equipArtifact', (client, name: string) => {
@@ -1001,11 +1009,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const now = Date.now();
       if (now - (this.syncTimes.get(client.sessionId) || 0) < 500) return; // chống spam truy vấn DB
       this.syncTimes.set(client.sessionId, now);
-      const characterId = this.characterIds.get(client.sessionId);
-      if (!characterId) { // khách chưa có nhân vật trong DB: trả số hiện tại trong room, bonus luôn 0
-        client.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, synced: false });
-        return;
-      }
+      if (!this.characterIds.get(client.sessionId)) return;
       await this.reloadPlayer(client.sessionId);
     });
     // Nói chuyện với NPC: trả lời thoại, lần đầu gặp mỗi NPC được thưởng
@@ -1211,29 +1215,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
     this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
   }
-  async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string; expectedSession?: number } = {}) {
-    const p = new Player();
-    // Khách không có token chơi thử được nhưng không lưu; tiền tố chặn mạo danh nhân vật thật.
-    const guestName = String(options.name || 'Đạo hữu').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
-    // Checked after stripping and truncating, since either step can expose a banned word.
-    p.name = 'Khách ' + (containsBannedWord(guestName) ? 'Đạo hữu' : guestName);
-    if (options.weapon && Object.hasOwn(SKILLS, options.weapon)) p.weapon = options.weapon;
-    let characterId: string | undefined, userId: string | null = null;
-    if (options.token) {
-      userId = await verifyToken(options.token);
-      if (!userId) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
-      await assertNotBanned(userId);
-      // Lỗi DB phải chặn việc vào game: cho vào như khách sẽ làm mất toàn bộ tiến trình của phiên đó.
-      characterId = await myCharacterId(userId).catch((e) => { if (e instanceof GameError) return undefined; throw e; });
+  async onJoin(client: Client, options: { token?: string; expectedSession?: number } = {}) {
+    if (typeof options.token !== 'string' || !options.token) {
+      throw new ServerError(401, 'Cần đăng nhập để vào thế giới');
     }
+    const userId = await verifyToken(options.token);
+    if (!userId) throw new ServerError(401, 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
+    await assertNotBanned(userId);
+    const characterId = await myCharacterId(userId);
+    const p = new Player();
     let talked = new Set<string>();
-    if (characterId) {
-      let registered = false;
-      try {
-        // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
-        await withCharacterLock(characterId, async () => {
+    let registered = false;
+    try {
+      // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
+      await withCharacterLock(characterId, async () => {
         // Again inside the lock: the password may have changed since the check above.
-        if (!await verifyToken(options.token!)) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
+        if (!await verifyToken(options.token!)) throw new ServerError(401, 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
         if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
           throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
         }
@@ -1387,19 +1384,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
         }
         p.sessionSeq = updated.session_seq;
-        });
-      } catch (error) {
-        if (registered) await this.onLeave(client);
-        throw error;
-      }
-    } else {
-      this.npcTalked.set(client.sessionId, talked);
-      this.state.players.set(client.sessionId, p);
-      chatGuests.add(client);
+      });
+    } catch (error) {
+      if (registered) await this.onLeave(client);
+      throw error;
     }
     this.openView(client, p);
     this.sendContacts(client, p);
-    if (characterId) openInbox(client, characterId);
+    openInbox(client, characterId);
     const news = this.worldBoss.news(); if (news) client.send('toast', news);
     if (this.state.events) client.send('toast', this.state.events);
   }
@@ -1423,7 +1415,6 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // room suốt grace period để reconnect bằng reconnection token của Colyseus
   // hoặc join lại bằng token đăng nhập đều giữ được nhân vật.
   onDrop(client: Client) {
-    chatGuests.delete(client);
     const p = this.state.players.get(client.sessionId); if (!p) return;
     p.meditating = false;
     this.endDialogue(p);
@@ -1446,15 +1437,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       client.leave(4000, 'Nhân vật đã đăng nhập ở phiên khác');
       return;
     }
-    if (!id) chatGuests.add(client);
-    else openInbox(client, id);
+    if (id) openInbox(client, id);
     this.openView(client, p);
     this.sendContacts(client, p);
     client.send('toast', 'Đã kết nối lại, nhân vật được giữ nguyên');
   }
   // Rời hẳn: chủ động leave, hoặc hết grace period mà không reconnect.
   async onLeave(client: Client) {
-    chatGuests.delete(client);
     client.view?.dispose(); client.view = undefined;
     const sessionId = client.sessionId;
     const characterId = this.characterIds.get(sessionId);

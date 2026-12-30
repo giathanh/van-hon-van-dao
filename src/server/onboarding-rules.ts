@@ -20,10 +20,6 @@ export function onboardingStepAt(step: number): OnboardingStep | null {
   return normalized < ONBOARDING_DONE ? ONBOARDING_STEPS[normalized] : null;
 }
 
-export function isOnboardingDone(step: number): boolean {
-  return normalizeOnboardingStep(step) >= ONBOARDING_DONE;
-}
-
 /**
  * Computes the next persisted onboarding_step for a client update.
  * Progress is monotonic: a later step arriving before an earlier one (or after a dropped save) advances

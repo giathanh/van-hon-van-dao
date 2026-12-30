@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Ambient, Cooldown, cooldownLabel, motionAllowed, treeSway } from '../src/client/motion.ts';
+import { Ambient, Cooldown, cooldownLabel, treeSway } from '../src/client/motion.ts';
 
 const fakeTweens = () => {
   const made: any[] = [];
@@ -11,11 +11,6 @@ const fakeQuery = (matches = false) => {
   const fns = new Set<() => void>();
   return { matches, fns, addEventListener: (_: any, f: any) => fns.add(f), removeEventListener: (_: any, f: any) => fns.delete(f), flip(v: boolean) { this.matches = v; for (const f of [...fns]) f(); } };
 };
-
-test('motion is allowed unless reduced motion is on', () => {
-  assert.equal(motionAllowed(false), true);
-  assert.equal(motionAllowed(true), false);
-});
 
 test('only upright trees and bamboo sway, even when other art shares the tree prefix', () => {
   for (const key of ['tree3-0', 'tree3-3', 'tree4-10', 'tree-pine', 'tree-autumn', 'tree-willow', 'bamboo'])

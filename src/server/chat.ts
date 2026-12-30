@@ -2,9 +2,6 @@ import type { Client } from '@colyseus/core';
 import { onlineCharacters } from './character.js';
 import { pool } from './db.js';
 
-// Guests without a saved character only participate in world chat.
-export const chatGuests = new Set<Client>();
-
 const acceptedFriends = `select c.id, c.name from friendships f
   join characters c on c.id = case when f.sender_id = $1 then f.receiver_id else f.sender_id end
   where f.accepted and (f.sender_id = $1 or f.receiver_id = $1)`;
@@ -62,16 +59,14 @@ export function readChat(value: unknown): ChatRequest | undefined {
 
 /** `typed` is the message before the word filter, kept as evidence. */
 export async function routeChat(client: Client, id: string | undefined, from: string, request: ChatRequest, typed: string) {
-  const current = () => id ? onlineCharacters.get(id)?.chatClient() === client : chatGuests.has(client);
+  const current = () => Boolean(id && onlineCharacters.get(id)?.chatClient() === client);
   if (!current()) return;
   const message = { ...request, from };
-  // Without a character there is nobody to block, report or mute, so such a connection only listens.
-  if (!id) return client.send('toast', 'Hãy chọn nhân vật để nhắn tin');
+  if (!id) return;
   const mutedUntil = onlineCharacters.get(id)!.contacts.mutedUntil;
   if (mutedUntil > Date.now()) return client.send('toast', muteText(mutedUntil));
   if (request.channel === 'world') {
     record(id, 'world', { channel: 'world', text: typed });
-    for (const guest of chatGuests) guest.send('chat', message);
     for (const player of onlineCharacters.values()) if (!player.contacts.blocked.has(id)) player.chatClient()?.send('chat', message);
     return;
   }
