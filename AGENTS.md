@@ -61,7 +61,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/main.ts` | Phaser scene, bản đồ, VFX, điều khiển |
 | `admin.html`, `src/client/admin/` | Trang `/admin` đăng nhập riêng, không nạp Phaser. Thêm tab quản trị trong `sections.ts`. |
 | `donate.html`, `src/client/donate/` | Trang `/donate` công khai, không nạp Phaser. Thông tin nhận tiền chỉ ở `info.ts`; để `null` thì trang báo chưa mở, `demo: true` thì trang cảnh báo đừng chuyển tiền (đang dùng số và QR giả, phải thay trước khi lên production). Lối vào: màn hình đăng nhập và thẻ Tài khoản. Quản trị viên bật, tắt ở tab Ủng hộ của `/admin` (`src/server/donate.ts`, mặc định bật); tắt thì ẩn lối vào và trang chỉ báo tạm đóng (`test/donate.test.ts`). |
-| `src/client/panel.ts` | Bảng của từng mục (17 mục: 3 trên thanh dưới, 14 trong lưới "Nhiều hơn") gọi REST API và gửi room message |
+| `src/client/panel.ts` | Bảng của từng mục (mục và tab con khai báo trong `panel-navigation.ts`) gọi REST API và gửi room message |
 | `src/client/hud.ts`, `hud.css`, `index.html` | HUD bằng HTML/CSS đặt trên canvas |
 | `src/client/giao-dien/`, `skill-icons.ts` | Khung gỗ, khung boss và 42 icon chiêu, sinh bằng `design/giao-dien.py` |
 | `src/client/hud-fold.ts` | Trạng thái thu nhỏ của avatar, bảng nhiệm vụ, nhóm nút chiêu: đọc, lưu trên máy người chơi (luật thuần, `test/hud-fold.test.ts`) |
@@ -71,7 +71,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/village.json` | Bố cục vẽ tay của Sơn Thôn (kiểm tra tự động bởi `test/village.test.ts`) |
 | `src/client/son-thon/`, `repo-art.ts` | Art của bản đồ đầu, nằm trong git và được ưu tiên hơn file cùng tên trong `public/assets`; sinh bằng `design/dung-son-thon.py` và `design/chuan-hoa-sprite.py` |
 | `src/client/nen/`, `accents.ts` | Nền vẽ liền của 10 bản đồ ngoài làng (`design/dung-nen.py`) và của nông trại (`pixel-art/nong-trai/ground.py`), ô nào là nước hoặc hư không (`nen.json`, kiểm tra bởi `test/ground.test.ts`) và chuyển động riêng từng vùng |
-| `src/client/quai/` | Quái, boss và thú cưỡi đã chuẩn hóa, cũng do `repo-art.ts` nạp; sinh bằng `design/chuan-hoa-sprite.py` |
+| `src/client/quai/` | Quái, boss và thú cưỡi đã chuẩn hóa, cũng do `repo-art.ts` nạp; sinh bằng `design/chuan-hoa-sprite.py`. Trên bản đồ, hình V4 hoặc khung mờ thay chỗ hình ở đây và ở `son-thon/` (xem dòng `v4-preview.ts`) |
 | `src/client/looks.ts`, `story-lines.ts`, `portraits.ts`, `chan-dung/` | Hội thoại: sprite và chân dung của từng NPC, lời thoại kèm biểu cảm theo 6 chương, ảnh sinh bằng `design/chan-dung.py` (`test/story-lines.test.ts`) |
 | `src/client/held-keys.ts` | Phím di chuyển đang giữ, tự nhả khi trình duyệt có thể nuốt mất `keyup` (Cmd trên macOS, menu chuột phải, mất focus) |
 | `src/client/auto-farm.ts` | Tự ra chiêu (`AutoStrike`) và treo máy: chọn mục tiêu, chiêu, hồi máu, điểm dừng (luật thuần, `test/auto-farm.test.ts`) và cài đặt lưu trên máy người chơi |
@@ -83,7 +83,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/atlas.ts`, `atlas/` | Nạp và giải phóng atlas theo bản đồ. Ảnh trong atlas vẫn gọi bằng tên sprite cũ; sinh bằng `design/dong-atlas.py` |
 | `src/client/icon/` | Icon trang bị và linh thú cho bảng, cũng do `design/dong-atlas.py` sinh |
 | `design/sprite-dung.ts`, `catalog.py`, `portal/` | Danh sách sprite mà game có thể gọi tới, và trang catalog ghi trạng thái từng sprite |
-| `src/client/v4-preview.ts`, `design/v4-test.py` | **V4 là đồ họa duy nhất** của nhân vật, quái và cảnh vật (không còn `?art=`). Game đọc `public/assets/v4/`, `files.json` liệt kê hình đang có. Hình nào chưa có V4 thì hiện khung mờ ghi tên loại như `alt` của `<img>`, không dùng lại hình cũ (hiệu ứng, giao diện và nông trại vẫn giữ hình riêng). Nhân vật nam là chibi 3,5 đầu (một áo, một kiếm, một góc nhìn). Chạy `python design/v4-test.py ../van-hon-van-dao-story-catalog` để dựng thư mục từ hình đã duyệt, chỉ thêm hình khi chủ dự án đã duyệt (`test/v4-preview.test.ts`) |
+| `src/client/v4-preview.ts`, `design/v4-test.py` | **V4 là đồ họa duy nhất** của nhân vật, quái và cảnh vật. Game đọc `public/assets/v4/`, `files.json` liệt kê hình đang có. Hình nào chưa có V4 thì hiện khung mờ ghi tên loại như `alt` của `<img>`, không dùng lại hình cũ (hiệu ứng, giao diện và nông trại vẫn giữ hình riêng). Nhân vật nam là chibi 3,5 đầu (một áo, một kiếm, một góc nhìn). Chạy `python design/v4-test.py ../van-hon-van-dao-story-catalog` để dựng thư mục từ hình đã duyệt, chỉ thêm hình khi chủ dự án đã duyệt (`test/v4-preview.test.ts`) |
 | `src/client/poses.ts`, `animator.ts` | Khung chuyển động của mọi nhân vật (số liệu thuần và phần chạy trong scene). Nhịp đòn thường của từng vũ khí chỉ ở bảng `BEATS`, mỗi dòng đủ 420 ms; hết pha lấy đà là lúc đòn rời tay (`releaseIn`) |
 | `src/client/tribulation.ts`, `tribulation-fx.ts` | Cảnh độ kiếp quanh nhân vật của mình: dòng thời gian, số HUD được hiện trước khi công bố kết quả (luật thuần, `test/tribulation.test.ts`) và phần vẽ từ art trong `chieu/` |
 | `src/client/skill-tiers.ts`, `skill-fx.ts`, `chieu/` | Lớp hiệu ứng chiêu theo cảnh giới, màu theo hệ, mức hiệu ứng (số liệu thuần, phần vẽ, và ảnh sinh bằng `design/chieu-canh-gioi.py`) |
@@ -131,7 +131,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 ### 4. Luật gameplay, kinh tế & cân bằng
 - **Hạ quái**: `payKill` chia Linh Thạch và tu vi theo sát thương (`monsterDamage`, `splitReward`), tổng đúng bằng thưởng một người đánh; bonus bang/đội tính riêng cho từng người. Ai góp sát thương cũng được `+1` lượt hạ quái. Thú Cốt cộng dồn theo phần sát thương (`stats.boneShare`), đủ 3 thì được 1. Quái hồi đầy máu thì xóa sát thương đã ghi.
-- **Boss**: chỉ `world-boss` (`Thái Cổ Lôi Long`) chia thưởng thêm `600` Linh Thạch / `300` tu vi và chia `30` chiến công theo sát thương. Nó ra theo lịch trong `world-boss.ts` (12, 20, 22 giờ theo đồng hồ thế giới, báo trước 10 phút, ở lại 30 phút), không ai gọi được. Máu 20.000, mỗi nhân vật đánh thêm cộng 10.000 một lần cho mỗi lần ra (mọi khách không có nhân vật tính chung là một). Lần hạ ghi vào `world_boss_kills` trước khi trả thưởng, để khởi động lại không ra hay trả lần nữa. Boss thường thưởng theo cấp (`level * 8` LT, `25 + level * 10` tu vi), `+10` chiến công cho người kết liễu, hồi sinh sau `30s`. Quái thường hồi sinh sau `6s`.
+- **Boss**: chỉ `world-boss` (`Cổ Lôi Giao`) chia thưởng thêm `600` Linh Thạch / `300` tu vi và chia `30` chiến công theo sát thương. Nó ra theo lịch trong `world-boss.ts` (12, 20, 22 giờ theo đồng hồ thế giới, báo trước 10 phút, ở lại 30 phút), không ai gọi được. Máu 20.000, mỗi nhân vật đánh thêm cộng 10.000 một lần cho mỗi lần ra (mọi khách không có nhân vật tính chung là một). Lần hạ ghi vào `world_boss_kills` trước khi trả thưởng, để khởi động lại không ra hay trả lần nữa. Boss thường thưởng theo cấp (`level * 8` LT, `25 + level * 10` tu vi), `+10` chiến công cho người kết liễu, hồi sinh sau `30s`. Quái thường hồi sinh sau `6s`.
 - **Quái đuổi**: tốc độ ở `chaseSpeed` (`rules.ts`): 60 px/giây ở Sương Khẩu, 120 ở bản đồ khác, 160 với boss; về bãi nhanh gấp `HOMING`. Boss và quái trên Lv20 không với tới ai thì phóng linh đạn (`BOSS_SHOT`, 2,5 giây một lần, tầm 340px, sát thương bằng đòn cận chiến). Đổi các số này thì chạy `test/boss-kite.test.ts`: người mới chạy vòng quanh không được hạ quái trên Lv20.
 - **Sự kiện** (`world-events.ts`, `tickEvents` trong `WorldRoom.ts`): Lôi Văn Thú ra ở Huyết Nham Hiệp khi trời giông trong khoảng 17–20 giờ (`STORM_HOURS`, báo trước 5 phút, khoảng 3 cơn mỗi ngày), thưởng như 5 người săn, mỗi cơn giông chỉ trả một lần (`storm_beast_kills`). Dạ Linh Thảo mọc ở Thiên Phong Sơn 30 phút từ nửa đêm (báo trước 10 phút), mỗi nhân vật hái một lần mỗi đêm, được 5 Linh Thảo (`night_herb_picks`). Client chỉ hiện theo `state.events` và `state.nightHerb`, không tự tính. Xem thử bằng `WORLD_CLOCK=2026-12-24T23:55`.
 - **Cảnh giới nên có** của bản đồ (`realmOfMap`) là cảnh giới của quái yếu nhất ở đó, client nhận qua `Portal.realm`. Chỉ để báo trên cổng, bản đồ và khi vào vùng quá sức, không chặn ai.
@@ -197,7 +197,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Không tự ý sửa bộ template trong `.claude/` trừ khi được yêu cầu.
 - Với sửa lỗi gameplay/kinh tế/bảo mật: bổ sung test hồi quy vào `test/review-fixes.test.ts` (hoặc file test tương ứng).
 - Trước khi hoàn tất: chạy `pnpm run typecheck && pnpm run lint && pnpm run build` và `pnpm test` (thêm `node test/load.ts` nếu chạm `WorldRoom.ts`, khóa DB hoặc giao dịch đồng thời).
-- Không tự commit/push khi chưa được yêu cầu; khi làm theo PR thì tách nhánh riêng theo từng mục thay đổi và đặt tên nhánh theo Conventional Branch.
+- Không tự commit/push khi chưa được yêu cầu, trừ khi người dùng đang làm việc với bạn đã cho phép từ trước (ví dụ lưu trong memory của họ) và chỉ trong phạm vi họ cho phép; khi làm theo PR thì tách nhánh riêng theo từng mục thay đổi và đặt tên nhánh theo Conventional Branch.
 
 ## Agent skills
 
@@ -216,4 +216,7 @@ Bộ Claude Code Game Studios 1.3.0, viết chủ yếu cho Godot, Unity và Unr
 - **Nên dùng:** `/balance-check` khi đổi số liệu cân bằng; `/quick-design` cho thay đổi gameplay nhỏ; `/ux-design` và `/ux-review` cho màn hình mới; `/perf-profile` khi đã có số đo thật.
 - **Chỉ dùng khi được yêu cầu:** các skill `team-*`, vì gọi nhiều agent và tốn token.
 - **Không dùng:** `/asset-audit` (không quét đúng thư mục hình của game); `/art-bible` và `/asset-spec` (đã có `design/chuan-phong-cach.md`).
-- Luật trong file này được ưu tiên hơn hướng dẫn của skill.
+- **Đã đổi tên:** `/system-gdd` và `/game-security-audit` là `/design-system` và `/security-audit` của bộ gốc, vì tên gốc trùng với skill cá nhân ở `~/.claude/skills` và bị che mất. Cập nhật bộ này thì đổi lại tên.
+- **Hỏi trước khi ghi file:** agent hay skill bảo hỏi "May I write" thì bỏ qua khi tạo file mới hoặc sửa file trong phạm vi được giao. Chỉ hỏi khi ghi đè cả file, xóa hoặc đổi tên file có sẵn, hoặc ghi ngoài phạm vi đó.
+- **Rule trong `.claude/rules/`:** chỉ `skill-authoring.md` áp dụng cho repo này. Các rule còn lại viết cho thư mục và engine khác, có chỗ trái với luật ở đây (ví dụ cấm test dùng database).
+- Luật trong file này được ưu tiên hơn hướng dẫn của skill và agent trong bộ này.
