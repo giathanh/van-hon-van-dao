@@ -56,7 +56,7 @@ import { TribulationFx } from './tribulation-fx';
 import { maskPlayer } from './tribulation';
 import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_TALK_RANGE, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
@@ -81,7 +81,7 @@ const DAO_ANH_FORMS = [
 const CHAPTER_OBJECTIVES = [
   '', // depends on the device, see objective()
   'Bái nhập một tông môn (Cộng đồng > Tông & bang)',
-  'Hạ 5 quái trên đường tu luyện',
+  'Hạ 5 quái vừa sức (ở Sương Khẩu hoặc bản đồ hiện tại)',
   'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
   'Hái 6 linh thảo (Nhiệm vụ > Hoạt động)',
   'Đạt 100 chiến công (hạ boss)',
@@ -144,6 +144,7 @@ class WorldScene extends Phaser.Scene {
   /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
   person?: { ids: string[]; id: string; info: boolean; at: Point };
   dialogueProtectionUntil = 0;
+  manualCombatUntil = 0;
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
   onboarding = new OnboardingTracker(
     payload => this.persistOnboarding(payload),
@@ -536,7 +537,7 @@ class WorldScene extends Phaser.Scene {
     for (const o of this.children.getAll()) o.destroy();
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.guideRing = undefined; this.guideArrow = undefined; this.resetCameraZoom();
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
-    this.storyInfo = undefined; this.dialogueNpcId = ''; this.myName = ''; this.posMap = '';
+    this.storyInfo = undefined; this.dialogueNpcId = ''; this.dialogueProtectionUntil = 0; this.manualCombatUntil = 0; this.myName = ''; this.posMap = '';
     this.onboarding.reset(); this.panelOpen = false; this.panelView = ''; this.lastOnboardingKey = '';
     this.autoStrike = new AutoStrike(); this.bossJoined = this.lastSkillAt = 0; this.dropped = false;
     this.hud?.auto(); // a new session starts with the button off
@@ -654,9 +655,11 @@ class WorldScene extends Phaser.Scene {
     const now = performance.now(), joined = this.bossJoined > 0 && this.bossJoined === bossTurn(this.clock.now())?.at;
     const busy = this.meditating || self.meditating || this.hud.talking || this.dropped;
     if (busy) return;
-    const approachingNpc = !!this.npcNav.active || (this.nearestNpc()?.dist ?? Infinity) <= NPC_TALK_RANGE;
+    const npcDist = this.nearestNpc()?.dist ?? Infinity;
+    const peaceful = !!this.npcNav.active || (now >= this.manualCombatUntil && npcDist <= NPC_SAFE_RADIUS);
+    const approachingNpc = npcDist <= NPC_TALK_RANGE;
     const mobs = [...(this.room!.state as any).monsters.values()];
-    if (this.autoStrike.due({ me: self, mobs, now, busy, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal');
+    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal', undefined, true);
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
@@ -1053,10 +1056,12 @@ class WorldScene extends Phaser.Scene {
     const body = this.myBody(); if (!body || this.time.now < this.rageUntil) return; // the rage shadow stays; animatePlayer() shows the outfit after it
     this.applyTexture(body, this.lookOf((this.room!.state as any).players.get(this.room!.sessionId), true, (body as any).dir), FIGURE_SCALE);
   }
-  sendSkill(skill: string, ask?: Ask) {
+  sendSkill(skill: string, ask?: Ask, auto = false) {
     if (this.hud.talking) this.closeDialogue();
     this.stopMeditate(false);
-    this.room?.send('skill', skill); this.autoStrike.used(performance.now()); this.lastSkillAt = this.time.now;
+    const now = performance.now();
+    if (!auto && skill !== 'e') this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
+    this.room?.send('skill', skill); this.autoStrike.used(now); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
       this.asked = { ...ask, action: skill, timer: window.setTimeout(() => { this.asked = undefined; }, 1500) };
@@ -1448,6 +1453,8 @@ class WorldScene extends Phaser.Scene {
   openDialogue(npc: any) {
     this.stopWalk();
     this.finger.drop();
+    const self = this.self();
+    if (self && Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 0.5) this.room?.send('move', this.pos);
     this.dialogueProtectionUntil = 0;
     this.hud.talkProtection('Đang xác nhận với máy chủ…');
     this.dialogueNpcId = npc.id;
@@ -1501,11 +1508,15 @@ class WorldScene extends Phaser.Scene {
     this.advanceOnboarding('talk');
     void this.fetchStory(); // gặp NPC có thể mở bước chính tuyến tiếp theo
   }
-  onTalkProtection(m: { npcId: string; remainingMs?: number }) {
+  onTalkProtection(m: { npcId: string; remainingMs?: number; safeZone?: boolean }) {
     if (!this.hud.talking || m.npcId !== this.dialogueNpcId) return;
     const remaining = m.remainingMs ?? 0;
     this.dialogueProtectionUntil = remaining > 0 ? performance.now() + remaining : 0;
-    this.hud.talkProtection(remaining > 0 ? 'Đang được bảo vệ' : 'Chưa được bảo vệ. Hãy để ý quái xung quanh.');
+    this.hud.talkProtection(
+      remaining > 0 ? 'Đang được bảo vệ'
+        : m.safeZone ? 'Trong vùng an toàn quanh NPC'
+        : 'Chưa được bảo vệ. Hãy để ý quái xung quanh.',
+    );
   }
   closeDialogue() {
     if (this.dialogueNpcId && !this.dropped && this.room?.connection.isOpen) this.room.send('npcTalkEnd');
@@ -1543,9 +1554,11 @@ class WorldScene extends Phaser.Scene {
     const npc = baseMap(self.map) === baseMap(active.map) ? this.npcById(active.npcId) : undefined;
     const npcs = npc ? [npc] : [];
     const portals = this.npcNav.needsPortals(self.map) ? [...st.portals] : [];
-    const step = this.npcNav.step({ map: self.map, pos: this.pos, now, npcs, portals, canTakePortal: canTake, hasWalkGoal: !!this.walk.goal });
+    const step = this.npcNav.step({ map: self.map, pos: this.pos, serverPos: self, now, npcs, portals, canTakePortal: canTake, hasWalkGoal: !!this.walk.goal });
     if (step.kind === 'walk' && step.retarget) {
       this.walkOnMap(self.map, step.to);
+    } else if (step.kind === 'wait') {
+      this.stopWalk();
     } else if (step.kind === 'portal') {
       this.stopWalk();
       this.room!.send('move', this.pos);
@@ -1567,7 +1580,10 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) return;
     const near = this.nearestNpc(), gate = this.portalHere();
     if (this.hud.talking) { // đi xa NPC đang thoại thì tự đóng
-      if (near && near.npc.id === this.dialogueNpcId && near.dist <= 175) {
+      const speaker = this.npcById(this.dialogueNpcId), self = this.self();
+      const talkDist = speaker && self && speaker.map === baseMap(self.map)
+        ? Math.hypot(speaker.x - this.pos.x, speaker.y - this.pos.y) : Infinity;
+      if (talkDist <= NPC_TALK_RANGE - 20) {
         if (this.dialogueProtectionUntil) {
           const left = this.dialogueProtectionUntil - performance.now();
           if (left <= 0) {

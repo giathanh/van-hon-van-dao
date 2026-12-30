@@ -70,7 +70,8 @@ test('a full set takes hours, not minutes and not weeks', () => {
 });
 
 test('a drop goes to one of those who fought, is told to that one only and is saved', async (t) => {
-  const at = { map: 'dapthien', x: 1060, y: 450, realm: 'Đạp Thiên' };
+  const boss = MONSTERS.find(m => m.name === 'Cổ Hồn Thủ Vực')!;
+  const at = { map: boss.map, x: boss.x - 40, y: boss.y, realm: 'Đạp Thiên' };
   const heroes = [await player(at), await player(at)], rooms: any[] = [], told: string[][] = [[], []];
   for (const [i, h] of heroes.entries()) {
     const room: any = i ? await new Client(ws).joinById(rooms[0].roomId, { token: h.token }) : await new Client(ws).create('world', { token: h.token });

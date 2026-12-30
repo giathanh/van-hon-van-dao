@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
+import { MONSTERS } from '../dist-server/world.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const { player, ws, close } = await boot();
@@ -20,9 +21,10 @@ async function enter(hero: Awaited<ReturnType<typeof player>>) {
   return { room, world, self, hits, answers, gone: () => left };
 }
 
-for (const [map, id, x, y] of [['battlefield', 'mob-8', 1250, 600], ['sea', 'mob-9', 820, 560]] as const)
+for (const id of ['mob-8', 'mob-9'] as const) {
+  const { map, x, y } = MONSTERS.find((m) => m.id === id)!;
   test(`${map}: every strike passes a stranger who stands nearer and hits the monster`, async () => {
-    const [a, b] = [await player({ map, x: x - 80, y }), await player({ map, x: x - 90, y })];
+    const [a, b] = [await player({ map, x: x + (x < 300 ? 80 : -80), y }), await player({ map, x: x + (x < 300 ? 90 : -90), y })];
     const one = await enter(a), two = await enter(b), { world } = one;
     const mob = world.state.monsters.get(id), damage = world.damage;
     mob.hp = mob.maxHp = 1e6;
@@ -39,6 +41,7 @@ for (const [map, id, x, y] of [['battlefield', 'mob-8', 1250, 600], ['sea', 'mob
     } finally { world.damage = damage; }
     await one.room.leave(); await two.room.leave();
   });
+}
 
 test('with only a player in reach a strike finds nothing and costs nothing', async () => {
   const at = { map: 'battlefield', x: 200, y: 550 }; // near the west arrival, away from the hunting camps
