@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BOSS_SLOW, CLIPS, bake, clipMs, facing, frameAt, framesOf, isStill, roomFor, type Pixels, type Pose } from '../src/client/poses.ts';
+import { COOLDOWN_MS, SKILLS } from '../dist-server/rules.js';
+import { RELEASE_MS } from '../src/client/fx.ts';
+import { BEATS, BLOW_MS, BOSS_SLOW, CLIPS, bake, beatFrames, beatOf, beatTime, clipMs, facing, frameAt, framesOf, isStill, roomFor, type Pixels, type Pose } from '../src/client/poses.ts';
 
 const W = 60, H = 100;
 /** A solid figure that fills its file, with no key colour in it. */
@@ -77,4 +79,28 @@ test('a slowed boss pose lasts clip duration times the slow factor, so hurt, dea
     assert.equal(frameAt(pose, clipMs(pose, BOSS_SLOW) - 1, BOSS_SLOW), last, `${pose} still on its last frame just before the end`);
     assert.ok(frameAt(pose, clipMs(pose) - 1, BOSS_SLOW) < last, `${pose}: a normal-length hold would cut the slowed clip short`);
   }
+});
+
+test('ordinary blows: eight weapons, 420 ms each, shorter than the cooldown of the server', () => {
+  assert.deepEqual(Object.keys(BEATS).sort(), Object.keys(SKILLS).sort());
+  assert.equal(BLOW_MS, 420);
+  assert.ok(BLOW_MS < COOLDOWN_MS.normal && COOLDOWN_MS.normal === 450);
+  for (const [weapon, beat] of Object.entries(BEATS)) {
+    assert.equal(beat[0] + beat[1] + beat[2], BLOW_MS, weapon);
+    assert.ok(beat.every((ms) => ms > 0), weapon);
+  }
+  assert.deepEqual([BEATS['Kiếm'], BEATS['Đao']], [[150, 40, 230], [150, 40, 230]]);
+  assert.deepEqual([beatOf('constructor'), beatOf('')], [BEATS['Kiếm'], BEATS['Kiếm']]);
+});
+
+test('a blow shows its four frames at the times of its weapon, and leaves the hand on the second one', () => {
+  for (const [weapon, beat] of Object.entries(BEATS)) {
+    const [draw, strike, home] = beat, frame = (ms: number) => frameAt('attack', beatTime(beat, ms));
+    assert.deepEqual(beatFrames(beat), [0, draw, draw + strike, draw + strike + home / 2, BLOW_MS], weapon);
+    assert.deepEqual([frame(0), frame(draw - 1), frame(draw), frame(draw + strike - 1), frame(draw + strike), frame(BLOW_MS - 1), frame(BLOW_MS + 500)], [0, 0, 1, 1, 2, 3, 3], weapon);
+    assert.equal(beatTime(beat, draw), RELEASE_MS, 'the moment of release in the time of the clip');
+    assert.equal(beatTime(beat, BLOW_MS), clipMs('attack'));
+    for (let ms = 1, last = 0; ms <= BLOW_MS; ms++) { const now = beatTime(beat, ms); assert.ok(now > last, `${weapon} ${ms}`); last = now; }
+  }
+  assert.equal(beatTime(BEATS['Kiếm'], -5), 0);
 });

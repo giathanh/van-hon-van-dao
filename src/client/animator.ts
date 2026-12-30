@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { FOOT } from './fx';
 import { UseLog } from './frame-cache';
-import { CLIPS, bake, facing, frameAt, frameFor, framesOf, isStill, roomFor, type Pixels, type Pose } from './poses';
+import { CLIPS, bake, facing, frameAt, frameFor, framesOf, isStill, roomFor, type Beat, type Pixels, type Pose } from './poses';
 import type { V4Preview } from './v4-preview';
 
 type Img = Phaser.GameObjects.Image;
@@ -11,8 +11,8 @@ type Host = Phaser.Scene & {
   resolvedTex: Map<string, string>; reducedMotion: MediaQueryList;
   ensureTexture(key: string): void; lazyImg(x: number, y: number, key: string): Img;
 };
-/** A pose that plays once, or until `until` for a pose that loops. `still`: walking ends it. */
-export type Act = { pose: Pose; start: number; until: number; way: 1 | -1; still?: boolean };
+/** A pose that plays once, or until `until` for a pose that loops. `still`: walking ends it. `beat`: the rhythm of an ordinary blow; any other attack keeps that of its clip. */
+export type Act = { pose: Pose; start: number; until: number; way: 1 | -1; still?: boolean; beat?: Beat };
 export type Chore = 'fish' | 'plant' | 'pick' | 'brew';
 
 const KEEP_MS = 20_000, CROWDED = 140, MAX_BAKED = 320, MAX_STILLS = 48; // baked frames: dropped when unused this long once CROWDED, and never more than MAX_BAKED; the same for still pixels
