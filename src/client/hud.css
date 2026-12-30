@@ -504,9 +504,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #preview{height:244px;width:auto;max-width:100%}
 }
 @media(min-width:640px) and (max-height:560px){
-  /* the buttons that start the game must be in sight without scrolling: fields and buttons in pairs, no logo beside the figure */
+  /* the buttons that start the game must be in sight without scrolling: labels left of their fields, buttons in pairs, no logo beside the figure */
   #login .card{width:min(560px,94vw)}
-  #account{display:flex;align-items:flex-end;gap:12px}#account>div{flex:1;min-width:0}#account label{margin-top:0;line-height:38px}
+  #account>div:not([hidden]){display:flex;align-items:center;gap:10px;margin-top:8px}#account label{flex:none;width:100px;margin:0}#account input{flex:1;min-width:0;margin:0}#account .lien-ket{position:static;flex:none}
   #auth{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}#auth>*{grid-column:1/-1}
   #auth>#signin:not(:has(+[hidden])){grid-column:1}#auth>#guest{grid-column:2}
   .card:has(#hero:not([hidden])) .brand{display:none}
