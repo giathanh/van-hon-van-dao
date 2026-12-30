@@ -69,7 +69,7 @@ import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, t
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
-import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, WORLD_ZOOM, fixedView, sharpness, viewWidth } from './view';
+import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, fixedView, sharpness, viewWidth, worldZoom } from './view';
 
 // The sign-in form keeps its donate link hidden until the server says the page is open.
 void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
@@ -99,6 +99,7 @@ const CHAPTER_OBJECTIVES = [
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
 const VILLAGE_GROUND = ['village/ground', 'village/ground-east'];
 const sharp = () => sharpness(window.innerWidth, window.innerHeight, window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches);
+const ZOOM = worldZoom(location.search);
 /** The size of the canvas in pixels. */
 const canvasSize = () => ({ width: Math.round(viewWidth(window.innerWidth, window.innerHeight) * sharp()), height: Math.round(VIEW_H * sharp()) });
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
@@ -382,7 +383,7 @@ class WorldScene extends Phaser.Scene {
     this.load.on('complete', () => this.flushLazy()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
     this.ensureTexture('fx-slash'); // the effects atlas, before the first fight
     this.cameras.main.setBackgroundColor('#183826');
-    this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * WORLD_ZOOM); });
+    this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * ZOOM); });
     this.heldKeys.listen(window, document);
     // On the canvas itself, so a click that lands on the HUD, a panel or the chat never gets here.
     const { canvas } = this.game;
@@ -462,7 +463,7 @@ class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main, { x, y } = cam.midPoint;
     this.scale.setGameSize(width, height);
     this.setZoom(this.zoomState.value); cam.centerOn(x, y);
-    const sharpen = (list: Phaser.GameObjects.GameObject[]) => { for (const o of list) if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * WORLD_ZOOM); else if (o instanceof Phaser.GameObjects.Container) sharpen(o.list); };
+    const sharpen = (list: Phaser.GameObjects.GameObject[]) => { for (const o of list) if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * ZOOM); else if (o instanceof Phaser.GameObjects.Container) sharpen(o.list); };
     sharpen(this.children.getAll());
   }
   /** The other players drawn under a point of the page. */
@@ -2067,7 +2068,7 @@ class WorldScene extends Phaser.Scene {
   /** `pulse` 1 is the normal view. The only place that sets the zoom: it also carries the pixels of the screen. */
   private setZoom(pulse: number) {
     this.zoomState.value = pulse;
-    this.cameras.main.setZoom(sharp() * (this.loginBg ? LOGIN_ZOOM : WORLD_ZOOM) * pulse);
+    this.cameras.main.setZoom(sharp() * (this.loginBg ? LOGIN_ZOOM : ZOOM) * pulse);
     this.syncRageHud();
   }
   private resetCameraZoom() {
