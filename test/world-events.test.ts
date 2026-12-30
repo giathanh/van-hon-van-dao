@@ -11,7 +11,7 @@ const { worldClock } = await import('../dist-server/clock.js');
 const { HERB_STAY_MS, NIGHT_HERB, STORM_BEAST, STORM_HOURS, herbTurn, stormTurn } = await import('../dist-server/world-events.js');
 const { SPELL_MS, weatherAt } = await import('../dist-server/weather.js');
 const { canStand } = await import('../dist-server/terrain.js');
-const { WorldRoom } = await import('../dist-server/WorldRoom.js');
+const { forgetSlain, slainTurn } = await import('../dist-server/scheduled-monster.js');
 const { MONSTERS, NPCS, PORTALS } = await import('../dist-server/world.js');
 const { SCENERY } = await import('../dist-server/scenery.js');
 
@@ -135,23 +135,68 @@ test('the storm beast: comes with the storm, pays once even across a restart, go
   assert.equal(one.beast().alive, false, 'does not respawn');
   await Promise.all([one.room.leave(), guest.room.leave()]);
 
-  (WorldRoom as any).stormSlainAt = 0; // a restarted server remembers nothing but the database
+  forgetSlain(STORM_BEAST.id); // a restarted server remembers nothing but the database
   const again = await enter(a.token);
-  await waitFor(() => (WorldRoom as any).stormSlainAt === STORM, 'looked up');
+  await waitFor(() => slainTurn(STORM_BEAST.id) === STORM, 'looked up');
   assert.equal(again.beast(), undefined);
-  again.world.spawnStormBeast(STORM); // even a copy that is somehow still standing pays nothing
-  (WorldRoom as any).stormSlainAt = 0;
+  again.world.stormBeast.spawn(STORM); // even a copy that is somehow still standing pays nothing
+  forgetSlain(STORM_BEAST.id);
   again.beast().hp = 1;
   await again.strike();
   await sleep(500);
   assert.equal(again.self().spiritStones, STORM_BEAST.level * 8 * STORM_BEAST.crowd);
   assert.equal((await pool.query('select 1 from storm_beast_kills')).rowCount, 1);
 
-  (WorldRoom as any).stormSlainAt = 0;
+  forgetSlain(STORM_BEAST.id);
   await pool.query('delete from storm_beast_kills');
   again.world.state.monsters.delete(STORM_BEAST.id); // the dead one would otherwise lie there until the storm ends
   await waitFor(() => again.beast()?.alive, 'standing');
   setClock(STORM + SPELL_MS);
   await waitFor(() => !again.beast() && again.toasts.some(t => t.includes('lẩn mất')), 'gone');
   await again.room.leave();
+});
+
+test('killing the storm beast right before the sky clears while the database is slow still pays in full', async () => {
+  const nextStorm = firstSpell(at => at > STORM + SPELL_MS && inHours(at) && !wet(at - SPELL_MS) && wet(at) && !wet(at + SPELL_MS));
+  setClock(nextStorm);
+  const a = await player({ realm: 'Đạp Thiên', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
+  const one = await enter(a.token);
+  await waitFor(() => one.beast()?.alive, 'beast');
+  one.beast().hp = 1;
+  let releaseDb!: () => void;
+  const dbGate = new Promise<void>(resolve => { releaseDb = resolve; });
+  const origQuery = pool.query.bind(pool);
+  pool.query = (async (sql: any, params?: any) => {
+    if (typeof sql === 'string' && sql.includes('insert into storm_beast_kills')) await dbGate;
+    return origQuery(sql, params);
+  }) as any;
+  try {
+    await one.strike();
+    setClock(nextStorm + SPELL_MS); // the storm clears before the DB write finishes
+    await waitFor(() => !one.beast(), 'removed on schedule');
+    releaseDb();
+    const expectedStones = STORM_BEAST.level * 8 * STORM_BEAST.crowd;
+    await waitFor(() => one.self().spiritStones === expectedStones, 'paid in full despite slow DB');
+    await waitFor(async () => (await a.me()).spirit_stones === expectedStones, 'saved');
+  } finally {
+    releaseDb();
+    pool.query = origQuery;
+  }
+  await one.room.leave();
+});
+
+test('a wounded storm beast stays across consecutive storms with its lost HP intact', async () => {
+  const doubleStorm = firstSpell(at => inHours(at) && wet(at) && wet(at + SPELL_MS));
+  setClock(doubleStorm);
+  const a = await player({ realm: 'Đạp Thiên', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
+  const one = await enter(a.token);
+  await waitFor(() => one.beast()?.alive, 'beast');
+  await one.strike();
+  const woundedHp = one.beast().hp;
+  assert.ok(woundedHp > 0 && woundedHp < STORM_BEAST.hp);
+  setClock(doubleStorm + SPELL_MS);
+  await sleep(1200);
+  assert.equal(one.beast()?.alive, true);
+  assert.equal(one.beast().hp, woundedHp);
+  await one.room.leave();
 });
