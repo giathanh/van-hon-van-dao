@@ -1,13 +1,11 @@
 // Measures what a new player downloads and how smoothly the built game runs, on a PC screen and an emulated phone.
 // Run: pnpm run measure        (how to read the numbers: docs/performance.md)
-// Drives the installed Chrome over its DevTools protocol, so no package is needed. CHROME_PATH points to another Chromium.
 // MEASURE_SECONDS shortens the FPS scenes while working on this file; numbers for the docs need the default 30.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
-import path from 'node:path';
 import { matchMaker } from '@colyseus/core';
+import { launchChrome } from './chrome.ts';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const SECONDS = Number(process.env.MEASURE_SECONDS || 30);
@@ -23,10 +21,6 @@ function fps(gaps: number[]) {
 }
 assert.deepEqual(fps([...Array(19).fill(10), 50]), { avg: 1000 * 20 / 240, low: 20 });
 
-const chromePath = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find((p) => p && fs.existsSync(p));
-assert.ok(chromePath, 'Chrome not found, set CHROME_PATH');
-
 // Runs in the page before its own scripts: one loop notes every frame and the first frame of each milestone.
 const PROBE = `(() => {
   const m = window.__measure = { frames: [], backdropAt: 0, clickedAt: 0, playableAt: 0 };
@@ -41,31 +35,10 @@ const PROBE = `(() => {
 })()`;
 
 type Sent = { url: string; bytes: number };
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'measure-chrome-'));
 const { port, close } = await boot();
-const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+const chrome = await launchChrome().catch(async (e) => { await close(); throw e; }), { cdp, listeners } = chrome;
 let failed = false;
 try {
-  const portFile = path.join(profile, 'DevToolsActivePort');
-  const [debugPort, debugPath] = await waitFor(() => {
-    const lines = fs.existsSync(portFile) ? fs.readFileSync(portFile, 'utf8').split('\n') : [];
-    return lines[1] ? lines : undefined;
-  }, 'Chrome', 20_000);
-  const socket = new WebSocket(`ws://127.0.0.1:${debugPort}${debugPath}`);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let lastId = 0;
-  const waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
-  const listeners = new Map<string, (method: string, params: any) => void>(); // by session
-  socket.onmessage = ({ data }) => {
-    const m = JSON.parse(data), call = waiting.get(m.id);
-    if (!call) { listeners.get(m.sessionId)?.(m.method, m.params); return; }
-    waiting.delete(m.id);
-    if (m.error) call.reject(new Error(m.error.message)); else call.resolve(m.result);
-  };
-  const cdp = (method: string, params: object = {}, sessionId?: string) => new Promise<any>((resolve, reject) => {
-    waiting.set(++lastId, { resolve, reject }); socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
-  });
-
   /** Opens the game with an empty cache and plays until the hero can be moved. */
   async function enter(device: typeof DEVICES[number]) {
     const { browserContextId } = await cdp('Target.createBrowserContext'); // a cache and a localStorage of its own
@@ -187,8 +160,7 @@ ${table(['File', 'Dung lượng'], [...rows[0].firstLoad].sort((a: Sent, b: Sent
 `);
 } catch (e) { failed = true; console.error(e); }
 finally {
-  const gone = new Promise((r) => chrome.once('exit', r)); chrome.kill(); await gone;
-  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await chrome.close();
   await close();
 }
 process.exit(failed ? 1 : 0);

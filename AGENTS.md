@@ -100,6 +100,8 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |
 | `src/server/metrics.ts` | Số liệu vận hành và `GET /metrics` (cần `METRICS_TOKEN`, không chứa tên, email hay token). Linh Thạch sinh/tiêu đếm bằng trigger trong `db/schema.sql`: thêm chỗ mới giữ Linh Thạch thì thêm trigger và cộng vào `stonesTotal` |
 | `scripts/backup.ts`, `backup.Dockerfile` | Sao lưu database mỗi ngày (compose profile `backup`, chỉ cho production). Khôi phục: `DEPLOY.md` |
+| `test/ui-shots.ts`, `test/chrome.ts` | Chụp game đã build ở 9 cỡ màn hình, báo nút bị che hoặc bị cắt, ghép ảnh trước/sau (skill `check-ui`). `chrome.ts` điều khiển Chrome, dùng chung với `measure.ts` |
+| `scripts/pack-assets.ts` | Đóng gói hình mới từ gói đang ghim và so khác biệt, không tự đăng (skill `release-assets`, `test/pack-assets.test.ts`) |
 | `test-server/` | Server test không giới hạn chạy bằng Docker Compose (cổng 2568) để kiểm tra đồ hoạ. `patch.ts` gỡ giới hạn lúc build image; đổi dòng nó thay thì sửa theo (`test/test-server.test.ts`) |
 | `test/review-fixes.test.ts` | Test hồi quy cho các lỗi review đã sửa |
 
@@ -211,8 +213,9 @@ Single-context: một `GLOSSARY.md` và `docs/adr/` ở gốc repo, chỉ tạo 
 
 ### Skill trong `.claude/`
 
-Bộ Claude Code Game Studios 1.3.0, viết chủ yếu cho Godot, Unity và Unreal. Với game này:
+Phần lớn là bộ Claude Code Game Studios 1.3.0, viết chủ yếu cho Godot, Unity và Unreal. Với game này:
 
+- **Viết riêng cho game này:** `/check-ui` khi đổi hoặc kiểm tra thứ nhìn thấy được, `/release-assets` khi phát hành gói hình. Hai skill này được sửa bình thường, không thuộc bộ mẫu.
 - **Nên dùng:** `/balance-check` khi đổi số liệu cân bằng; `/quick-design` cho thay đổi gameplay nhỏ; `/ux-design` và `/ux-review` cho màn hình mới; `/perf-profile` khi đã có số đo thật.
 - **Chỉ dùng khi được yêu cầu:** các skill `team-*`, vì gọi nhiều agent và tốn token.
 - **Không dùng:** `/asset-audit` (không quét đúng thư mục hình của game); `/art-bible` và `/asset-spec` (đã có `design/chuan-phong-cach.md`).
