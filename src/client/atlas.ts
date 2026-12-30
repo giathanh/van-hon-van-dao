@@ -15,6 +15,8 @@ const MAPS = new Set(['village', 'nongtrai', 'sect', 'battlefield', 'sea', 'chut
 for (const [name, g] of Object.entries(GROUPS)) if (!MAPS.has(name)) for (const key of Object.keys(g.frames)) if (!SHARED.has(key)) SHARED.set(key, name);
 
 export const COMMON = 'chung';
+/** Drawn skills, an atlas per weapon: loaded when somebody fights with it. */
+const isSpells = (group: string) => group.startsWith('chieu-');
 const pageKey = (group: string, i: number) => `atlas/${group}-${i}`;
 
 export class Atlases {
@@ -62,10 +64,10 @@ export class Atlases {
     (textures.list as Record<string, Phaser.Textures.Texture>)[texKey] = tex;
   }
 
-  /** Drops every map atlas but the current one. Pictures still using it turn blank first; the caller redraws what must stay. Returns the lost texture keys. */
+  /** Drops the skill atlases and every map atlas but the current one. Pictures still using it turn blank first; the caller redraws what must stay. Returns the lost texture keys. */
   release(): string[] {
     const { textures } = this.scene, lost: string[] = [];
-    for (const group of this.claims.groups()) if (!this.wanted(group)) {
+    for (const group of this.claims.groups()) if (!this.wanted(group) || isSpells(group)) {
       const pages = this.pages(group).map(([key]) => textures.get(key)), sources = new Set(pages.flatMap(p => p.source));
       const blank = (list: Phaser.GameObjects.GameObject[]) => {
         for (const o of list as any[]) { if (o.list) blank(o.list); else if (o.frame && sources.has(o.frame.source)) o.setTexture('__clear'); }

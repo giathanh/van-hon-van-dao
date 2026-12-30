@@ -69,7 +69,7 @@ test('the HUD hears when boss warnings begin and when the last one ends', () => 
   fx.endWarning();
   assert.equal(heard.at(-1), false);
   const main = fs.readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
-  assert.match(main, /this\.skillFx\.onWarnings = on => this\.hud\.warning\(on\)/);
+  assert.match(main, /this\.skillFx\.onWarnings = on => \{.*this\.hud\.warning\(on\); \}/);
   assert.match(main, /callbacks\.listen\('announcement', \(raw: string\) => \{ if \(this\.room === room\) this\.hud\.announce\(raw\); \}\)/);
 });
 

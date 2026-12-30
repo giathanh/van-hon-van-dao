@@ -31,6 +31,13 @@ export function hitFx(weapon: string, skill: string): string {
   return Object.hasOwn(set, skill) ? set[skill as keyof typeof set] : set.normal;
 }
 
+export const SPELL_FRAMES = 8;
+export const spellSlug = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll('đ', 'd').replaceAll(' ', '-');
+/** The drawn frames of a skill, by its Vietnamese name. They replace HIT_FX once their atlas has loaded; placed and timed by skill-frames.ts. */
+export const spellFrames = (name: string) => Array.from({ length: SPELL_FRAMES }, (_, i) => `${spellSlug(name)}-${i}`);
+/** The atlas with the five skills of a weapon. */
+export const spellAtlas = (weapon: string) => `chieu-${spellSlug(weapon)}`;
+
 /** Art that flies from the hand to the target, one look per weapon family. */
 const FLIGHT_ART: Record<string, string> = {
   'Kiếm': 'fx-sword', 'Đao': 'fx-fireball', 'Trượng': 'fx-ice', 'Quyền': 'fx-fireball',
