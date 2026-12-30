@@ -22,7 +22,7 @@ import { isTower } from '../server/tower-rules';
 import { artUrl } from './repo-art';
 import { Atlases, COMMON } from './atlas';
 import { REGIONS, atlasOfMap } from './region';
-import { SelfBody, bodyPlan, type Outfit } from './pose-guard';
+import { SelfBody, type Outfit } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
 import { V4Preview } from './v4-preview';
 import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
@@ -1266,7 +1266,6 @@ class WorldScene extends Phaser.Scene {
       c.lastHp = player.hp;
       this.ride(c, player, moving, dead || this.selfBody.isSittingOrStill(now), now); this.adorn(c, player, true, now);
       const pic = this.selfBody.picture(now, { dead, moving, mounted: !!(c.mountArt || c.sword.visible), dirWay: way, hit: c.hit, idleOffset: player.name.length * 170 });
-      c.shown = pic.plan;
       if (pic.kind === 'frame') { this.applyTexture(body.setFlipX(pic.flipX), pic.key, FIGURE_SCALE); return; }
       let look = this.lookOf(player, true, dir);
       if (!this.resolvedTex.has(look)) {
@@ -1291,8 +1290,6 @@ class WorldScene extends Phaser.Scene {
     if (c.act && (t >= c.act.until || (c.act.still && c.movedAt))) c.act = undefined;
     const sitting = player.meditating;
     this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, false, now);
-    const plan = bodyPlan({ dead, raging: false, casting: false });
-    c.shown = plan;
     let look = this.lookOf(player, false, dir);
     if (!this.resolvedTex.has(look)) { // still loading: face the camera meanwhile, those frames load first
       this.ensureTexture(look); look = this.lookOf(player, false);

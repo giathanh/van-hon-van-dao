@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 
 // The client source leaves out file extensions.
 registerHooks({ resolve: (specifier, context, next) => next(specifier.startsWith('./') && !specifier.endsWith('.ts') && context.parentURL?.includes('/src/client/') ? `${specifier}.ts` : specifier, context) });
-const { SelfBody, bodyPlan, castFrameAllowed, needsRepaint } = await import('../src/client/pose-guard.ts');
+const { SelfBody, bodyPlan } = await import('../src/client/pose-guard.ts');
 const { STOP_MS } = await import('../src/client/hit-stop.ts');
 const { beatOf, BLOW_MS } = await import('../src/client/poses.ts');
 const { RELEASE_MS } = await import('../src/client/fx.ts');
@@ -18,40 +18,19 @@ test('dying wins over rage, rage over a drawn cast frame', () => {
   assert.equal(bodyPlan({ dead: false, raging: false, casting: false }), 'living');
 });
 
-test('reviving during Hắc Long Nộ repaints the shadow on the first update', () => {
-  const dying = bodyPlan({ dead: true, raging: true, casting: false });
-  assert.equal(needsRepaint('shadow', dying), false);
-  const revived = bodyPlan({ dead: false, raging: true, casting: false });
-  assert.equal(needsRepaint(dying, revived), true);
-  assert.equal(needsRepaint(revived, revived), false);
-});
-
-const frame = (over = {}) => ({ now: 100, castUntil: 500, rageUntil: 0, meditating: false, castId: 3, liveId: 3, castedAs: 'daoanh:0', wearing: 'daoanh:0', ...over });
-test('a cast frame shows only while its own cast runs in its own outfit', () => {
-  assert.equal(castFrameAllowed(frame()), true);
-  assert.equal(castFrameAllowed(frame({ wearing: 'daoanh:1' })), false, 'cycled Đạo Ảnh');
-  assert.equal(castFrameAllowed(frame({ wearing: 'default' })), false, 'changed outfit');
-  assert.equal(castFrameAllowed(frame({ liveId: 4 })), false, 'cancelled or superseded');
-  assert.equal(castFrameAllowed(frame({ now: 500 })), false, 'cast ended');
-  assert.equal(castFrameAllowed(frame({ castUntil: 0 })), false, 'died mid-cast');
-  assert.equal(castFrameAllowed(frame({ rageUntil: 200 })), false, 'rage running');
-  assert.equal(castFrameAllowed(frame({ meditating: true })), false);
-});
-
 test('rage, change outfit, rage ends -> shows the new outfit', () => {
   const body = new SelfBody();
   body.wear({ kind: 'daoanh', daoIdx: 0, donghuaKey: '' }, 'lamnghich');
   assert.equal(body.startRage(1000), true);
   assert.equal(body.picture(1200, idleInput()).plan, 'shadow');
 
-  // Changing outfit mid-rage keeps the shadow until rage ends, then repaints in the new outfit.
+  // Changing outfit mid-rage keeps the shadow until rage ends, then paints in the new outfit.
   body.wear({ kind: 'daoanh', daoIdx: 1, donghuaKey: '' }, 'uyennhi');
   assert.equal(body.picture(2000, idleInput()).plan, 'shadow');
   assert.equal(body.picture(9999, idleInput()).plan, 'shadow');
 
   const afterRage = body.picture(10000, idleInput());
   assert.equal(afterRage.plan, 'living');
-  assert.equal(afterRage.repaint, true);
   assert.equal(body.outfitKey(), 'daoanh:1');
 
   // Subsequent cast/meditate uses the new outfit's art, never the old one.
@@ -69,8 +48,9 @@ test('dying mid-cast shows death pose, reviving returns to living pose without r
   assert.equal(midCast.plan, 'cast');
   assert.equal(midCast.kind, 'frame');
 
-  body.die(1100);
-  const dead = body.picture(1150, idleInput({ dead: true }));
+  body.die(0);
+  assert.equal(body.dead, true);
+  const dead = body.picture(50, idleInput({ dead: true }));
   assert.equal(dead.plan, 'death');
   assert.equal(dead.kind, 'pose');
   if (dead.kind === 'pose') {
@@ -79,29 +59,44 @@ test('dying mid-cast shows death pose, reviving returns to living pose without r
   }
 
   body.revive();
+  assert.equal(body.dead, false);
   const revived = body.picture(1200, idleInput({ dead: false }));
   assert.equal(revived.plan, 'living');
-  assert.equal(revived.repaint, true);
   assert.equal(revived.kind, 'pose');
   if (revived.kind === 'pose') assert.equal(revived.pose, 'idle');
 });
 
-test('changing outfit mid-cast drops the old cast frame immediately', () => {
+test('changing outfit mid-cast drops the old cast frame and allows an immediate new cast', () => {
   const body = new SelfBody();
   body.wear({ kind: 'daoanh', daoIdx: 0, donghuaKey: '' }, 'lamnghich');
   body.pressSkill('q', 'Kiếm', 1, 1000);
-  const first = body.picture(1050, idleInput());
-  assert.equal(first.kind, 'frame');
+  assert.equal(body.picture(1050, idleInput()).kind, 'frame');
 
   body.wear({ kind: 'daoanh', daoIdx: 1, donghuaKey: '' }, 'uyennhi');
   const afterSwitch = body.picture(1060, idleInput());
   assert.equal(afterSwitch.plan, 'living');
   assert.equal(afterSwitch.kind, 'pose');
 
+  // Attacking right after switching outfits is not blocked by the cancelled cast.
+  body.pressSkill('q', 'Kiếm', 1, 1100);
+  const newCast = body.picture(1100, idleInput());
+  assert.equal(newCast.kind, 'frame');
+  if (newCast.kind === 'frame') assert.equal(newCast.key, 'cast-uyennhi-attack-0');
+
   body.wear({ kind: 'default', daoIdx: 0, donghuaKey: '' });
-  const afterDefault = body.picture(1070, idleInput());
+  const afterDefault = body.picture(1120, idleInput());
   assert.equal(afterDefault.plan, 'living');
   assert.equal(afterDefault.kind, 'pose');
+});
+
+test('interrupting a Đạo Ảnh chore with an attack is not blocked', () => {
+  const body = new SelfBody();
+  body.wear({ kind: 'daoanh', daoIdx: 0, donghuaKey: '' }, 'lamnghich');
+  body.doChore('fish', 2600, 1, 1000);
+  body.pressSkill('q', 'Kiếm', 1, 1050);
+  const pic = body.picture(1050, idleInput());
+  assert.equal(pic.kind, 'frame');
+  if (pic.kind === 'frame') assert.equal(pic.key, 'cast-lamnghich-attack-0');
 });
 
 test('blow leaves the hand at the end of windup for both Đạo Ảnh and normal body, even on slow server reply', () => {
@@ -127,7 +122,21 @@ test('blow leaves the hand at the end of windup for both Đạo Ảnh and normal
     // Skill (non-normal) uses RELEASE_MS
     body.pressSkill('q', 'Kiếm', 1, 3000);
     assert.equal(body.confirmSkill('q', 'Kiếm', 1, 1, 3040), RELEASE_MS - 40, `${mode} skill release`);
+
+    // While raging, Đạo Ảnh cannot cast, so releaseIn falls back to full windup rather than stale lastCastAt
+    body.startRage(4000);
+    assert.equal(body.releaseIn('normal', 'Kiếm', 4500), draw, `${mode} releaseIn during rage`);
   }
+});
+
+test('syncMeditation waits for the 2s grace window, clears it when confirmed, and stands up when server clears it', () => {
+  const body = new SelfBody();
+  assert.equal(body.startMeditate(1000), true);
+  assert.equal(body.syncMeditation(false, 2500), false, 'still within 2s grace window');
+  assert.equal(body.syncMeditation(false, 3001), true, 'grace window expired without server confirm');
+
+  assert.equal(body.syncMeditation(true, 1500), false, 'server confirmed meditation');
+  assert.equal(body.syncMeditation(false, 1600), true, 'server stood us up after hit');
 });
 
 test('hit-stop extends Đạo Ảnh cast and holds its frame', () => {

@@ -12,29 +12,9 @@ export type Shown = 'living' | 'death' | 'shadow' | 'cast';
 export const bodyPlan = (s: { dead: boolean; raging: boolean; casting: boolean }): Shown =>
   s.dead ? 'death' : s.raging ? 'shadow' : s.casting ? 'cast' : 'living';
 
-/**
- * True when what is on screen was left by another state and nothing in the new one repaints it on its own:
- * a death frame after a revive, the shadow after the rage, or anything but the shadow while the rage runs.
- */
-export const needsRepaint = (shown: Shown | undefined, plan: Shown): boolean =>
-  shown !== plan && (plan === 'shadow' || (plan !== 'death' && (shown === 'death' || shown === 'shadow')));
-
-export type CastFrame = {
-  now: number; castUntil: number; rageUntil: number; meditating: boolean;
-  /** The cast this frame belongs to, and the one running now. */
-  castId: number; liveId: number;
-  /** The outfit the cast was drawn for, and the one worn now. */
-  castedAs: string; wearing: string;
-};
-/** A cast frame is shown only while its own cast runs in the outfit it was drawn for. */
-export const castFrameAllowed = (f: CastFrame): boolean =>
-  f.castId === f.liveId && f.castedAs === f.wearing && f.now < f.castUntil && f.now >= f.rageUntil && !f.meditating;
-
 export type Outfit = { kind: 'default' | 'daoanh' | 'donghua'; daoIdx: number; donghuaKey: string };
 
 type CastRun = {
-  id: number;
-  castedAs: string;
   formCast: string;
   pose: 'attack' | 'cast' | 'life';
   frames: number[];
@@ -56,8 +36,8 @@ export type BodyInput = {
 };
 
 export type BodyPicture =
-  | { plan: 'cast'; repaint: boolean; kind: 'frame'; key: string; flipX: boolean }
-  | { plan: 'death' | 'shadow' | 'living'; repaint: boolean; kind: 'pose'; pose: Pose; elapsed: number; way: 1 | -1; face: boolean; walkReset?: boolean };
+  | { plan: 'cast'; kind: 'frame'; key: string; flipX: boolean }
+  | { plan: 'death' | 'shadow' | 'living'; kind: 'pose'; pose: Pose; elapsed: number; way: 1 | -1; face: boolean; walkReset?: boolean };
 
 const DEFAULT_OUTFIT: Outfit = { kind: 'default', daoIdx: 0, donghuaKey: '' };
 
@@ -68,7 +48,6 @@ export class SelfBody {
   private cast?: CastRun;
   castUntil = 0;
   private lastCastAt = 0;
-  private castId = 0;
   private castWay: 1 | -1 = 1;
   private castBeat?: Beat;
   blowAt = -1e9;
@@ -76,10 +55,9 @@ export class SelfBody {
   meditating = false;
   private seatedBy = 0;
   private act?: Act;
-  deadAt = 0;
-  private shown?: Shown;
+  deadAt?: number;
 
-  get dead(): boolean { return this.deadAt > 0; }
+  get dead(): boolean { return this.deadAt !== undefined; }
 
   /** Resets all state on logout or room leave. */
   reset() {
@@ -88,7 +66,6 @@ export class SelfBody {
     this.cast = undefined;
     this.castUntil = 0;
     this.lastCastAt = 0;
-    this.castId++;
     this.castWay = 1;
     this.castBeat = undefined;
     this.blowAt = -1e9;
@@ -96,8 +73,7 @@ export class SelfBody {
     this.meditating = false;
     this.seatedBy = 0;
     this.act = undefined;
-    this.deadAt = 0;
-    this.shown = undefined;
+    this.deadAt = undefined;
   }
 
   /** Which outfit is worn, as a string. */
@@ -111,7 +87,8 @@ export class SelfBody {
     this.stopMeditate();
     this.castUntil = 0;
     this.cast = undefined;
-    this.castId++;
+    this.lastCastAt = 0;
+    this.castBeat = undefined;
     this.outfit = outfit;
     this.daoCast = outfit.kind === 'daoanh' ? daoCast : '';
   }
@@ -149,8 +126,10 @@ export class SelfBody {
   releaseIn(skill: string, weapon: string, now: number): number {
     const plain = skill === 'normal';
     const drawn = this.outfit.kind === 'daoanh';
-    const began = drawn ? this.lastCastAt : this.act?.pose === 'attack' ? this.act.start : now;
-    const beat = drawn ? this.castBeat : this.act?.pose === 'attack' ? this.act.beat : beatOf(weapon);
+    const activeCast = drawn && this.cast && now < this.castUntil && this.cast.pose !== 'life' ? this.cast : undefined;
+    const activeAct = !drawn && this.act && now < this.act.until && this.act.pose === 'attack' ? this.act : undefined;
+    const began = drawn ? (activeCast ? activeCast.start : now) : (activeAct ? activeAct.start : now);
+    const beat = drawn ? (activeCast ? activeCast.beat : beatOf(weapon)) : (activeAct ? activeAct.beat : beatOf(weapon));
     return Math.max(0, (plain && beat ? beat[0] : RELEASE_MS) - (now - began));
   }
 
@@ -212,11 +191,10 @@ export class SelfBody {
     this.stopMeditate();
     this.castUntil = 0;
     this.cast = undefined;
-    this.castId++;
   }
 
   revive() {
-    this.deadAt = 0;
+    this.deadAt = undefined;
   }
 
   startMeditate(now: number): boolean {
@@ -261,19 +239,14 @@ export class SelfBody {
     const raging = this.isRaging(now);
     const casting = this.outfit.kind === 'daoanh' && (this.meditating || now < this.castUntil);
     const plan = bodyPlan({ dead, raging, casting });
-    const repaint = needsRepaint(this.shown, plan);
-    this.shown = plan;
 
     if (plan === 'cast') {
       if (this.meditating) {
         const frame = Math.floor(now / 420) % 4;
-        return { plan, repaint, kind: 'frame', key: `cast-${this.daoCast}-meditate-${frame}`, flipX: false };
+        return { plan, kind: 'frame', key: `cast-${this.daoCast}-meditate-${frame}`, flipX: false };
       }
       const c = this.cast;
-      if (c && castFrameAllowed({
-        now, castUntil: this.castUntil, rageUntil: this.rageUntil, meditating: this.meditating,
-        castId: c.id, liveId: this.castId, castedAs: c.castedAs, wearing: this.outfitKey(),
-      })) {
+      if (c && now < this.castUntil) {
         const elapsed = Math.max(0, now - c.start - c.pauseMs);
         let idx = 0;
         if (c.beat) {
@@ -283,27 +256,27 @@ export class SelfBody {
           idx = Math.min(c.frames.length * c.loops - 1, Math.floor(elapsed / c.frameMs));
         }
         const frame = c.frames[idx % c.frames.length];
-        return { plan, repaint, kind: 'frame', key: `cast-${c.formCast}-${c.pose}-${frame}`, flipX: c.pose !== 'life' && this.castWay < 0 };
+        return { plan, kind: 'frame', key: `cast-${c.formCast}-${c.pose}-${frame}`, flipX: c.pose !== 'life' && this.castWay < 0 };
       }
     }
 
     if (plan === 'death') {
-      return { plan, repaint, kind: 'pose', pose: 'death', elapsed: now - this.deadAt, way: dirWay, face: false };
+      return { plan, kind: 'pose', pose: 'death', elapsed: now - (this.deadAt ?? now), way: dirWay, face: false };
     }
 
     const posePlan: 'shadow' | 'living' = plan === 'cast' ? 'living' : plan;
     const face = !this.act;
     if (this.act) {
       const elapsed = this.act.beat ? beatTime(this.act.beat, t - this.act.start) : t - this.act.start;
-      return { plan: posePlan, repaint, kind: 'pose', pose: this.act.pose, elapsed, way: this.act.way, face };
+      return { plan: posePlan, kind: 'pose', pose: this.act.pose, elapsed, way: this.act.way, face };
     }
     if (this.meditating) {
-      return { plan: posePlan, repaint, kind: 'pose', pose: 'sit', elapsed: now, way: dirWay, face };
+      return { plan: posePlan, kind: 'pose', pose: 'sit', elapsed: now, way: dirWay, face };
     }
     if (!moving || mounted) {
-      return { plan: posePlan, repaint, kind: 'pose', pose: 'idle', elapsed: now + idleOffset, way: dirWay, face };
+      return { plan: posePlan, kind: 'pose', pose: 'idle', elapsed: now + idleOffset, way: dirWay, face };
     }
-    return { plan: posePlan, repaint, kind: 'pose', pose: 'walk', elapsed: now, way: dirWay, face, walkReset: true };
+    return { plan: posePlan, kind: 'pose', pose: 'walk', elapsed: now, way: dirWay, face, walkReset: true };
   }
 
   private setPose(pose: Pose, way: 1 | -1 | undefined, dirWay: 1 | -1, ms: number, still: boolean, beat: Beat | undefined, now: number) {
@@ -319,13 +292,14 @@ export class SelfBody {
     if (this.outfit.kind !== 'daoanh' || now < this.rageUntil) return;
     if (pose !== 'life' && now - this.lastCastAt < (beat && this.castBeat ? BLOW_MS : 280)) return;
     const total = frames.length * loops;
-    this.lastCastAt = now;
-    this.castBeat = beat;
+    if (pose !== 'life') {
+      this.lastCastAt = now;
+      this.castBeat = beat;
+    }
     this.castUntil = now + (beat ? BLOW_MS : total * frameMs) + 30;
     if (beat) this.blowAt = now;
-    const id = ++this.castId;
     this.cast = {
-      id, castedAs: this.outfitKey(), formCast: this.daoCast,
+      formCast: this.daoCast,
       pose, frames, frameMs, loops, start: now, until: this.castUntil, beat, pauseMs: 0,
     };
   }
