@@ -133,7 +133,7 @@ class WorldScene extends Phaser.Scene {
   autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
   autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
   // lazy-load: resolved key -> texture key giữ art vẽ tay (key hoặc key+'~hd' khi key đã có bản procedural)
-  resolvedTex = new Map<string, string>(); failedTex = new Set<string>();
+  resolvedTex = new Map<string, string>(); failedTex = new Set<string>(['nen/cave']); // the cave's ground is V4 only
   lazyCbs = new Map<string, ((texKey: string) => void)[]>(); inflightTex = new Map<string, string>();
   atlases = new Atlases(this); loadingPages = new Set<string>(); brokenAtlases = new Set<string>(); // atlases that failed to load: their sprites come one by one
   /** What we see ourselves in. The saved Đạo Ảnh (Player.daoAnh) sets it, key V changes it on this screen only. */
