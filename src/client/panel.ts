@@ -26,6 +26,9 @@ import { FARM_ART, ITEM_ART } from './farm-art';
 import { MOUNT_ART, WING_ICONS, daoAnhFace } from './looks';
 import { portraitUrl } from './portraits';
 import { artUrl } from './repo-art';
+import { nextNpcFor } from './npc-nav';
+import { SCENES } from './story-lines';
+import { MAPS, NPCS } from '../server/world';
 import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_REWARD, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost, todayKey, type Farm } from '../server/farm-rules';
 
 /** `act` sends a room message instead of calling the API. `quiet` is a secondary button, `on` marks the choice already taken,
@@ -221,9 +224,14 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
         meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
         actions: x.claimed ? [] : [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
+    const mapNames: Record<string, string> = Object.fromEntries(Object.entries(MAPS).map(([k, v]) => [k, v.name]));
+    const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames });
     return [
       { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. Mục tiêu: ${story.objective}.` : story.current, meters: [['Chương', story.chapter, story.total]],
-        actions: [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }] },
+        actions: [
+          { label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack },
+          ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
+        ] },
       { head: 'Định kỳ' },
       { title: 'Điểm danh', icon: 'ui4-7', text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] },
       { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,

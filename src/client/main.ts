@@ -46,7 +46,9 @@ import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
-import { linesFor, sceneOf, type Line } from './story-lines';
+import { MAPS } from '../server/world';
+import { linesFor, sceneOf, SCENES, type Line } from './story-lines';
+import { NpcNavigator, nextNpcFor, type NextNpcTarget } from './npc-nav';
 import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
 import { Ambient, treeSway } from './motion';
@@ -117,6 +119,7 @@ class WorldScene extends Phaser.Scene {
   sprites = new Map<string, Phaser.GameObjects.Container>();
   worldObjects: Phaser.GameObjects.GameObject[] = [];
   heldKeys = new HeldKeys(); walk = new WalkTarget(); finger = new SteeringFinger(); press = new PlayerPress(); walkMark?: Phaser.GameObjects.Ellipse;
+  npcNav = new NpcNavigator(); pendingNextNpc?: NextNpcTarget;
   hud!: ReturnType<typeof mountHud>;
   /** `bossJoined`: the appearance (BossTurn.at) of the world boss we have hit, `lastSkillAt`: scene time of the last skill sent. */
   autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
@@ -132,7 +135,7 @@ class WorldScene extends Phaser.Scene {
   monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   meditating = false; seatedBy = 0; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
-  storyInfo?: { chapter: number; total: number; current: string; daoAnh?: string[]; activeDaoAnh?: string };
+  storyInfo?: { chapter: number; total: number; current: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
@@ -376,7 +379,7 @@ class WorldScene extends Phaser.Scene {
       const at = { x: e.clientX, y: e.clientY }, now = performance.now(), hit = this.playersUnder(at, e.pointerType !== 'mouse');
       this.closePerson();
       this.finger.down(e, now); this.press.down(e, hit, now);
-      if (!hit.length) this.walkTo(at);
+      if (!hit.length) { this.cancelNpcNav(); this.walkTo(at); }
     });
     canvas.addEventListener('pointermove', e => { this.finger.move(e); this.press.move(e); });
     canvas.addEventListener('pointercancel', e => { this.finger.up(e); this.press.up(e); });
@@ -399,6 +402,7 @@ class WorldScene extends Phaser.Scene {
       if (!point) return;
       this.hud.toggleMap(false);
       this.finger.drop();
+      this.cancelNpcNav();
       this.walkOnMap(me.map, point);
     });
     this.panel = mountPanel(() => (this.room?.state as any)?.players.get(this.room!.sessionId)?.spiritStones ?? 0, (action, ask) => this.act(action, ask), (type, payload, ask) => this.ask(type, payload, ask), () => (this.room?.state as any)?.players.get(this.room!.sessionId));
@@ -415,6 +419,9 @@ class WorldScene extends Phaser.Scene {
       this.farm.apply(e.detail.data);
       if (path.includes('/farm/') && e.detail.data?.message) this.showToast(e.detail.data.message);
       void this.fetchStory(); void this.countPills(); // chính tuyến và túi đồ có thể vừa đổi
+    });
+    window.addEventListener('cuutieu-goto-npc', (e: any) => {
+      if (e.detail) this.startNpcNav(e.detail as NextNpcTarget);
     });
     window.addEventListener('cuutieu-panel-view', (e: any) => {
       const { view, open } = e.detail ?? {};
@@ -515,7 +522,7 @@ class WorldScene extends Phaser.Scene {
     const { room } = this; if (!room) return;
     this.room = undefined; // update() and every handler stop here
     loading.close();
-    this.finger.drop(); this.press.drop(); this.closePerson(); this.stopWalk();
+    this.finger.drop(); this.press.drop(); this.closePerson(); this.cancelNpcNav(); this.stopWalk();
     this.noticeEvents?.abort(); gameAudio.leave();
     room.removeAllListeners(); // leaving on purpose is not a lost connection
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
@@ -578,6 +585,8 @@ class WorldScene extends Phaser.Scene {
       case 'farm': {
         if (this.autoFarm) { this.stopAuto(); say('đã tắt'); break; }
         const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
+        this.stopAuto(); // shouldn't be active, keeps invariants clear
+        this.cancelNpcNav();
         this.autoFarm = new AutoFarm(me, performance.now(), SKILL_STATS, COOLDOWN_MS); this.nextAutoDraw = 0;
         void this.countPills();
         if (ask) say('đã bật'); else (window as any).__sysLog?.(byDevice('Bật treo máy đánh quái (T)', 'Bật treo máy đánh quái'));
@@ -613,6 +622,8 @@ class WorldScene extends Phaser.Scene {
       }
       case 'endtalk': this.closeDialogue(); break;
       case 'nexttalk': this.nextLine(); break;
+      case 'gotoNextNpc': if (this.pendingNextNpc) this.startNpcNav(this.pendingNextNpc); break;
+      case 'cancelNav': this.cancelNpcNav(); break;
       case 'closesheet': this.hud.closeSheet(); break;
       case 'skipOnboarding':
         if (this.onboarding.skip()) {
@@ -1446,8 +1457,17 @@ class WorldScene extends Phaser.Scene {
     const { npc, lines, at, reward } = this.talk, line = lines[at], id = line.by ?? npc.id;
     const who = id === npc.id ? npc : id === 'uyen-nhi' ? { name: daoAnhName('Uyển Nhi'), role: 'Bạn của Vạn Linh Cốc' } : this.npcById(id) ?? npc;
     const look = lookOfSpeaker(id), last = at === lines.length - 1;
+    const npcs: { id: string; name: string; map: string }[] = [];
+    if (this.room?.state) (this.room.state as any).npcs.forEach((n: any) => npcs.push({ id: n.id, name: n.name, map: n.map }));
+    const mapNames: Record<string, string> = Object.fromEntries(Object.entries(MAPS).map(([k, v]) => [k, v.name]));
+    const nextNpc = last && this.storyInfo ? nextNpcFor({
+      chapter: this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
+      scenes: SCENES, npcs, mapNames,
+    }) : undefined;
+    this.pendingNextNpc = nextNpc;
     this.hud.talk({ name: who.name, role: who.role || '', realm: look?.realm ?? '', face: look?.face, mood: line.mood, line: line.text, more: !last,
-      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.current}: ${this.objective()}` : '' });
+      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.current}: ${this.objective()}` : '',
+      nextNpc: nextNpc ? { label: `Đi tới ${nextNpc.npcName} (${nextNpc.mapName})` } : undefined });
   }
   /** Returns false when the conversation is over and closes. */
   nextLine(): boolean {
@@ -1469,7 +1489,56 @@ class WorldScene extends Phaser.Scene {
     this.advanceOnboarding('talk');
     void this.fetchStory(); // gặp NPC có thể mở bước chính tuyến tiếp theo
   }
-  closeDialogue() { this.dialogueNpcId = ''; this.hud.endTalk(); }
+  closeDialogue() { this.dialogueNpcId = ''; this.pendingNextNpc = undefined; this.hud.endTalk(); }
+  startNpcNav(target: NextNpcTarget) {
+    const st: any = this.room?.state, me: any = st?.players.get(this.room?.sessionId);
+    if (!this.room || !me || !this.room.connection.isOpen) return;
+    if (me.hp <= 0) { this.showToast('Đang trọng thương, chưa thể tự di chuyển'); return; }
+    const portals = [...st.portals];
+    const started = this.npcNav.start(target, me.map, portals);
+    if (!started.ok) { this.showToast(`Không có đường đi tới ${target.mapName} từ nơi này`); return; }
+    this.closeDialogue();
+    this.hud.toggleMap(false);
+    this.panel.close();
+    this.stopAuto();
+    this.stopMeditate(true);
+    this.finger.drop();
+    this.hud.nav(`Đang đi tới ${target.npcName} (${target.mapName})`);
+  }
+  cancelNpcNav() {
+    if (!this.npcNav.active) return;
+    this.npcNav.cancel();
+    this.hud.nav();
+    this.stopWalk();
+  }
+  tickNpcNav(self: any, now: number) {
+    const active = this.npcNav.active;
+    if (!active) return;
+    if (self.hp <= 0 || this.autoFarm) { this.cancelNpcNav(); return; }
+    const st: any = this.room!.state;
+    const npcs: { id: string; name: string; map: string; x: number; y: number }[] = [];
+    st.npcs.forEach((n: any) => npcs.push(n));
+    const portals = [...st.portals];
+    const step = this.npcNav.step({ map: self.map, pos: this.pos, now, npcs, portals, canTakePortal: canTake });
+    if (step.kind === 'walk' && step.retarget) {
+      this.walkOnMap(self.map, step.to);
+    } else if (step.kind === 'portal') {
+      this.stopWalk();
+      this.room!.send('move', this.pos);
+      this.room!.send('travel');
+    } else if (step.kind === 'arrive') {
+      this.hud.nav();
+      this.stopWalk();
+      this.openDialogue(step.npc);
+    } else if (step.kind === 'error') {
+      this.hud.nav();
+      this.stopWalk();
+      const text = step.reason === 'unreachable' ? `Không có đường đi tới ${active.mapName} từ nơi này`
+        : step.reason === 'missing_npc' ? `Không tìm thấy ${active.npcName}`
+        : 'Không thể qua cổng, đã dừng tự di chuyển';
+      this.showToast(text);
+    }
+  }
   updateInteractPrompt() {
     if (!this.room) return;
     const near = this.nearestNpc(), gate = this.portalHere();
@@ -1968,8 +2037,10 @@ class WorldScene extends Phaser.Scene {
     if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
     const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
-    if (steer) { this.press.drop(); this.walkTo(steer, true); }
-    if (dx || dy) this.stopWalk(); // keys win over a clicked spot
+    if (steer) { this.press.drop(); this.cancelNpcNav(); this.walkTo(steer, true); }
+    if (dx || dy) { this.cancelNpcNav(); this.stopWalk(); } // keys win over a clicked spot or auto-navigation
+    if (self.map !== this.posMap) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
+    this.tickNpcNav(self, now);
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
     if (way && !this.walk.goal) this.stopWalk(); // this step arrives
     if (self.hp <= 0) { dx = 0; dy = 0; this.pos = { x: self.x, y: self.y }; } // trọng thương: nằm yên chờ hồi sinh
