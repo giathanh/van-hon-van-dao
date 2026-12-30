@@ -679,7 +679,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .chon{left:50%;right:auto;bottom:112px;transform:translateX(-50%);max-width:calc(100vw - 300px);flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;white-space:nowrap}
   .chon .lam{flex:none}
   #hud:has(#chat:not([hidden])) :is(.chon,.goi){left:calc((100vw + var(--chat-r) - 128px)/2);max-width:calc(100vw - var(--chat-r) - 180px)}
-  .thoai{left:8px;right:154px;bottom:8px;width:auto;max-width:560px;margin:0 auto;transform:none;max-height:calc(100dvh - 64px);gap:12px;padding:8px 12px 10px}
+  .thoai{left:8px;right:154px;bottom:62px;width:auto;max-width:560px;margin:0 auto;transform:none;max-height:calc(100dvh - 110px);gap:12px;padding:8px 12px 10px}
   .mat{padding:5px}.mat img{width:80px;height:95px;image-rendering:auto}.tiep{position:sticky;bottom:0;min-height:36px}
   .thoai p{margin-top:3px;font-size:var(--co-16)}.thoai .buoc{padding-top:5px;font-size:var(--co-16)}
   .dan-duong{min-height:36px;padding:4px 10px;font-size:var(--co-14)}

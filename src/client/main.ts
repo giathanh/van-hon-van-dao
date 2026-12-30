@@ -143,6 +143,7 @@ class WorldScene extends Phaser.Scene {
   pos = { x: 0, y: 0 }; posMap = ''; nextSendAt = 0; // vị trí dự đoán phía client của chính mình, server vẫn quyết định
   /** The open menu of another player: those under the press, the one chosen, and the press on the page. */
   person?: { ids: string[]; id: string; info: boolean; at: Point };
+  dialogueProtectionUntil = 0;
   dialogueNpcId = ''; pillBusy = false; nextPromptCheck = 0;
   onboarding = new OnboardingTracker(
     payload => this.persistOnboarding(payload),
@@ -576,11 +577,11 @@ class WorldScene extends Phaser.Scene {
     const me: any = (this.room.state as any).players.get(this.room.sessionId);
     if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
     switch (action) {
-      case 'artifact': this.ask('artifact', undefined, ask); this.castAttack('cast'); break;
+      case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.castAttack('cast'); break;
       case 'pill': void this.usePill(ask?.report); break;
       case 'interact': this.interactOrTravel(ask); break;
       case 'outfit': say(this.cycleOutfit()); break; // default, then owned Đạo Ảnh, then 32 still looks
-      case 'meditate': { const was = this.meditating, text = this.toggleMeditate(); say(text, was !== this.meditating); break; }
+      case 'meditate': { this.closeDialogue(); const was = this.meditating, text = this.toggleMeditate(); say(text, was !== this.meditating); break; }
       case 'farm': {
         if (this.autoFarm) { this.stopAuto(); say('đã tắt'); break; }
         const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
@@ -619,6 +620,10 @@ class WorldScene extends Phaser.Scene {
         break;
       }
       case 'endtalk': this.closeDialogue(); break;
+      case 'renewtalk':
+        if (this.hud.talking && this.dialogueProtectionUntil > performance.now())
+          this.room.send('npcTalkRenew', this.dialogueNpcId);
+        break;
       case 'nexttalk': this.nextLine(); break;
       case 'gotoNextNpc': if (this.pendingNextNpc) this.startNpcNav(this.pendingNextNpc); break;
       case 'cancelNav': this.cancelNpcNav(); break;
@@ -1046,6 +1051,7 @@ class WorldScene extends Phaser.Scene {
     this.applyTexture(body, this.lookOf((this.room!.state as any).players.get(this.room!.sessionId), true, (body as any).dir), FIGURE_SCALE);
   }
   sendSkill(skill: string, ask?: Ask) {
+    if (this.hud.talking) this.closeDialogue();
     this.stopMeditate(false);
     this.room?.send('skill', skill); this.autoStrike.used(performance.now()); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
@@ -1437,11 +1443,15 @@ class WorldScene extends Phaser.Scene {
     this.farmBusy = false;
   }
   openDialogue(npc: any) {
+    this.stopWalk();
+    this.finger.drop();
+    this.dialogueProtectionUntil = 0;
+    this.hud.talkProtection('Đang xác nhận với máy chủ…');
     this.dialogueNpcId = npc.id;
     this.startTalk(npc, npc.dialogue || '…');
     this.hud.prompt('');
     this.stopMeditate(true);
-    this.room?.send('npcTalk', { npcId: npc.id }); // server trả thoại + thưởng lần đầu qua onMessage('npcTalk')
+    this.room?.send('npcTalk', { npcId: npc.id, protect: true }); // server trả thoại + thưởng lần đầu qua onMessage('npcTalk')
   }
   talk = { npc: undefined as any, lines: [] as Line[], at: 0, reward: '' };
   /** The greeting comes from the server, what follows from story-lines.ts. */
@@ -1477,16 +1487,29 @@ class WorldScene extends Phaser.Scene {
     if (!m) return;
     const open = this.hud.talking && m.npcId === this.dialogueNpcId;
     if (m.error) {
+      if (open) this.hud.talkProtection('');
       if (open) { this.talk.lines = [{ mood: 'lanh', text: m.error === 'too_far' ? 'Hãy lại gần hơn rồi nói chuyện.' : String(m.error) }]; this.talk.at = 0; this.drawTalk(); }
       return;
     }
+    if (open) this.onTalkProtection(m);
     const reward = m.reward ? `+${m.reward.spiritStones} Linh Thạch, +${m.reward.cultivation} tu vi` : '';
     if (open && reward) { this.talk.reward = `Quà gặp mặt: ${reward}`; this.drawTalk(); }
     if (m.reward) this.showToast(`${m.name}: ${reward}`);
     this.advanceOnboarding('talk');
     void this.fetchStory(); // gặp NPC có thể mở bước chính tuyến tiếp theo
   }
-  closeDialogue() { this.dialogueNpcId = ''; this.pendingNextNpc = undefined; this.hud.endTalk(); }
+  onTalkProtection(m: { npcId: string; remainingMs?: number }) {
+    if (!this.hud.talking || m.npcId !== this.dialogueNpcId) return;
+    const remaining = m.remainingMs ?? 0;
+    this.dialogueProtectionUntil = remaining > 0 ? performance.now() + remaining : 0;
+    this.hud.talkProtection(remaining > 0 ? 'Đang được bảo vệ' : 'Chưa được bảo vệ. Hãy để ý quái xung quanh.');
+  }
+  closeDialogue() {
+    if (this.dialogueNpcId && !this.dropped && this.room?.connection.isOpen) this.room.send('npcTalkEnd');
+    if (this.dialogueNpcId) this.lastMoveAt = this.time.now;
+    this.dialogueProtectionUntil = 0;
+    this.dialogueNpcId = ''; this.pendingNextNpc = undefined; this.hud.endTalk();
+  }
   startNpcNav(target: NextNpcTarget) {
     const st: any = this.room?.state, me: any = st?.players.get(this.room?.sessionId);
     if (!this.room || !me || !this.room.connection.isOpen) return;
@@ -1541,7 +1564,18 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) return;
     const near = this.nearestNpc(), gate = this.portalHere();
     if (this.hud.talking) { // đi xa NPC đang thoại thì tự đóng
-      if (near && near.npc.id === this.dialogueNpcId && near.dist <= 175) { this.hud.choices([]); return; }
+      if (near && near.npc.id === this.dialogueNpcId && near.dist <= 175) {
+        if (this.dialogueProtectionUntil) {
+          const left = this.dialogueProtectionUntil - performance.now();
+          if (left <= 0) {
+            this.dialogueProtectionUntil = 0;
+            this.hud.talkProtection('Đã hết bảo vệ. Quái có thể tấn công.');
+          } else if (left <= 10_000) {
+            this.hud.talkProtection(`Hết bảo vệ sau ${Math.ceil(left / 1000)} giây`, true);
+          }
+        }
+        this.hud.choices([]); return;
+      }
       this.closeDialogue();
     }
     if (this.atNightHerb()) { this.hud.choices([]); this.hud.prompt(`Hái ${NIGHT_HERB.name}`); return; }
@@ -1840,12 +1874,13 @@ class WorldScene extends Phaser.Scene {
     });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
+    room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
     room.onMessage('toast', (m: any) => (window as any).__sysLog?.(String(m)));
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
-    room.onDrop(() => { this.dropped = true; this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
+    room.onDrop(() => { this.dropped = true; this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => { this.dropped = false; this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
@@ -1853,7 +1888,7 @@ class WorldScene extends Phaser.Scene {
       this.mapFade.reset(); this.syncFadeCurtain(0);
       this.tribulation.stop(); this.refreshHud = undefined;
       this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
-      this.room = undefined; loading.close();
+      this.room = undefined; this.closeDialogue(); loading.close();
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
     });
     const { sessionId } = room;
@@ -1885,7 +1920,7 @@ class WorldScene extends Phaser.Scene {
       if (me.hp < Math.min(lastHp, me.maxHp)) gameAudio.play('hit');
       if (me.layer > lastLayer) gameAudio.play('level');
       lastHp = me.hp; lastLayer = me.layer;
-      if (me.hp <= 0 || me.map !== lastMap) this.stopWalk(); // here and not in update(), which sleeps in a hidden tab
+      if (me.hp <= 0 || me.map !== lastMap) { this.closeDialogue(); this.stopWalk(); } // here and not in update(), which sleeps in a hidden tab
       if (me.map !== lastMap) {
         this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me);
         const next = this.fetchMap(me.map); loading.open(next.title, next.parts, { delay: SHOW_DELAY_MS });
@@ -2040,10 +2075,11 @@ class WorldScene extends Phaser.Scene {
     if (self.map !== this.posMap) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     this.tickNpcNav(self, now);
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
+    if (this.hud.talking && (dx || dy || way)) this.closeDialogue();
     if (way && !this.walk.goal) this.stopWalk(); // this step arrives
     if (self.hp <= 0) { dx = 0; dy = 0; this.pos = { x: self.x, y: self.y }; } // trọng thương: nằm yên chờ hồi sinh
     else if (way) { dx = way.x; dy = way.y; if (this.autoFarm) this.runAuto(self, true); } // auto-farm yields and goes on after the arrival
-    else if (this.autoFarm) {
+    else if (this.autoFarm && !this.hud.talking) {
       const step = this.runAuto(self, Math.hypot(dx, dy) > 0.05); // no walking of its own while the player steers
       dx += step.dx; dy += step.dy;
     }
@@ -2057,7 +2093,7 @@ class WorldScene extends Phaser.Scene {
       this.pos = walk(self.map, this.pos, { x: this.pos.x + dx * step, y: this.pos.y + dy * step }, Math.hypot(dx, dy) * step);
     }
     // 60 ms một gói, và gửi tiếp cho tới khi server bắt kịp vị trí dừng.
-    if (now >= this.nextSendAt && Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 0.5) { this.nextSendAt = now + 60; this.room.send('move', this.pos); }
+    if (!this.hud.talking && now >= this.nextSendAt && Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 0.5) { this.nextSendAt = now + 60; this.room.send('move', this.pos); }
     this.finishOnboardingStep(this.onboarding.recordMove(this.pos.x, this.pos.y, self.map));
     this.drawOnboardingGuide(self, me, now);
     this.animator.tick(now);
@@ -2088,7 +2124,7 @@ class WorldScene extends Phaser.Scene {
       if (self.meditating) this.seatedBy = 0; else if (now > this.seatedBy) this.stopMeditate(true);
     }
     if (movingInput) { this.lastMoveAt = now; if (this.meditating) this.stopMeditate(false); }
-    else if (!this.meditating && self.hp > 0 && !this.autoFarm
+    else if (!this.meditating && self.hp > 0 && !this.autoFarm && !this.hud.talking
       && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000 && now >= this.castUntil && now >= this.rageUntil)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {

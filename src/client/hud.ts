@@ -471,6 +471,10 @@ export function mountHud(run: (action: string) => void) {
       box.hidden = !text;
       if (text) put($('danduong-ten'), text);
     },
+    talkProtection(text: string, renew = false) {
+      put($('thoaibaove'), text);
+      $('thoaihan').hidden = !renew;
+    },
     get talking() { return !talk.hidden; },
     endTalk() { talk.hidden = true; },
     toggleSheet(me: any) {
