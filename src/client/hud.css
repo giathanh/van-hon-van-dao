@@ -882,7 +882,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 #system.hoso{display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;inset:auto;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(920px,calc(100vw - 40px));max-height:min(720px,calc(100vh - 40px));min-height:min(460px,calc(100vh - 40px));padding:12px 16px 14px}
 #system.hoso.tui{width:min(920px,calc(100vw - 40px));min-height:min(460px,calc(100vh - 40px))}
 #system.hoso header{grid-column:1/-1}
-#system.hoso .hoso-the{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;padding:8px;overflow:auto}
+#system.hoso .hoso-the{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;margin-left:-8px;padding:8px;overflow:auto}
 #system.hoso #sysrows{grid-column:2;grid-row:2;min-height:0}
 #system.hoso #sysstatus{grid-column:1/-1}
 .hoso-the button{display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;text-align:left;font-size:var(--co-14);font-weight:700}
@@ -931,7 +931,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 }
 @media(max-width:700px){
   #system.hoso{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
-  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:6px 8px;gap:4px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;margin-inline:-8px;padding:8px;gap:4px;-webkit-overflow-scrolling:touch}
   #system.hoso .hoso-the button{width:auto;flex:none;white-space:nowrap}
   #system.hoso #sysrows{grid-column:1;grid-row:3}
   .hoso-hinh canvas{width:108px;height:118px}
@@ -939,7 +939,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
   /* one swipeable row of tabs; the popup ends above the skills */
   #system.hoso,#system.hoso.tui{--rong:min(560px,calc(100vw - 162px));--cao:min(300px,calc(100dvh - 64px));inset:8px max(154px,calc((100vw - var(--rong))/2)) 56px auto;left:auto;top:8px;right:max(154px,calc((100vw - var(--rong))/2));bottom:56px;transform:none;width:var(--rong);height:auto;max-height:calc(100dvh - 64px);min-height:0;padding:5px 10px 8px;grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
-  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:4px 8px;gap:2px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;margin-inline:-8px;padding:8px;gap:2px;-webkit-overflow-scrolling:touch}
   #system.hoso .hoso-the button{width:auto;flex:none;min-height:38px;padding:2px 8px;font-size:var(--co-12);white-space:nowrap}
   #system.hoso .hoso-the img{width:18px;height:18px}
   #system.hoso #sysrows{grid-column:1;grid-row:3}
