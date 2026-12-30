@@ -2,7 +2,7 @@
 // Every sprite keeps its own texture key, so the rest of the client does not know whether a picture came from an atlas or from a file.
 import Phaser from 'phaser';
 import index from './atlas/atlas.json';
-import { Claims } from './atlas-claims';
+import type { AtlasProvider } from './texture-store';
 
 /** page, x, y, width, height on the page, then where that part sits in the sprite's canvas and how large the canvas is. */
 type Cut = number[];
@@ -15,38 +15,33 @@ const MAPS = new Set(['village', 'nongtrai', 'sect', 'battlefield', 'sea', 'chut
 for (const [name, g] of Object.entries(GROUPS)) if (!MAPS.has(name)) for (const key of Object.keys(g.frames)) if (!SHARED.has(key)) SHARED.set(key, name);
 
 export const COMMON = 'chung';
-/** Drawn skills, an atlas per weapon: loaded when somebody fights with it. */
-const isSpells = (group: string) => group.startsWith('chieu-');
 const pageKey = (group: string, i: number) => `atlas/${group}-${i}`;
 
-export class Atlases {
-  /** Atlas of the map we stand on. */
-  map = '';
-  private claims = new Claims((group) => MAPS.has(group), (key) => SHARED.get(key)); // which atlas made which texture
+export class Atlases implements AtlasProvider {
   constructor(private scene: Phaser.Scene) {}
 
+  isMap(group: string) { return MAPS.has(group); }
+  sharedOf(key: string) { return SHARED.get(key); }
+
   /** Which atlas to load for this key, if any. The map's own comes last: what is shared stays when we leave. */
-  groupOf(key: string): string | undefined {
+  groupOf(key: string, currentMap: string): string | undefined {
     const shared = SHARED.get(key);
     if (shared) return shared;
-    return GROUPS[this.map] && Object.hasOwn(GROUPS[this.map].frames, key) ? this.map : undefined;
+    return GROUPS[currentMap] && Object.hasOwn(GROUPS[currentMap].frames, key) ? currentMap : undefined;
   }
   has(group: string) { return Object.hasOwn(GROUPS, group); }
   /** Shared, or the map we stand on. */
-  wanted(group: string) { return !MAPS.has(group) || group === this.map; }
+  wanted(group: string, currentMap: string) { return !MAPS.has(group) || group === currentMap; }
   /** Files of an atlas, as [texture key, url]. */
   pages(group: string): [string, string][] { return GROUPS[group].pages.map((file, i) => [pageKey(group, i), files[`./atlas/${file}`]]); }
-  /** True once every page of the atlas has arrived. */
-  arrived(group: string) { return GROUPS[group].pages.every((_, i) => this.scene.textures.exists(pageKey(group, i))); }
+  frames(group: string): string[] { return Object.keys(GROUPS[group].frames); }
 
-  /** Gives every sprite of an arrived atlas its texture. Returns [sprite key, texture key]; the two differ when sprites.ts already drew a stand-in under that name. */
-  install(group: string): [string, string][] {
-    const { textures } = this.scene, { frames } = GROUPS[group];
-    const made = this.claims.install(group, Object.keys(frames), (texKey) => textures.exists(texKey));
-    for (const [key, texKey] of made) this.cut(texKey, group, frames[key]);
-    return made;
+  cut(group: string, made: [string, string][]) {
+    const { frames } = GROUPS[group];
+    for (const [key, texKey] of made) this.cutFrame(texKey, group, frames[key]);
   }
-  private cut(texKey: string, group: string, [page, x, y, w, h, ox, oy, fullW, fullH]: Cut) {
+
+  private cutFrame(texKey: string, group: string, [page, x, y, w, h, ox, oy, fullW, fullH]: Cut) {
     const { textures } = this.scene, sheet = textures.get(pageKey(group, page));
     const tex = new Phaser.Textures.Texture(textures, texKey, [] as unknown as HTMLImageElement, fullW, fullH);
     tex.source = sheet.source; // one upload to the GPU for the whole page, so neighbours draw in one batch
@@ -64,22 +59,18 @@ export class Atlases {
     (textures.list as Record<string, Phaser.Textures.Texture>)[texKey] = tex;
   }
 
-  /** Drops the skill atlases and every map atlas but the current one. Pictures still using it turn blank first; the caller redraws what must stay. Returns the lost texture keys. */
-  release(): string[] {
-    const { textures } = this.scene, lost: string[] = [];
-    for (const group of this.claims.groups()) if (!this.wanted(group) || isSpells(group)) {
-      const pages = this.pages(group).map(([key]) => textures.get(key)), sources = new Set(pages.flatMap(p => p.source));
-      const blank = (list: Phaser.GameObjects.GameObject[]) => {
-        for (const o of list as any[]) { if (o.list) blank(o.list); else if (o.frame && sources.has(o.frame.source)) o.setTexture('__clear'); }
-      };
-      blank(this.scene.children.getAll());
-      for (const key of this.claims.release(group)) {
-        const tex = textures.get(key);
-        tex.source = []; // the page owns it and is destroyed once, below
-        tex.destroy(); lost.push(key);
-      }
-      for (const page of pages) textures.remove(page.key);
+  dropGroup(group: string, texKeys: string[]) {
+    const { textures } = this.scene;
+    const pages = this.pages(group).map(([key]) => textures.get(key)), sources = new Set(pages.flatMap(p => p.source));
+    const blank = (list: Phaser.GameObjects.GameObject[]) => {
+      for (const o of list as any[]) { if (o.list) blank(o.list); else if (o.frame && sources.has(o.frame.source)) o.setTexture('__clear'); }
+    };
+    blank(this.scene.children.getAll());
+    for (const key of texKeys) {
+      const tex = textures.get(key);
+      tex.source = []; // the page owns it and is destroyed once, below
+      tex.destroy();
     }
-    return lost;
+    for (const page of pages) textures.remove(page.key);
   }
 }
