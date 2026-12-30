@@ -4,6 +4,7 @@ import { after, test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
 import { boot, sleep, waitFor } from './helpers.ts';
+import { MONSTERS } from '../dist-server/world.js';
 
 const { pool, player, ws, close } = await boot();
 after(close);
@@ -28,8 +29,8 @@ const DEADLY = 1e6;
 
 test('review round 2', async (t) => {
   await t.test('boss rewards: area boss gives level-based reward only', async () => {
-    // mob-8 (Sa Hạt) lv8 hp360 boss:true at battlefield (1250, 600)
-    const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 1250, y: 600, spirit_stones: 0, cultivation: 0 });
+    const boss = MONSTERS.find((m) => m.id === 'mob-8')!;
+    const a = await player({ realm: 'Không Kiếp', map: boss.map, x: boss.x, y: boss.y, spirit_stones: 0, cultivation: 0 });
     const one = await enter(a.token);
     one.room.send('skill', 'normal');
     await waitFor(() => !one.mob('mob-8').alive, 'mob-8 killed');
@@ -303,7 +304,8 @@ test('review round 2', async (t) => {
   });
 
   await t.test('boss telegraph: staggers red zones on maps with multiple bosses', async () => {
-    const a = await player({ realm: 'Đạp Thiên', map: 'sea', x: 820, y: 560 });
+    const boss = MONSTERS.find((m) => m.id === 'mob-9')!;
+    const a = await player({ realm: 'Đạp Thiên', map: boss.map, x: boss.x, y: boss.y });
     const one = await enter(a.token);
     const telegraphs = [];
     one.room.onMessage('vfx', (v) => { if (v.skill === 'telegraph') telegraphs.push(v); });

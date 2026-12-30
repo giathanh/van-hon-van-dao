@@ -8,8 +8,8 @@ const server = await boot();
 after(server.close);
 
 test('validated conversation protects one reader until closed, without renewing on repeated greetings', async () => {
-  const connect = async (x: number) => {
-    const { token } = await server.player({ map: 'sect', x, y: 360 });
+  const connect = async (x: number, y = 560) => {
+    const { token } = await server.player({ map: 'sect', x, y });
     const room = await new Client(server.ws).joinOrCreate('world', { token });
     const talks: any[] = [];
     room.onMessage('npcTalk', value => talks.push(value));
@@ -20,6 +20,9 @@ test('validated conversation protects one reader until closed, without renewing 
   };
   const reader = await connect(620);
   const hunter = await connect(640);
+  const world = matchMaker.getLocalRoomById(reader.room.roomId) as any;
+  const mob = [...world.state.monsters.values()].find((m: any) => m.map === 'sect') as any;
+  Object.assign(mob, { x: 680, y: 560, spawnX: 680, spawnY: 560, returning: false });
   try {
     const hp = reader.me().hp, hunterHp = hunter.me().hp;
     const talk = (npcId: string) => reader.room.send('npcTalk', { npcId, protect: true });
@@ -48,7 +51,7 @@ test('validated conversation protects one reader until closed, without renewing 
 
 
 test('a reader is protected from a boss projectile already in flight and a warned blast', async () => {
-  const { token } = await server.player({ map: 'sect', x: 620, y: 360 });
+  const { token } = await server.player({ map: 'sect', x: 620, y: 560 });
   const room = await new Client(server.ws).joinOrCreate('world', { token });
   const world = matchMaker.getLocalRoomById(room.roomId) as any;
   const self = () => world.state.players.get(room.sessionId);
@@ -61,7 +64,7 @@ test('a reader is protected from a boss projectile already in flight and a warne
     const hp = player.hp;
     const boss = [...world.state.monsters.values()].find((mob: any) => mob.boss) as any;
     for (const mob of world.state.monsters.values()) if (mob !== boss) mob.alive = false;
-    Object.assign(boss, { map: 'sect', x: 720, y: 360, spawnX: 720, spawnY: 360, returning: false });
+    Object.assign(boss, { map: 'sect', x: 720, y: 560, spawnX: 720, spawnY: 560, returning: false });
     // Keep the NPC and player still while a real boss warning resolves.
     const moveMonsters = world.moveMonsters;
     world.moveMonsters = () => {};
@@ -124,7 +127,7 @@ test('the character keeps the dialogue cooldown through session replacement and 
 
 for (const cancel of [false, true]) {
   test(`a pending hit settles before protection, cancel=${cancel}`, async () => {
-    const { token } = await server.player({ map: 'sect', x: 620, y: 360 });
+    const { token } = await server.player({ map: 'sect', x: 620, y: 560 });
     const { room, world, player, greet, talks } = await joinReader(token);
     const gate = await server.pool.connect();
     try {
@@ -157,3 +160,66 @@ for (const cancel of [false, true]) {
     }
   });
 }
+
+test('NPC safe zone protects peaceful players without dialogue open, and chasing monsters return home', async () => {
+  const { token } = await server.player({ map: 'sect', x: 620, y: 360 });
+  const { room, world, player } = await joinReader(token);
+  const hp = player.hp;
+  const mob = [...world.state.monsters.values()].find((m: any) => m.map === 'sect') as any;
+  for (const other of world.state.monsters.values()) if (other !== mob) other.alive = false;
+  // Place a monster that already chased right next to the NPC, within leash range of its spawn.
+  Object.assign(mob, { x: 660, y: 360, spawnX: 400, spawnY: 360, returning: false });
+  try {
+    await sleep(1400);
+    assert.equal(player.hp, hp, 'standing near an NPC without attacking stays safe even after dialogue closes');
+    assert.ok(Math.hypot(mob.x - mob.spawnX, mob.y - mob.spawnY) < Math.hypot(660 - 400, 360 - 360) - 40,
+      'idle monster walks back toward its spawn instead of camping on the NPC');
+  } finally {
+    await room.leave();
+  }
+});
+
+test('attacking a monster disables NPC safe zone protection even across relogin', async () => {
+  const { token } = await server.player({ map: 'sect', x: 620, y: 360 });
+  const first = await joinReader(token);
+  const mob = [...first.world.state.monsters.values()].find((m: any) => m.map === 'sect') as any;
+  for (const other of first.world.state.monsters.values()) if (other !== mob) other.alive = false;
+  Object.assign(mob, { x: 670, y: 360, spawnX: 670, spawnY: 360, returning: false });
+  const mobHp = mob.hp;
+  first.room.send('skill', 'normal');
+  await waitFor(() => mob.hp < mobHp, 'player hit monster');
+  const hpAfterHit = first.player.hp;
+  await waitFor(() => first.player.hp < hpAfterHit, 'monster retaliates inside NPC radius after player attacks');
+  await first.room.leave();
+  await waitFor(() => !first.world.state.players.has(first.room.sessionId), 'saved combat lockout');
+
+  const second = await joinReader(token);
+  try {
+    const mob2 = [...second.world.state.monsters.values()].find((m: any) => m.map === 'sect') as any;
+    Object.assign(mob2, { alive: true, hp: mob2.maxHp, x: 670, y: 360, spawnX: 670, spawnY: 360, returning: false });
+    const hpBefore = second.player.hp;
+    await waitFor(() => second.player.hp < hpBefore, 'NPC safe zone lockout persists across fresh login');
+  } finally {
+    await second.room.leave();
+  }
+});
+
+test('portal arrival gives brief grace protection until the player attacks', async () => {
+  const { token } = await server.player({ map: 'village', x: 2200, y: 110 });
+  const { room, world, player } = await joinReader(token);
+  try {
+    const mob = [...world.state.monsters.values()].find((m: any) => m.map === 'sect') as any;
+    for (const other of world.state.monsters.values()) if (other !== mob) other.alive = false;
+    // Camp a monster directly on the sect portal arrival point (800, 900).
+    Object.assign(mob, { x: 820, y: 900, spawnX: 820, spawnY: 900, returning: false });
+    room.send('travel');
+    await waitFor(() => player.map === 'sect', 'arrived on sect');
+    const hp = player.hp;
+    await sleep(1300);
+    assert.equal(player.hp, hp, 'brief grace period protects immediately after portal arrival');
+    room.send('skill', 'normal');
+    await waitFor(() => player.hp < hp, 'attacking cancels portal grace immediately');
+  } finally {
+    await room.leave();
+  }
+});

@@ -164,3 +164,25 @@ test('NpcNavigator caches portal route per map and stops if repeated retargets m
   );
   assert.equal(stuck.active, undefined);
 });
+
+test('NpcNavigator waits for server position to catch up before arriving at an NPC', () => {
+  const nav = new NpcNavigator();
+  const target = nextNpcFor({ chapter: 2, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES })!;
+  assert.deepEqual(nav.start(target, 'sect', PORTALS), { ok: true });
+
+  // Predicted position is within NPC_ARRIVE_DIST, but server position still trails by 190px.
+  const s1 = nav.step({
+    map: 'sect', pos: { x: 620 - NPC_ARRIVE_DIST + 5, y: 360 }, serverPos: { x: 620 - 190, y: 360 },
+    now: 1000, npcs: NPCS, portals: [], canTakePortal: canTake,
+  });
+  assert.deepEqual(s1, { kind: 'wait' });
+  assert.ok(nav.active, 'navigation stays active until server catches up');
+
+  // Once server position is close enough, arrival fires and opens dialogue.
+  const s2 = nav.step({
+    map: 'sect', pos: { x: 620 - NPC_ARRIVE_DIST + 5, y: 360 }, serverPos: { x: 620 - 120, y: 360 },
+    now: 1120, npcs: NPCS, portals: [], canTakePortal: canTake,
+  });
+  assert.equal(s2.kind, 'arrive');
+  assert.equal(nav.active, undefined);
+});

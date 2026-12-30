@@ -26,7 +26,7 @@ import { pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ONBOARDING_DONE, normalizeOnboardingStep } from './onboarding-rules.js';
@@ -88,6 +88,9 @@ export class Player extends Schema {
   lastCombatAt = 0;
   dialogue?: { npc: Npc; map: string; until: number };
   dialogueBlockedUntil = 0;
+  npcSafeBlockedUntil = 0;
+  portalSafeUntil = 0;
+  portalSafeMap = '';
   pendingDialogue?: symbol;
   defeats = 0;
   hitId?: string;
@@ -236,11 +239,24 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.endDialogue(p, now);
     return 0;
   }
+  private inNpcSafeZone(p: Player, now = Date.now()): boolean {
+    if (this.isDown(p) || now < p.npcSafeBlockedUntil) return false;
+    const map = baseMap(p.map);
+    return this.state.npcs.some(n => n.map === map && Math.hypot(n.x - p.x, n.y - p.y) <= NPC_SAFE_RADIUS);
+  }
+  private inPortalGrace(p: Player, now = Date.now()): boolean {
+    return !this.isDown(p) && now < p.portalSafeUntil && p.map === p.portalSafeMap;
+  }
+  private isProtected(p: Player, now = Date.now()): boolean {
+    return this.dialogueUntil(p, now) > 0 || this.inNpcSafeZone(p, now) || this.inPortalGrace(p, now);
+  }
   private arrive(client: Client, p: Player, portal: typeof PORTALS[number], action: string) {
     this.endDialogue(p);
     p.meditating = false;
     p.map = portal.to === FARM_MAP ? `${FARM_MAP}:${this.characterIds.get(client.sessionId) ?? client.sessionId}` : portal.to;
     p.x = portal.tx; p.y = portal.ty;
+    p.portalSafeMap = p.map;
+    p.portalSafeUntil = Date.now() + PORTAL_SAFE_MS;
     p.visitedMaps.add(portal.to);
     this.reply(client, action, true, 'Đã tới ' + MAPS[portal.to as keyof typeof MAPS].name);
   }
@@ -345,12 +361,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
   private damage(sessionId: string, p: Player, amount: number, onHit?: () => void, onlyOn?: string) {
-    if (this.dialogueUntil(p)) return;
+    if (this.isProtected(p)) return;
     const characterId = this.characterIds.get(sessionId);
     // A blow struck in a tower floor must not land on somebody who has left it meanwhile.
     const gone = () => this.state.players.get(sessionId) !== p || (!!onlyOn && p.map !== onlyOn);
     const apply = async () => {
-      if (this.isDown(p) || gone() || this.dialogueUntil(p)) return;
+      if (this.isDown(p) || gone() || this.isProtected(p)) return;
       const now = Date.now();
       p.lastCombatAt = now; p.meditating = false;
       if (characterId) {
@@ -739,7 +755,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     let prey: { player: Player; id: string; dist: number } | undefined;
     this.state.players.forEach((player, id) => {
       if (player.map !== m.map || this.isDown(player) || player.retryingHit || this.disconnectedAt.has(id)) return;
-      if (this.dialogueUntil(player)) return;
+      if (this.isProtected(player)) return;
       const dist = Math.hypot(player.x - m.x, player.y - m.y);
       if (dist < (prey?.dist ?? MONSTER_SIGHT)) prey = { player, id, dist };
     });
@@ -775,7 +791,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         mob.returning = false; m.hp = m.maxHp; this.monsterDamage.delete(m.id);
       }
       const prey = this.preyOf(m);
-      if (!prey || prey.dist <= MELEE_RANGE) return;
+      if (!prey) {
+        if (home > 30) go(mob.spawnX, mob.spawnY, home, Math.min(step, home));
+        return;
+      }
+      if (prey.dist <= MELEE_RANGE) return;
       go(prey.player.x, prey.player.y, prey.dist, Math.min(step, prey.dist - MELEE_RANGE + 8)); // a little inside, so the blow lands
       if (canShoot(m)) this.shoot(m, prey.id, prey.player);
     });
@@ -870,6 +890,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!target || best > range) { this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }
       if (!payCost()) return;
       p.lastCombatAt = now;
+      p.portalSafeUntil = 0;
+      p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
       const dmg = dmgBase + p.bonus; // bonus server tự tính từ state DB, xem computeBonus
       if (target.id === WORLD_BOSS_ID) this.joinBossFight(target, client.sessionId);
@@ -951,7 +973,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if ((this.bossUltReadyAt.get(m.id) || 0) > now) return;
         let hasNearby = false;
         this.state.players.forEach((pl, id) => {
-          if (pl.map === m.map && !this.disconnectedAt.has(id) && !this.dialogueUntil(pl, now) && Math.hypot(pl.x - m.x, pl.y - m.y) <= BOSS_ULT.triggerRange) hasNearby = true;
+          if (pl.map === m.map && !this.disconnectedAt.has(id) && !this.isProtected(pl, now) && Math.hypot(pl.x - m.x, pl.y - m.y) <= BOSS_ULT.triggerRange) hasNearby = true;
         });
         if (!hasNearby) return;
         firedMaps.add(m.map);
@@ -1116,6 +1138,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         npcId, name: npc.name, role: npc.role, dialogue: npc.dialogue, firstTime,
         reward: firstTime ? { ...NPC_TALK_REWARD } : null,
         protectionUntil, remainingMs: Math.max(0, protectionUntil - now),
+        safeZone: this.inNpcSafeZone(p, now),
         spiritStones: p.spiritStones, cultivation: p.cultivation,
       });
       client.send('toast', npc.name + ': ' + npc.dialogue +
@@ -1223,7 +1246,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       savedHit = p.hitId;
       // In the tower what is saved is what the player walked in with, like the position.
       const vitals = (isTower(p.map) && this.towerRuns.get(sessionId)?.before) || p;
-      c.state.vitals = { hp: vitals.hp, mp: vitals.mp, lastCombatAt: p.lastCombatAt, dialogueBlockedUntil: p.dialogueBlockedUntil };
+      c.state.vitals = { hp: vitals.hp, mp: vitals.mp, lastCombatAt: p.lastCombatAt, dialogueBlockedUntil: p.dialogueBlockedUntil, npcSafeBlockedUntil: p.npcSafeBlockedUntil };
       c.state.artifact = artifact;
       c.state.visitedMaps = [...p.visitedMaps];
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
@@ -1320,6 +1343,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.mp = Math.max(0, Math.min(vitals?.mp ?? p.maxMp, p.maxMp));
         p.lastCombatAt = vitals?.lastCombatAt ?? 0;
         p.dialogueBlockedUntil = c.state.vitals?.dialogueBlockedUntil ?? 0;
+        p.npcSafeBlockedUntil = c.state.vitals?.npcSafeBlockedUntil ?? 0;
         let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
         talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
         const oldSession = this.sessionByCharacter.get(characterId);
@@ -1333,6 +1357,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           await this.waitForCombat(oldPlayer);
           this.endDialogue(oldPlayer);
           p.dialogueBlockedUntil = oldPlayer.dialogueBlockedUntil;
+          p.npcSafeBlockedUntil = oldPlayer.npcSafeBlockedUntil;
           for (const id of oldPlayer.visitedMaps) p.visitedMaps.add(id);
           p.hitId = oldPlayer.hitId;
           p.appliedPill = oldPlayer.appliedPill;

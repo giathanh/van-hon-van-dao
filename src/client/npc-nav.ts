@@ -17,6 +17,10 @@ export interface NextNpcTarget {
 
 /** Distance at which we stop walking and open dialogue (inside the 115px prompt range and server talk range). */
 export const NPC_ARRIVE_DIST = 100;
+/** Server position must catch up within this radius before opening dialogue so the server validates and protects cleanly. */
+export const NPC_ARRIVE_SYNC_DIST = 150;
+/** Cap waiting for server position sync so navigation never hangs if a wall clamps server movement. */
+export const ARRIVE_SYNC_TIMEOUT_MS = 1200;
 /** Re-issue a ground walk goal when a moving NPC drifts farther than this from the last target point. */
 export const NPC_RETARGET_DIST = 24;
 /** Delay before resending `travel` if the server has not yet switched `self.map`. */
@@ -105,6 +109,7 @@ export class NpcNavigator {
   private cachedRoute?: PortalEdge[];
   private bestDist = Infinity;
   private stalls = 0;
+  private arriveWaitAt?: number;
 
   get active(): NextNpcTarget | undefined { return this.target; }
 
@@ -126,6 +131,7 @@ export class NpcNavigator {
     this.cachedRoute = route;
     this.bestDist = Infinity;
     this.stalls = 0;
+    this.arriveWaitAt = undefined;
     return { ok: true };
   }
 
@@ -137,11 +143,13 @@ export class NpcNavigator {
     this.cachedRoute = undefined;
     this.bestDist = Infinity;
     this.stalls = 0;
+    this.arriveWaitAt = undefined;
   }
 
   step(input: {
     map: string;
     pos: Point;
+    serverPos?: Point;
     now: number;
     npcs: readonly NpcPoint[];
     portals: readonly PortalEdge[];
@@ -158,6 +166,7 @@ export class NpcNavigator {
       this.cachedRoute = undefined;
       this.bestDist = Infinity;
       this.stalls = 0;
+      this.arriveWaitAt = undefined;
       if (this.waiting?.toMap === here) this.waiting = undefined;
     }
 
@@ -200,9 +209,15 @@ export class NpcNavigator {
       return { kind: 'error', reason: 'missing_npc' };
     }
     if (Math.hypot(npc.x - input.pos.x, npc.y - input.pos.y) <= NPC_ARRIVE_DIST) {
+      const synced = !input.serverPos || Math.hypot(npc.x - input.serverPos.x, npc.y - input.serverPos.y) <= NPC_ARRIVE_SYNC_DIST;
+      if (!synced) {
+        this.arriveWaitAt ??= input.now;
+        if (input.now - this.arriveWaitAt < ARRIVE_SYNC_TIMEOUT_MS) return { kind: 'wait' };
+      }
       this.cancel();
       return { kind: 'arrive', npc };
     }
+    this.arriveWaitAt = undefined;
     return this.walkToward(npc, input.pos, input.hasWalkGoal);
   }
 
