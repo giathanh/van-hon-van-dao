@@ -1,6 +1,6 @@
 // Preview of the V4 painted style, for a game opened with ?art=v4. Without it nothing here runs and no file is asked for.
 // Most pictures are not approved yet, so they stay on the owner's machine in public/v4-test (gitignored); design/v4-test.py puts them there.
-// The two styles are never mixed: a picture without a V4 version shows as a plain grey shape, so what is still to be drawn can be seen in the game.
+// V4 arrives piece by piece: whatever has no V4 picture yet keeps its V3 one. files.json lists what is there, so nothing missing is asked for.
 // Values imported from other modules would stop test/v4-preview.test.ts from loading this file directly: types only.
 import type Phaser from 'phaser';
 import type { Pose } from './poses';
@@ -16,19 +16,18 @@ type Weapons = Pick<typeof import('./v4-weapon'), 'WeaponView' | 'kindOf' | 'mir
 
 export const v4Wanted = (search: string) => new URLSearchParams(search).get('art') === 'v4';
 
-const DIRS = ['down', 'left', 'right', 'up'], MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'], SKILL_FRAMES = 8, SKILL_MS = 50;
+const DIRS = ['down', 'left', 'right', 'up'], MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'];
 /** The player walks in eight pictures for each side. Every other pose is the standing one, which exists for each weapon as body, weapon and fingers and faces left. */
 const WALK = { frames: 8, ms: 80 }, KINDS = ['kiem', 'dao', 'thuong', 'truong', 'cung', 'quat', 'but'];
 
 /** The folder that dresses a V3 figure: the male player, dressed or plain, or a monster. Nobody else has V4 pictures. */
 export const setOf = (art: string) => /(?:^|\|)char-(?:down|left|right|up)-\d$/.test(art) ? 'char' : /^(mob|boss)/.test(art) ? art : undefined;
-export const skillSet = (name: string) => 'chieu/' + name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll('đ', 'd').replaceAll(' ', '-');
 /** Every picture of a set, a standing one first: it gives the size. */
 export function filesOf(set: string): string[] {
   const count = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}-${i}`);
   if (set === 'char') return ['char/khong-body', ...KINDS.flatMap(kind => ['body', 'weapon', 'hand'].map(part => `char/${kind}-${part}`)),
     ...DIRS.flatMap(dir => count(`char/${dir}-walk`, WALK.frames).flatMap(file => dir === 'up' ? file : [file, file + '-hand']))]; // seen from behind, the weapon is behind him
-  return set.startsWith('chieu/') ? count(set, SKILL_FRAMES) : MOB_FILES.map(file => `${set}/${file}`);
+  return MOB_FILES.map(file => `${set}/${file}`);
 }
 
 /** The V4 picture for a pose of the V3 figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the V3 clip, `kind` the weapon of the player. */
@@ -44,13 +43,8 @@ export function v4File(art: string, pose: Pose, elapsed: number, frame: number, 
   return [`char/${kind}-body`, 'char/khong-body'].find(has);
 }
 
-/** Effects and worn pieces: a grey shape of them would only hide the fight. The red zone of a boss stays, players must see it. */
-const HIDDEN = /^(fx|critfx|chieu\/(?!warn)|trang-suc\/|aura$|artifact-orb$)/;
-/** What becomes of a V3 picture: `file` may hold its V4 version. */
-export function stand(key: string): { hidden: boolean; file?: string } {
-  if (HIDDEN.test(key)) return { hidden: true };
-  return { hidden: false, file: setOf(key) || key.startsWith('chieu/') ? undefined : 'map/' + key.replace(/^village\//, '') };
-}
+/** The V4 picture that may replace a V3 thing of the map. Figures change with their pose, in show(); effects and worn pieces are V3 only. */
+export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|(chieu|trang-suc|v4)\/|aura$|artifact-orb$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
 
 export type Box = { top: number; bottom: number };
 /** Rows between which something is drawn. Soft edges do not count. */
@@ -75,7 +69,6 @@ function rowsOf(src: Source): Box {
 }
 const FEET = 42; // FOOT of fx.ts
 const WHOLE = /^map\/(nen\/|ground)/; // painted for the size they are shown at
-const FILL = 1, GROUND = 0x59645f, THING = 0x929d98; // Phaser.TintModes.FILL
 
 export class V4Preview {
   private pics = new Map<string, HTMLImageElement>();
@@ -83,21 +76,27 @@ export class V4Preview {
   private sizes = new Map<string, { stand: Box; lowest: number }>();
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
+  private listed = new Set<string>();
+  private list = fetch('v4-test/files.json').then(async r => { this.listed = new Set(await r.json()); }).catch(() => { /* no V4 pictures here: everything stays V3 */ });
   private holds?: Holds; private armed = new Map<Img, InstanceType<Weapons['WeaponView']>>();
   private weapons: Weapons;
   constructor(weapons: Weapons) { this.weapons = weapons; }
 
+  /** Whether there is a picture, before it is loaded. Known once load() has answered. */
+  offers(file: string) { return this.listed.has(file); }
+
   private async fetch(file: string, type: string) {
+    await this.list; if (!this.listed.has(`${file}.${type}`)) return;
     const pic = new Image(); pic.src = `v4-test/${file}.${type}`;
     try { await pic.decode(); this.pics.set(file, pic); } catch { /* not there */ }
   }
-  /** Fetches and measures the pictures of a set, once. Until they are here the figure is a grey shape. */
+  /** Fetches and measures the pictures of a set, once. Until they are here the figure is the V3 one. */
   load(set: string): Promise<unknown> {
     const known = this.asked.get(set); if (known) return known;
-    const files = filesOf(set), skill = set.startsWith('chieu/');
-    const numbers = set === 'char' && fetch('v4-test/char/hold.json').then(async r => { this.holds = await r.json(); }).catch(() => { /* not there: he walks without a weapon */ });
-    const done = Promise.all([numbers, ...files.map(file => this.fetch(file, skill ? 'webp' : 'png'))]).then(() => {
-      const rows = skill ? [] : files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
+    const files = filesOf(set);
+    const numbers = set === 'char' && this.list.then(async () => { if (this.offers('char/hold.json')) this.holds = await (await fetch('v4-test/char/hold.json')).json(); }).catch(() => { /* not there: he walks without a weapon */ });
+    const done = Promise.all([numbers, ...files.map(file => this.fetch(file, 'png'))]).then(() => {
+      const rows = files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
       if (rows.length && rows[0].bottom > rows[0].top) this.sizes.set(set, { stand: rows[0], lowest: Math.max(...rows.map(r => r.bottom)) });
     });
     this.asked.set(set, done);
@@ -139,27 +138,15 @@ export class V4Preview {
       view.sync(scene.reducedMotion.matches ? 0 : now / 1000, off ? 0 : body === mine ? 1 : 0.35);
     }
   }
-  /** Plays the frames of a skill where it lands, at full strength to the last one. Those drawn sideways point right. */
-  async strike(scene: Host, name: string, x: number, y: number, left: boolean) {
-    const set = skillSet(name), files = filesOf(set); await this.load(set); // the first time somebody uses it, it shows a little late
-    if (!files.every(this.has)) return;
-    const keys = files.map(file => this.whole(scene, file)), img = scene.add.image(x, y, keys[0]).setDepth(15).setFlipX(left);
-    keys.forEach((key, i) => scene.time.delayedCall(i * SKILL_MS, () => img.setTexture(key)));
-    scene.time.delayedCall(keys.length * SKILL_MS, () => img.destroy());
-  }
-  /** After every update: whatever still shows a V3 picture gets its V4 version, turns grey or disappears. */
+  /** After every update: whatever shows a V3 picture gets its V4 version, if there is one. */
   sweep(scene: World, list: Phaser.GameObjects.GameObject[] = scene.children.list) {
     if (list === scene.children.list) this.arm(scene);
     for (const o of list as (Img & { list?: Phaser.GameObjects.GameObject[] })[]) {
       if (o.list) { this.sweep(scene, o.list); continue; }
       if (o.type !== 'Image') continue;
       const key: string | undefined = o.data?.get('wantKey') ?? o.data?.get('art') ?? (o.texture.key.startsWith('farm/') ? o.texture.key : undefined);
-      if (!key || key.startsWith('ui')) continue; // drawn by code (light, shadows, weather), or a sign of the interface
-      const { hidden, file } = stand(key);
-      if (hidden) { o.setVisible(false); continue; }
+      const file = key && mapFile(key); // no key: drawn by code (light, shadows, weather)
       if (file) this.redraw(scene, o, file);
-      if (!o.texture.key.startsWith('v4/')) o.setTint(o.depth < -1.5 ? GROUND : THING).setTintMode(FILL);
-      else if (o.tintMode === FILL) o.clearTint();
     }
   }
   private redraw(scene: Host, img: Img, file: string) {

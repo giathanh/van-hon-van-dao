@@ -235,6 +235,13 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .tiep{align-self:flex-end;margin-top:auto;padding:5px 14px 6px;background:var(--ngoc);color:#fff;font-weight:700}
 .tiep:hover{background:#28635b}
 .thoai .buoc{margin-bottom:8px;padding-top:8px;border-top:1px solid var(--ke);font-size:var(--co-16)}
+.thoai-chan{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:auto}
+.thoai-chan .tiep{margin-top:0}
+.dan-duong{min-height:32px;padding:4px 12px 5px;border-radius:var(--bo-nut);background:transparent;color:var(--chu-ngoc);font-size:var(--co-16);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.dan-duong:hover{background:var(--men-sang)}
+.dan-duong-thanh{position:fixed;left:50%;top:118px;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:10px;padding:5px 8px 5px 14px;max-width:calc(100vw - 24px);font-size:var(--co-14);font-weight:700;white-space:nowrap}
+.dan-duong-thanh span{overflow:hidden;text-overflow:ellipsis}
+.dan-duong-thanh .phu{flex:none;min-height:28px;padding:2px 10px 3px;font-size:var(--co-14)}
 
 /* character sheet */
 .to{position:fixed;left:24px;top:132px;z-index:3;width:300px;max-height:calc(100vh - 332px);min-height:220px;overflow-y:auto;padding:12px 16px 14px;font-size:var(--co-16)}
@@ -325,6 +332,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .sang{box-shadow:0 0 0 2px var(--ngoc) inset,0 0 0 4px var(--kim) inset}
 .tam{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px}
 .tam>img{width:44px;height:44px;flex:none;object-fit:contain;image-rendering:pixelated}
+.tam>img.nong{padding:6px}.ta>img.nong{padding:12px} /* farm icons are 16 pixels wide: shown at 2x and 3x */
 .tam.hinh>img{width:100%;height:92px;image-rendering:auto} /* drawn far below its own size: nearest-neighbour would turn it into noise */
 .chu{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 .chu h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-weight:700;font-size:var(--co-16)!important}
@@ -565,12 +573,12 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #sysrows{flex:1 1 auto;gap:6px;padding-top:7px}#system.tui #sysrows{padding-top:4px}#sysstatus{font-size:var(--co-14);padding:3px 9px 4px}
   #system :is(.lam,.phu){font-size:var(--co-14);padding:4px 10px 5px}
   .nhom{margin-top:4px!important;font-size:var(--co-16)!important}.nhom small{font-size:var(--co-12)}
-  .tam{gap:6px 10px;padding:7px 10px}.tam>img{width:34px;height:34px}.chu{flex-basis:150px}.chu h3{font-size:var(--co-14)!important}.chu p{font-size:var(--co-12)}
+  .tam{gap:6px 10px;padding:7px 10px}.tam>img{width:34px;height:34px}.tam>img.nong{padding:1px}.chu{flex-basis:150px}.chu h3{font-size:var(--co-14)!important}.chu p{font-size:var(--co-12)}
   .chips{gap:5px}.chip{padding:2px 9px 3px;font-size:var(--co-14)}.mau{gap:6px;padding:7px 10px 9px}.mau h3{font-size:var(--co-14)!important}.mau :is(input,select){font-size:var(--co-14)}
   .hang{padding:5px 10px}.hang>b{font-size:var(--co-16)}.phim{gap:1px 8px;margin-top:6px}.phim>*{gap:8px;padding:3px 4px 4px}.phim kbd{flex-basis:58px;font-size:var(--co-14)}
   #system.tui .the{gap:0;margin:2px 0 8px}#system.tui .the button{padding-inline:6px}
   .luoi{gap:6px}.o{padding:4px}.o b{right:3px;bottom:0;font-size:var(--co-12);line-height:1.2}
-  .ta{gap:6px 12px;margin-top:8px;padding:8px 0 0;min-height:66px}.ta>img{width:48px;height:48px}.ta .ten{font-size:var(--co-16)}.ta div{line-height:1.3}
+  .ta{gap:6px 12px;margin-top:8px;padding:8px 0 0;min-height:66px}.ta>img{width:48px;height:48px}.ta>img.nong{padding:0}.ta .ten{font-size:var(--co-16)}.ta div{line-height:1.3}
   .to{max-height:calc(100vh - 102px)}
   #more{width:320px;max-height:calc(100vh - 102px);box-sizing:border-box;padding:14px}#more button{min-height:54px;padding:4px 0;font-size:var(--co-14)}#more img{width:30px;height:30px;margin-bottom:2px}
 }
@@ -583,6 +591,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
+  body:has(.boss:not([hidden])) .dan-duong-thanh{top:164px}
   .ban-lon{padding:8px 12px 12px;width:min(calc(100vw - 24px),calc((100vh - 80px) * 1.9))}.map-tools{flex-basis:156px;font-size:var(--co-14)}
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}
@@ -670,9 +679,12 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .chon{left:50%;right:auto;bottom:112px;transform:translateX(-50%);max-width:calc(100vw - 300px);flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;white-space:nowrap}
   .chon .lam{flex:none}
   #hud:has(#chat:not([hidden])) :is(.chon,.goi){left:calc((100vw + var(--chat-r) - 128px)/2);max-width:calc(100vw - var(--chat-r) - 180px)}
-  .thoai{left:8px;right:154px;bottom:8px;width:auto;max-width:560px;margin:0 auto;transform:none;max-height:calc(100dvh - 64px);gap:12px;padding:8px 12px 10px}
+  .thoai{left:8px;right:154px;bottom:62px;width:auto;max-width:560px;margin:0 auto;transform:none;max-height:calc(100dvh - 110px);gap:12px;padding:8px 12px 10px}
   .mat{padding:5px}.mat img{width:80px;height:95px;image-rendering:auto}.tiep{position:sticky;bottom:0;min-height:36px}
   .thoai p{margin-top:3px;font-size:var(--co-16)}.thoai .buoc{padding-top:5px;font-size:var(--co-16)}
+  .dan-duong{min-height:36px;padding:4px 10px;font-size:var(--co-14)}
+  .dan-duong-thanh{top:56px;padding:3px 6px 3px 10px;font-size:var(--co-12)}
+  .dan-duong-thanh .phu{min-height:26px;padding:1px 8px 2px;font-size:var(--co-12)}
   .to{left:8px;top:8px;max-height:calc(100dvh - 16px)}
   .nguoi{width:236px;padding:2px 10px 9px;font-size:var(--co-12)}.nguoi h2{font-size:var(--co-16)}.nguoi .muc-nguoi{gap:4px}.nguoi .dong{height:36px;min-height:0}
   #more{inset:auto 154px 8px auto;width:332px;max-height:calc(100dvh - 16px)}
@@ -791,7 +803,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .nut,.chips{gap:0;margin-block:-3px}.nut{margin-right:-4px}.chips{margin-inline:-4px}.the{gap:0;margin:-3px 0 5px -4px}
   .nhom{margin-top:1px!important;font-size:var(--co-14)!important}.nhom small{font-size:var(--co-10)}
   #system :is(.lam,.phu,.chip,.the button){font-size:var(--co-12)}
-  .tam{gap:4px 8px;padding:4px 8px}.tam>img{width:26px;height:26px}.tam.hinh>img{height:62px}.chu{flex-basis:120px}.chu h3{font-size:var(--co-12)!important}.chu p{font-size:var(--co-10);line-height:1.3}
+  .tam{gap:4px 8px;padding:4px 8px}.tam>img{width:26px;height:26px}.tam>img.nong{padding:0}.tam.hinh>img{height:62px}.chu{flex-basis:120px}.chu h3{font-size:var(--co-12)!important}.chu p{font-size:var(--co-10);line-height:1.3}
   .mau{gap:4px 6px;padding:5px 8px 7px}.mau label{font-size:var(--co-10)}
   .hang{gap:8px;padding:3px 8px}.hang>b{font-size:var(--co-14)}.phim{gap:4px;margin-top:5px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.phim button{padding-block:2px}
   .luoi{gap:4px;padding:2px}.o{padding:4px}.o b{right:3px;bottom:0;font-size:var(--co-10);line-height:1.2}
@@ -849,11 +861,39 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 /* Events stay readable where the weather line is left out to save room. */
 .gio #hudsk:not([hidden]){display:block;white-space:normal}
 
+/* New player onboarding guide (issue #238): compact non-intrusive card and pulse ring on the target control. */
+.huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 560px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
+.hd-dau{display:flex;align-items:center;gap:8px}
+.hd-buoc{flex:none;padding:1px 7px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;white-space:nowrap}
+.hd-ten{flex:1;min-width:0;font-family:Charm,Alegreya,serif;font-size:var(--co-18);line-height:1.15;color:var(--chu-ngoc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd-bo{flex:none;padding:2px 9px 3px;font-size:var(--co-12);font-weight:700;white-space:nowrap}
+.hd-loi{margin-top:5px!important;font-size:var(--co-14);line-height:1.35}
+.hd-thanh{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:7px}
+.hd-thanh i{display:block;height:4px;border-radius:var(--bo-nut);background:var(--men-toi)}
+.hd-thanh i.xong{background:var(--ngoc)}
+.hd-thanh i.dang{background:var(--kim)}
+@keyframes hd-chay{0%,100%{box-shadow:0 0 0 2px var(--kim),0 0 0 5px #d9a93f55,0 0 14px #ffe08a99}50%{box-shadow:0 0 0 3px var(--kim),0 0 0 9px #d9a93f22,0 0 22px #ffe08acc}}
+.huong-dan-diem{outline:2px solid var(--kim)!important;outline-offset:2px;animation:hd-chay 1.4s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.huong-dan-diem{animation:none;box-shadow:0 0 0 3px var(--kim),0 0 0 6px #d9a93f44}}
+@media(max-width:1000px),(max-height:560px){.huong-dan{top:104px;width:min(380px,calc(100vw - 320px))}}
+@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.huong-dan{left:10px;transform:none;width:calc(100vw - 150px);min-width:0}}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .huong-dan{top:8px;width:min(300px,calc(100vw - 360px));min-width:180px;padding:5px 8px 6px;font-size:var(--co-12);line-height:1.25}
+  .hd-buoc{padding:1px 5px;font-size:var(--co-10)}
+  .hd-ten{font-size:var(--co-14)}
+  .hd-bo{min-width:0;min-height:28px;padding:2px 8px;font-size:var(--co-10)}
+  .hd-loi{margin-top:4px!important;font-size:var(--co-12);line-height:1.25}
+  .hd-thanh{margin-top:5px;gap:3px}
+  body:has(#system:not([hidden])) .huong-dan{top:auto;bottom:6px;left:8px;transform:none;width:min(240px,calc(100vw - 170px))}
+}
+#hud:has(.boss:not([hidden])) .huong-dan{top:106px}
+#hud:has(.announce:not([hidden])) .huong-dan{top:68px}
+
 /* One popup for every menu tab, centred, switching without closing. */
 #system.hoso{display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;inset:auto;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(920px,calc(100vw - 40px));max-height:min(720px,calc(100vh - 40px));min-height:min(460px,calc(100vh - 40px));padding:12px 16px 14px}
 #system.hoso.tui{width:min(920px,calc(100vw - 40px));min-height:min(460px,calc(100vh - 40px))}
 #system.hoso header{grid-column:1/-1}
-#system.hoso .hoso-the{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;padding:8px 8px 8px 0;overflow:auto}
+#system.hoso .hoso-the{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:2px;margin-left:-8px;padding:8px;overflow:auto}
 #system.hoso #sysrows{grid-column:2;grid-row:2;min-height:0}
 #system.hoso #sysstatus{grid-column:1/-1}
 .hoso-the button{display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;text-align:left;font-size:var(--co-14);font-weight:700}
@@ -902,7 +942,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 }
 @media(max-width:700px){
   #system.hoso{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
-  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:6px 0;gap:4px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;margin-inline:-8px;padding:8px;gap:4px;-webkit-overflow-scrolling:touch}
   #system.hoso .hoso-the button{width:auto;flex:none;white-space:nowrap}
   #system.hoso #sysrows{grid-column:1;grid-row:3}
   .hoso-hinh canvas{width:108px;height:118px}
@@ -910,7 +950,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
   /* one swipeable row of tabs; the popup ends above the skills */
   #system.hoso,#system.hoso.tui{--rong:min(560px,calc(100vw - 162px));--cao:min(300px,calc(100dvh - 64px));inset:8px max(154px,calc((100vw - var(--rong))/2)) 56px auto;left:auto;top:8px;right:max(154px,calc((100vw - var(--rong))/2));bottom:56px;transform:none;width:var(--rong);height:auto;max-height:calc(100dvh - 64px);min-height:0;padding:5px 10px 8px;grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
-  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:4px 0;gap:2px;-webkit-overflow-scrolling:touch}
+  #system.hoso .hoso-the{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;margin-inline:-8px;padding:8px;gap:2px;-webkit-overflow-scrolling:touch}
   #system.hoso .hoso-the button{width:auto;flex:none;min-height:38px;padding:2px 8px;font-size:var(--co-12);white-space:nowrap}
   #system.hoso .hoso-the img{width:18px;height:18px}
   #system.hoso #sysrows{grid-column:1;grid-row:3}

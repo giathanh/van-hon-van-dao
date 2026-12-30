@@ -283,3 +283,10 @@ create table if not exists donate_page (
   singleton boolean primary key default true check (singleton),
   enabled boolean not null
 );
+
+-- Raised on every room join; a reloading tab compares it to its own number so it never takes the character back from a newer session.
+alter table characters add column if not exists session_seq int not null default 0;
+
+-- New player onboarding (issue #238): 0..5 while active, 6 when completed or skipped.
+-- Defaults to 6 so existing characters and direct/demo inserts never see the tutorial; only character creation starts at 0.
+alter table characters add column if not exists onboarding_step smallint not null default 6 check (onboarding_step between 0 and 6);

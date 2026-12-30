@@ -115,7 +115,6 @@ def main() -> None:
     for prop in sorted((maps / 'props').glob('prop*/prop*.webp')):
         jobs[f'map/{prop.stem}.webp'] = prop
     jobs |= {f'map/{key}.webp': maps / path for key, path in MAPS.items()}
-    jobs |= {f'chieu/{frame.name}': frame for frame in sorted((art / 'chieu').glob('*.webp'))}
 
     missing = [name for name, src in jobs.items() if not src.exists()]
     for name, src in jobs.items():
@@ -127,6 +126,9 @@ def main() -> None:
             out.write_bytes(src.read_bytes())
         else:
             Image.open(src).convert('RGB').save(out, quality=92)
+    # The game asks only for what is listed here.
+    files = sorted(p.relative_to(OUT).as_posix() for p in OUT.rglob('*') if p.suffix in ('.png', '.webp', '.json') and p.name != 'files.json')
+    (OUT / 'files.json').write_text(json.dumps(files))
     print(f'{len(jobs) - len(missing)} pictures in {OUT.relative_to(ROOT)}', *(f'missing: {name}' for name in missing), sep='\n')
 
 

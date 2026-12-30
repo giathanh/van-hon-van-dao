@@ -4,6 +4,7 @@ import { Character, GameError, pick, spendStones, withMyCharacter } from './char
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
 import { TOP_LAYER, tribulationNeed } from './rules.js';
+import { nextOnboardingStep, onboardingProgress } from './onboarding-rules.js';
 import { NPCS } from './world.js';
 
 export const progressionRouter: Router = Router();
@@ -111,5 +112,17 @@ progressionRouter.post('/tribulation', async (req, res) => {
     if (success) { c.realm = REALMS[idx + 1]; c.layer = 1; c.cultivation = 0; } // nothing left over, or one full bar would pay for the next realm too
     else c.cultivation -= loss;
     return { success, realm: c.realm, chance, roll: Math.round(roll), cultivation: c.cultivation };
+  }));
+});
+progressionRouter.get('/onboarding', async (req, res) => {
+  res.json(await withMyCharacter(req, (c) => onboardingProgress(c.onboarding_step)));
+});
+progressionRouter.post('/onboarding', async (req, res) => {
+  const input = { step: req.body?.step, skip: req.body?.skip };
+  res.json(await withMyCharacter(req, (c) => {
+    const next = nextOnboardingStep(c.onboarding_step, input);
+    if (next === null) throw new GameError('Bước hướng dẫn không hợp lệ');
+    c.onboarding_step = next;
+    return onboardingProgress(c.onboarding_step);
   }));
 });

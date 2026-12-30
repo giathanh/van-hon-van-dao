@@ -7,7 +7,7 @@ import { boot, sleep, waitFor } from './helpers.ts';
 const { player, ws, close } = await boot();
 after(close);
 const { MONSTERS } = await import('../dist-server/world.js');
-const PRIVATE = ['spiritStones', 'cultivation', 'artifact', 'honor', 'mp', 'maxMp', 'bonus', 'power', 'kills'];
+const PRIVATE = ['spiritStones', 'cultivation', 'artifact', 'honor', 'mp', 'maxMp', 'bonus', 'power', 'kills', 'sessionSeq', 'onboardingStep'];
 
 function watch(room: any) {
   const strangers: string[] = []; // whatever was ever received from another map, even for one patch

@@ -122,19 +122,21 @@ export class AutoFarm {
 
 // Positions here lag behind the server's, so the margins keep blows off the air and off the world boss.
 const STRIKE_MARGIN = 30, WORLD_BOSS_MARGIN = 60;
-/** `busy`: seated, talking or offline. `spared`: id of a monster only the player may strike first (the world boss). */
-export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean; spared?: string };
+/** `busy`: seated, talking or offline. `peaceful`: inside an NPC safe zone or auto-navigating to an NPC. `spared`: id of a monster only the player may strike first (the world boss). */
+export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean; peaceful?: boolean; spared?: string; approachingNpc?: boolean };
 /** The plain attack without a key: the player walks, this strikes whatever comes within reach. Never moves, heals or spends spirit power. */
 export class AutoStrike {
   private nextAt = 0;
   /** Any skill was sent or confirmed, by hand as well. */
   used(now: number) { this.nextAt = now + ACTION_GAP_MS; }
   /** Whether to send the plain attack now. The server strikes whatever stands nearest. */
-  due({ me, mobs, now, busy, spared }: StrikeView, reach: number): boolean {
-    if (busy || me.hp <= 0 || now < this.nextAt) return false;
-    const here = mobs.filter(m => m.alive && m.map === me.map), target = nearest(here.filter(m => m.id !== spared), me);
+  due({ me, mobs, now, busy, peaceful, spared, approachingNpc }: StrikeView, reach: number): boolean {
+    if (busy || peaceful || me.hp <= 0 || now < this.nextAt) return false;
+    const here = mobs.filter(m => m.alive && m.map === me.map);
+    const avoid = (m: Mob) => m.id === spared || (approachingNpc && m.boss);
+    const target = nearest(here.filter(m => !avoid(m)), me);
     if (!target || gap(target, me) > reach - STRIKE_MARGIN) return false;
-    const boss = here.find(m => m.id === spared);
+    const boss = nearest(here.filter(avoid), me);
     return !boss || gap(boss, me) > gap(target, me) + WORLD_BOSS_MARGIN;
   }
 }

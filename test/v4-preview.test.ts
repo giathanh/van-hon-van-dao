@@ -1,8 +1,7 @@
 // Which V4 picture stands in for a V3 pose, and that both styles keep the same height and ground line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { V4Preview, drawnRows, filesOf, fitTo, skillSet, stand, v4File, v4Wanted } from '../src/client/v4-preview.ts';
-import { SKILLS } from '../dist-server/rules.js';
+import { V4Preview, drawnRows, filesOf, fitTo, mapFile, v4File, v4Wanted } from '../src/client/v4-preview.ts';
 
 const all = (file: string) => filesOf(file.startsWith('char/') ? 'char' : file.split('/')[0]).includes(file);
 
@@ -13,11 +12,10 @@ test('only ?art=v4 turns the preview on', () => {
 
 test('a set asks for the files design/v4-test.py puts there', () => {
   assert.equal(filesOf('char').length, 78);
-  assert.deepEqual([filesOf('char')[0], filesOf('boss4-11').length, filesOf('chieu/ngu-kiem')[7]], ['char/khong-body', 6, 'chieu/ngu-kiem-7']);
-  for (const names of Object.values(SKILLS)) for (const name of Object.values(names)) assert.match(skillSet(name), /^chieu\/[a-z]+(-[a-z]+)*$/, name);
+  assert.deepEqual([filesOf('char')[0], filesOf('boss4-11').length], ['char/khong-body', 6]);
 });
 
-test('a pose that is not drawn yet shows the standing V4 picture, never V3', () => {
+test('a pose that is not drawn yet shows the standing V4 picture, and a set that is not there leaves V3', () => {
   for (const dir of ['down', 'left', 'right', 'up']) for (const pose of ['idle', 'walk', 'attack', 'cast', 'hurt', 'death', 'sit'] as const) {
     assert.equal(v4File(`char-${dir}-1`, pose, 99_999, 0, file => file === 'char/khong-body', 'dao'), 'char/khong-body');
     if (pose !== 'walk') assert.equal(v4File(`char-${dir}-1`, pose, 500, 0, all, 'dao'), 'char/dao-body');
@@ -43,10 +41,17 @@ test('a monster shows the picture of what it does', () => {
   assert.deepEqual([shown('charge', 1), shown('hurt', 0), shown('death', 5)], ['windup', 'hurt', 'down']);
 });
 
-test('V3 effects and worn pieces are hidden, the red zone of a boss is not, the rest may have a V4 picture', () => {
-  for (const key of ['fx-sword', 'fxdark-15', 'fx3-fire-7', 'critfx-3', 'chieu/slash', 'trang-suc/phap-tran', 'aura', 'artifact-orb']) assert.ok(stand(key).hidden, key);
-  assert.deepEqual(stand('chieu/warn'), { hidden: false, file: undefined });
-  assert.deepEqual(['village/ground', 'nen/sea', 'prop2-0', 'village/prop3-4'].map(key => stand(key).file), ['map/ground', 'map/nen/sea', 'map/prop2-0', 'map/prop3-4']);
+test('things of the map may have a V4 picture; figures, effects and worn pieces are not looked up there', () => {
+  assert.deepEqual(['village/ground', 'nen/sea', 'prop2-0', 'village/prop3-4'].map(mapFile), ['map/ground', 'map/nen/sea', 'map/prop2-0', 'map/prop3-4']);
+  for (const key of ['fx-sword', 'fxdark-15', 'fx3-fire-7', 'critfx-3', 'chieu/slash', 'chieu/warn', 'trang-suc/phap-tran', 'aura', 'artifact-orb', 'ui-coin', 'char-down-1', 'boss4-11', 'v4/map/ground']) assert.equal(mapFile(key), undefined, key);
+});
+
+test('without V4 pictures nothing is asked for and every figure stays V3', async t => {
+  const asked: string[] = []; t.mock.method(globalThis, 'fetch', async (url: string) => { asked.push(url); return new Response('Not found', { status: 404 }); });
+  const v4 = new V4Preview({ kindOf: () => 'kiem' } as never); await Promise.all([v4.load('char'), v4.load('mob-rabbit')]);
+  assert.deepEqual(asked, ['v4-test/files.json']);
+  assert.equal(v4.offers('map/nen/cave.webp'), false);
+  assert.equal(v4.show({} as never, {} as never, 'char-down-1', 'idle', 0, 0, 1), false);
 });
 
 test('a V4 set is as tall as V3 and stands on the same line', () => {

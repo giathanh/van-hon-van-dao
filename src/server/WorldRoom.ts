@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { containsBannedWord, maskBannedWords } from './text-filter.js';
 import { VILLAGE_SPAWN } from './map-size.js';
-import { Room, Client } from '@colyseus/core';
+import { Room, Client, ServerError } from '@colyseus/core';
 import { Schema, MapSchema, ArraySchema, StateView, type, view } from '@colyseus/schema';
 import { APPEARANCE, appearanceOf } from './appearance.js';
 import { wornDaoAnh } from './dao-anh.js';
@@ -26,17 +26,22 @@ import { pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
+import { ONBOARDING_DONE, normalizeOnboardingStep } from './onboarding-rules.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
 export const RECONNECT_GRACE_SECONDS = 30; // giữ player trong room 30s sau khi rớt mạng
+export const STALE_SESSION_CODE = 4009; // an auto-rejoining tab's session number is older than the latest join
 export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5000 }; // tối đa 5 tin / 5 giây / session
 export const NPC_TALK_REWARD = { spiritStones: 50, cultivation: 30 }; // thưởng lần đầu nói chuyện với mỗi NPC
-export const NPC_TALK_RANGE = 260; // phải đứng cùng map và trong tầm này mới nói chuyện được
+export { NPC_TALK_RANGE };
 export const MONSTER_LEASH_RANGE = 500; // quái xa điểm spawn quá mức này thì bỏ đuổi, quay về bãi
+const TALK_PROTECTION_MS = 45_000;
+const TALK_RENEW_WINDOW_MS = 10_000;
+const TALK_REENTRY_MS = 12_000;
 const MELEE_RANGE = 64;
 const BOSS_ULT = { radius: 220, damage: 26, warningMs: 2500, everyMs: 12000, mapGapMs: 4500, triggerRange: 650 };
 const DUNGEON_COOLDOWN_MS = 10 * 60_000; // tính từ lúc vào bí cảnh
@@ -72,6 +77,8 @@ export class Player extends Schema {
   @type('string') hair: string = APPEARANCE.hair[0]; @type('string') face: string = APPEARANCE.face[0]; @type('string') robe: string = APPEARANCE.robe[0]; // chosen when the character was made
   @view(OWNER) @type('number') bonus = 0; @view(OWNER) @type('number') power = 2; // the skill tooltip adds them to the base damage
   @view(OWNER) @type('number') kills = 0; // the quest tracker shows it
+  @view(OWNER) @type('number') sessionSeq = 0; // monotonic join number so a reloading tab knows whether a newer session took over
+  @view(OWNER) @type('number') onboardingStep: number = ONBOARDING_DONE; // private to the owner; 0..5 while active, 6 when done or skipped
   @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client shows who shares a party or guild
   @type('boolean') meditating = false; // everybody sees who sits
   @type('boolean') guest = true; // plays without a character: nobody can befriend, invite or trade with them
@@ -79,6 +86,12 @@ export class Player extends Schema {
   meditatedMs = 0; // towards the next payment
   meditation = { day: '', gained: 0 }; // cultivation from meditation today; replaced, never changed in place, so a running save keeps its copy
   lastCombatAt = 0;
+  dialogue?: { npc: Npc; map: string; until: number };
+  dialogueBlockedUntil = 0;
+  npcSafeBlockedUntil = 0;
+  portalSafeUntil = 0;
+  portalSafeMap = '';
+  pendingDialogue?: symbol;
   defeats = 0;
   hitId?: string;
   appliedPill?: string;
@@ -212,10 +225,38 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** Direct answer to one request. The client shows it where the request was made: in the open panel, otherwise in the log. */
   private reply(client: Client, action: string, ok: boolean, text: string) { client.send('result', { action, ok, text }); }
   private toast(sessionId: string, message: string) { this.clients.getById(sessionId)?.send('toast', message); }
+  private endDialogue(p: Player, now = Date.now()) {
+    p.pendingDialogue = undefined;
+    if (!p.dialogue) return;
+    p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, Math.min(now, p.dialogue.until) + TALK_REENTRY_MS);
+    p.dialogue = undefined;
+  }
+  private dialogueUntil(p: Player, now = Date.now()) {
+    const talk = p.dialogue;
+    if (!talk) return 0;
+    if (now < talk.until && p.map === talk.map && !this.isDown(p)
+      && Math.hypot(talk.npc.x - p.x, talk.npc.y - p.y) <= NPC_TALK_RANGE) return talk.until;
+    this.endDialogue(p, now);
+    return 0;
+  }
+  private inNpcSafeZone(p: Player, now = Date.now()): boolean {
+    if (this.isDown(p) || now < p.npcSafeBlockedUntil) return false;
+    const map = baseMap(p.map);
+    return this.state.npcs.some(n => n.map === map && Math.hypot(n.x - p.x, n.y - p.y) <= NPC_SAFE_RADIUS);
+  }
+  private inPortalGrace(p: Player, now = Date.now()): boolean {
+    return !this.isDown(p) && now < p.portalSafeUntil && p.map === p.portalSafeMap;
+  }
+  private isProtected(p: Player, now = Date.now()): boolean {
+    return this.dialogueUntil(p, now) > 0 || this.inNpcSafeZone(p, now) || this.inPortalGrace(p, now);
+  }
   private arrive(client: Client, p: Player, portal: typeof PORTALS[number], action: string) {
+    this.endDialogue(p);
     p.meditating = false;
     p.map = portal.to === FARM_MAP ? `${FARM_MAP}:${this.characterIds.get(client.sessionId) ?? client.sessionId}` : portal.to;
     p.x = portal.tx; p.y = portal.ty;
+    p.portalSafeMap = p.map;
+    p.portalSafeUntil = Date.now() + PORTAL_SAFE_MS;
     p.visitedMaps.add(portal.to);
     this.reply(client, action, true, 'Đã tới ' + MAPS[portal.to as keyof typeof MAPS].name);
   }
@@ -320,11 +361,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
   private damage(sessionId: string, p: Player, amount: number, onHit?: () => void, onlyOn?: string) {
+    if (this.isProtected(p)) return;
     const characterId = this.characterIds.get(sessionId);
     // A blow struck in a tower floor must not land on somebody who has left it meanwhile.
     const gone = () => this.state.players.get(sessionId) !== p || (!!onlyOn && p.map !== onlyOn);
     const apply = async () => {
-      if (this.isDown(p) || gone()) return;
+      if (this.isDown(p) || gone() || this.isProtected(p)) return;
       const now = Date.now();
       p.lastCombatAt = now; p.meditating = false;
       if (characterId) {
@@ -419,6 +461,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.dungeonReturn.set(sessionId, { map: p.map, x: p.x, y: p.y });
       if (this.characterIds.has(sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
       p.meditating = false;
+      this.endDialogue(p);
       p.map = map; Object.assign(p, DUNGEON.arrival);
       const client = this.clients.getById(sessionId);
       if (client) this.reply(client, 'dungeon', true, crowd > 1 ? `Đã vào Bí Cảnh cùng đội, ${crowd} người` : 'Đã vào Bí Cảnh');
@@ -522,6 +565,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }, TOWER_TIME_MS);
     this.towerRuns.set(sessionId, { map, floor, before, timer });
     p.meditating = false;
+    this.endDialogue(p);
     p.map = map; Object.assign(p, DUNGEON.arrival);
     p.hp = p.maxHp; p.mp = p.maxMp; // every attempt starts the same
   }
@@ -711,6 +755,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     let prey: { player: Player; id: string; dist: number } | undefined;
     this.state.players.forEach((player, id) => {
       if (player.map !== m.map || this.isDown(player) || player.retryingHit || this.disconnectedAt.has(id)) return;
+      if (this.isProtected(player)) return;
       const dist = Math.hypot(player.x - m.x, player.y - m.y);
       if (dist < (prey?.dist ?? MONSTER_SIGHT)) prey = { player, id, dist };
     });
@@ -746,7 +791,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         mob.returning = false; m.hp = m.maxHp; this.monsterDamage.delete(m.id);
       }
       const prey = this.preyOf(m);
-      if (!prey || prey.dist <= MELEE_RANGE) return;
+      if (!prey) {
+        if (home > 30) go(mob.spawnX, mob.spawnY, home, Math.min(step, home));
+        return;
+      }
+      if (prey.dist <= MELEE_RANGE) return;
       go(prey.player.x, prey.player.y, prey.dist, Math.min(step, prey.dist - MELEE_RANGE + 8)); // a little inside, so the blow lands
       if (canShoot(m)) this.shoot(m, prey.id, prey.player);
     });
@@ -776,12 +825,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.lastMove = nowMs;
       const at = walk(p.map, p, to, p.moveBudget); // water, houses and trees stop everybody, riders and sword flyers too
       p.moveBudget -= Math.min(p.moveBudget, Math.hypot(at.x - p.x, at.y - p.y));
-      if (at.x !== p.x || at.y !== p.y) p.meditating = false;
+      if (at.x !== p.x || at.y !== p.y) {
+        this.endDialogue(p, nowMs);
+        p.meditating = false;
+      }
       p.x = at.x; p.y = at.y;
     });
     this.onMessage('meditate', (client, on: unknown) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
-      p.meditating = on === true && !p.retryingHit && !this.isDown(p);
+      p.meditating = on === true && !p.retryingHit && !this.isDown(p) && !this.dialogueUntil(p);
     });
     this.onMessage('destinations', client => {
       const p = this.state.players.get(client.sessionId);
@@ -811,6 +863,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.onMessage('skill', (client, skill: string) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
       if (!['normal', 'q', 'w', 'e', 'r'].includes(skill)) return;
+      this.endDialogue(p);
       const now = Date.now(); const key = client.sessionId + skill;
       const cdMs = COOLDOWN_MS[skill];
       if (now - (this.cooldowns.get(key) || 0) < cdMs) return;
@@ -837,6 +890,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!target || best > range) { this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }
       if (!payCost()) return;
       p.lastCombatAt = now;
+      p.portalSafeUntil = 0;
+      p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
+      if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
       const dmg = dmgBase + p.bonus; // bonus server tự tính từ state DB, xem computeBonus
       if (target.id === WORLD_BOSS_ID) this.joinBossFight(target, client.sessionId);
       let dealt = this.monsterDamage.get(target.id);
@@ -859,6 +915,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     this.onMessage('artifact', (client) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
+      this.endDialogue(p);
       const now = Date.now(); const key = client.sessionId + 'artifact';
       if (now - (this.cooldowns.get(key) || 0) < COOLDOWN_MS.artifact) { this.reply(client, 'artifact', false, 'Pháp bảo đang hồi chiêu'); return; }
       this.cooldowns.set(key, now); p.meditating = false;
@@ -883,7 +940,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clock.setInterval(() => {
       const now = Date.now();
       this.state.players.forEach((pl, id) => {
-        if (this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id)) return;
+        if (this.isDown(pl) || pl.retryingHit || this.disconnectedAt.has(id) || this.dialogueUntil(pl, now)) return;
         const rested = now - pl.lastCombatAt >= REST_DELAY_MS, sits = rested && pl.meditating;
         pl.mp = Math.min(pl.maxMp, pl.mp + mpRegen(pl.maxMp) * (sits ? MEDITATE_REGEN.mp : 1));
         if (pl.hp < pl.maxHp && rested) {
@@ -916,7 +973,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if ((this.bossUltReadyAt.get(m.id) || 0) > now) return;
         let hasNearby = false;
         this.state.players.forEach((pl, id) => {
-          if (pl.map === m.map && !this.disconnectedAt.has(id) && Math.hypot(pl.x - m.x, pl.y - m.y) <= BOSS_ULT.triggerRange) hasNearby = true;
+          if (pl.map === m.map && !this.disconnectedAt.has(id) && !this.isProtected(pl, now) && Math.hypot(pl.x - m.x, pl.y - m.y) <= BOSS_ULT.triggerRange) hasNearby = true;
         });
         if (!hasNearby) return;
         firedMaps.add(m.map);
@@ -1020,8 +1077,20 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // Nói chuyện với NPC: trả lời thoại, lần đầu gặp mỗi NPC được thưởng
     // Linh Thạch + tu vi (ghi vào state.npcTalked trong DB qua savePlayer).
     // Payload: 'npc-ly' hoặc { npcId: 'npc-ly' } / { id: 'npc-ly' }.
-    this.onMessage('npcTalk', (client, data: string | { npcId?: string; id?: string }) => {
+    this.onMessage('npcTalkEnd', client => {
+      const p = this.state.players.get(client.sessionId);
+      if (p) this.endDialogue(p);
+    });
+    this.onMessage('npcTalkRenew', (client, npcId: unknown) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
+      const now = Date.now(), until = this.dialogueUntil(p, now);
+      const talk = p.dialogue;
+      if (!until || !talk || talk.npc.id !== npcId) return;
+      if (until - now <= TALK_RENEW_WINDOW_MS) talk.until = now + TALK_PROTECTION_MS;
+      client.send('npcTalkProtection', { npcId, remainingMs: talk.until - now });
+    });
+    this.onMessage('npcTalk', async (client, data: string | { npcId?: string; id?: string; protect?: boolean }) => {
+      const p = this.state.players.get(client.sessionId); if (!p || this.isDown(p)) return;
       const npcId = typeof data === 'string' ? data : String(data?.npcId || data?.id || '');
       const npc = this.state.npcs.find(n => n.id === npcId); // the live one: people walk around
       if (!npc) {
@@ -1029,10 +1098,31 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         client.send('toast', 'Không tìm thấy NPC này');
         return;
       }
+      const protect = typeof data === 'object' && data?.protect === true;
+      if (protect && p.hits) {
+        // Settle already queued hits before granting protection. Closing or acting cancels this request.
+        const request = Symbol();
+        p.pendingDialogue = request;
+        await p.hits;
+        if (p.pendingDialogue !== request) return;
+        p.pendingDialogue = undefined;
+        if (this.state.players.get(client.sessionId) !== p || this.disconnectedAt.has(client.sessionId) || this.isDown(p)) return;
+      }
       if (npc.map !== baseMap(p.map) || Math.hypot(npc.x - p.x, npc.y - p.y) > NPC_TALK_RANGE) {
         client.send('npcTalk', { npcId, name: npc.name, role: npc.role, dialogue: null, firstTime: false, reward: null, error: 'too_far' });
         client.send('toast', 'Hãy lại gần ' + npc.name + ' rồi nói chuyện');
         return;
+      }
+      const now = Date.now();
+      let protectionUntil = 0;
+      if (protect) {
+        const active = this.dialogueUntil(p, now);
+        if (p.dialogue?.npc === npc) protectionUntil = active;
+        else if (!active && now >= p.dialogueBlockedUntil) {
+          protectionUntil = now + TALK_PROTECTION_MS;
+          p.dialogue = { npc, map: p.map, until: protectionUntil };
+          p.meditating = false;
+        }
       }
       let talked = this.npcTalked.get(client.sessionId);
       if (!talked) { talked = new Set(); this.npcTalked.set(client.sessionId, talked); }
@@ -1047,6 +1137,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       client.send('npcTalk', {
         npcId, name: npc.name, role: npc.role, dialogue: npc.dialogue, firstTime,
         reward: firstTime ? { ...NPC_TALK_REWARD } : null,
+        protectionUntil, remainingMs: Math.max(0, protectionUntil - now),
+        safeZone: this.inNpcSafeZone(p, now),
         spiritStones: p.spiritStones, cultivation: p.cultivation,
       });
       client.send('toast', npc.name + ': ' + npc.dialogue +
@@ -1096,8 +1188,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const client = this.clients.getById(sessionId);
         if (client) this.sendContacts(client, p);
         this.applyStats(p, state);
+        p.onboardingStep = normalizeOnboardingStep(c.onboarding_step);
         this.levelUp(sessionId, p);
-        this.clients.getById(sessionId)?.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, realm: p.realm, layer: p.layer, synced: true });
+        this.clients.getById(sessionId)?.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, realm: p.realm, layer: p.layer, onboardingStep: p.onboardingStep, synced: true });
       } catch (e) {
         console.error('[room] reload failed:', characterId, e);
         this.toast(sessionId, 'Chưa đồng bộ được Linh Thạch/tu vi từ máy chủ');
@@ -1153,7 +1246,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       savedHit = p.hitId;
       // In the tower what is saved is what the player walked in with, like the position.
       const vitals = (isTower(p.map) && this.towerRuns.get(sessionId)?.before) || p;
-      c.state.vitals = { hp: vitals.hp, mp: vitals.mp, lastCombatAt: p.lastCombatAt };
+      c.state.vitals = { hp: vitals.hp, mp: vitals.mp, lastCombatAt: p.lastCombatAt, dialogueBlockedUntil: p.dialogueBlockedUntil, npcSafeBlockedUntil: p.npcSafeBlockedUntil };
       c.state.artifact = artifact;
       c.state.visitedMaps = [...p.visitedMaps];
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
@@ -1184,7 +1277,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
     this.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
   }
-  async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string } = {}) {
+  async onJoin(client: Client, options: { name?: string; weapon?: string; token?: string; expectedSession?: number } = {}) {
     const p = new Player();
     // Khách không có token chơi thử được nhưng không lưu; tiền tố chặn mạo danh nhân vật thật.
     const guestName = String(options.name || 'Đạo hữu').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').slice(0, 24);
@@ -1201,134 +1294,170 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
     let talked = new Set<string>();
     if (characterId) {
-      // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
-      await withCharacterLock(characterId, async () => {
-      // Again inside the lock: the password may have changed since the check above.
-      if (!await verifyToken(options.token!)) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
-      if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
-        throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
-      }
-      await this.writeUnsaved(characterId).catch((e) => {
-        console.error('[room] join refused, earlier progress not saved yet:', characterId, e);
-        throw new Error('Chưa lưu xong tiến độ của lần chơi trước. Hãy thử lại sau giây lát.');
-      });
-      const row = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
-      if (!row) throw new Error(ACCOUNT_DELETED);
-      const c = withDefaults(row);
-      if (c.state.vitals?.pillReserved) await recoverReservedPill(characterId);
-      Object.assign(p, {
-        guildId: c.state.guildId ?? null, guest: false,
-        name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
-        cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, boneShare: c.state.stats.boneShare, honor: c.state.honor || 0,
-        artifact: c.state.artifact || p.artifact, meditation: c.state.meditation,
-      });
-      if (Array.isArray(c.state.visitedMaps)) {
-        for (const id of c.state.visitedMaps) if (typeof id === 'string' && Object.hasOwn(MAPS, id)) p.visitedMaps.add(id);
-      }
-      p.visitedMaps.add(baseMap(p.map));
-      Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
-      this.applyStats(p, c.state);
-      const hit = (await pool.query('select * from damage_checkpoints where character_id=$1', [characterId])).rows[0];
-      p.hitId = hit?.hit_id;
-      const vitals = hit ? { hp: hit.hp, mp: hit.mp, lastCombatAt: hit.last_combat_at } : c.state.vitals;
-      p.hp = Math.max(0, Math.min(vitals?.hp ?? p.maxHp, p.maxHp));
-      p.mp = Math.max(0, Math.min(vitals?.mp ?? p.maxMp, p.maxMp));
-      p.lastCombatAt = vitals?.lastCombatAt ?? 0;
-      let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
-      talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
-      const oldSession = this.sessionByCharacter.get(characterId);
-      const oldPlayer = oldSession && oldSession !== client.sessionId
-        ? this.state.players.get(oldSession) : undefined;
-      if (oldSession && oldPlayer) {
-        // Join lại bằng token khi nhân vật còn trong room (đang grace period
-        // chờ reconnect, hoặc session cũ còn treo): chuyển nguyên trạng thái
-        // trong room sang session mới thay vì tạo nhân vật trùng từ DB.
-        // Chỉ số suy ra (máu tối đa, bonus) giữ bản vừa tính từ DB; phần còn lại lấy từ room vì mới hơn.
-        await this.waitForCombat(oldPlayer);
-        for (const id of oldPlayer.visitedMaps) p.visitedMaps.add(id);
-        p.hitId = oldPlayer.hitId;
-        p.appliedPill = oldPlayer.appliedPill;
-        const { map, x, y, cultivation, spiritStones, artifact, honor, kills, boneShare, lastMove, pendingDaily, pendingItems, meditation, meditatedMs } = oldPlayer;
-        Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, honor, kills, boneShare, lastMove, pendingDaily, pendingItems, meditation, meditatedMs });
-        this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
-        p.pendingPill = oldPlayer.pendingPill;
-        p.defeats = oldPlayer.defeats;
-        p.lastCombatAt = oldPlayer.lastCombatAt;
-        p.hp = this.isDown(oldPlayer) ? 0 : Math.min(oldPlayer.hp, p.maxHp); p.mp = Math.min(oldPlayer.mp, p.maxMp);
-        talked = new Set([...talked, ...(this.npcTalked.get(oldSession) || [])]);
-        dbBase = this.savedBase.get(oldSession) ?? dbBase;
-        // Chuyển các trạng thái khóa theo session cũ sang session mới
-        const moveEntry = <T,>(map: Map<string, T>) => {
-          const v = map.get(oldSession); if (v !== undefined) map.set(client.sessionId, v); map.delete(oldSession);
-        };
-        moveEntry(this.chatTimes); // giữ rate-limit chat, tránh lách bằng cách join lại
-        moveEntry(this.dungeonReturn);
-        moveEntry(this.towerRuns);
-        if (this.dungeonClaimed.delete(oldSession)) this.dungeonClaimed.add(client.sessionId);
-        for (const [key, at] of [...this.cooldowns]) {
-          if (key.startsWith(oldSession)) {
-            this.cooldowns.set(client.sessionId + key.slice(oldSession.length), at);
-            this.cooldowns.delete(key);
+      let registered = false;
+      try {
+        // Khóa theo nhân vật để tiếp quản không đua với save/reload đang chạy
+        await withCharacterLock(characterId, async () => {
+        // Again inside the lock: the password may have changed since the check above.
+        if (!await verifyToken(options.token!)) throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại');
+        if (onlineCharacters.has(characterId) && !this.sessionByCharacter.has(characterId)) {
+          throw new Error('Nhân vật đang chơi ở phòng khác. Hãy thoát phiên cũ trước khi vào lại.');
+        }
+        // Check expectedSession before writeUnsaved so a stale tab racing in is refused without flushing or delaying.
+        const expected = options.expectedSession;
+        if (expected !== undefined) {
+          if (!Number.isSafeInteger(expected) || expected < 0 || expected > 2_147_483_647) {
+            throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
+          }
+          const cur = (await pool.query('select session_seq from characters where id=$1', [characterId])).rows[0];
+          if (!cur) throw new Error(ACCOUNT_DELETED);
+          if (cur.session_seq !== expected) {
+            throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
           }
         }
-        this.monsterDamage.forEach(dealt => {
-          const dmg = dealt.get(oldSession);
-          if (dmg !== undefined) {
-            dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + dmg);
-            dealt.delete(oldSession);
-          }
+        await this.writeUnsaved(characterId).catch((e) => {
+          console.error('[room] join refused, earlier progress not saved yet:', characterId, e);
+          throw new Error('Chưa lưu xong tiến độ của lần chơi trước. Hãy thử lại sau giây lát.');
         });
-        this.state.players.delete(oldSession);
-        this.characterIds.delete(oldSession);
-        this.disconnectedAt.delete(oldSession);
-        this.syncTimes.delete(oldSession);
-        this.npcTalked.delete(oldSession);
-        this.savedBase.delete(oldSession);
-        // Nếu session cũ vẫn còn kết nối (đăng nhập trùng) thì đá ra;
-        // onLeave của nó có guard nên không xóa nhầm session mới.
-        try { this.kickClient(oldSession, 4000, 'Nhân vật đã đăng nhập ở phiên khác'); } catch { /* đã rớt mạng */ }
-      }
-      Object.assign(p, nearestGround(p.map, p)); // saved in a lake or a house, before those stopped anybody or before the house stood there
-      this.characterIds.set(client.sessionId, characterId);
-      this.sessionByCharacter.set(characterId!, client.sessionId);
-      this.savedBase.set(client.sessionId, dbBase);
-      this.npcTalked.set(client.sessionId, talked);
-      this.state.players.set(client.sessionId, p);
-      if (this.isDown(p)) this.defeat(client.sessionId, p); // hẹn giờ hồi sinh của phiên cũ không còn tác dụng
-      const sessionId = client.sessionId;
-      onlineCharacters.set(characterId!, {
-        sessionId, contacts: p, chatClient: () => this.disconnectedAt.has(sessionId) ? undefined : this.clients.getById(sessionId),
-        flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
-        waitForHits: () => this.waitForCombat(p),
-        withLockAndSave: fn => withCharacterLock(characterId!, async () => {
-          if (this.state.players.get(sessionId) !== p) throw new GameError('Phiên chơi đã thay đổi');
-          const result = await fn();
-          await this.saveLocked(sessionId, characterId!);
-          return result;
-        }),
-        preparePill: id => {
-          const defeats = p.defeats;
-          p.pendingPill = { id, defeats };
-          return () => {
-            if (p.defeats !== defeats) return false;
-            p.appliedPill = id;
-            p.pendingPill = undefined;
-            this.refill(p);
-            return true;
+        const row = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
+        if (!row) throw new Error(ACCOUNT_DELETED);
+        const c = withDefaults(row);
+        if (c.state.vitals?.pillReserved) await recoverReservedPill(characterId);
+        Object.assign(p, {
+          guildId: c.state.guildId ?? null, guest: false,
+          name: c.name, weapon: c.weapon, gender: c.gender, map: c.map, x: c.x, y: c.y, realm: c.realm, layer: c.layer,
+          cultivation: c.cultivation, spiritStones: c.spirit_stones, kills: c.state.stats.kills, boneShare: c.state.stats.boneShare, honor: c.state.honor || 0,
+          artifact: c.state.artifact || p.artifact, meditation: c.state.meditation,
+          onboardingStep: normalizeOnboardingStep(c.onboarding_step),
+        });
+        if (Array.isArray(c.state.visitedMaps)) {
+          for (const id of c.state.visitedMaps) if (typeof id === 'string' && Object.hasOwn(MAPS, id)) p.visitedMaps.add(id);
+        }
+        p.visitedMaps.add(baseMap(p.map));
+        Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
+        this.applyStats(p, c.state);
+        const hit = (await pool.query('select * from damage_checkpoints where character_id=$1', [characterId])).rows[0];
+        p.hitId = hit?.hit_id;
+        const vitals = hit ? { hp: hit.hp, mp: hit.mp, lastCombatAt: hit.last_combat_at } : c.state.vitals;
+        p.hp = Math.max(0, Math.min(vitals?.hp ?? p.maxHp, p.maxHp));
+        p.mp = Math.max(0, Math.min(vitals?.mp ?? p.maxMp, p.maxMp));
+        p.lastCombatAt = vitals?.lastCombatAt ?? 0;
+        p.dialogueBlockedUntil = c.state.vitals?.dialogueBlockedUntil ?? 0;
+        p.npcSafeBlockedUntil = c.state.vitals?.npcSafeBlockedUntil ?? 0;
+        let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
+        talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
+        const oldSession = this.sessionByCharacter.get(characterId);
+        const oldPlayer = oldSession && oldSession !== client.sessionId
+          ? this.state.players.get(oldSession) : undefined;
+        if (oldSession && oldPlayer) {
+          // Join lại bằng token khi nhân vật còn trong room (đang grace period
+          // chờ reconnect, hoặc session cũ còn treo): chuyển nguyên trạng thái
+          // trong room sang session mới thay vì tạo nhân vật trùng từ DB.
+          // Chỉ số suy ra (máu tối đa, bonus) giữ bản vừa tính từ DB; phần còn lại lấy từ room vì mới hơn.
+          await this.waitForCombat(oldPlayer);
+          this.endDialogue(oldPlayer);
+          p.dialogueBlockedUntil = oldPlayer.dialogueBlockedUntil;
+          p.npcSafeBlockedUntil = oldPlayer.npcSafeBlockedUntil;
+          for (const id of oldPlayer.visitedMaps) p.visitedMaps.add(id);
+          p.hitId = oldPlayer.hitId;
+          p.appliedPill = oldPlayer.appliedPill;
+          const { map, x, y, cultivation, spiritStones, artifact, honor, kills, boneShare, lastMove, pendingDaily, pendingItems, meditation, meditatedMs } = oldPlayer;
+          Object.assign(p, { map, x, y, cultivation, spiritStones, artifact, honor, kills, boneShare, lastMove, pendingDaily, pendingItems, meditation, meditatedMs });
+          p.onboardingStep = Math.max(p.onboardingStep, oldPlayer.onboardingStep);
+          this.adoptRealm(oldPlayer, c); p.layer = oldPlayer.layer; this.applyStats(p, c.state);
+          p.pendingPill = oldPlayer.pendingPill;
+          p.defeats = oldPlayer.defeats;
+          p.lastCombatAt = oldPlayer.lastCombatAt;
+          p.hp = this.isDown(oldPlayer) ? 0 : Math.min(oldPlayer.hp, p.maxHp); p.mp = Math.min(oldPlayer.mp, p.maxMp);
+          talked = new Set([...talked, ...(this.npcTalked.get(oldSession) || [])]);
+          dbBase = this.savedBase.get(oldSession) ?? dbBase;
+          // Chuyển các trạng thái khóa theo session cũ sang session mới
+          const moveEntry = <T,>(map: Map<string, T>) => {
+            const v = map.get(oldSession); if (v !== undefined) map.set(client.sessionId, v); map.delete(oldSession);
           };
-        },
-        canHeal: () => !!this.clients.getById(sessionId) && !this.disconnectedAt.has(sessionId) && !this.isDown(p),
-        heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
-        remove: () => this.removeCharacter(sessionId),
-        kick: (reason) => this.expel(sessionId, reason),
-      });
-      });
-      // A ban, mute or block committed while this join was loading found no session to reach: look again now
-      // that there is one. Under the character lock, so an older answer cannot overwrite a newer reload.
-      try {
+          moveEntry(this.chatTimes); // giữ rate-limit chat, tránh lách bằng cách join lại
+          moveEntry(this.dungeonReturn);
+          moveEntry(this.towerRuns);
+          if (this.dungeonClaimed.delete(oldSession)) this.dungeonClaimed.add(client.sessionId);
+          for (const [key, at] of [...this.cooldowns]) {
+            if (key.startsWith(oldSession)) {
+              this.cooldowns.set(client.sessionId + key.slice(oldSession.length), at);
+              this.cooldowns.delete(key);
+            }
+          }
+          this.monsterDamage.forEach(dealt => {
+            const dmg = dealt.get(oldSession);
+            if (dmg !== undefined) {
+              dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + dmg);
+              dealt.delete(oldSession);
+            }
+          });
+          this.state.players.delete(oldSession);
+          this.characterIds.delete(oldSession);
+          this.disconnectedAt.delete(oldSession);
+          this.syncTimes.delete(oldSession);
+          this.npcTalked.delete(oldSession);
+          this.savedBase.delete(oldSession);
+          // Nếu session cũ vẫn còn kết nối (đăng nhập trùng) thì đá ra;
+          // onLeave của nó có guard nên không xóa nhầm session mới.
+          try { this.kickClient(oldSession, 4000, 'Nhân vật đã đăng nhập ở phiên khác'); } catch { /* đã rớt mạng */ }
+        }
+        Object.assign(p, nearestGround(p.map, p)); // saved in a lake or a house, before those stopped anybody or before the house stood there
+        this.characterIds.set(client.sessionId, characterId);
+        this.sessionByCharacter.set(characterId!, client.sessionId);
+        this.savedBase.set(client.sessionId, dbBase);
+        this.npcTalked.set(client.sessionId, talked);
+        this.state.players.set(client.sessionId, p);
+        if (this.isDown(p)) this.defeat(client.sessionId, p); // hẹn giờ hồi sinh của phiên cũ không còn tác dụng
+        const sessionId = client.sessionId;
+        onlineCharacters.set(characterId!, {
+          sessionId, contacts: p, chatClient: () => this.disconnectedAt.has(sessionId) ? undefined : this.clients.getById(sessionId),
+          flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
+          waitForHits: () => this.waitForCombat(p),
+          withLockAndSave: fn => withCharacterLock(characterId!, async () => {
+            if (this.state.players.get(sessionId) !== p) throw new GameError('Phiên chơi đã thay đổi');
+            const result = await fn();
+            await this.saveLocked(sessionId, characterId!);
+            return result;
+          }),
+          preparePill: id => {
+            const defeats = p.defeats;
+            p.pendingPill = { id, defeats };
+            return () => {
+              if (p.defeats !== defeats) return false;
+              p.appliedPill = id;
+              p.pendingPill = undefined;
+              this.refill(p);
+              return true;
+            };
+          },
+          canHeal: () => !!this.clients.getById(sessionId) && !this.disconnectedAt.has(sessionId) && !this.isDown(p),
+          heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
+          remove: () => this.removeCharacter(sessionId),
+          kick: (reason) => this.expel(sessionId, reason),
+        });
+        registered = true;
+        // A ban, mute or block committed while this join was loading found no session to reach: look again now
+        // that there is one. Still under the character lock so a newer reload queues after this and session_seq
+        // only increments once every failable step has succeeded.
         await assertNotBanned(userId!);
-        await withCharacterLock(characterId, async () => { Object.assign(p, await this.loadModeration(characterId!)); });
-      } catch (error) { await this.onLeave(client); throw error; }
+        const expelled = this.expelled.get(client.sessionId);
+        if (expelled) throw new Error(expelled);
+        Object.assign(p, await this.loadModeration(characterId!));
+        const updated = (await (expected !== undefined
+          ? pool.query('update characters set session_seq=session_seq+1 where id=$1 and session_seq=$2 returning session_seq', [characterId, expected])
+          : pool.query('update characters set session_seq=session_seq+1 where id=$1 returning session_seq', [characterId]))).rows[0];
+        if (!updated) {
+          const exists = (await pool.query('select 1 from characters where id=$1', [characterId])).rows[0];
+          if (!exists) throw new Error(ACCOUNT_DELETED);
+          throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
+        }
+        p.sessionSeq = updated.session_seq;
+        });
+      } catch (error) {
+        if (registered) await this.onLeave(client);
+        throw error;
+      }
     } else {
       this.npcTalked.set(client.sessionId, talked);
       this.state.players.set(client.sessionId, p);
@@ -1363,6 +1492,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     chatGuests.delete(client);
     const p = this.state.players.get(client.sessionId); if (!p) return;
     p.meditating = false;
+    this.endDialogue(p);
     this.disconnectedAt.set(client.sessionId, Date.now());
     void this.savePlayer(client.sessionId);
     try {
@@ -1402,7 +1532,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     this.disconnectedAt.set(sessionId, Date.now());
     const leaving = this.state.players.get(sessionId);
-    if (leaving) await leaving.hits;
+    if (leaving) {
+      this.endDialogue(leaving);
+      await leaving.hits;
+    }
     await this.savePlayer(sessionId, true);
     const left = this.state.players.get(sessionId);
     if (left?.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, left.map);

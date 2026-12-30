@@ -61,8 +61,12 @@ test('overview keeps titles and live currencies without duplicating the HUD bars
 test('the menu popup sits in the middle and phones swipe the tabs in one row', () => {
   const css = source('hud.css');
   assert.match(css, /#system\.hoso\{[^}]*left:50%;top:50%/);
+  assert.match(css, /#system\.hoso \.hoso-the\{[^}]*margin-left:-8px;padding:8px;overflow:auto/);
+  const narrow = css.slice(css.indexOf('@media(max-width:700px){'));
+  assert.match(narrow, /#system\.hoso \.hoso-the\{[^}]*margin-inline:-8px;padding:8px;/);
   const phone = css.slice(css.lastIndexOf('@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){'));
   assert.match(phone, /#system\.hoso \.hoso-the\{[^}]*flex-direction:row/);
+  assert.match(phone, /#system\.hoso \.hoso-the\{[^}]*margin-inline:-8px;padding:8px;/);
   assert.match(phone, /overflow-x:auto/);
   assert.match(phone, /bottom:56px/);
 });

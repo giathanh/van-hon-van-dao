@@ -17,6 +17,7 @@ import { CHAT_REST_MS, loadChatOpen, mayRest, placePicker, saveChatOpen } from '
 import { keepFocus } from './keep-focus';
 import { placeMenu } from './player-menu';
 import { Banner, clearTop, findSpot, floorUnder, type Spot } from './announcement';
+import type { OnboardingView } from './onboarding';
 import { ANNOUNCEMENT_KINDS } from '../server/moderation-rules';
 
 const icons = import.meta.glob<string>('./icon/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/dong-atlas.py
@@ -33,13 +34,49 @@ const put = (node: Element, text: string) => { if (node.textContent !== text) no
 const make = (tag: string, text = '', cls = '') => { const n = document.createElement(tag); n.textContent = text; n.className = cls; return n; };
 
 /** One line of a conversation. */
-export interface Talk { name: string; role: string; realm: string; line: string; reward: string; step: string; face?: string; mood: Mood; more: boolean }
+export interface Talk { name: string; role: string; realm: string; line: string; reward: string; step: string; face?: string; mood: Mood; more: boolean; nextNpc?: { label: string } }
 /** The menu of another player. `buttons` are actions, or with `list` the players to choose from. */
 export interface PersonView { title: string; facts?: [string, string][]; list?: boolean; buttons: { id: string; label: string; detail?: string; off?: boolean }[]; note?: string }
 /** `run` receives the action name of a pressed HUD button; keys go through the same names. */
 export function mountHud(run: (action: string) => void) {
   const hud = $('hud'), sheetBox = $('to'), talk = $('thoai'), prompt = $('goi');
   const choiceBox = $('chon'), bossBar = $('boss'), bigMap = $('ban-lon'), tip = $('giai');
+  const onboardingBox = $('onboarding'), onboardingSkip = $('hd-bo');
+  onboardingSkip.onclick = () => run('skipOnboarding');
+  let highlighted: HTMLElement[] = [], lastOnboarding: OnboardingView | null = null;
+  const clearHighlights = () => {
+    for (const node of highlighted) node.classList.remove('huong-dan-diem');
+    highlighted = [];
+  };
+  const applyHighlights = (selectors: string[]) => {
+    clearHighlights();
+    for (const selector of selectors) {
+      const node = document.querySelector<HTMLElement>(selector);
+      if (node && !node.hidden) {
+        node.classList.add('huong-dan-diem');
+        highlighted.push(node);
+      }
+    }
+  };
+  const renderOnboarding = (view: OnboardingView | null) => {
+    lastOnboarding = view;
+    if (!view) {
+      if (onboardingBox.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      onboardingBox.hidden = true;
+      clearHighlights();
+      return;
+    }
+    onboardingBox.hidden = false;
+    put($('hd-buoc'), `Hướng dẫn ${view.stepIndex + 1}/${view.total}`);
+    put($('hd-ten'), view.title);
+    put($('hd-loi'), view.body);
+    const bars = [...$('hd-thanh').children];
+    bars.forEach((bar, i) => {
+      bar.classList.toggle('xong', i < view.stepIndex);
+      bar.classList.toggle('dang', i === view.stepIndex);
+    });
+    applyHighlights(view.selectors);
+  };
   const destination = $('destination') as HTMLSelectElement, teleport = $('teleport') as HTMLButtonElement;
   teleport.onclick = () => run('teleport');
   let callTimer = 0;
@@ -58,6 +95,7 @@ export function mountHud(run: (action: string) => void) {
     const b = foldButton(part);
     $(part).classList.toggle('gon', folded[part]); b.setAttribute('aria-expanded', String(!folded[part])); b.title = folded[part] ? 'Mở lại' : 'Thu nhỏ';
     if (part === 'viec' && !folded.viec) news(false);
+    if (lastOnboarding) applyHighlights(lastOnboarding.selectors);
   };
 
   // The fold button of the character lies inside its data-do area, so the nearest of the two wins.
@@ -151,6 +189,7 @@ export function mountHud(run: (action: string) => void) {
       tablet('normal', 'Space', names.normal), tablet('q', '1', names.q), tablet('w', '2', names.w),
       tablet('e', '3', names.e), tablet('r', '4', names.r, true),
       make('span', '', 'cach'), tablet('artifact', 'G', 'Pháp bảo'), pill, chieuFold);
+    if (lastOnboarding) applyHighlights(lastOnboarding.selectors);
   };
   onDevice(() => { if (weapon) drawSkills(); });
   /** What a button of the skill bar does, in numbers of this character. */
@@ -284,7 +323,8 @@ export function mountHud(run: (action: string) => void) {
     show() { hud.hidden = false; },
     /** Back to the state before the first player, for the login screen. */
     reset() {
-      hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = personBox.hidden = true;
+      hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = $('danduong').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = personBox.hidden = true;
+      renderOnboarding(null);
       this.choices([]);
       quest = undefined; news(false);
       stopCooldowns();
@@ -292,6 +332,8 @@ export function mountHud(run: (action: string) => void) {
       channels.reset();
       announcer.reset();
     },
+    onboarding(view: OnboardingView | null) { renderOnboarding(view); },
+    isFolded(part: Part) { return folded[part]; },
     /** WorldState.announcement: shows a new one, takes down one that ended. */
     announce(raw: string | undefined) { announcer.update(raw); },
     warning(on: boolean) { announcer.warning(on); },
@@ -419,7 +461,19 @@ export function mountHud(run: (action: string) => void) {
       if (face && img.getAttribute('src') !== face) img.src = face;
       img.alt = face ? `${t.name}, vẻ ${MOOD_WORDS[t.mood]}` : '';
       put($('thoaitiep'), byDevice(t.more ? 'Tiếp (F)' : 'Kết thúc (F)', t.more ? 'Tiếp' : 'Kết thúc'));
+      const nav = $('thoaidi');
+      nav.hidden = !t.nextNpc;
+      put(nav, t.nextNpc?.label ?? '');
       talk.hidden = false;
+    },
+    nav(text?: string) {
+      const box = $('danduong');
+      box.hidden = !text;
+      if (text) put($('danduong-ten'), text);
+    },
+    talkProtection(text: string, renew = false) {
+      put($('thoaibaove'), text);
+      $('thoaihan').hidden = !renew;
     },
     get talking() { return !talk.hidden; },
     endTalk() { talk.hidden = true; },

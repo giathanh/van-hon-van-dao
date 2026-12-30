@@ -26,6 +26,10 @@ import { FARM_ART, ITEM_ART } from './farm-art';
 import { MOUNT_ART, WING_ICONS, daoAnhFace } from './looks';
 import { portraitUrl } from './portraits';
 import { artUrl } from './repo-art';
+import { nextNpcFor } from './npc-nav';
+import { SCENES } from './story-lines';
+import { MAPS, NPCS } from '../server/world';
+const MAP_NAMES: Record<string, string> = Object.fromEntries(Object.entries(MAPS).map(([k, v]) => [k, v.name]));
 import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_REWARD, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost, todayKey, type Farm } from '../server/farm-rules';
 
 /** `act` sends a room message instead of calling the API. `quiet` is a secondary button, `on` marks the choice already taken,
@@ -221,9 +225,13 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
         meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
         actions: x.claimed ? [] : [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
+    const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
     return [
       { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. Mục tiêu: ${story.objective}.` : story.current, meters: [['Chương', story.chapter, story.total]],
-        actions: [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }] },
+        actions: [
+          { label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack },
+          ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
+        ] },
       { head: 'Định kỳ' },
       { title: 'Điểm danh', icon: 'ui4-7', text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] },
       { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
@@ -738,7 +746,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     });
     return [...lines.values()];
   };
-  const picture = (name: string) => { const img = el('img'); img.src = FARM_ART[name] ?? (name.includes('/') ? name : hudIcon(name)); img.alt = ''; return img; };
+  const picture = (name: string) => { const img = el('img'); if (/^(i|sua|thit)-/.test(name)) img.className = 'nong'; /* farm goods, not the animals */ img.src = FARM_ART[name] ?? (name.includes('/') ? name : hudIcon(name)); img.alt = ''; return img; };
   const gearOf = (slot: GearSlot, item: Piece | undefined, weapon: string) => {
     const forged = GEAR[`${slot}-linh`], canCraft = gradeRank(item) < gradeRank(forged); // the forge knows one grade only
     const stats = [item?.atk ? `+${item.atk} công` : '', item?.hp ? `+${item.hp} HP` : ''].filter(Boolean).join(', ');
@@ -1056,6 +1064,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     tabs.hidden = false;
     tabs.replaceChildren(...HERO.map(name => {
       const b = el('button'), img = el('img'); b.type = 'button';
+      b.dataset.section = name;
       img.src = BAR_ICONS[name] ? hudIcon(BAR_ICONS[name]) : menuArt(name); img.alt = '';
       b.append(img, document.createTextNode(tabName(name)));
       b.setAttribute('aria-pressed', String(name === current.section));
@@ -1087,6 +1096,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     title.replaceChildren(art, current.section);
     if (changedSection || tabs.hidden) drawHeroTabs();
     root.hidden = false;
+    window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: true } }));
     void load(false, ready);
     if (current.view === 'Tông & bang' || current.view === 'Xếp hạng') void refreshBadge();
   };
@@ -1107,7 +1117,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   setInterval(() => { if (stale()) void load(true, keepFocus(list), false, true); }, 10_000);
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   // Keep .hoso/.tui and the tab strip while hidden=true so the exit transition fades in place instead of snapping to the old corner box.
-  const close = () => { root.hidden = true; };
+  const close = () => { root.hidden = true; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); };
   document.getElementById('sysclose')!.onclick = close;
   return {
     toggle(tab: PanelName) {
@@ -1124,6 +1134,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     writeTo,
     close,
     /** Forgets everything the last player saw. */
-    reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = panelRoute('Nhiệm vụ'); inviteCount = undefined; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; },
+    reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = panelRoute('Nhiệm vụ'); inviteCount = undefined; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); },
   };
 }

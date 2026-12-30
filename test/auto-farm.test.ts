@@ -182,3 +182,17 @@ test('auto-strike: keeps its pace and waits after a skill used by hand', () => {
   assert.equal(due([mob('a', 100)], { now: 20_100 }, strike), false);
   assert.equal(due([mob('a', 100)], { now: 20_600 }, strike), true);
 });
+
+test('auto-strike spares nearby bosses on the way to an NPC but still hits a clear ordinary target', () => {
+  const boss = mob('mob-12', 100, { boss: true });
+  assert.equal(due([boss], { approachingNpc: true }), false);
+  assert.equal(due([boss, mob('other', 110)], { approachingNpc: true }), false);
+  assert.equal(due([boss, mob('other', 30)], { approachingNpc: true }), true);
+  assert.equal(due([boss], { approachingNpc: false }), true);
+});
+
+test('auto-strike holds fire inside an NPC safe zone or while auto-navigating to an NPC', () => {
+  assert.equal(due([mob('a', 30)], { peaceful: true }), false);
+  assert.equal(due([mob('boss', 30, { boss: true })], { peaceful: true }), false);
+  assert.equal(due([mob('a', 30)], { peaceful: false }), true);
+});
