@@ -235,3 +235,74 @@ test('apply() sets texture, figureOriginY and scale on ready, fallback, and lazy
   assert.equal(imgStale.swaps, 1);
   assert.equal(imgStale.texture.key, 'mob-b');
 });
+
+test('sew finishing after unsew is discarded and not leaked in resolved or textures', async () => {
+  const { store, textures, sewWaiters } = createHarness();
+  const key = dressedKey('old-look', 'char-down-0');
+
+  let called = false;
+  store.ensure(key, () => { called = true; });
+  assert.equal(store.unsew('old-look', false), true);
+
+  textures.add(key);
+  sewWaiters.get(key)!.resolve();
+  await Promise.resolve();
+
+  assert.equal(called, false);
+  assert.equal(store.has(key), false);
+  assert.equal(textures.has(key), false);
+});
+
+test('~hd stand-in loads under key~hd and maps errors back to the original key', () => {
+  const { store, textures, queued, finish } = createHarness({ procedural: ['mob-wolf', 'mob-fox'] });
+
+  const wolfGot: string[] = [];
+  store.ensure('mob-wolf', k => wolfGot.push(k));
+  assert.equal(queued[0].texKey, 'mob-wolf~hd');
+  finish('mob-wolf~hd', true);
+  assert.deepEqual(wolfGot, ['mob-wolf~hd']);
+  assert.equal(store.get('mob-wolf'), 'mob-wolf~hd');
+
+  const foxGot: string[] = [];
+  store.ensure('mob-fox', k => foxGot.push(k));
+  assert.equal(queued[1].texKey, 'mob-fox~hd');
+  finish('mob-fox~hd', false);
+  assert.equal(store.hasFailed('mob-fox'), true);
+  assert.deepEqual(foxGot, ['mob-fox']);
+  assert.equal(textures.has('mob-fox'), true);
+});
+
+test('switchMap unloads old map and skill atlases while keeping shared atlases', () => {
+  const { store, textures, finish } = createHarness({
+    atlases: {
+      chung: { isMap: false, pages: ['atlas/chung-0'], frames: ['hero'] },
+      village: { isMap: true, pages: ['atlas/village-0'], frames: ['village/building3-1'] },
+      'chieu-kiem': { isMap: false, pages: ['atlas/chieu-kiem-0'], frames: ['kiem-0'] },
+      sect: { isMap: true, pages: ['atlas/sect-0'], frames: ['building2-5'] },
+    },
+  });
+
+  store.ensure('hero');
+  finish('atlas/chung-0', true);
+
+  store.switchMap('village');
+  store.ensure('village/building3-1');
+  finish('atlas/village-0', true);
+
+  store.ensure('kiem-0');
+  finish('atlas/chieu-kiem-0', true);
+
+  assert.equal(store.has('hero'), true);
+  assert.equal(store.has('village/building3-1'), true);
+  assert.equal(store.has('kiem-0'), true);
+
+  const lost = store.switchMap('sect');
+  assert.equal(lost.has('village/building3-1'), true);
+  assert.equal(lost.has('kiem-0'), true);
+  assert.equal(lost.has('hero'), false);
+
+  assert.equal(store.has('hero'), true);
+  assert.equal(textures.has('hero'), true);
+  assert.equal(store.has('village/building3-1'), false);
+  assert.equal(store.has('kiem-0'), false);
+});

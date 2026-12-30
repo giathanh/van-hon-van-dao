@@ -99,6 +99,7 @@ export class TextureStore {
   private inflight = new Map<string, { key: string; group?: string }>(); // texKey -> sprite key + atlas group at request time
   private loadingPages = new Map<string, string>(); // pageKey -> atlas group
   private brokenAtlases = new Set<string>();
+  private unsewn = new Set<string>();
   private proceduralOnly: Set<string>;
   private villageGround: Set<string>;
   private originY: (key: string, height: number) => number;
@@ -126,7 +127,7 @@ export class TextureStore {
   hasOrFailed(key: string): boolean { return this.resolved.has(key) || this.failed.has(key); }
   isProceduralOnly(key: string): boolean { return this.proceduralOnly.has(key); }
   isAtlasBroken(group: string): boolean { return this.brokenAtlases.has(group); }
-  arrived(group: string): boolean { return this.atlases.pages(group).every(([page]) => this.backend.exists(page)); }
+  private arrived(group: string): boolean { return this.atlases.pages(group).every(([page]) => this.backend.exists(page)); }
 
   /** Queues the pages of an initial atlas during scene preload() without starting the loader early. */
   preload(group: string) {
@@ -147,7 +148,8 @@ export class TextureStore {
     const cbs = this.callbacks.get(key);
     if (cbs) { if (cb) cbs.push(cb); return; }
     this.callbacks.set(key, cb ? [cb] : []);
-    if (this.dressedOf(key)) { this.sew(key); return; }
+    const dressed = this.dressedOf(key);
+    if (dressed) { this.unsewn.delete(dressed.code); this.sew(key); return; }
     this.flush();
   }
 
@@ -177,6 +179,12 @@ export class TextureStore {
 
   private sew(key: string) {
     this.backend.sew(key).then(() => {
+      const dressed = this.dressedOf(key);
+      if (dressed && this.unsewn.has(dressed.code)) {
+        this.backend.remove(key);
+        this.callbacks.delete(key);
+        return;
+      }
       this.resolved.set(key, key);
       this.notify(key, key);
     }).catch(() => {
@@ -188,6 +196,7 @@ export class TextureStore {
   /** Drops the dressed frames of `code` when nobody wears it and none of its frames are still drawn on screen. */
   unsew(code: string, isWornByAnyone: boolean): boolean {
     if (!code || isWornByAnyone) return true;
+    this.unsewn.add(code);
     const keys = [...this.resolved.keys()].filter(key => this.dressedOf(key)?.code === code);
     if (keys.some(key => this.backend.isShown(this.resolved.get(key)!))) return false;
     for (const key of keys) {
@@ -320,7 +329,7 @@ export class TextureStore {
     if (next === this.map) return new Set();
     if (this.map === 'village') for (const key of this.villageGround) this.release(key);
     for (const key of [...this.callbacks.keys()]) {
-      if (this.atlases.groupOf(key, this.map) === this.map || (this.map === 'village' && this.villageGround.has(key))) {
+      if (this.atlases.groupOf(key, this.map) === this.map) {
         this.callbacks.delete(key);
       }
     }

@@ -261,22 +261,15 @@ class WorldScene extends Phaser.Scene {
     const origSDS = img.setDisplaySize.bind(img), origSS = img.setScale.bind(img);
     (img as any).setDisplaySize = (w: number, h: number) => { dw = w; dh = h; return origSDS(w, h); };
     (img as any).setScale = (sx: number, sy?: number) => { dw = 0; dh = 0; return origSS(sx, sy); };
-    if (this.fadeCollecting && !this.art.hasFailed(key)) {
-      const runId = this.fadeRun;
-      this.mapFade.watch(runId, key);
-      this.art.ensure(key, texKey => {
-        this.mapFade.done(runId, key, performance.now());
-        if (!img.active || this.art.hasFailed(key)) return;
-        img.setTexture(texKey);
-        if (dw) origSDS(dw, dh);
-      });
-    } else {
-      this.art.ensure(key, texKey => {
-        if (!img.active || this.art.hasFailed(key)) return;
-        img.setTexture(texKey);
-        if (dw) origSDS(dw, dh);
-      });
-    }
+    const watch = this.fadeCollecting && !this.art.hasFailed(key);
+    const runId = this.fadeRun;
+    if (watch) this.mapFade.watch(runId, key);
+    this.art.ensure(key, texKey => {
+      if (watch) this.mapFade.done(runId, key, performance.now());
+      if (!img.active || this.art.hasFailed(key)) return;
+      img.setTexture(texKey);
+      if (dw) origSDS(dw, dh);
+    });
     return img;
   }
   // đổi texture cho ảnh đang sống (thân nhân vật/mặt nộ): chưa tải xong thì giữ khung cũ, xong mới refresh
@@ -288,7 +281,6 @@ class WorldScene extends Phaser.Scene {
     // A query of its own: the browser skips `change` on a list whose `matches` was already read, and update() reads reducedMotion all the time.
     this.ambient.follow(window.matchMedia(this.reducedMotion.media));
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => v4.sweep(this));
-    if (this.art.arrived(COMMON)) this.art.openAtlas(COMMON);
     makeTextures(this); // procedural fallback; hand-drawn assets loaded in preload keep their keys
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
     this.load.on('complete', () => this.art.flush()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
