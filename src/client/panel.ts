@@ -29,6 +29,7 @@ import { artUrl } from './repo-art';
 import { nextNpcFor } from './npc-nav';
 import { SCENES } from './story-lines';
 import { MAPS, NPCS } from '../server/world';
+const MAP_NAMES: Record<string, string> = Object.fromEntries(Object.entries(MAPS).map(([k, v]) => [k, v.name]));
 import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_REWARD, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost, todayKey, type Farm } from '../server/farm-rules';
 
 /** `act` sends a room message instead of calling the API. `quiet` is a secondary button, `on` marks the choice already taken,
@@ -224,8 +225,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
         meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
         actions: x.claimed ? [] : [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
-    const mapNames: Record<string, string> = Object.fromEntries(Object.entries(MAPS).map(([k, v]) => [k, v.name]));
-    const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames });
+    const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
     return [
       { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. Mục tiêu: ${story.objective}.` : story.current, meters: [['Chương', story.chapter, story.total]],
         actions: [

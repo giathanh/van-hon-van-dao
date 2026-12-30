@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  MAX_NAV_STALLS,
   NPC_ARRIVE_DIST,
   NPC_RETARGET_DIST,
   NpcNavigator,
@@ -128,4 +129,38 @@ test('NpcNavigator refuses unreachable maps and supports cancel', () => {
   nav.cancel();
   assert.equal(nav.active, undefined);
   assert.deepEqual(nav.step({ map: 'village', pos: { x: 0, y: 0 }, now: 0, npcs: NPCS, portals: PORTALS, canTakePortal: canTake }), { kind: 'idle' });
+});
+
+test('NpcNavigator caches portal route per map and stops if repeated retargets make no progress', () => {
+  const nav = new NpcNavigator();
+  const target = nextNpcFor({ chapter: 3, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES })!;
+  assert.deepEqual(nav.start(target, 'village', PORTALS), { ok: true });
+  assert.equal(nav.needsPortals('village'), false);
+  // Passing an empty portals list still follows the cached route on village.
+  assert.deepEqual(
+    nav.step({ map: 'village', pos: { x: 300, y: 300 }, now: 0, npcs: [], portals: [], canTakePortal: canTake }),
+    { kind: 'walk', to: { x: 900, y: 100 }, retarget: true },
+  );
+  // Moving to a new intermediate map requests portals again to compute the next hop.
+  assert.equal(nav.needsPortals('sect'), true);
+  assert.deepEqual(
+    nav.step({ map: 'sect', pos: { x: 200, y: 900 }, now: 100, npcs: [], portals: PORTALS, canTakePortal: canTake }),
+    { kind: 'walk', to: { x: 950, y: 200 }, retarget: true },
+  );
+  assert.equal(nav.needsPortals('sect'), false);
+
+  // Repeatedly losing walk goal without getting closer stops as unreachable.
+  const stuck = new NpcNavigator();
+  const villageTarget = nextNpcFor({ chapter: 1, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES })!;
+  assert.deepEqual(stuck.start(villageTarget, 'village', PORTALS), { ok: true });
+  assert.equal(stuck.step({ map: 'village', pos: { x: 100, y: 100 }, now: 0, npcs: NPCS, portals: [], canTakePortal: canTake, hasWalkGoal: false }).kind, 'walk');
+  for (let i = 1; i < MAX_NAV_STALLS; i++) {
+    const res = stuck.step({ map: 'village', pos: { x: 100, y: 100 }, now: i * 100, npcs: NPCS, portals: [], canTakePortal: canTake, hasWalkGoal: false });
+    assert.deepEqual(res, { kind: 'walk', to: { x: 500, y: 500 }, retarget: true });
+  }
+  assert.deepEqual(
+    stuck.step({ map: 'village', pos: { x: 100, y: 100 }, now: MAX_NAV_STALLS * 100, npcs: NPCS, portals: [], canTakePortal: canTake, hasWalkGoal: false }),
+    { kind: 'error', reason: 'unreachable' },
+  );
+  assert.equal(stuck.active, undefined);
 });

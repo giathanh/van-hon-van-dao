@@ -24,6 +24,9 @@ export const PORTAL_RETRY_MS = 1200;
 /** Give up on a stuck portal transition after this long so the hero is never trapped in nav mode. */
 export const PORTAL_TIMEOUT_MS = 6000;
 
+/** Max consecutive re-targets without getting closer before stopping as unreachable. */
+export const MAX_NAV_STALLS = 5;
+
 const bareMap = (map: string) => (map.startsWith('nongtrai:') ? 'nongtrai' : map);
 
 /**
@@ -99,15 +102,30 @@ export class NpcNavigator {
   private lastGoal?: Point;
   private waiting?: { toMap: string; firstSentAt: number; lastSentAt: number };
   private lastMap = '';
+  private cachedRoute?: PortalEdge[];
+  private bestDist = Infinity;
+  private stalls = 0;
 
   get active(): NextNpcTarget | undefined { return this.target; }
 
+  /** True when the cached portal route needs to be computed for `map`. */
+  needsPortals(map: string): boolean {
+    if (!this.target) return false;
+    const here = bareMap(map), goal = bareMap(this.target.map);
+    if (here === goal) return false;
+    return !this.cachedRoute || this.lastMap !== here;
+  }
+
   start(target: NextNpcTarget, fromMap: string, portals: readonly PortalEdge[]): { ok: true } | { ok: false; reason: 'unreachable' } {
-    if (findPortalRoute(fromMap, target.map, portals) === null) return { ok: false, reason: 'unreachable' };
+    const route = findPortalRoute(fromMap, target.map, portals);
+    if (route === null) return { ok: false, reason: 'unreachable' };
     this.target = target;
     this.lastGoal = undefined;
     this.waiting = undefined;
     this.lastMap = bareMap(fromMap);
+    this.cachedRoute = route;
+    this.bestDist = Infinity;
+    this.stalls = 0;
     return { ok: true };
   }
 
@@ -116,6 +134,9 @@ export class NpcNavigator {
     this.lastGoal = undefined;
     this.waiting = undefined;
     this.lastMap = '';
+    this.cachedRoute = undefined;
+    this.bestDist = Infinity;
+    this.stalls = 0;
   }
 
   step(input: {
@@ -125,6 +146,7 @@ export class NpcNavigator {
     npcs: readonly NpcPoint[];
     portals: readonly PortalEdge[];
     canTakePortal: (portal: PortalEdge, who: Point) => boolean;
+    hasWalkGoal?: boolean;
   }): NavStep {
     const target = this.target;
     if (!target) return { kind: 'idle' };
@@ -133,17 +155,27 @@ export class NpcNavigator {
     if (here !== this.lastMap) {
       this.lastMap = here;
       this.lastGoal = undefined;
+      this.cachedRoute = undefined;
+      this.bestDist = Infinity;
+      this.stalls = 0;
       if (this.waiting?.toMap === here) this.waiting = undefined;
     }
 
     const goalMap = bareMap(target.map);
     if (here !== goalMap) {
-      const route = findPortalRoute(here, goalMap, input.portals);
-      if (!route || route.length === 0) {
+      if (!this.cachedRoute) {
+        const route = findPortalRoute(here, goalMap, input.portals);
+        if (!route || route.length === 0) {
+          this.cancel();
+          return { kind: 'error', reason: 'unreachable' };
+        }
+        this.cachedRoute = route;
+      }
+      const portal = this.cachedRoute[0];
+      if (!portal) {
         this.cancel();
         return { kind: 'error', reason: 'unreachable' };
       }
-      const portal = route[0];
       if (input.canTakePortal(portal, input.pos)) {
         if (!this.waiting || this.waiting.toMap !== portal.to) {
           this.waiting = { toMap: portal.to, firstSentAt: input.now, lastSentAt: input.now };
@@ -159,9 +191,7 @@ export class NpcNavigator {
         }
         return { kind: 'wait' };
       }
-      const retarget = !this.lastGoal || Math.hypot(portal.x - this.lastGoal.x, portal.y - this.lastGoal.y) > NPC_RETARGET_DIST;
-      if (retarget) this.lastGoal = { x: portal.x, y: portal.y };
-      return { kind: 'walk', to: { x: portal.x, y: portal.y }, retarget };
+      return this.walkToward(portal, input.pos, input.hasWalkGoal);
     }
 
     const npc = input.npcs.find(n => n.id === target.npcId && bareMap(n.map) === goalMap);
@@ -173,8 +203,30 @@ export class NpcNavigator {
       this.cancel();
       return { kind: 'arrive', npc };
     }
-    const retarget = !this.lastGoal || Math.hypot(npc.x - this.lastGoal.x, npc.y - this.lastGoal.y) > NPC_RETARGET_DIST;
-    if (retarget) this.lastGoal = { x: npc.x, y: npc.y };
-    return { kind: 'walk', to: { x: npc.x, y: npc.y }, retarget };
+    return this.walkToward(npc, input.pos, input.hasWalkGoal);
+  }
+
+  private walkToward(goal: Point, pos: Point, hasWalkGoal = true): NavStep {
+    const dist = Math.hypot(goal.x - pos.x, goal.y - pos.y);
+    const movedGoal = !this.lastGoal || Math.hypot(goal.x - this.lastGoal.x, goal.y - this.lastGoal.y) > NPC_RETARGET_DIST;
+    if (movedGoal) {
+      this.bestDist = dist;
+      this.stalls = 0;
+      this.lastGoal = { x: goal.x, y: goal.y };
+      return { kind: 'walk', to: { x: goal.x, y: goal.y }, retarget: true };
+    }
+    if (dist < this.bestDist - 8) {
+      this.bestDist = dist;
+      this.stalls = 0;
+    }
+    if (!hasWalkGoal) {
+      if (++this.stalls >= MAX_NAV_STALLS) {
+        this.cancel();
+        return { kind: 'error', reason: 'unreachable' };
+      }
+      this.lastGoal = { x: goal.x, y: goal.y };
+      return { kind: 'walk', to: { x: goal.x, y: goal.y }, retarget: true };
+    }
+    return { kind: 'walk', to: { x: goal.x, y: goal.y }, retarget: false };
   }
 }

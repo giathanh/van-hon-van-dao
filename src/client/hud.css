@@ -591,6 +591,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
+  body:has(.boss:not([hidden])) .dan-duong-thanh{top:164px}
   .ban-lon{padding:8px 12px 12px;width:min(calc(100vw - 24px),calc((100vh - 80px) * 1.9))}.map-tools{flex-basis:156px;font-size:var(--co-14)}
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}

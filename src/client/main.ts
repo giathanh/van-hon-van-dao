@@ -46,7 +46,6 @@ import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
-import { MAPS } from '../server/world';
 import { linesFor, sceneOf, SCENES, type Line } from './story-lines';
 import { NpcNavigator, nextNpcFor, type NextNpcTarget } from './npc-nav';
 import { warmPortraits } from './portraits';
@@ -585,7 +584,6 @@ class WorldScene extends Phaser.Scene {
       case 'farm': {
         if (this.autoFarm) { this.stopAuto(); say('đã tắt'); break; }
         const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
-        this.stopAuto(); // shouldn't be active, keeps invariants clear
         this.cancelNpcNav();
         this.autoFarm = new AutoFarm(me, performance.now(), SKILL_STATS, COOLDOWN_MS); this.nextAutoDraw = 0;
         void this.countPills();
@@ -1459,10 +1457,9 @@ class WorldScene extends Phaser.Scene {
     const look = lookOfSpeaker(id), last = at === lines.length - 1;
     const npcs: { id: string; name: string; map: string }[] = [];
     if (this.room?.state) (this.room.state as any).npcs.forEach((n: any) => npcs.push({ id: n.id, name: n.name, map: n.map }));
-    const mapNames: Record<string, string> = Object.fromEntries(Object.entries(MAPS).map(([k, v]) => [k, v.name]));
     const nextNpc = last && this.storyInfo ? nextNpcFor({
       chapter: this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
-      scenes: SCENES, npcs, mapNames,
+      scenes: SCENES, npcs, mapNames: MAP_NAMES,
     }) : undefined;
     this.pendingNextNpc = nextNpc;
     this.hud.talk({ name: who.name, role: who.role || '', realm: look?.realm ?? '', face: look?.face, mood: line.mood, line: line.text, more: !last,
@@ -1514,12 +1511,13 @@ class WorldScene extends Phaser.Scene {
   tickNpcNav(self: any, now: number) {
     const active = this.npcNav.active;
     if (!active) return;
+    if (this.dropped || !this.room?.connection.isOpen) return;
     if (self.hp <= 0 || this.autoFarm) { this.cancelNpcNav(); return; }
     const st: any = this.room!.state;
-    const npcs: { id: string; name: string; map: string; x: number; y: number }[] = [];
-    st.npcs.forEach((n: any) => npcs.push(n));
-    const portals = [...st.portals];
-    const step = this.npcNav.step({ map: self.map, pos: this.pos, now, npcs, portals, canTakePortal: canTake });
+    const npc = baseMap(self.map) === baseMap(active.map) ? this.npcById(active.npcId) : undefined;
+    const npcs = npc ? [npc] : [];
+    const portals = this.npcNav.needsPortals(self.map) ? [...st.portals] : [];
+    const step = this.npcNav.step({ map: self.map, pos: this.pos, now, npcs, portals, canTakePortal: canTake, hasWalkGoal: !!this.walk.goal });
     if (step.kind === 'walk' && step.retarget) {
       this.walkOnMap(self.map, step.to);
     } else if (step.kind === 'portal') {
