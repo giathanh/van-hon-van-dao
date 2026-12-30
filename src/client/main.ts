@@ -58,6 +58,8 @@ import { maskPlayer } from './tribulation';
 import { HEAL_LEAD, spellSpot } from './skill-frames';
 import { playSpell, type Spell } from './spell-art';
 import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level, type Plan } from './skill-tiers';
+import { STOP_MS, hitBy, poseTime, pushOf, stops } from './hit-stop';
+import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
@@ -132,7 +134,7 @@ class WorldScene extends Phaser.Scene {
   atlases = new Atlases(this); loadingPages = new Set<string>(); brokenAtlases = new Set<string>(); // atlases that failed to load: their sprites come one by one
   /** What we see ourselves in. The saved Đạo Ảnh (Player.daoAnh) sets it, key V changes it on this screen only. */
   outfit: { kind: 'default' | 'daoanh' | 'donghua'; daoIdx: number; donghuaKey: string } = { kind: 'default', daoIdx: 0, donghuaKey: '' };
-  castUntil = 0; lastCastAt = 0; castId = 0; castWay = 1; myName = '';
+  castFrames: Phaser.Time.TimerEvent[] = []; castUntil = 0; lastCastAt = 0; castId = 0; castWay = 1; myName = '';
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
@@ -395,7 +397,7 @@ class WorldScene extends Phaser.Scene {
     });
     this.hud = mountHud(action => this.act(action));
     this.hud.onPersonClose(() => this.closePerson());
-    this.skillFx.onWarnings = on => this.hud.warning(on);
+    this.skillFx.onWarnings = on => { if (on) this.beat.stop(); this.hud.warning(on); };
     const paper = document.getElementById('lon') as HTMLCanvasElement;
     paper.addEventListener('click', e => {
       const me = (this.room?.state as any)?.players.get(this.room!.sessionId);
@@ -527,7 +529,7 @@ class WorldScene extends Phaser.Scene {
     this.room = undefined; // update() and every handler stop here
     loading.close();
     this.finger.drop(); this.press.drop(); this.closePerson(); this.cancelNpcNav(); this.stopWalk();
-    this.noticeEvents?.abort(); gameAudio.leave();
+    this.noticeEvents?.abort(); gameAudio.leave(); this.beat.stop();
     room.removeAllListeners(); // leaving on purpose is not a lost connection
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
     clearTimeout(this.asked?.timer); this.asked = undefined;
@@ -843,7 +845,7 @@ class WorldScene extends Phaser.Scene {
     this.fadeCurtain.setPosition(this.scale.width / 2, this.scale.height / 2).setAlpha(alpha).setVisible(true);
   }
   renderWorld(map: string, fade = true) {
-    this.resetCameraZoom(); this.tribulation.stop();
+    this.resetCameraZoom(); this.tribulation.stop(); this.beat.stop();
     const runId = this.mapFade.begin(performance.now(), !fade || this.reducedMotion.matches);
     this.fadeRun = runId;
     this.fadeCollecting = fade && !this.reducedMotion.matches;
@@ -1108,8 +1110,8 @@ class WorldScene extends Phaser.Scene {
     const total = frames.length * loops;
     this.lastCastAt = this.time.now; this.castUntil = this.time.now + total * frameMs + 30;
     const form = DAO_ANH_FORMS[this.outfit.daoIdx], castId = ++this.castId, castedAs = this.outfitKey();
-    for (let i = 0; i < total; i++)
-      this.time.delayedCall(i * frameMs, () => { if (body.active && castFrameAllowed({ now: this.time.now, castUntil: this.castUntil, rageUntil: this.rageUntil, meditating: this.meditating, castId, liveId: this.castId, castedAs, wearing: this.outfitKey() })) this.applyTexture(body.setFlipX(pose !== 'life' && this.castWay < 0), `cast-${form.cast}-${pose}-${frames[i % frames.length]}`, FIGURE_SCALE); }); // drawn facing right
+    this.castFrames = Array.from({ length: total }, (_, i) =>
+      this.time.delayedCall(i * frameMs, () => { if (body.active && castFrameAllowed({ now: this.time.now, castUntil: this.castUntil, rageUntil: this.rageUntil, meditating: this.meditating, castId, liveId: this.castId, castedAs, wearing: this.outfitKey() })) this.applyTexture(body.setFlipX(pose !== 'life' && this.castWay < 0), `cast-${form.cast}-${pose}-${frames[i % frames.length]}`, FIGURE_SCALE); })); // drawn facing right
   }
   // ---- thiền định: phím X bật/tắt, hoặc tự vào khi đứng yên lâu (xem update) ----
   /** Returns what happened, for whoever asked. */
@@ -1152,7 +1154,7 @@ class WorldScene extends Phaser.Scene {
     // The tag is apart from the body so that it can move away from other tags, and no other monster stands in front of it.
     const stem = this.add.rectangle(0, 0, 2, 1, 0xffd0ca, 0.75).setOrigin(0.5, 0).setVisible(false);
     const tag = this.add.container(m.x, m.y, [stem, label, hpBg, hpBar, hpText]).setDepth(TAG_DEPTH).setVisible(false);
-    this.monsterViews.set(m.id, { c, tag, stem, shift: 0, wantShift: 0, img, label, hpBg, hpBar, hpText, barW, mobKey: '', lastHp: m.hp, lastAlive: m.alive, tx: m.x, ty: m.y, speed: 0, way: 1, from: Math.abs(m.x) % 1000, dyingAt: 0 });
+    this.monsterViews.set(m.id, { c, tag, stem, shift: 0, wantShift: 0, img, label, hpBg, hpBar, hpText, barW, mobKey: '', lastHp: m.hp, lastAlive: m.alive, tx: m.x, ty: m.y, speed: 0, way: 1, float: 0, from: Math.abs(m.x) % 1000, dyingAt: 0 });
     this.syncMonster(m);
     callbacks.onChange(m, () => this.syncMonster(m)); // HP/alive/pos/name/boss đổi là cập nhật ngay
   }
@@ -1216,24 +1218,25 @@ class WorldScene extends Phaser.Scene {
   animateMonsters(now: number, dt: number) {
     for (const v of this.monsterViews.values()) {
       if (!v.c.visible) continue;
-      const slow = v.barW > 100 ? BOSS_SLOW : 1;
+      const slow = v.barW > 100 ? BOSS_SLOW : 1, push = pushOf(v.hit, now), t = poseTime(now, v.hit, v.act);
+      if (!v.dyingAt) v.float = FLOATS.has(v.mobKey) && !this.reducedMotion.matches ? Math.sin((now + v.from) / 420) * 5 - 5 : 0;
+      v.img.setPosition(push.x, v.float + push.y);
       if (v.dyingAt) {
         if (now - v.dyingAt < clipMs('death', slow)) { this.animator.play(v.img, v.mobKey, 'death', now - v.dyingAt, v.way, slow); continue; }
         v.dyingAt = 0; v.c.setVisible(false); this.animator.rest(v.img, v.mobKey);
         if (v.loot) this.collect(v.c.x, v.c.y);
         continue;
       }
-      const dx = v.tx - v.c.x, dy = v.ty - v.c.y, left = Math.hypot(dx, dy), acting = v.act && now < v.act.until;
+      const dx = v.tx - v.c.x, dy = v.ty - v.c.y, left = Math.hypot(dx, dy), acting = v.act && t < v.act.until;
       if (left > 0.3) {
         const k = Math.min(1, v.speed * dt * 1000 / left);
         v.c.setPosition(v.c.x + dx * k, v.c.y + dy * k).setDepth(monsterDepth(v.c.y));
         this.placeTag(v); v.movedAt = now;
         if (Math.abs(dx) > 1 && !acting) v.way = dx < 0 ? -1 : 1;
       }
-      v.img.y = FLOATS.has(v.mobKey) && !this.reducedMotion.matches ? Math.sin((now + v.from) / 420) * 5 - 5 : 0;
-      if (acting) this.animator.play(v.img, v.mobKey, v.act.pose, now - v.act.start, v.act.way, slow);
-      else if (now - (v.movedAt ?? -1e9) < 200) this.animator.play(v.img, v.mobKey, 'walk', now + v.from, v.way, slow);
-      else this.animator.play(v.img, v.mobKey, 'idle', now + v.from, v.way, slow);
+      if (acting) this.animator.play(v.img, v.mobKey, v.act.pose, t - v.act.start, v.act.way, slow);
+      else if (now - (v.movedAt ?? -1e9) < 200) this.animator.play(v.img, v.mobKey, 'walk', t + v.from, v.way, slow);
+      else this.animator.play(v.img, v.mobKey, 'idle', t + v.from, v.way, slow);
     }
   }
   /** Loot of an own kill: it leaves the ground once the body is gone, and we reach for it if our hands are free. */
@@ -1256,7 +1259,8 @@ class WorldScene extends Phaser.Scene {
       if (!c.act || c.act.still || now >= c.act.until) this.pose(c, 'hurt');
     }
     c.lastHp = player.hp;
-    if (c.act && (now >= c.act.until || (c.act.still && c.movedAt))) c.act = undefined;
+    const t = poseTime(now, c.hit, c.act);
+    if (c.act && (t >= c.act.until || (c.act.still && c.movedAt))) c.act = undefined;
     const moving = !!c.movedAt, raging = isMe && now < this.rageUntil, sitting = isMe ? this.meditating : player.meditating;
     this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, isMe, now);
     const plan = bodyPlan({ dead, raging, casting: isMe && this.outfit.kind === 'daoanh' && (this.meditating || now < this.castUntil) }), stale = needsRepaint(c.shown, plan);
@@ -1277,7 +1281,7 @@ class WorldScene extends Phaser.Scene {
     else body.setFlipX(false);
     const still = standFrame(look);
     if (dead) this.animator.play(body, still, 'death', now - c.deadAt, way);
-    else if (c.act) this.animator.play(body, still, c.act.pose, now - c.act.start, c.act.way);
+    else if (c.act) this.animator.play(body, still, c.act.pose, t - c.act.start, c.act.way);
     else if (sitting) {
       const form = this.formOf(player, isMe), drawn = [0, 1, 2, 3].map(i => `cast-${form?.cast}-meditate-${i}`);
       if (form) for (const key of drawn) this.ensureTexture(key);
@@ -1659,6 +1663,7 @@ class WorldScene extends Phaser.Scene {
   /** Our own player in the room. */
   self(): any { return (this.room?.state as any)?.players.get(this.room!.sessionId); }
   skillFx = new SkillFx(this, (x, y, key) => this.lazyImg(x, y, key), (x, y, color, n) => this.burst(x, y, color, n));
+  beat = new UltBeat(this);
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** Decorative tweens go through here, so they stop and start with the OS setting (followed in create()). */
   ambient = new Ambient<object, Phaser.Tweens.Tween>({ add: config => this.tweens.add(config) }, this.reducedMotion.matches);
@@ -1785,6 +1790,14 @@ class WorldScene extends Phaser.Scene {
       if (c && p.name === v.from && Math.hypot(p.x - v.x, p.y - v.y) < 90) this.pose(c, ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way);
     });
   }
+  /** Our own ultimate has touched its target: we both hold still, and the image of the monster is thrown back. */
+  holdHit(v: any) {
+    const { now } = this.time, c: any = this.sprites.get(this.room!.sessionId), mob = this.monsterAt(v.target, v.tx, v.ty);
+    if (mob) mob.hit = hitBy(mob.hit, now, v, { x: v.tx, y: v.ty }, mob.barW <= 100);
+    if (!c) return;
+    const { hit } = c; c.hit = hitBy(hit, now, v, v, false);
+    if (c.hit !== hit && now < this.castUntil) { for (const frame of this.castFrames) frame.elapsed -= STOP_MS; this.castUntil += STOP_MS; } // the drawn frames of a Đạo Ảnh
+  }
   /** Everything that belongs to the moment of contact. */
   impact(v: any, color: number, scale = 1, art?: Spell) {
     const tier = tierOf(v.realm);
@@ -1834,6 +1847,10 @@ class WorldScene extends Phaser.Scene {
         bossWarning: this.skillFx.hasWarning,
       })) this.pulseCameraZoom();
     }
+    // The last check is for a blow still in the air when we die, change maps or log out.
+    const blow: Blow = { own: ult && mine && me?.hp > 0 && v.map === me.map, tier, lean: this.effects.lean(this.time.now, this.game.loop.actualFps, true), calm: this.reducedMotion.matches, warned: this.skillFx.hasWarning };
+    if (dims(blow)) this.beat.start(this.time.now, dimFor(this.lighting.now.ambient.map((c, i) => c / 255 * this.lighting.tint[i])), bigFx.depth);
+    if (stops(blow)) this.holdHit(v);
     if (!v.radius) this.damageText(v.tx, v.ty, v.dmg, ult);
     else if (me) (this.room!.state as any).players.forEach((p: any) => { // chiêu vùng: số hiện trên người đứng trong vùng
       if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < v.radius) this.damageText(p.x, p.y, v.dmg, true);
@@ -2092,6 +2109,7 @@ class WorldScene extends Phaser.Scene {
   update(_time: number, deltaMs: number) {
     if (this.mapFade.active) this.syncFadeCurtain(this.mapFade.update(performance.now(), this.reducedMotion.matches));
     const now = this.time.now, dt = Math.min(deltaMs, 100) / 1000;
+    this.beat.update(now);
     if (!this.room) {
       if (!this.loginBg) return;
       this.animator.tick(now);
