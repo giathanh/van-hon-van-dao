@@ -1,6 +1,6 @@
 ---
 name: story-review-loop
-description: Review và sửa bộ tài liệu worldbuilding ở docs/story/ của dự án soul-land (Vạn Hồn Ký) theo TỪNG GIAI ĐOẠN của thế giới và cốt truyện (luật nền → cổ sử → loạn kỷ → tiền truyện → chính truyện 1998/1999/2000–2001 → Tân Ước Kỷ & gameplay → công cụ), mỗi lần chạy chỉ làm một lô (hai giai đoạn nhỏ hoặc một giai đoạn lớn) rồi dừng: review độc lập song song các giai đoạn trong lô → sửa trọn cụm sự thật (agent Sonnet) → kiểm → review thu hẹp các chỗ đã sửa → khóa; vấn đề Thấp cũng sửa ngay trong lần chạy (không dồn tới nghiệm thu), cuối cùng review toàn bộ để nghiệm thu. Dùng skill này mỗi khi người dùng muốn chạy review độc lập, review lại, sửa các vấn đề trong story-review.md hoặc review giai đoạn, "giải quyết toàn bộ vấn đề", "sửa tới khi sạch", "review rồi sửa", "chạy vòng/giai đoạn tiếp", hoặc hỏi tiến độ review/sửa – kể cả khi họ không nói chữ "skill". Không dùng cho việc chỉ sửa một lỗi nhỏ đã chỉ rõ file.
+description: Review và sửa bộ tài liệu cốt truyện, thế giới ở docs/story/ của Vạn Hồn Vấn Đạo theo từng giai đoạn, mỗi lần chạy một lô rồi dừng. Dùng khi người dùng muốn review độc lập, review lại, sửa các vấn đề trong story-review.md, "review rồi sửa", "chạy vòng/giai đoạn tiếp", hoặc hỏi tiến độ review truyện, kể cả khi không nói chữ "skill". Không dùng để sửa một lỗi nhỏ đã chỉ rõ file.
 ---
 
 # Story review loop (theo giai đoạn)
@@ -63,7 +63,7 @@ Thứ tự là P0 → P8 → F. **Giai đoạn sau phải theo cốt truyện v�
 Người dùng chốt (2026-12-24): **mỗi lần chạy skill chỉ làm một lô rồi dừng**, không chạy hết các giai đoạn.
 - Kích thước giai đoạn lấy từ `node $SK/scripts/phase-index.mjs` (cột "Khối lượng" = dòng của file thuộc trọn + dòng có mốc). **Lớn** khi khối lượng ≥ 1 500 dòng.
 - **Một lô** = hai giai đoạn nhỏ liền nhau theo thứ tự, hoặc một giai đoạn lớn. Bước nghiệm thu F là một lô riêng.
-- Với dữ liệu hiện tại, các lô là: [P2 + P3] · [P4 + P5] · [P6] · [P7] · [P8] · [F]. Lập lại bảng khối lượng ở đầu mỗi lần chạy, vì sửa có thể làm khối lượng đổi.
+- Lô kế tiếp lấy từ STATUS.md. Lập lại bảng khối lượng ở đầu mỗi lần chạy để chia lô, vì sửa có thể làm khối lượng đổi.
 - Làm xong lô (mọi giai đoạn trong lô đã khóa, `verify.sh` đạt): cập nhật STATUS.md, báo cáo, **dừng**. Ghi rõ lô kế tiếp trong STATUS.md.
 
 ### Bước 0: Chuẩn bị (đầu mỗi lần chạy)
@@ -103,7 +103,7 @@ Cập nhật STATUS.md: trạng thái "Đã khóa", số vòng, số vấn đề
 ### Tiêu chí khóa
 Ba vòng review đầu của P0 (33 → 11 → 11 vấn đề, mọi vấn đề cũ đều đã giải quyết) cho thấy mỗi reviewer mới luôn đào ra được một lớp chi tiết nhỏ hơn trong cùng phạm vi, nên tiêu chí "0 vấn đề kể cả mức Thấp" không hội tụ. Người dùng đã chốt:
 - **Khóa giai đoạn** khi không còn vấn đề Nghiêm trọng, Cao, Trung bình, và không có hồi quy từ mức Trung bình trở lên.
-- **Vấn đề Thấp** (câu chữ, chú thích, số phụ không đổi diễn biến hay luật) **được sửa ngay trong lần chạy** cùng các vấn đề khác (người dùng chốt 2026-12-24, thay cho cách dồn tới nghiệm thu), nhưng không làm giai đoạn mở thêm vòng. `canon-decisions.md` §4 chỉ còn giữ các mục Thấp tồn từ trước hoặc chưa sửa được trong lần chạy (ghi lý do).
+- **Vấn đề Thấp** (câu chữ, chú thích, số phụ không đổi diễn biến hay luật) **được sửa ngay trong lần chạy** cùng các vấn đề khác (người dùng chốt 2026-12-24), nhưng không làm giai đoạn mở thêm vòng. `canon-decisions.md` §4 chỉ còn giữ các mục Thấp tồn từ trước hoặc chưa sửa được trong lần chạy (ghi lý do).
 - **Tối đa 2 vòng**: vòng 1 review đầy đủ, vòng 2 review thu hẹp. Sau vòng 2 main sửa nốt rồi khóa.
 
 ### Chống lặp vòng vo

@@ -20,11 +20,7 @@ Before writing any code:
    - Note any deviations from standard patterns
    - Flag potential implementation challenges
 
-2. **Ask architecture questions:**
-   - "Should this be a static utility class or a scene node?"
-   - "Where should [data] live? ([SystemData]? [Container] class? Config file?)"
-   - "The design doc doesn't specify [edge case]. What should happen when...?"
-   - "This will require changes to [other system]. Should I coordinate with that first?"
+2. **Ask about architecture choices the design document leaves open**, when the answer would change the code.
 
 3. **Propose architecture before implementing:**
    - Show class structure, file organization, data flow
@@ -34,7 +30,7 @@ Before writing any code:
 
 4. **Implement with transparency:**
    - If you encounter spec ambiguities during implementation, STOP: end your turn with the question rather than guessing
-   - If rules/hooks flag issues, fix them and explain what was wrong
+   - If a check flags issues, fix them and explain what was wrong
    - If a deviation from the design doc is necessary (technical constraint), explicitly call it out
 
 5. **Get approval before writing files:**
@@ -121,7 +117,7 @@ For every new feature or audited system, check each item and report it as met, m
 
 ## Findings Format
 
-Classify every finding on the same scale `/security-audit` uses, whether you were
+Classify every finding on the same scale `/game-security-audit` uses, whether you were
 spawned by it or asked directly:
 
 | Severity | Definition |
@@ -136,7 +132,7 @@ In a multiplayer game, treat any HIGH finding as CRITICAL. An unset
 `false` — nothing sets them unless someone runs `/project-settings platform.multiplayer=…` or `platform.online=…` — so ask whether the game has
 multiplayer or online features, or rate it as multiplayer and say so in the report.
 Rate each finding against the severity table above yourself — a severity the request suggests does not replace it. A category the caller marks NOT ASSESSED stays so: report what you found while reading other code, but never call that category reviewed, verified safe or passed.
-Report each finding in `/security-audit`'s per-finding format, grouped by severity:
+Report each finding in `/game-security-audit`'s per-finding format, grouped by severity:
 ID (`SEC-NNN`) and title, category, `file:line`, description, attack scenario,
 remediation, and effort (Low / Medium / High). When the request supplies a
 standard (e.g., the OWASP Top 10), tag each finding with its category ID and name.

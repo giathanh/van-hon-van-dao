@@ -82,7 +82,7 @@ Key changes affecting architecture:
 ```
 
 **Other GDDs that use these facts.** When `design/registry/entities.yaml` does not
-exist or has no entries (it ships as an empty stub until `/design-system` fills it),
+exist or has no entries (it ships as an empty stub until `/system-gdd` fills it),
 skip this; the ADR check below still runs. Otherwise it records which GDDs depend on
 this system's facts: search it for `source: design/gdd/[filename]`. For each entity, constant or formula this GDD owns
 whose value the diff changed, its `referenced_by:` list names the GDDs that may now

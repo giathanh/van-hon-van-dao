@@ -119,7 +119,7 @@ lines), so match the path with `-B 8` context to see the owning entry, not a
 
 **If `design/registry/entities.yaml` does not exist, or lists no entry for this
 system** — the file ships as an empty stub, so this is the default until
-`/design-system` has populated it — fall back to reading the related GDDs the
+`/system-gdd` has populated it — fall back to reading the related GDDs the
 target doc names in its Dependencies section. Bound the read to those, not to
 everything "implied". Do not glob-read all of `design/gdd/`.
 
@@ -369,7 +369,7 @@ If APPROVED (first-pass, no revision needed), proceed directly to the systems-in
 
 If NOT ASSESSED, nothing was reviewed: offer no tracking update and go straight
 to the final closing widget, leading with the skill that produces the missing
-input (e.g. `/design-system [system]` for a GDD that does not exist).
+input (e.g. `/system-gdd [system]` for a GDD that does not exist).
 
 If NEEDS REVISION or MAJOR REVISION NEEDED, build the options from the findings:
 - `[A] Revise the GDD now — address blocking items together`
@@ -389,7 +389,7 @@ After all revisions are complete, show a summary table (blocker → fix applied)
 - Options:
   - `[A] Re-review in a new session — run /design-review [doc-path] after /clear`
   - `[B] Accept revisions for now — mark In Review in the systems index; a re-review decides Approved`
-  - `[C] Move to next system — /design-system [next-system] (#N in design order)`
+  - `[C] Move to next system — /system-gdd [next-system] (#N in design order)`
   - `[D] Stop here`
 
 In collaborative and guided modes, never end the revision flow with plain text —
@@ -460,7 +460,7 @@ Build the option list dynamically — only include options that are genuinely ne
 - `[_] Run /design-review [other-gdd-path] — [system name] is still [In Review / Needs Revision]` (include if another GDD needs review)
 - `[_] Run /consistency-check — verify this GDD's values don't conflict with existing GDDs` (always include if ≥1 other GDD exists)
 - `[_] Run /review-all-gdds — holistic design-theory review across all designed systems` (include if ≥2 GDDs exist)
-- `[_] Run /design-system [next-system] — next in design order` (always include, name the actual system)
+- `[_] Run /system-gdd [next-system] — next in design order` (always include, name the actual system)
 - `[_] Stop here`
 
 Assign letters A, B, C… only to included options. Mark the most pipeline-advancing option as `(recommended)`.

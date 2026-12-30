@@ -63,7 +63,7 @@ Validates whether the project is ready to advance from one development stage to 
 
 | Gate Passed | Enabled downstream skill |
 |-------------|-------------------------|
-| Concept → Systems Design | `/map-systems` — or `/design-system` for the first system when `design/gdd/systems-index.md` already exists |
+| Concept → Systems Design | `/map-systems` — or `/system-gdd` for the first system when `design/gdd/systems-index.md` already exists |
 | Systems Design → Technical Setup | `/create-architecture` first — the master architecture and the ADR work plan (it needs an engine, so `/setup-engine` if none is configured) — then `/architecture-decision` |
 | Technical Setup → Pre-Production | `/create-control-manifest` if `docs/architecture/control-manifest.md` does not exist yet, then `/vertical-slice`; `/create-epics` and `/create-stories` once the slice has validated the core loop |
 | Pre-Production → Production | `/dev-story`, `/sprint-plan`, `/story-readiness` |

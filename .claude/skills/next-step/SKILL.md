@@ -261,9 +261,9 @@ step is the first of these that applies:
      with nothing written yet, whose header reads `> **Build step**: deepen —
      <system>`): look for that system's design doc, `design/gdd/<system>.md`
      (the name lowercased, a leading a, an or the dropped, spaces as hyphens:
-     `shop.md` for "a shop"). None there → Next up is `/design-system <system>`
+     `shop.md` for "a shop"). None there → Next up is `/system-gdd <system>`
      first, and say why in one plain line: "Story NNN builds <system> out in
-     full, and there is no design for it yet. `/design-system <system>` writes
+     full, and there is no design for it yet. `/system-gdd <system>` writes
      one, for this one system, so the story is built from your choices and not
      the AI's guesses." The story goes first under Coming up after that. The doc
      is there → `/dev-story [path]` as for any story, with no design line
@@ -394,7 +394,7 @@ names no finished story, so ✓ Done gives their count, not their titles:
 
 ### → Next up
 **[Story NNN: title]** — [what it delivers]
-Command: `/story-done [story-path]` for an In Review story, or an In Progress one whose work is written; otherwise `/dev-story [story-path]`, or `/design-system <system>` first for a deepen story whose system has no design doc (Step 4m), with its one line of why
+Command: `/story-done [story-path]` for an In Review story, or an In Progress one whose work is written; otherwise `/dev-story [story-path]`, or `/system-gdd <system>` first for a deepen story whose system has no design doc (Step 4m), with its one line of why
 
 ### Coming up after that
 - [the next Ready stories in build order, at most 3]

@@ -14,7 +14,7 @@ model: sonnet
 # Quick Design
 
 This is the **lightweight design path** for changes that don't need a full GDD.
-Full GDD authoring via `/design-system` is the heavyweight path. Use this skill
+Full GDD authoring via `/system-gdd` is the heavyweight path. Use this skill
 for work under about one week of implementation — tuning adjustments, minor
 behavioral tweaks, small additions to existing systems, or standalone features too
 small to warrant a full document. Most tweaks are hours; the one-week ceiling is
@@ -22,7 +22,7 @@ the limit for a New Small System (see the categories below).
 
 **Output:** `design/quick-specs/[name]-[date].md`
 
-**When to run:** Anytime a change is too small for `/design-system` but too
+**When to run:** Anytime a change is too small for `/system-gdd` but too
 meaningful to implement without a written rationale.
 
 ---
@@ -51,8 +51,8 @@ First, read the argument and determine which category this change falls into:
 If the change does NOT fit these categories — it introduces a new system with
 significant cross-system dependencies, requires more than one week of
 implementation, or fundamentally alters an existing system's core rules — stop
-and redirect to `/design-system` instead. Verdict: **REDIRECTED** — use
-`/design-system` for this change.
+and redirect to `/system-gdd` instead. Verdict: **REDIRECTED** — use
+`/system-gdd` for this change.
 
 If there is no argument, ask the user to describe the change (plain text prompt), then classify it using the criteria above.
 
@@ -64,9 +64,9 @@ Present the inferred classification using `AskUserQuestion`:
   - `[C] Tweak — small behavioral change to an existing system`
   - `[D] Addition — adding a small mechanic to an existing system`
   - `[E] New Small System — standalone feature, under one week of work`
-  - `[F] This is too large — redirect me to /design-system`
+  - `[F] This is too large — redirect me to /system-gdd`
 
-If [F]: stop. Verdict: **REDIRECTED** — use `/design-system` for this change.
+If [F]: stop. Verdict: **REDIRECTED** — use `/system-gdd` for this change.
 Otherwise: proceed with the selected type.
 
 ---
@@ -246,10 +246,10 @@ Present the draft to the user in full. Then use `AskUserQuestion`:
 - Options:
   - `[A] Approve — write it as shown`
   - `[B] Revise — I'll describe what to change`
-  - `[C] This grew too large — redirect to /design-system instead`
+  - `[C] This grew too large — redirect to /system-gdd instead`
 
 If [B]: collect the requested changes, revise the draft, and re-present this widget.
-If [C]: stop. Verdict: **REDIRECTED** — use `/design-system` for this change.
+If [C]: stop. Verdict: **REDIRECTED** — use `/system-gdd` for this change.
 
 If [A]: ask "May I write this Quick Design Spec to
 `design/quick-specs/[kebab-case-title]-[YYYY-MM-DD].md`?"
@@ -303,7 +303,7 @@ Redirect to the full pipeline if any of the following are true:
 - Implementation is likely to exceed one week of work
 
 In those cases: "This change has grown beyond quick-spec scope. I recommend
-using `/design-system` to author a full GDD for this."
+using `/system-gdd` to author a full GDD for this."
 
 ---
 
@@ -311,4 +311,4 @@ using `/design-system` to author a full GDD for this."
 
 - Run `/story-readiness [story-path]` to validate the story before implementation begins (skip at `rigor: minimal` — `/dev-story` directly) — reference this spec in the story's GDD Reference field
 - Run `/dev-story [story-path]` to implement once the story passes readiness checks
-- If the change is larger than expected, run `/design-system [system-name]` to author a full GDD instead
+- If the change is larger than expected, run `/system-gdd [system-name]` to author a full GDD instead

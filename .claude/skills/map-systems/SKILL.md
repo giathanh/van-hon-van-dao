@@ -24,7 +24,7 @@ Two modes:
 - **No argument**: `/map-systems` — Run the full decomposition workflow (Phases 1-5)
   to create or update the systems index.
 - **`next`**: `/map-systems next` — Pick the highest-priority undesigned system
-  from the index and hand off to `/design-system` (Phase 6).
+  from the index and hand off to `/system-gdd` (Phase 6).
 
 
 See `.claude/docs/director-gates.md` for the full check pattern. Individual gate definitions live in `.claude/docs/director-gates/[gate-id].md` — the spawned agent reads its own gate file; do not read it in the parent session.
@@ -50,21 +50,21 @@ every section you author.
 > and in the `## Dependency Map` layer notes. **Do not add a column to the
 > enumeration table** — it is a fixed contract in
 > `.claude/docs/templates/systems-index.md`, and its consumers
-> (`/design-system` §6 and §7, `/create-epics`) are written against the columns it
+> (`/system-gdd` §6 and §7, `/create-epics`) are written against the columns it
 > defines. Widening it is a schema change, not a formatting choice.
 >
 > **How the consumers actually read it.** Nothing parses this table
 > positionally. The two scripts that mention `systems-index.md`
 > (`gdd-structure-check.sh:51`, `review-scope.sh:40`) match it **by filename** in a
 > `case` statement and parse no columns at all; the two skills key on the
-> **`Category` column by name** (`design-system:229`, `:780`). So `Category` is
+> **`Category` column by name** (`system-gdd:229`, `:780`). So `Category` is
 > the column that must never be renamed or dropped, and the table stays a fixed
 > contract because every consumer is written against the set of columns the
 > template defines.
 > At `terse`, the table plus a one-paragraph `## Overview` is the whole output.
 
 **`workflow`** (see `.claude/docs/workflow-modes.md`):
-- `full` / `standard` — required before `/design-system` (systems must be mapped
+- `full` / `standard` — required before `/system-gdd` (systems must be mapped
   before per-system GDDs are authored).
 - `minimal` — not required (the game brief replaces the systems index). Can
   still be run voluntarily.
@@ -347,7 +347,7 @@ If the user declined: **Verdict: BLOCKED** — user did not approve the write.
 
 ---
 
-## Phase 6: Design Individual Systems (Handoff to /design-system)
+## Phase 6: Design Individual Systems (Handoff to /system-gdd)
 
 This phase is entered when:
 - The user says "yes" to designing systems after creating the index
@@ -365,11 +365,11 @@ This phase is entered when:
 Use `AskUserQuestion` for: "Start designing [system-name] now, pick a different
 system, or stop here?"
 
-### Step 6b: Hand Off to /design-system
+### Step 6b: Hand Off to /system-gdd
 
-Once a system is selected, invoke the `/design-system [system-name]` skill.
+Once a system is selected, invoke the `/system-gdd [system-name]` skill.
 
-The `/design-system` skill handles the full GDD authoring process:
+The `/system-gdd` skill handles the full GDD authoring process:
 - Gathers context from game concept, systems index, and dependency GDDs
 - Creates a file skeleton immediately
 - Walks through all 8 required sections one at a time (collaborative, incremental)
@@ -379,12 +379,12 @@ The `/design-system` skill handles the full GDD authoring process:
 - Runs `/design-review` when complete
 - Updates the systems index
 
-**Do not duplicate the /design-system workflow here.** This skill owns the systems
-*index*; `/design-system` owns individual system *GDDs*.
+**Do not duplicate the /system-gdd workflow here.** This skill owns the systems
+*index*; `/system-gdd` owns individual system *GDDs*.
 
 ### Step 6c: Loop or Stop
 
-After `/design-system` completes, use `AskUserQuestion`:
+After `/system-gdd` completes, use `AskUserQuestion`:
 - "Continue to the next system ([next system name])?"
 - "Pick a different system?"
 - "Stop here for this session?"
@@ -398,7 +398,7 @@ If continuing, return to Step 6a.
 After the systems index is created (or after designing some systems), present next actions using `AskUserQuestion`:
 
 - "Systems index is written. What would you like to do next?"
-  - [A] Start designing GDDs — run `/design-system [first-system-in-order]`
+  - [A] Start designing GDDs — run `/system-gdd [first-system-in-order]`
   - [B] Run `/gate-check systems-design` — the Concept → Systems Design gate; offer this only while `project.stage` is still Concept
   - [C] Run `/gate-check technical-setup` — the Systems Design → Technical Setup gate, once the MVP systems have GDDs
   - [D] Stop here for this session
@@ -425,10 +425,10 @@ This skill follows the collaborative design principle at every phase:
    - Phase 3: "Dependency ordering correct?"
    - Phase 4: "Priority assignments match your vision?"
    - Phase 5: "May I write the systems index?"
-   - Phase 6: "Start designing, pick different, or stop?" then hand off to `/design-system`
+   - Phase 6: "Start designing, pick different, or stop?" then hand off to `/system-gdd`
 3. **"May I write to [filepath]?"** before every file write
 4. **Incremental writing**: Update the systems index after each system is designed
-5. **Handoff**: Individual GDD authoring is owned by `/design-system`, which handles
+5. **Handoff**: Individual GDD authoring is owned by `/system-gdd`, which handles
    incremental section writing, cross-referencing, design review, and index updates
 6. **Session state updates**: Write to `production/session-state/active.md` after
    each milestone (index created, system designed, priorities changed)
@@ -449,7 +449,7 @@ If context reaches or exceeds 70% at any point, append this notice:
 
 ## Recommended Next Steps
 
-- Run `/design-system [first-system-in-order]` to author the first GDD (use design order from the index)
+- Run `/system-gdd [first-system-in-order]` to author the first GDD (use design order from the index)
 - Run `/map-systems next` to always pick the highest-priority undesigned system automatically
 - Run `/design-review design/gdd/[system].md` in a fresh session after each GDD is authored
 - Run `/gate-check technical-setup` when all MVP GDDs are authored and reviewed

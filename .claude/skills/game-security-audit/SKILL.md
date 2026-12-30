@@ -1,9 +1,9 @@
 ---
-name: security-audit
+name: game-security-audit
 description: "Security audit — save tampering, cheat vectors, network exploits, data exposure, input validation. Before public or multiplayer release."
 argument-hint: "[full | network | save | input | quick]"
 user-invocable: true
-allowed-tools: Read, Glob, Grep, Write, Agent, Bash(bash "*/.claude/skills/security-audit/../../hooks/yaml-helper.sh" resolve_config *)
+allowed-tools: Read, Glob, Grep, Write, Agent, Bash(bash "*/.claude/skills/game-security-audit/../../hooks/yaml-helper.sh" resolve_config *)
 model: sonnet
 ---
 
@@ -98,7 +98,7 @@ Add nothing else: no view on the game's type, no expected severity, no opinion
 on any finding — a sentence of your own is where a pre-rating gets in.
 
 ```text
-Run a security audit of this project for /security-audit.
+Run a security audit of this project for /game-security-audit.
 
 Scope: {full | network | save | input | quick}
 Engine: {engine.name} {engine.version}, language {engine.language}
@@ -109,7 +109,7 @@ Categories to run, with their checks and grep patterns for this engine:
 {each Phase 3 category this scope runs, copied as written, with the table's row for this engine}
 NOT SOURCEABLE on this engine: {categories, or "none"} — report each NOT ASSESSED; never call it reviewed, verified safe or passed
 Skipped, with reason: {e.g. "Category 2 — platform.multiplayer and platform.online are false", or "none"}
-Report: production/security/security-audit-{date}-{scope}.md — return the report as text; /security-audit writes the file after asking
+Report: production/security/security-audit-{date}-{scope}.md — return the report as text; /game-security-audit writes the file after asking
 
 Severity (rate every finding yourself, against this table only):
 - CRITICAL: Remote code execution, data breach, or trivially-exploitable cheat that breaks multiplayer integrity
@@ -276,7 +276,7 @@ For each finding, assign:
 **Date**: [date]
 **Scope**: [full | network | save | input | quick]
 **Engine**: [engine + version]
-**Audited by**: [security-engineer via /security-audit | this session — security-engineer not spawned: reason]
+**Audited by**: [security-engineer via /game-security-audit | this session — security-engineer not spawned: reason]
 **Files scanned**: [N source files, N config files]
 
 ---
@@ -381,7 +381,7 @@ Choose it by the open findings, first match wins:
 
 ## Re-Audit Trigger
 
-Run `/security-audit` again after remediating any CRITICAL or HIGH findings.
+Run `/game-security-audit` again after remediating any CRITICAL or HIGH findings.
 At `workflow: standard` and `full`, the Polish → Release gate requires this report with no open CRITICAL or HIGH items.
 ```
 
@@ -401,7 +401,7 @@ Write only after approval.
 
 This report is a required artifact for the **Polish → Release gate** at `workflow: standard` and `full`; the `minimal` gate drops it with everything but smoke and S1 bugs. Say which applies to this project, from the `workflow` resolved above.
 
-After remediating findings, re-run: `/security-audit quick` to confirm CRITICAL/HIGH items are resolved before running `/gate-check release`.
+After remediating findings, re-run: `/game-security-audit quick` to confirm CRITICAL/HIGH items are resolved before running `/gate-check release`.
 
 Branch on the release recommendation, not on the finding counts alone:
 
@@ -409,9 +409,9 @@ If it is **DO NOT SHIP** (an open CRITICAL, or an open HIGH in a multiplayer gam
 > "⛔ CRITICAL security findings must be resolved before any public release. Do not proceed to `/launch-checklist` until these are addressed."
 
 If it is **FIX BEFORE SHIPPING** (open HIGH findings, no CRITICAL, single-player):
-> At `workflow: standard`/`full`: "⚠️ [N] HIGH finding(s) are open. The Polish → Release gate's security audit item requires none — fix them and re-run `/security-audit quick` before `/gate-check release`."
+> At `workflow: standard`/`full`: "⚠️ [N] HIGH finding(s) are open. The Polish → Release gate's security audit item requires none — fix them and re-run `/game-security-audit quick` before `/gate-check release`."
 >
-> At `minimal`: "⚠️ [N] HIGH finding(s) are open — fix them and re-run `/security-audit quick` before you ship. The `minimal` release gate does not read this report; the open HIGH still makes the recommendation FIX BEFORE SHIPPING."
+> At `minimal`: "⚠️ [N] HIGH finding(s) are open — fix them and re-run `/game-security-audit quick` before you ship. The `minimal` release gate does not read this report; the open HIGH still makes the recommendation FIX BEFORE SHIPPING."
 
 If it is **NOT ASSESSED**:
 > "Security audit NOT ASSESSED — [each category not assessed, and why]. The report is

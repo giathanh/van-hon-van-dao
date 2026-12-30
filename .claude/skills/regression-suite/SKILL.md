@@ -234,7 +234,7 @@ Check for drift indicators:
 > files**, do not emit a percentage — report
 > `Coverage: NOT ASSESSED — [no GDDs found | no test files found]` and name which
 > side was empty and the skill that produces it (`/map-systems` and
-> `/design-system` for GDDs, `/test-setup` for the test scaffold).
+> `/system-gdd` for GDDs, `/test-setup` for the test scaffold).
 >
 > A percentage computed from an empty denominator is not a low score; it is not a
 > number. `0%` reads as "measured and terrible" and `100%` as "measured and
