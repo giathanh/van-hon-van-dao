@@ -1,4 +1,4 @@
-// The farm map: painted ground, plots, pens and animals, and what the player can do where they stand.
+// The farm map: ground, plots, pens and animals, and what the player can do where they stand.
 import Phaser from 'phaser';
 import { ANIMALS, CROPS, FERTILIZE_COST, PENS, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost } from '../server/farm-rules';
 import layout from './farm.json';
@@ -14,16 +14,16 @@ export type FarmSpot = { text: string; primary?: FarmAction; choices: FarmAction
 type Host = Phaser.Scene & {
   worldObjects: Phaser.GameObjects.GameObject[];
   ambient: Ambient<object, Phaser.Tweens.Tween>;
-  addCover(art: string, x: number, footY: number, scale: number): void;
   lazyImg(x: number, y: number, key: string): Phaser.GameObjects.Image;
   ensureTexture(key: string, cb?: (texKey: string) => void): void;
 };
-type View = { look: string; objects: Phaser.GameObjects.GameObject[]; body?: Phaser.GameObjects.Image };
+type Beast = { body: Phaser.GameObjects.Image; at: { x: number; y: number }; step(beat: number): void };
+type View = { look: string; objects: Phaser.GameObjects.GameObject[]; beast?: Beast };
 
-const GROUND = 'farm/ground';
-const PATHS: [number, number, number, number][] = [ // x, y, width, height
-  [110, 642, 1450, 92], [915, 330, 90, 340], [245, 710, 70, 90], [590, 710, 70, 90], [935, 710, 70, 90], [1280, 710, 70, 90], [1205, 470, 90, 200],
-];
+const GROUND = 'nen/nongtrai';
+// All pictures come from pixel-art/nong-trai/build.py: one drawn pixel is 2x2 on the map, so nothing here is scaled, turned or placed on an odd coordinate.
+const even = (v: number) => Math.round(v / 2) * 2;
+const BEAT = 130, FRAMES = 8; // ms per step; a strip holds 2 frames standing, 4 walking, 2 eating
 const clock = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export class FarmView {
@@ -33,15 +33,14 @@ export class FarmView {
   private views = new Map<string, View>();
   private visit = 0; // grows on every map change, so a late answer cannot draw on another map
   private ready = false;
+  private pulse = { t: 0 }; // what the beat of all pictures hangs on
   constructor(private scene: Host) {}
 
   private now() { return Date.now() + this.sync.skew; }
-  /** Painted ground for the minimap, once it exists. */
-  get ground() { return this.scene.textures.exists(GROUND) ? this.scene.textures.get(GROUND).getSourceImage() as HTMLCanvasElement : undefined; }
-
   /** The farm of this visit stands on the map. */
   get built() { return this.ready; }
   leave() {
+    this.scene.tweens?.killTweensOf(this.pulse); // the scene has none before it starts
     this.visit++; this.ready = false; this.sync.invalidate();
     for (const key of [...this.views.keys()]) this.drop(key);
   }
@@ -50,17 +49,27 @@ export class FarmView {
   async enter() {
     this.leave();
     const visit = this.visit, { scene } = this;
-    const [tiles] = await Promise.all([
-      Promise.all(['tile3-0', 'tile3-1'].map(key => new Promise<string>(done => scene.ensureTexture(key, done)))),
+    await Promise.all([
       this.loadArt(),
       this.farm ? undefined : this.refresh(),
     ]);
     if (visit !== this.visit) return;
-    this.paint(tiles);
-    scene.worldObjects.push(scene.add.image(0, 0, GROUND).setOrigin(0).setDepth(-3));
-    for (const [key, x, footY, scale] of layout.scenery as [string, number, number, number][])
-      scene.addCover(key, x, footY, scale);
+    scene.worldObjects.push(scene.lazyImg(0, 0, GROUND).setOrigin(0).setScale(2).setDepth(-3));
+    scene.ensureTexture(GROUND, key => scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST));
+    const trees: { img: Phaser.GameObjects.Image; art: string; phase: number }[] = [];
+    for (const [key, x, footY] of layout.scenery as [string, number, number, number][]) {
+      const art = key.slice('farm/'.length), img = this.cover(art, x, footY);
+      if (FARM_ART[art + '-gio']) trees.push({ img, art: key, phase: Math.round(x * 0.03 + footY * 0.02) });
+    }
     for (const [name, pen] of Object.entries(PENS)) this.fence(name, pen);
+    for (const [art, x, footY] of layout.pixel as [string, number, number][]) if (art.startsWith('hoa-')) this.prop(art, x, footY); else this.cover(art, x, footY);
+    let beat = 0;
+    scene.ambient.add({ targets: this.pulse, t: { from: 0, to: 1 }, duration: BEAT, repeat: -1, onRepeat: () => { // reduced motion holds it, and everything stands still
+      beat++;
+      for (const v of this.views.values()) v.beast?.step(beat);
+      if (beat % 4 === 0) for (const { img, art, phase } of trees) if (img.active) img.setTexture((beat / 4 + phase) % 7 < 2 ? art + '-gio' : art); // a gust that crosses the farm
+      if (this.host?.visible && this.host.active && beat % 4 === 0) this.host.setTexture(beat % 8 ? 'farm/laonong' : 'farm/laonong-2');
+    } });
     this.ready = true;
     this.draw();
   }
@@ -86,88 +95,62 @@ export class FarmView {
       const img = new Image(); img.src = url;
       try { await img.decode(); } catch { return; }
       if (!textures.exists(key)) textures.addImage(key, img);
-      textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const texture = textures.get(key);
+      texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      if (name.endsWith('-khung')) for (let i = 0, w = img.width / FRAMES; i < FRAMES; i++) texture.add(i, 0, i * w, 0, w, img.height);
     }));
   }
 
-  // ---- ground ----
-  private paint([grass, dirt]: string[]) {
-    const { textures } = this.scene;
-    if (textures.exists(GROUND)) return;
-    let n = 7;
-    const rnd = () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648;
-    /** A rectangle with a worn edge. */
-    const rough = (x: number, y: number, w: number, h: number, wear: number) => {
-      const path = new Path2D(), step = 13, at = (px: number, py: number) => path.lineTo(px + (rnd() - 0.5) * wear, py + (rnd() - 0.5) * wear);
-      for (let i = 0; i < w; i += step) at(x + i, y);
-      for (let i = 0; i < h; i += step) at(x + w, y + i);
-      for (let i = w; i > 0; i -= step) at(x + i, y + h);
-      for (let i = h; i > 0; i -= step) at(x, y + i);
-      path.closePath();
-      return path;
-    };
-    const fill = (g: CanvasRenderingContext2D, key: string, fallback: string) => {
-      if (!textures.exists(key)) return fallback;
-      // The tiles have dark borders: trim them and mirror the rest, so no seams show.
-      const image = textures.get(key).getSourceImage() as HTMLImageElement, trim = 10, size = image.width - 2 * trim;
-      const sheet = document.createElement('canvas'); sheet.width = sheet.height = size * 2;
-      const s = sheet.getContext('2d')!;
-      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-        s.setTransform(sx, 0, 0, sy, size, size);
-        s.drawImage(image, trim, trim, size, size, 0, 0, size, size);
-      }
-      const pattern = g.createPattern(sheet, 'repeat');
-      pattern?.setTransform(new DOMMatrix().scale(0.5));
-      return pattern ?? fallback;
-    };
-    const ground = textures.createCanvas(GROUND, 1600, 1100)!, g = ground.getContext();
-    g.fillStyle = fill(g, grass, '#3f8f35'); g.fillRect(0, 0, 1600, 1100);
-    const paths = PATHS.map(p => rough(...p, 12)), yards = Object.values(PENS).map(p => rough(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 10));
-    g.strokeStyle = '#2f4a1c88'; g.lineWidth = 9; g.lineJoin = 'round';
-    for (const p of [...paths, ...yards]) g.stroke(p);
-    g.fillStyle = fill(g, dirt, '#9a6a35');
-    for (const p of [...paths, ...yards]) g.fill(p);
-    g.fillStyle = '#4c8a2f55'; // trampled grass inside the pens
-    for (const p of yards) g.fill(p);
-    for (const [, x, y, scale] of layout.scenery as [string, number, number, number][]) {
-      g.fillStyle = '#0d1a0855'; g.beginPath(); g.ellipse(x, y - 6, 95 * scale, 24 * scale, 0, 0, 7); g.fill();
-    }
-    const sun = g.createLinearGradient(0, 0, 1600, 1100); // the same warm light as the village
-    sun.addColorStop(0, '#ffd27a48'); sun.addColorStop(1, '#ffd27a14');
-    g.fillStyle = sun; g.fillRect(0, 0, 1600, 1100);
-    const shade = g.createRadialGradient(800, 560, 450, 800, 560, 1050);
-    shade.addColorStop(0, '#0a201000'); shade.addColorStop(1, '#0a2010b0');
-    g.fillStyle = shade; g.fillRect(0, 0, 1600, 1100);
-    ground.refresh();
+  // ---- the farmer, fences and props ----
+  private host?: Phaser.GameObjects.Image;
+  /** Lão Nông in the style of his farm; main.ts keeps his name and talk. Hidden until his picture is there. */
+  farmer(x: number, y: number) {
+    const img = this.host = this.scene.add.image(x, y, '__DEFAULT').setVisible(false);
+    void this.loadArt().then(() => { if (img.active && this.scene.textures.exists('farm/laonong')) img.setTexture('farm/laonong').setVisible(true).setData('shadow', true); });
+    return img;
   }
+  private prop(art: string, x: number, footY: number, depth = depthAt(footY - FOOT)) {
+    const img = this.scene.add.image(x, even(footY) + 2, 'farm/' + art).setOrigin(0.5, 1).setDepth(depth);
+    img.x = even(x - img.width / 2) + img.width / 2; // the left edge, not the middle, has to be even
+    this.scene.worldObjects.push(img);
+    return img;
+  }
+  /** A prop with a shadow by the hour; it fades while the player stands behind it. */
+  private cover(art: string, x: number, footY: number) { return this.prop(art, x, footY).setData({ cover: true, art: 'farm/' + art }); }
   private fence(name: string, pen: { x: number; y: number; w: number; h: number }) {
-    const { scene } = this, left = pen.x - pen.w / 2, right = pen.x + pen.w / 2, top = pen.y - pen.h / 2, bottom = pen.y + pen.h / 2;
-    const rail = (x: number, y: number, w: number, h: number, footY: number) => {
-      const g = scene.add.graphics().setDepth(depthAt(footY - FOOT));
-      g.fillStyle(0x2b1a10).fillRect(x - 1.5, y - 1.5, w + 3, h + 3).fillStyle(0xa0683a).fillRect(x, y, w, h).fillStyle(0xc98d55).fillRect(x, y, w, Math.min(2, h));
-      scene.worldObjects.push(g);
-    };
-    const post = (x: number, y: number) =>
-      scene.worldObjects.push(scene.add.image(x, y + 3, 'farm/coc').setOrigin(0.5, 1).setScale(1).setDepth(depthAt(y - FOOT) + 0.0002));
+    const { scene } = this, left = even(pen.x - pen.w / 2), right = even(pen.x + pen.w / 2), top = even(pen.y - pen.h / 2), bottom = even(pen.y + pen.h / 2), gate = even(pen.x);
+    let n = 0;
+    const post = (x: number, y: number) => this.prop(n++ % 5 === 2 ? 'coc-day' : 'coc', x, y, depthAt(y - FOOT) + 0.0002);
+    const rail = (x: number, y: number, w: number, h: number, art: string, depth: number) =>
+      scene.worldObjects.push(scene.add.tileSprite(x, y, w, h, 'farm/' + art).setOrigin(0).setDepth(depth));
     const run = (from: number, to: number, y: number) => {
-      rail(from, y - 28, to - from, 5, y); rail(from, y - 14, to - from, 5, y);
-      const n = Math.round((to - from) / 38);
-      for (let i = 0; i <= n; i++) post(from + (to - from) * i / n, y);
+      for (const up of [36, 18]) rail(from, y - up, to - from, 10, 'thanh', depthAt(y - FOOT));
+      const gaps = Math.round((to - from) / 38);
+      for (let i = 0; i <= gaps; i++) post(from + (to - from) * i / gaps, y);
     };
-    for (const x of [left, right]) { rail(x - 2.5, top - 26, 5, pen.h, top); for (let y = top + 38; y < bottom - 10; y += 38) post(x, y); }
-    run(left, pen.x - 42, top); run(pen.x + 42, right, top); run(left, right, bottom);
-    scene.worldObjects.push(scene.add.text(left + 8, top - 44, 'Chuồng ' + name, { fontFamily: '"Alegreya Sans"', fontStyle: '500', fontSize: '17px', color: '#ffe9a8', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0, 0.5).setDepth(8.5));
+    // Seen from above, the rails of a side fence run away from the viewer, so they have their own picture; posts stand far enough apart to show them.
+    const steps = Math.round(pen.h / 63), rows = Array.from({ length: steps + 1 }, (_, i) => even(top + (bottom - top) * i / steps));
+    for (const x of [left, right]) for (let i = 0; i < steps; i++) {
+      rail(x - 8, rows[i] - 24, 16, rows[i + 1] - rows[i], 'thanh-doc', depthAt(rows[i] - FOOT) + 0.0001);
+      if (i < steps - 1) post(x, rows[i + 1]);
+    }
+    run(left, gate - 48, top); run(gate + 48, right, top); run(left, right, bottom);
+    for (const side of [-48, 48]) this.prop('tru', gate + side, top, depthAt(top - FOOT) + 0.0004);
+    this.prop('bien', left + 46, top - 36, depthAt(top - FOOT) + 0.0003);
+    scene.worldObjects.push(scene.add.text(left + 45, top - 50, 'Chuồng ' + name, { fontFamily: '"Alegreya Sans"', fontStyle: '500', fontSize: '17px', color: '#ffe9a8', stroke: '#2b1a10', strokeThickness: 3 }).setOrigin(0.5).setDepth(8.5));
   }
 
   // ---- plots and animals: each slot is rebuilt only when its look changes ----
   private drop(key: string) {
-    for (const o of this.views.get(key)?.objects ?? []) { this.scene.tweens.killTweensOf(o); o.destroy(); }
+    const view = this.views.get(key);
+    if (view?.beast) this.scene.tweens.killTweensOf(view.beast.at);
+    for (const o of view?.objects ?? []) o.destroy();
     this.views.delete(key);
   }
-  private show(key: string, look: string, build: (old?: Phaser.GameObjects.Image) => Omit<View, 'look'>) {
+  private show(key: string, look: string, build: (old?: Beast) => Omit<View, 'look'>) {
     const old = this.views.get(key);
     if (old?.look === look) return;
-    const made = build(old?.body); // before the old objects go, so an animal keeps its place
+    const made = build(old?.beast); // before the old objects go, so an animal keeps its place
     this.drop(key);
     this.views.set(key, { look, ...made });
   }
@@ -179,13 +162,12 @@ export class FarmView {
       const stage = plot && cropStage(plot, now), art = plot && (stage === 'mam' ? 'mam' : `${CROPS[plot.crop].art}-${stage}`);
       const care = plot ? `${plot.watered ? 'w' : ''}${plot.fertilized ? 'f' : ''}` : '';
       this.show('plot' + i, open ? `${art ?? 'empty'}:${care}` : 'wild', () => {
-        const soilImg = scene.add.image(x, y, 'farm/soil').setDepth(-2).setAlpha(open ? 1 : 0.32);
-        if (plot?.watered) soilImg.setTint(0xd8ecff);
-        const objects: Phaser.GameObjects.GameObject[] = [soilImg];
-        if (!open) for (const [dx, dy] of [[-34, 18], [30, -6]]) objects.push(scene.lazyImg(x + dx, y + dy, 'herbs').setDepth(-1.6).setScale(0.13).setTint(0x9fb08a));
-        if (art) objects.push(scene.add.image(x, y + (plot!.crop === 'Bắp' ? 48 : 46), 'farm/' + art).setOrigin(0.5, 1).setScale(1).setDepth(depthAt(y + 18 - FOOT)));
-        if (plot?.watered) objects.push(scene.add.image(x - 46, y - 34, 'farm/i-nuoc').setDisplaySize(20, 20).setDepth(depthAt(y + 20 - FOOT) + 0.01));
-        if (plot?.fertilized) objects.push(scene.add.image(x + 46, y - 34, 'farm/i-phan').setDisplaySize(20, 20).setDepth(depthAt(y + 20 - FOOT) + 0.01));
+        const add = (key: string, dx: number, dy: number, depth: number) => objects.push(scene.add.image(x + dx, y + dy, 'farm/' + key).setDepth(depth));
+        const objects: Phaser.GameObjects.GameObject[] = [], front = depthAt(y + 20 - FOOT) + 0.01;
+        add(!open ? 'o-hoang' : plot?.watered ? 'soil-uot' : 'soil', 0, 0, -2);
+        if (art) objects.push(scene.add.image(x, y + (plot!.crop === 'Bắp' ? 48 : 46), 'farm/' + art).setOrigin(0.5, 1).setDepth(depthAt(y + 18 - FOOT)));
+        if (plot?.watered) add('dau-nuoc', -46, -34, front);
+        if (plot?.fertilized) add('dau-phan', 46, -34, front);
         return { objects };
       });
     });
@@ -196,39 +178,41 @@ export class FarmView {
         if (!pen[i]) { this.drop(key); continue; }
         const stage = beastStage(pen[i], now, kind);
         const art = stage === 'gia' ? kind.art + '-gia' : kind.art;
-        this.show(key, stage, old => this.animal(name, art, i, stage === 'doi' ? kind.feed : stage === 'xong' ? kind.product : '', old));
+        this.show(key, stage, old => this.animal(name, art, i, stage === 'doi' ? kind.feed : stage === 'xong' ? kind.product : '', stage === 'an', old));
       }
     }
   }
-  private animal(name: string, art: string, slot: number, wants: string, old?: Phaser.GameObjects.Image): Omit<View, 'look'> {
+  private animal(name: string, art: string, slot: number, wants: string, eats: boolean, old?: Beast): Omit<View, 'look'> {
     const { scene } = this, pen = PENS[name];
     const spot = () => ({ x: pen.x + (Math.random() - 0.5) * (pen.w - 110), y: pen.y + 6 + Math.random() * (pen.h / 2 - 26) - (slot === 0 ? 34 : 0) });
-    const start = old ? { x: old.x, y: old.y } : { x: pen.x + (slot - 1) * 84, y: pen.y + 34 + (slot % 2) * 22 };
-    const body = scene.add.image(start.x, start.y, 'farm/' + art).setOrigin(0.5, 1).setScale(1).setFlipX(old?.flipX ?? slot === 2);
-    const shadowW = name === 'Bò' ? 88 : name === 'Dê' ? 62 : name === 'Gà' ? 46 : 58;
-    const shadow = scene.add.ellipse(start.x, start.y - 6, shadowW, 14, 0x0d1a08, 0.34);
+    const at = old ? { ...old.at } : { x: pen.x + (slot - 1) * 84, y: pen.y + 34 + (slot % 2) * 22 }; // where it really is; the picture stands on the nearest even pixel
+    const body = scene.add.image(0, 0, `farm/${art}-khung`, 0).setOrigin(0.5, 1).setFlipX(old?.body.flipX ?? slot === 2);
+    const shadow = scene.add.image(0, 0, 'farm/bong-' + ANIMALS[name].art).setOrigin(0.5, 1).setAlpha(0.34);
     const objects: Phaser.GameObjects.GameObject[] = [shadow, body];
     let bubble: Phaser.GameObjects.Container | undefined;
     if (wants) { // what it is hungry for, or what it has to give
       const has = wants === ANIMALS[name].product;
-      const disc = scene.add.circle(0, 0, 18, has ? 0xffe9a8 : 0xe8f0e8, 0.95).setStrokeStyle(2.5, has ? 0xd9a93f : 0x1d4a44);
-      bubble = scene.add.container(0, 0, [disc, scene.add.image(0, 0, 'farm/' + ITEM_ART[wants]).setDisplaySize(24, 24)]);
+      bubble = scene.add.container(0, 0, [scene.add.image(0, 0, has ? 'farm/bong-xong' : 'farm/bong-doi').setOrigin(0.5, 1), scene.add.image(0, -34, 'farm/' + ITEM_ART[wants])]);
       objects.push(bubble);
     }
     const follow = () => {
-      const d = depthAt(body.y - FOOT);
-      shadow.setPosition(body.x, body.y - 6).setDepth(d - 0.0001);
-      body.setDepth(d);
-      bubble?.setPosition(body.x, body.y - body.displayHeight - 14).setDepth(BUBBLE_DEPTH);
+      const x = even(at.x), y = even(at.y), d = depthAt(y - FOOT);
+      shadow.setPosition(x, y).setDepth(d - 0.0001);
+      body.setPosition(x, y).setDepth(d);
+      bubble?.setPosition(x, y - body.height + 2).setDepth(BUBBLE_DEPTH);
+    };
+    let walking = false;
+    const step = (beat: number) => {
+      const t = beat + slot * 5; // out of step with each other
+      body.setFrame(walking ? 2 + t % 4 : eats && t % 40 < 28 ? 6 + (t >> 1) % 2 : (t >> 2) % 2);
     };
     const stroll = () => {
       if (!body.active) return;
-      const to = spot(), far = Math.hypot(to.x - body.x, to.y - body.y);
-      body.setFlipX(to.x < body.x);
-      scene.ambient.add({ targets: body, x: to.x, y: to.y, duration: far * 32, delay: 1200 + Math.random() * 4200, onStart: () => body.setFlipX(to.x < body.x), onUpdate: follow, onComplete: stroll });
+      const to = spot(), far = Math.hypot(to.x - at.x, to.y - at.y);
+      scene.ambient.add({ targets: at, x: to.x, y: to.y, duration: far * 32, delay: 1200 + Math.random() * 4200, onStart: () => { walking = true; if (body.active) body.setFlipX(to.x < at.x); }, onUpdate: () => { if (body.active) follow(); }, onComplete: () => { walking = false; stroll(); } });
     };
     follow(); stroll();
-    return { objects, body };
+    return { objects, beast: { body, at, step } };
   }
 
   // ---- what can be done here ----

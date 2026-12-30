@@ -325,6 +325,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .sang{box-shadow:0 0 0 2px var(--ngoc) inset,0 0 0 4px var(--kim) inset}
 .tam{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px}
 .tam>img{width:44px;height:44px;flex:none;object-fit:contain;image-rendering:pixelated}
+.tam>img.nong{padding:6px}.ta>img.nong{padding:12px} /* farm icons are 16 pixels wide: shown at 2x and 3x */
 .tam.hinh>img{width:100%;height:92px;image-rendering:auto} /* drawn far below its own size: nearest-neighbour would turn it into noise */
 .chu{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 .chu h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-weight:700;font-size:var(--co-16)!important}
@@ -565,12 +566,12 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #sysrows{flex:1 1 auto;gap:6px;padding-top:7px}#system.tui #sysrows{padding-top:4px}#sysstatus{font-size:var(--co-14);padding:3px 9px 4px}
   #system :is(.lam,.phu){font-size:var(--co-14);padding:4px 10px 5px}
   .nhom{margin-top:4px!important;font-size:var(--co-16)!important}.nhom small{font-size:var(--co-12)}
-  .tam{gap:6px 10px;padding:7px 10px}.tam>img{width:34px;height:34px}.chu{flex-basis:150px}.chu h3{font-size:var(--co-14)!important}.chu p{font-size:var(--co-12)}
+  .tam{gap:6px 10px;padding:7px 10px}.tam>img{width:34px;height:34px}.tam>img.nong{padding:1px}.chu{flex-basis:150px}.chu h3{font-size:var(--co-14)!important}.chu p{font-size:var(--co-12)}
   .chips{gap:5px}.chip{padding:2px 9px 3px;font-size:var(--co-14)}.mau{gap:6px;padding:7px 10px 9px}.mau h3{font-size:var(--co-14)!important}.mau :is(input,select){font-size:var(--co-14)}
   .hang{padding:5px 10px}.hang>b{font-size:var(--co-16)}.phim{gap:1px 8px;margin-top:6px}.phim>*{gap:8px;padding:3px 4px 4px}.phim kbd{flex-basis:58px;font-size:var(--co-14)}
   #system.tui .the{gap:0;margin:2px 0 8px}#system.tui .the button{padding-inline:6px}
   .luoi{gap:6px}.o{padding:4px}.o b{right:3px;bottom:0;font-size:var(--co-12);line-height:1.2}
-  .ta{gap:6px 12px;margin-top:8px;padding:8px 0 0;min-height:66px}.ta>img{width:48px;height:48px}.ta .ten{font-size:var(--co-16)}.ta div{line-height:1.3}
+  .ta{gap:6px 12px;margin-top:8px;padding:8px 0 0;min-height:66px}.ta>img{width:48px;height:48px}.ta>img.nong{padding:0}.ta .ten{font-size:var(--co-16)}.ta div{line-height:1.3}
   .to{max-height:calc(100vh - 102px)}
   #more{width:320px;max-height:calc(100vh - 102px);box-sizing:border-box;padding:14px}#more button{min-height:54px;padding:4px 0;font-size:var(--co-14)}#more img{width:30px;height:30px;margin-bottom:2px}
 }
@@ -791,7 +792,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .nut,.chips{gap:0;margin-block:-3px}.nut{margin-right:-4px}.chips{margin-inline:-4px}.the{gap:0;margin:-3px 0 5px -4px}
   .nhom{margin-top:1px!important;font-size:var(--co-14)!important}.nhom small{font-size:var(--co-10)}
   #system :is(.lam,.phu,.chip,.the button){font-size:var(--co-12)}
-  .tam{gap:4px 8px;padding:4px 8px}.tam>img{width:26px;height:26px}.tam.hinh>img{height:62px}.chu{flex-basis:120px}.chu h3{font-size:var(--co-12)!important}.chu p{font-size:var(--co-10);line-height:1.3}
+  .tam{gap:4px 8px;padding:4px 8px}.tam>img{width:26px;height:26px}.tam>img.nong{padding:0}.tam.hinh>img{height:62px}.chu{flex-basis:120px}.chu h3{font-size:var(--co-12)!important}.chu p{font-size:var(--co-10);line-height:1.3}
   .mau{gap:4px 6px;padding:5px 8px 7px}.mau label{font-size:var(--co-10)}
   .hang{gap:8px;padding:3px 8px}.hang>b{font-size:var(--co-14)}.phim{gap:4px;margin-top:5px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.phim button{padding-block:2px}
   .luoi{gap:4px;padding:2px}.o{padding:4px}.o b{right:3px;bottom:0;font-size:var(--co-10);line-height:1.2}

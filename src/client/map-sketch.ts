@@ -36,16 +36,16 @@ function house(g: Pen, x: number, y: number, k: number, roof: string) {
 /** One sign per kind of art. What it does not know is left out, small plants among them. */
 function sign(g: Pen, { art, x, y }: Thing) {
   if (/tree4-7|tree3-11/.test(art)) return; // lotus on the pond
-  if (/peach|tree3-3|autumn|willow|tree\d?-|tree-|bamboo/.test(art)) {
-    const colour = /peach|tree3-3/.test(art) ? '#e39ab0' : /autumn/.test(art) ? '#d08a3e' : /willow|tree3-6|bamboo|tree3-5/.test(art) ? '#8fb05a' : '#4f8055';
+  if (/peach|tree3-3|autumn|willow|tree\d?-|tree-|bamboo|^cay-/.test(art)) {
+    const colour = /peach|tree3-3/.test(art) ? '#e39ab0' : /autumn/.test(art) ? '#d08a3e' : /willow|tree3-6|bamboo|tree3-5|cay-(tre|chuoi)/.test(art) ? '#8fb05a' : '#4f8055';
     g.strokeStyle = INK; g.lineWidth = 5; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 24); g.stroke();
-    if (/pine|tree3-0|tree3-14/.test(art)) for (const [up, r] of [[18, 26], [36, 20], [52, 13]]) shape(g, colour, [x - r, y - up], [x, y - up - 24], [x + r, y - up]);
+    if (/pine|tree3-0|tree3-14|cay-(thong|tung)/.test(art)) for (const [up, r] of [[18, 26], [36, 20], [52, 13]]) shape(g, colour, [x - r, y - up], [x, y - up - 24], [x + r, y - up]);
     else { blob(g, x - 13, y - 30, 16, colour); blob(g, x + 13, y - 30, 16, colour); blob(g, x, y - 44, 18, colour); }
   } else if (/mountain/.test(art)) {
     for (const [dx, h] of [[-90, 70], [-20, 110], [70, 84]]) { shape(g, '#93a08c', [x + dx - 62, y + 40], [x + dx, y + 40 - h], [x + dx + 62, y + 40]); shape(g, '#eee6d0', [x + dx - 17, y + 40 - h * 0.72], [x + dx, y + 40 - h], [x + dx + 17, y + 40 - h * 0.72]); }
   } else if (/island/.test(art)) { shape(g, '#7d6a86', [x - 70, y], [x + 70, y], [x + 24, y + 54], [x - 14, y + 66]); blob(g, x, y - 6, 58, '#7fae74'); }
   else if (/rock/.test(art)) shape(g, '#a39c8e', [x - 26, y], [x - 18, y - 24], [x - 2, y - 34], [x + 19, y - 22], [x + 27, y]);
-  else if (/building|house|pavilion|gate/.test(art)) house(g, x, y, /pavilion/.test(art) ? 0.95 : 1.25, /building3-(13|8)/.test(art) ? '#b98a45' : '#3f6b6a');
+  else if (/building|house|pavilion|gate|nha-nong|kho-rom/.test(art)) house(g, x, y, /pavilion/.test(art) ? 0.95 : 1.25, /building3-(13|8)|kho-rom/.test(art) ? '#b98a45' : '#3f6b6a');
   else if (/lantern|den-long/.test(art)) { g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 34); g.stroke(); blob(g, x, y - 36, 9, '#d8482f'); }
   else if (/stele|furnace/.test(art)) shape(g, '#8d968f', [x - 14, y], [x - 14, y - 38], [x, y - 48], [x + 14, y - 38], [x + 14, y]);
   else if (/boat/.test(art)) shape(g, '#96643a', [x - 40, y - 18], [x + 40, y - 18], [x + 22, y], [x - 22, y]);

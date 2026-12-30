@@ -55,7 +55,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/announcement.ts`, `src/client/announcement.ts`, `src/client/admin/announcement.ts` | Thông báo toàn server của quản trị viên: lưu trong `server_announcement` và gửi tới mọi bản đồ qua `state.announcement`, dải thông báo trên HUD cùng chỗ đặt nó, tab Thông báo của `/admin` (`test/announcement.test.ts`) |
 | `src/server/passages.ts` | Luật đứng ở đâu thì sang được bản đồ khác (dùng chung): gần cổng, hoặc bước vào khu ruộng Sơn Thôn để tới nông trại (không có cổng) |
 | `src/client/loading-gate.ts`, `loading-screen.ts` | Màn hình loading `#loading`: che khi vào game và khi đổi sang bản đồ chưa có atlas hay nền, tự đóng sau 10 giây khi đổi bản đồ; khi vào game thì sau 10 giây không có tiến triển, tối đa 30 giây (`test/loading-gate.test.ts`) |
-| `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí và hình pixel art (sinh bằng `pixel-art/nong-trai/build.py`, nằm trong git) |
+| `src/client/farm.ts`, `farm.json`, `farm/*.png` | Cảnh nông trại, bố cục trang trí (`scenery`: vật có chân chặn đường, `pixel`: đạo cụ nhỏ, không chặn) và hình pixel art, nằm trong git. Mọi hình của nông trại, kể cả nền `nen/nongtrai.webp`, sinh bằng `pixel-art/nong-trai/build.py` theo `ART_GUIDE.md`: đặt ở `scale` 1 và tọa độ chẵn, không co, không xoay. Dời ruộng, chuồng hay đường thì sửa `ground.py` |
 | `src/server/{auth,economy,social,progression,life,extras}.ts` | REST routers theo từng hệ |
 | `src/server/account-deletion.ts` | Xóa tài khoản sau 7 ngày chờ: trả lại những gì người khác đang gửi gắm (đấu giá, giao dịch, thư), chuyển chức bang và đội, rồi xóa hẳn |
 | `src/client/main.ts` | Phaser scene, bản đồ, VFX, điều khiển |
@@ -70,7 +70,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/map-sketch.ts` | Vẽ tay bản đồ nhỏ và bản đồ lớn từ cảnh vật thật, kèm ký hiệu và chú giải |
 | `src/client/village.json` | Bố cục vẽ tay của Sơn Thôn (kiểm tra tự động bởi `test/village.test.ts`) |
 | `src/client/son-thon/`, `repo-art.ts` | Art của bản đồ đầu, nằm trong git và được ưu tiên hơn file cùng tên trong `public/assets`; sinh bằng `design/dung-son-thon.py` và `design/chuan-hoa-sprite.py` |
-| `src/client/nen/`, `accents.ts` | Nền vẽ liền của 10 bản đồ ngoài làng (`design/dung-nen.py`), ô nào là nước hoặc hư không (`nen.json`, kiểm tra bởi `test/ground.test.ts`) và chuyển động riêng từng vùng |
+| `src/client/nen/`, `accents.ts` | Nền vẽ liền của 10 bản đồ ngoài làng (`design/dung-nen.py`) và của nông trại (`pixel-art/nong-trai/ground.py`), ô nào là nước hoặc hư không (`nen.json`, kiểm tra bởi `test/ground.test.ts`) và chuyển động riêng từng vùng |
 | `src/client/quai/` | Quái, boss và thú cưỡi đã chuẩn hóa, cũng do `repo-art.ts` nạp; sinh bằng `design/chuan-hoa-sprite.py` |
 | `src/client/looks.ts`, `story-lines.ts`, `portraits.ts`, `chan-dung/` | Hội thoại: sprite và chân dung của từng NPC, lời thoại kèm biểu cảm theo 6 chương, ảnh sinh bằng `design/chan-dung.py` (`test/story-lines.test.ts`) |
 | `src/client/held-keys.ts` | Phím di chuyển đang giữ, tự nhả khi trình duyệt có thể nuốt mất `keyup` (Cmd trên macOS, menu chuột phải, mất focus) |
@@ -159,7 +159,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Khung `anim-*`/`cast-*` cắt từ `src/client/assets-raw` bằng `design/cat-sprite.py`: mọi khung của một bộ chung một cỡ canvas, chân ở mép dưới (riêng khung gốc của Đạo Ảnh lệch cỡ, `dong-atlas.py` chuẩn hóa khi đóng atlas). Sửa ảnh xong phải phát hành tag asset mới và đổi `ASSET_TAG` cùng `ASSET_SHA256` trong `scripts/assets.lock`.
 - Thêm hoặc đổi sprite trên bản đồ (`region.ts`, `world.ts`, `monster-tex.ts`) thì chạy lại `pnpm run build:server && python design/dong-atlas.py && python design/catalog.py`. `test/atlas.test.ts` báo nếu quên. Sprite chưa có trong atlas vẫn hiện, nhưng phải tải bằng file lẻ.
 - Rời bản đồ thì atlas của nó bị giải phóng. Đừng giữ tham chiếu tới texture của bản đồ cũ; lấy lại theo tên khi vẽ.
-- Art nhân vật, quái và bản đồ theo `design/chuan-phong-cach.md`. Chữ và thanh HP phải nằm trên lớp ánh sáng (depth 8) để đọc được ban đêm.
+- Art nhân vật, quái và bản đồ theo `design/chuan-phong-cach.md`; riêng nông trại theo `ART_GUIDE.md`. Chữ và thanh HP phải nằm trên lớp ánh sáng (depth 8) để đọc được ban đêm.
 - Không để vật trang trí trên bản đồ che spawn, cổng, NPC hoặc quái:
   - Sơn Thôn (`village.json`) được kiểm tra tự động bởi `test/village.test.ts` (và không dùng tên từ nguyên tác).
   - Các bản đồ ngoài làng (hàm `scatter` trong `design/vat-can.ts`) phải dùng đúng đạo cụ/hạt theo theme (không đặt tre/hoa đào/liễu ở Huyết Hải, Tuyết Vực, Hỏa Phượng, map vũ trụ/bí cảnh) và đi qua kiểm tra vùng thoáng `isClear`.

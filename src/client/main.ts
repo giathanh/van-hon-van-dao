@@ -64,7 +64,7 @@ import { MapFade } from './map-fade';
 // The sign-in form keeps its donate link hidden until the server says the page is open.
 void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
 
-const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien']); // painted by design/dung-nen.py
+const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien', 'nongtrai']); // painted by design/dung-nen.py, the farm by pixel-art/nong-trai/build.py
 const MAP_NAMES: Record<string,string> = { village:'Sương Khẩu', sect:'Thiên Phong Sơn', battlefield:'Xích Sa Mạc', sea:'Huyết Nham Hiệp', chutuoc:'Thiên Công Thành', tuyetvuc:'Bắc Cương', thienvan:'Vạn Tượng Thành', lathien:'Diêu Quang Mộng Cảnh', dongphugioi:'Thái Hằng Di Chỉ', tiencuong:'Vạn Linh Cốc', dapthien:'Vực Khởi Nguyên', nongtrai:'Nông Trại' }; // same as MAPS in world.ts
 // 12 Đạo Ảnh: anim-<anim>-{down,left,right,up}-{0..3} khung đi, cast-<cast>-{attack,cast,meditate,life}-{0..3}
 // `name` is the save key, not the text on screen: see daoAnhName().
@@ -158,10 +158,9 @@ class WorldScene extends Phaser.Scene {
   }
   /** Before the map is known: the shared atlas, and room in the bar for what comes after. */
   entryParts(): number[] { return [...this.atlasParts(COMMON), 0, 0, 0]; }
-  /** Painted ground of a map. The farm paints its own, and a cave is laid with tiles. */
+  /** Painted ground of a map; a cave is laid with tiles. */
   private groundsOf(map: string): string[] {
     if (map === 'village') return VILLAGE_GROUND;
-    if (baseMap(map) === FARM_MAP) return [];
     const theme = themeOf(map);
     return [theme === 'cave' ? 'tile-wood' : `nen/${GROUNDS.has(theme) ? theme : 'lathien'}`];
   }
@@ -960,11 +959,11 @@ class WorldScene extends Phaser.Scene {
       if (need) this.worldObjects.push(this.add.text(p.x, p.y - 42, `Nên có: ${need}`, { ...TYPE, fontSize: '15px', color: '#ffe9a8', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(labelDepth));
     });
     st.npcs.forEach((n: any) => { if (n.map !== map) return;
-      const art = npcArt(n);
-      const img = this.lazyImg(n.x, n.y, art);
+      const art = npcArt(n), host = n.id === 'npc-laonong'; // the farm draws its own farmer
+      const img = host ? this.farm.farmer(n.x, n.y) : this.lazyImg(n.x, n.y, art).setScale(0.34);
       const walks = placeOf(n.id, 0) !== undefined;
-      if (!walks) this.idlers.push({ img, art, from: n.x * 7 % 1000 }); // out of step with each other
-      this.worldObjects.push(img.setDepth(depthAt(n.y)).setData('shadow', !walks).setScale(0.34).setAlpha(n.id === 'npc-vuong' ? 0.6 : 1)); // the pearl's remnant soul is see-through
+      if (!walks && !host) this.idlers.push({ img, art, from: n.x * 7 % 1000 }); // out of step with each other
+      this.worldObjects.push(img.setDepth(depthAt(n.y)).setData('shadow', !walks && !host).setAlpha(n.id === 'npc-vuong' ? 0.6 : 1)); // the pearl's remnant soul is see-through
       const icon = this.lazyImg(0, -78, 'ui2-0').setScale(0.14);
       const name = this.add.text(0, -52, n.name, { ...TYPE, fontSize: '17px', color: '#ffe9a8', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5);
       const mark = this.add.text(30, -86, '!', { ...TYPE, fontSize: '24px', color: '#ffd24a', fontStyle: 'bold', stroke: '#5a3a10', strokeThickness: 3 }).setOrigin(0.5);
@@ -1511,7 +1510,7 @@ class WorldScene extends Phaser.Scene {
     st.monsters.forEach((m: any) => { const d = m.boss && m.alive && m.map === me.map ? Math.hypot(m.x - me.x, m.y - me.y) : near; if (d < near) { near = d; boss = m; } });
     this.hud.boss(boss);
     const painted = me.map === 'village' ? VILLAGE_GROUND : [`nen/${themeOf(me.map)}`];
-    const images = baseMap(me.map) === FARM_MAP ? [this.farm.ground] : painted.map(key => this.textures.exists(key) ? this.textures.get(key).getSourceImage() as HTMLImageElement : undefined);
+    const images = painted.map(key => this.textures.exists(key) ? this.textures.get(key).getSourceImage() as HTMLImageElement : undefined);
     const things = (this.worldObjects as any[]).filter(o => o.getData?.('art')).map((o): Thing => ({ art: o.getData('art').replace(/^\w+\//, ''), x: o.x, y: o.y }));
     this.hud.minimap(me, st, `${me.map} ${things.length} ${images.map(Boolean)}`, (w, h) => sketch(w, h, mapSize(me.map), groundColour(me.map), things, images));
   }

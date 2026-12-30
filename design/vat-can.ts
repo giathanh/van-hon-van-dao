@@ -14,6 +14,13 @@ type Placed = [art: string, x: number, foot: number, scale: number, mirrored?: b
 
 /** Solid base of each kind of art, first match wins. Every part is an ellipse: [offset from the middle, half width, depth, height above the foot], in widths of the sprite. */
 const SOLID: [match: RegExp, parts: number[][]][] = [
+  // the farm, drawn by pixel-art/nong-trai/build.py at the size it has on the map
+  [/^farm\/(nha-nong|kho-rom)$/, [[0, 0.38, 0.32, 0]]],
+  [/^farm\/den-long$/, [[-0.31, 0.08, 0.12, 0]]],
+  [/^farm\/(bien-chi|bu-nhin)$/, [[0, 0.1, 0.12, 0]]],
+  [/^farm\/cay-(tre|thong)$/, [[0, 0.28, 0.18, 0]]], // the clump, and the rock the pine stands on
+  [/^farm\/cay-da$/, [[0, 0.22, 0.16, 0]]],
+  [/^farm\/cay-/, [[0, 0.12, 0.13, 0]]],
   [/^(village\/)?(tree4-7|tree3-11|prop3-15)$|^(boat|bridge|flowers|herbs|npc|donghua|char|beast)/, []], // afloat, flat on the ground, or alive
   [/^(gate|building4-14)$/, [[-0.33, 0.12, 0.2, 0], [0.33, 0.12, 0.2, 0]]], // people pass between the pillars
   [/building|^house$|pavilion/, [[0, 0.47, 0.42, 0]]],
@@ -93,7 +100,7 @@ export function solids(maps: Record<string, Placed[]>) {
   for (const key of [...new Set(Object.values(maps).flat().map(([k]) => k))].sort()) {
     const parts = SOLID.find(([match]) => match.test(key))![1]; if (!parts.length) continue;
     let width = 80; // tree-autumn is drawn by sprites.ts and has no file
-    if (key !== 'tree-autumn') width = fs.readFileSync(new URL(key.startsWith('village/') ? `src/client/son-thon/${key}.png` : `public/assets/${key}.png`, root)).readUInt32BE(16);
+    if (key !== 'tree-autumn') width = fs.readFileSync(new URL(key.startsWith('village/') ? `src/client/son-thon/${key}.png` : key.startsWith('farm/') ? `src/client/${key}.png` : `public/assets/${key}.png`, root)).readUInt32BE(16);
     out[key] = parts.map((p) => p.map((v) => Math.round(v * width)));
   }
   return out;
