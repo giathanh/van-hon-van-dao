@@ -1,0 +1,32 @@
+{
+ "image": "nhan-vat.png",
+ "scale": 1,
+ "frames": {
+  "laonong": {
+   "rect": [
+    0,
+    0,
+    32,
+    44
+   ],
+   "pivot": [
+    16,
+    44
+   ],
+   "ms": 520
+  },
+  "laonong-2": {
+   "rect": [
+    32,
+    0,
+    32,
+    44
+   ],
+   "pivot": [
+    16,
+    44
+   ],
+   "ms": 520
+  }
+ }
+}

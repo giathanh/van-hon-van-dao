@@ -28,7 +28,7 @@ const groups: Record<string, string[]> = {
 const mobs = (list: readonly { name: string; boss?: boolean }[]) => list.flatMap((m) => { const key = monsterTexKey(m); return key === 'mob-fox' ? [key, ...FOX] : [key]; });
 const people = (map: string) => [...NPCS.filter((n) => n.map === map).map(npcArt), ...mobs(MONSTERS.filter((m) => m.map === map))];
 groups.village = [...read('village.json').scenery.map(([key]: [string]) => `village/${key}`), ...people('village')];
-groups.nongtrai = [...read('farm.json').scenery.map(([key]: [string]) => key), 'tile3-0', 'tile3-1', ...people('nongtrai')];
+groups.nongtrai = people('nongtrai'); // everything else there is pixel art with files of its own (src/client/farm)
 for (const theme of Object.keys(REGIONS)) groups[theme] = [...regionArt(theme), ...people(theme)];
 groups.bicanh = [...regionArt('lathien'), ...mobs(DUNGEON.monsters)];
 

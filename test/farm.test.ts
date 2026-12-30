@@ -261,8 +261,18 @@ test('farm layout: pictures exist, and scenery covers neither plots, gate, farme
   const people = [{ name: 'arrival', x: arrival.tx, y: arrival.ty }, ...[...NPCS, ...PORTALS].filter((o) => o.map === rules.FARM_MAP).map((o) => ({ name: o.id, x: o.x, y: o.y }))];
   const spots = [...people, ...PLOTS.map((p, i) => ({ name: 'plot ' + i, x: p.x, y: p.y - 42 })), ...Object.entries(PENS).map(([name, p]) => ({ name, x: p.x, y: p.y - 42 }))];
   for (const [key, x, footY, scale] of scenery) {
-    const png = fs.readFileSync(new URL(key.startsWith('village/') ? `src/client/son-thon/${key}.png` : `public/assets/${key}.png`, root)), w = png.readUInt32BE(16) * scale, h = png.readUInt32BE(20) * scale;
+    const png = fs.readFileSync(new URL(`src/client/${key}.png`, root)), w = png.readUInt32BE(16) * scale, h = png.readUInt32BE(20) * scale;
     for (const p of spots) assert.ok(!(footY > p.y + 42 && footY - h < p.y + 42 && Math.abs(p.x - x) < w / 2), `${key} at ${x},${footY} covers ${p.name}`);
   }
   for (const p of people) for (const plot of PLOTS) assert.ok(Math.abs(p.x - plot.x) > PLOT_SIZE.w / 2 || Math.abs(p.y + 42 - plot.y) > PLOT_SIZE.h / 2, `${p.name} stands on a plot`);
+});
+
+test('farm art stays on one pixel grid: 2x2 blocks, scale 1, even places', () => {
+  const root = new URL('../src/client/', import.meta.url), size = (name: string) => { const png = fs.readFileSync(new URL(`farm/${name}.png`, root)); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
+  for (const file of fs.readdirSync(new URL('farm/', root))) for (const side of size(file.slice(0, -4))) assert.equal(side % 2, 0, `${file} is not a doubled picture`);
+  for (const art of ['ga', 'ga-gia', 'heo', 'de', 'bo']) assert.deepEqual(size(art + '-khung'), [size(art)[0] * 8, size(art)[1]], `${art}: farm.ts cuts eight frames from the strip`);
+  const { scenery, pixel } = JSON.parse(fs.readFileSync(new URL('farm.json', root), 'utf8'));
+  for (const [key, x, footY, scale] of scenery) assert.ok(key.startsWith('farm/') && scale === 1 && x % 2 === 0 && footY % 2 === 0, `${key} at ${x},${footY}`);
+  for (const [art, x, footY] of pixel) assert.ok(size(art) && x % 2 === 0 && footY % 2 === 0, `${art} at ${x},${footY}`);
+  for (const art of ['laonong', 'laonong-2', 'soil-uot', 'o-hoang', 'dau-nuoc', 'dau-phan', 'bong-xong', 'bong-doi', 'thanh', 'thanh-doc', 'tru', 'bien', ...Object.values(ANIMALS).map((a: any) => 'bong-' + a.art)]) size(art);
 });

@@ -52,7 +52,7 @@ test('each season has its colour and what falls from the sky, and lasts a week',
 
 test('every lamp belongs to a file that exists, and sits on the art', () => {
   for (const [key, lamps] of Object.entries(LAMPS)) {
-    assert.ok([`src/client/son-thon/village/${key}.png`, `public/assets/${key}.png`].some((f) => fs.existsSync(new URL(f, root))), key);
+    assert.ok([`src/client/son-thon/village/${key}.png`, `src/client/${key}.png`, `public/assets/${key}.png`].some((f) => fs.existsSync(new URL(f, root))), key);
     for (const [x, y, reach] of lamps) assert.ok(x > 0 && x < 1 && y > 0 && y < 1 && reach > 0, key);
   }
 });
