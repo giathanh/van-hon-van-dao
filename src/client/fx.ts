@@ -53,7 +53,7 @@ export const flightAngle = (key: string, dx: number, dy: number) => Math.atan2(d
 /** Short enough that the hit still answers the key press, longer for a farther target. */
 export const flightMs = (dx: number, dy: number) => Math.round(Math.min(160, Math.max(80, Math.hypot(dx, dy) * 0.8)));
 
-/** The blow leaves the hand once the body has drawn back: the first attack frame of poses.ts lasts this long. */
+/** A skill leaves the hand once the body has drawn back: the first attack frame of poses.ts lasts this long. Ordinary blows have their own times, BEATS in poses.ts. */
 export const RELEASE_MS = 90;
 /** Where it leaves from: an arm's length towards the target and below the face, or halfway to a target that is closer. */
 export function handAt(x: number, y: number, tx: number, ty: number): { x: number; y: number } {
