@@ -1,6 +1,4 @@
-// Full-body character preview on the "Chọn nhân vật" screen, reusing drawDoll() so outfits and appearance layers plug straight in later.
-import { drawDoll } from './dressing';
-import { FIGURE_SCALE } from './fx';
+// Full-body character preview on the "Chọn nhân vật" screen. Outfits have no V4 picture yet, so the look code changes nothing here.
 import type { Dir } from './wardrobe';
 
 const DIRS: Dir[] = ['down', 'right', 'up', 'left'];
@@ -35,7 +33,6 @@ export function mountHeroPreview(): HeroPreview | undefined {
   canvas.height = LOGICAL_H * sharp;
 
   let dir: Dir = 'down';
-  let look = '';
   let round = 0;
 
   const selectedWeapon = () => weaponsEl.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.textContent?.trim() || 'Kiếm';
@@ -49,19 +46,26 @@ export function mountHeroPreview(): HeroPreview | undefined {
     const weaponText = weapon === 'Quyền' ? 'tay không (Quyền)' : `cầm ${weapon}`;
     canvas.setAttribute('aria-label', `Nhân vật ${gender} ${weaponText}, nhìn ${label.toLowerCase()}`);
 
-    // Paint off-screen first so a slow load from an earlier choice cannot overwrite a newer selection.
-    const next = document.createElement('canvas');
-    next.width = canvas.width;
-    next.height = canvas.height;
-    void drawDoll(next, gender, weapon, look, dir, sharp / FIGURE_SCALE)
-      .then(() => {
-        if (id !== round) return;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(next, 0, 0);
-      })
-      .catch(() => {});
+    // Only the man has a V4 picture, drawn facing right. Anyone else is named in faint letters, like the `alt` of an <img>.
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const alt = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(230, 235, 255, 0.5)'; ctx.textAlign = 'center';
+      ctx.font = `${18 * sharp}px "Alegreya Sans", sans-serif`;
+      ctx.fillText('Nhân vật', canvas.width / 2, canvas.height / 2);
+    };
+    if (gender === 'nữ') { alt(); return; }
+    const pic = new Image();
+    pic.src = 'assets/v4/char/idle-0.webp';
+    void pic.decode().then(() => {
+      if (id !== round) return;
+      // The figure stands in the middle of its 940 px wide picture and is about 590 px tall.
+      const scale = canvas.height * 0.85 / 590;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save(); ctx.translate(canvas.width / 2, canvas.height * 0.95); ctx.scale(dir === 'left' ? -scale : scale, scale);
+      ctx.drawImage(pic, -pic.width / 2, -pic.height + 5); ctx.restore();
+    }).catch(() => { if (id === round) alt(); });
   };
 
   genderEl.addEventListener('change', refresh);
@@ -86,10 +90,7 @@ export function mountHeroPreview(): HeroPreview | undefined {
 
   refresh();
   return {
-    setLook(code: string) {
-      look = code;
-      refresh();
-    },
+    setLook() { refresh(); },
     refresh,
   };
 }
