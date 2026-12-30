@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { UseLog } from '../src/client/frame-cache.ts';
+import { TextureStore, type AtlasProvider, type ImageLike, type TextureBackend } from '../src/client/texture-store.ts';
 
 test('idle entries go only once the cache is crowded', () => {
   const log = new UseLog(2, 10, 100);
@@ -42,6 +42,29 @@ test('delete forgets a key', () => {
 });
 
 test('a walking figure with the same frame is not re-placed', () => {
-  const src = fs.readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
-  assert.match(src, /getData\('placed'\)/);
+  const textures = new Set<string>(['char-down-0']);
+  const atlases: AtlasProvider = {
+    has: () => false, groupOf: () => undefined, wanted: () => true, isMap: () => false,
+    sharedOf: () => undefined, pages: () => [], frames: () => [], cut: () => {}, dropGroup: () => {},
+  };
+  const backend: TextureBackend = {
+    exists: k => textures.has(k), remove: k => { textures.delete(k); }, isLoading: () => false,
+    startLoad: () => {}, loadImage: () => {}, sew: async () => {}, isShown: () => false, urlOf: k => k,
+  };
+  const store = new TextureStore(atlases, backend);
+  store.onFileLoaded('char-down-0');
+  let setTextureCalls = 0;
+  const data = new Map<string, unknown>();
+  const img: ImageLike = {
+    active: true, texture: { key: '__clear' }, originY: 0.5, scaleX: 1, height: 246,
+    setTexture(k) { setTextureCalls++; (this.texture as { key: string }).key = k; return this; },
+    setOrigin(_x, y = 0.5) { (this as { originY: number }).originY = y; return this; },
+    setScale(x) { (this as { scaleX: number }).scaleX = x; return this; },
+    getData: k => data.get(k),
+    setData: (k, v) => { data.set(k, v); return img; },
+  };
+  store.apply(img, 'char-down-0', 0.34);
+  store.apply(img, 'char-down-0', 0.34);
+  store.apply(img, 'char-down-0', 0.34);
+  assert.equal(setTextureCalls, 1);
 });
