@@ -11,6 +11,7 @@ import { mountFullscreen } from './fullscreen';
 import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
 import { KEY_ACTIONS, byDevice, isTouch, onDevice } from './keys';
+import { TALK_REACH, decideInteract } from './interact';
 import { OnboardingTracker, type OnboardingPayload, type StepChange } from './onboarding';
 import type { OnboardingStep } from '../server/onboarding-rules';
 import { HeldKeys } from './held-keys';
@@ -21,6 +22,7 @@ import { monsterScale, monsterTexKey } from './monster-tex';
 import { isTower } from '../server/tower-rules';
 import { artUrl } from './repo-art';
 import { Atlases, COMMON } from './atlas';
+import { TextureStore } from './texture-store';
 import { REGIONS, atlasOfMap } from './region';
 import { SelfBody, type Outfit } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
@@ -125,6 +127,14 @@ window.addEventListener('cuutieu-stale', () => loading.close());
 if ((window as any).__auth) coverEntry(); // signed in before this module ran
 const savedEffects = (): Level => LEVELS.find(l => l.id === localStorage.getItem(EFFECTS_KEY))?.id ?? 'auto';
 const v4 = new V4Preview();
+const hasShownTexture = (list: Phaser.GameObjects.GameObject[], texKey: string): boolean => {
+  for (const o of list as any[]) {
+    if (o.list) { if (hasShownTexture(o.list, texKey)) return true; }
+    else if (o.texture?.key === texKey) return true;
+  }
+  return false;
+};
+
 class WorldScene extends Phaser.Scene {
   room?: Room;
   sprites = new Map<string, Phaser.GameObjects.Container>();
@@ -135,10 +145,32 @@ class WorldScene extends Phaser.Scene {
   /** `bossJoined`: the appearance (BossTurn.at) of the world boss we have hit, `lastSkillAt`: scene time of the last skill sent. */
   autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
   autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
-  // lazy-load: resolved key -> texture key giữ art vẽ tay (key hoặc key+'~hd' khi key đã có bản procedural)
-  resolvedTex = new Map<string, string>(); failedTex = new Set<string>(['nen/cave']); // the cave's ground is V4 only
-  lazyCbs = new Map<string, ((texKey: string) => void)[]>(); inflightTex = new Map<string, string>();
-  atlases = new Atlases(this); loadingPages = new Set<string>(); brokenAtlases = new Set<string>(); // atlases that failed to load: their sprites come one by one
+  atlases = new Atlases(this);
+  art = new TextureStore(this.atlases, {
+    exists: texKey => this.textures.exists(texKey),
+    remove: texKey => { if (this.textures.exists(texKey)) this.textures.remove(texKey); },
+    isLoading: () => this.load.isLoading(),
+    startLoad: () => this.load.start(),
+    loadImage: (texKey, url) => this.load.image(texKey, url),
+    sew: async key => {
+      const canvas = await composeFrame(key);
+      if (!this.textures.exists(key)) { // on a sheet whose sides are powers of two: only those get mipmaps, and without them the figure looks jagged
+        const sheet = document.createElement('canvas'), side = (n: number) => 2 ** Math.ceil(Math.log2(n)); sheet.width = side(canvas.width); sheet.height = side(canvas.height);
+        sheet.getContext('2d')!.drawImage(canvas, 0, 0);
+        const tex = this.textures.addCanvas(key, sheet)!; tex.get().setSize(canvas.width, canvas.height);
+        tex.getSourceImage = () => canvas; // the animator bends the figure alone
+      }
+    },
+    isShown: texKey => hasShownTexture(this.children.getAll(), texKey),
+    urlOf: artUrl,
+  }, {
+    proceduralOnly: PROCEDURAL_ONLY,
+    failed: ['nen/cave'], // the cave's ground is V4 only
+    villageGround: VILLAGE_GROUND,
+    originY: figureOriginY,
+    atlasOfMap,
+    dressedOf: readDressed,
+  });
   /** What we see ourselves in, and the state of our own body. */
   selfBody = new SelfBody();
   myName = '';
@@ -170,7 +202,7 @@ class WorldScene extends Phaser.Scene {
   fileShares = new FileShares();
   private atlasParts(group: string): number[] {
     if (!this.atlases.has(group)) return [];
-    return this.atlases.pages(group).map(([page]) => this.fileShares.of(page, this.brokenAtlases.has(group) || this.textures.exists(page)));
+    return this.atlases.pages(group).map(([page]) => this.fileShares.of(page, this.art.isAtlasBroken(group) || this.textures.exists(page)));
   }
   /** Before the map is known: the shared atlas, and room in the bar for what comes after. */
   entryParts(): number[] { return [...this.atlasParts(COMMON), 0, 0, 0]; }
@@ -184,193 +216,65 @@ class WorldScene extends Phaser.Scene {
   private mapParts(map: string): number[] {
     return [
       ...this.atlasParts(COMMON), ...this.atlasParts(atlasOfMap(map)),
-      ...this.groundsOf(map).map(key => this.fileShares.of(key, this.resolvedTex.has(key) || this.failedTex.has(key))),
+      ...this.groundsOf(map).map(key => this.fileShares.of(key, this.art.hasOrFailed(key))),
       ...baseMap(map) === FARM_MAP ? [this.farm.built ? 1 : 0] : [],
     ];
   }
   /** Asks for what the map needs, so that nothing waits for a picture nobody has asked for. */
   private fetchMap(map: string) {
-    for (const key of this.groundsOf(map)) this.ensureTexture(key);
-    this.flushLazy();
+    for (const key of this.groundsOf(map)) this.art.ensure(key);
+    this.art.flush();
     return { title: `Đang vào ${placeName(map)}…`, parts: () => this.mapParts(map) };
   }
   preload() {
     entryParts = () => this.entryParts();
     this.load.on('fileprogress', (file: any, share: number) => this.fileShares.note(file.key, share));
     // Only the shared atlas (players, gates). Everything else loads on demand through ensureTexture()/lazyImg(), mostly as the atlas of the current map.
-    this.load.on('filecomplete', (key: string) => { this.resolvedTex.set(key, key); this.fileShares.settle(key); });
-    this.load.on('loaderror', (file: any) => {
-      this.fileShares.settle(file.key);
-      const sheet = /^atlas\/(.+)-\d+$/.exec(file.key); // its sprites fall back to their own files
-      if (sheet) { this.brokenAtlases.add(sheet[1]); this.loadingPages.delete(file.key); return; }
-      const key = this.inflightTex.get(file.key);
-      if (key) { // lazy-load thất bại: giữ placeholder/procedural, không hiện __MISSING
-        this.inflightTex.delete(file.key); this.failedTex.add(key);
-        (this.lazyCbs.get(key) || []).forEach(cb => cb(key)); this.lazyCbs.delete(key);
-      } else this.failedTex.add(file.key);
-    });
-    for (const [key, url] of this.atlases.pages(COMMON)) this.load.image(key, url);
+    this.load.on('filecomplete', (key: string) => { this.art.onFileLoaded(key); this.fileShares.settle(key); });
+    this.load.on('loaderror', (file: any) => { this.fileShares.settle(file.key); this.art.onFileError(file.key); });
+    this.art.preload(COMMON);
   }
-  // ---- lazy-load theo nhu cầu: load.image khi cần, xong thì refresh (setTexture) tại chỗ ----
-  ensureTexture(key: string, cb?: (texKey: string) => void) {
-    const done = this.resolvedTex.get(key);
-    if (done) { cb?.(done); return; }
-    if (this.failedTex.has(key) || PROCEDURAL_ONLY.has(key)) { cb?.(key); return; }
-    const cbs = this.lazyCbs.get(key);
-    if (cbs) { if (cb) cbs.push(cb); return; }
-    this.lazyCbs.set(key, cb ? [cb] : []);
-    if (readDressed(key)) { this.sew(key); return; }
-    this.flushLazy();
-  }
-  /** Dressed frames are painted here instead of loaded. A failure shows the plain clothes. */
-  sew(key: string) {
-    const done = () => { (this.lazyCbs.get(key) || []).forEach(cb => cb(key)); this.lazyCbs.delete(key); };
-    composeFrame(key).then(canvas => {
-      if (!this.textures.exists(key)) { // on a sheet whose sides are powers of two: only those get mipmaps, and without them the figure looks jagged
-        const sheet = document.createElement('canvas'), side = (n: number) => 2 ** Math.ceil(Math.log2(n)); sheet.width = side(canvas.width); sheet.height = side(canvas.height);
-        sheet.getContext('2d')!.drawImage(canvas, 0, 0);
-        const tex = this.textures.addCanvas(key, sheet)!; tex.get().setSize(canvas.width, canvas.height);
-        tex.getSourceImage = () => canvas; // the animator bends the figure alone
-      }
-      this.resolvedTex.set(key, key); done();
-    }).catch(() => { this.failedTex.add(key); done(); });
-  }
+  ensureTexture(key: string, cb?: (texKey: string) => void) { this.art.ensure(key, cb); }
   /** Drops the frames of a look nobody here wears any more: about 0.5 MB each, up to 16 for a look. */
   unsew(code: string) {
-    if (!code || !this.room || [...(this.room.state as any).players.values()].some((p: any) => figureCode(p.look, p.weapon) === code)) return;
-    // The old look stays on the figure until the new one is painted. Drawing a removed texture stops the whole game.
-    if ([...this.sprites.values()].some((c: any) => c.figure?.texture?.key.includes(`ao|${code}|`))) { this.time.delayedCall(500, () => this.unsew(code)); return; }
-    for (const key of [...this.resolvedTex.keys()]) if (readDressed(key)?.code === code) { this.resolvedTex.delete(key); this.textures.remove(key); }
-  }
-  flushLazy() {
-    if (this.load.isLoading()) return; // sự kiện 'complete' của loader sẽ flush tiếp phần đang xếp hàng
-    const own = this.atlases.map; // the whole map is wanted, even before one of its sprites is
-    let added = this.atlases.has(own) && !this.brokenAtlases.has(own) && !this.atlases.arrived(own) && this.loadAtlas(own);
-    for (const key of [...this.lazyCbs.keys()]) {
-      if (readDressed(key)) continue;
-      if (this.resolvedTex.has(key) || this.failedTex.has(key)) continue;
-      const group = this.atlases.groupOf(key);
-      if (group && !this.brokenAtlases.has(group)) {
-        if (this.atlases.arrived(group)) { this.openAtlas(group); if (this.resolvedTex.has(key)) continue; }
-        else {
-          if (this.loadAtlas(group)) added = true;
-          continue;
-        }
-      }
-      if ([...this.inflightTex.values()].includes(key)) continue;
-      // key đã có texture procedural (sprites.ts) thì nạp art vẽ tay dưới key+'~hd' để không bị
-      // TextureManager từ chối trùng key; ảnh đang hiện bản procedural sẽ được refresh sang bản vẽ tay.
-      const texKey = this.textures.exists(key) ? key + '~hd' : key;
-      if (this.textures.exists(texKey)) {
-        this.resolvedTex.set(key, texKey);
-        (this.lazyCbs.get(key) || []).forEach(cb => cb(texKey)); this.lazyCbs.delete(key);
-        continue;
-      }
-      this.inflightTex.set(texKey, key);
-      this.load.image(texKey, artUrl(key));
-      this.load.once(`filecomplete-image-${texKey}`, () => {
-        this.inflightTex.delete(texKey); this.resolvedTex.set(key, texKey);
-        if (VILLAGE_GROUND.includes(key) && this.atlases.map !== 'village') {
-          this.releaseGround(key); return; // the transfer finished after a map change
-        }
-        (this.lazyCbs.get(key) || []).forEach(cb => cb(texKey)); this.lazyCbs.delete(key);
-      });
-      added = true;
-    }
-    if (added) this.load.start();
-  }
-  /** Queues the pages of an atlas that are neither here nor on their way. True if it queued any. */
-  private loadAtlas(group: string): boolean {
-    let added = false;
-    for (const [page, url] of this.atlases.pages(group)) if (!this.textures.exists(page) && !this.loadingPages.has(page)) {
-      this.loadingPages.add(page); this.load.image(page, url); added = true;
-      this.load.once(`filecomplete-image-${page}`, () => {
-        this.loadingPages.delete(page);
-        if (!this.atlases.wanted(group)) this.textures.remove(page); // we have left that map already
-        else if (this.atlases.arrived(group)) this.openAtlas(group);
-      });
-    }
-    return added;
-  }
-  /** An atlas has arrived: every sprite in it is ready, and whoever waited for one gets it now. */
-  openAtlas(group: string) {
-    for (const [key, texKey] of this.atlases.install(group)) {
-      this.resolvedTex.set(key, texKey);
-      (this.lazyCbs.get(key) || []).forEach(cb => cb(texKey)); this.lazyCbs.delete(key);
-    }
-  }
-  /** The two large village backgrounds are standalone textures, outside the sprite atlas. */
-  private releaseGround(key: string) {
-    const texKey = this.resolvedTex.get(key);
-    this.lazyCbs.delete(key);
-    if (texKey) { this.resolvedTex.delete(key); this.textures.remove(texKey); }
+    const worn = !this.room || [...(this.room.state as any).players.values()].some((p: any) => figureCode(p.look, p.weapon) === code);
+    if (!this.art.unsew(code, worn)) this.time.delayedCall(500, () => this.unsew(code));
   }
   /** Frees the art of the map we just left. Runs after its objects are gone and before the new ones ask for theirs. */
   switchAtlas(map: string) {
     const { width, height } = mapSize(map);
     this.cameras.main.setBounds(0, 0, width, height);
     mapWidth = width; this.fitCanvas(); // a narrow map limits how wide the view may be
-    const next = atlasOfMap(map); if (next === this.atlases.map) return;
-    if (this.atlases.map === 'village') for (const key of VILLAGE_GROUND) this.releaseGround(key);
-    for (const key of [...this.lazyCbs.keys()]) if (this.atlases.groupOf(key) === this.atlases.map) this.lazyCbs.delete(key); // only objects of the old map waited for these
-    this.atlases.map = next; v4.leave(this);
+    if (atlasOfMap(map) === this.art.map) return;
+    v4.leave(this);
     for (const v of this.monsterViews.values()) { v.img.setTexture('__clear'); v.mobKey = ''; } // syncMonster() dresses those who live here
-    const lost = new Set(this.atlases.release());
-    this.smoke.drop(lost);
-    for (const [key, texKey] of this.resolvedTex) if (lost.has(texKey)) this.resolvedTex.delete(key);
+    this.smoke.drop(this.art.switchMap(map));
   }
   // add.image có lazy-load: hiện placeholder (procedural nếu có, không thì trong suốt), tải xong tự refresh
   /** An image that shows `key` as soon as it is loaded. The name stays with it as data, for the drawn map. */
   lazyImg(x: number, y: number, key: string): Phaser.GameObjects.Image { return this.lazyArt(x, y, key).setData('art', key); }
   private lazyArt(x: number, y: number, key: string): Phaser.GameObjects.Image {
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
-    const ready = this.resolvedTex.get(key);
-    if (ready || PROCEDURAL_ONLY.has(key)) return this.add.image(x, y, ready || key);
+    const ready = this.art.get(key);
+    if (ready || this.art.isProceduralOnly(key)) return this.add.image(x, y, ready || key);
     const img = this.add.image(x, y, this.textures.exists(key) ? key : '__clear');
     let dw = 0, dh = 0; // ghi nhớ displaySize để khôi phục sau khi đổi texture (scale thì Phaser tự giữ)
     const origSDS = img.setDisplaySize.bind(img), origSS = img.setScale.bind(img);
     (img as any).setDisplaySize = (w: number, h: number) => { dw = w; dh = h; return origSDS(w, h); };
     (img as any).setScale = (sx: number, sy?: number) => { dw = 0; dh = 0; return origSS(sx, sy); };
-    if (this.fadeCollecting && !this.failedTex.has(key)) {
-      const runId = this.fadeRun;
-      this.mapFade.watch(runId, key);
-      this.ensureTexture(key, texKey => {
-        this.mapFade.done(runId, key, performance.now());
-        if (!img.active || this.failedTex.has(key)) return;
-        img.setTexture(texKey);
-        if (dw) origSDS(dw, dh);
-      });
-    } else {
-      this.ensureTexture(key, texKey => {
-        if (!img.active || this.failedTex.has(key)) return;
-        img.setTexture(texKey);
-        if (dw) origSDS(dw, dh);
-      });
-    }
+    const watch = this.fadeCollecting && !this.art.hasFailed(key);
+    const runId = this.fadeRun;
+    if (watch) this.mapFade.watch(runId, key);
+    this.art.ensure(key, texKey => {
+      if (watch) this.mapFade.done(runId, key, performance.now());
+      if (!img.active || this.art.hasFailed(key)) return;
+      img.setTexture(texKey);
+      if (dw) origSDS(dw, dh);
+    });
     return img;
   }
   // đổi texture cho ảnh đang sống (thân nhân vật/mặt nộ): chưa tải xong thì giữ khung cũ, xong mới refresh
-  applyTexture(img: Phaser.GameObjects.Image, key: string, scale?: number) {
-    img.setData('wantKey', key);
-    const ready = this.resolvedTex.get(key);
-    if (ready) {
-      // Same frame as last time, with nothing moved by anyone else: a walking figure must not be re-placed on every update.
-      const at = img.getData('placed') as { ready: string; oy: number; scale?: number } | undefined;
-      if (at && at.ready === ready && at.scale === scale && img.texture.key === ready && img.originY === at.oy && (!scale || img.scaleX === scale)) return;
-      img.setTexture(ready).setOrigin(0.5, figureOriginY(key, img.height)); if (scale) img.setScale(scale);
-      img.setData('placed', { ready, oy: img.originY, scale });
-      return;
-    }
-    if (this.failedTex.has(key) || PROCEDURAL_ONLY.has(key)) {
-      if (this.textures.exists(key)) { img.setTexture(key).setOrigin(0.5, figureOriginY(key, img.height)); if (scale) img.setScale(scale); }
-      return;
-    }
-    this.ensureTexture(key, texKey => {
-      if (img.active && img.getData('wantKey') === key && !this.failedTex.has(key)) {
-        img.setTexture(texKey).setOrigin(0.5, figureOriginY(key, img.height)); if (scale) img.setScale(scale);
-      }
-    });
-  }
+  applyTexture(img: Phaser.GameObjects.Image, key: string, scale?: number) { this.art.apply(img, key, scale); }
   create() {
     for (const event of ['pointerdown', 'touchend', 'keydown']) {
       window.addEventListener(event, () => gameAudio.unlock(), { capture: true, passive: true });
@@ -378,10 +282,9 @@ class WorldScene extends Phaser.Scene {
     // A query of its own: the browser skips `change` on a list whose `matches` was already read, and update() reads reducedMotion all the time.
     this.ambient.follow(window.matchMedia(this.reducedMotion.media));
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => v4.sweep(this));
-    if (this.atlases.arrived(COMMON)) this.openAtlas(COMMON);
     makeTextures(this); // procedural fallback; hand-drawn assets loaded in preload keep their keys
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
-    this.load.on('complete', () => this.flushLazy()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
+    this.load.on('complete', () => this.art.flush()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
     this.ensureTexture('fx-slash'); // the effects atlas, before the first fight
     this.cameras.main.setBackgroundColor('#183826');
     this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * ZOOM); });
@@ -751,11 +654,12 @@ class WorldScene extends Phaser.Scene {
       }
       return;
     }
-    const near = this.nearestNpc(), gate = this.portalHere(), nearNpc = this.talksFirst(near, gate);
+    const decision = this.interactDecision();
+    const nearNpc = decision.action.kind === 'talk';
     const view = this.onboarding.view({
       touch: isTouch(),
       nearNpc,
-      npcName: near?.npc?.name,
+      npcName: decision.action.kind === 'talk' ? decision.action.npc.name : undefined,
       hasHealPill,
       fullVitals: !!self && self.hp >= self.maxHp && self.mp >= self.maxMp,
       panelOpen,
@@ -790,7 +694,7 @@ class WorldScene extends Phaser.Scene {
       const near = this.nearestNpc();
       if (near) {
         ringAt = { x: near.npc.x, y: near.npc.y + FOOT };
-        pointTo = { x: near.npc.x, y: near.npc.y, minDist: 115 };
+        pointTo = { x: near.npc.x, y: near.npc.y, minDist: TALK_REACH };
       }
     } else if (step === 'attack') {
       const near = this.nearestAliveMonster();
@@ -1079,10 +983,10 @@ class WorldScene extends Phaser.Scene {
   /** Still image of a player as they stand. */
   lookOf(player: any, isMe: boolean, dir = 'down'): string {
     const form = this.formOf(player, isMe), formKey = form && `anim-${form.anim}-${dir}-0`;
-    if (formKey && !this.failedTex.has(formKey)) return formKey;
+    if (formKey && !this.art.hasFailed(formKey)) return formKey;
     if (isMe && this.selfBody.outfit.kind === 'donghua') return this.selfBody.outfit.donghuaKey; // cao ~250px như char/anim -> cùng scale 0.34 mới ngang tầm
     const plain = `${player?.gender === 'nữ' ? 'charf' : 'char'}-${dir}-0`, dressed = dressedKey(figureCode(player?.look ?? '', player?.weapon), plain);
-    return this.failedTex.has(dressed) ? plain : dressed;
+    return this.art.hasFailed(dressed) ? plain : dressed;
   }
   refreshBodyFrame() { // khung đứng yên của tạo hình đang mặc (sau đổi V / hết cast / hết nộ)
     const body = this.myBody(); if (!body || this.selfBody.isRaging(this.time.now)) return; // the rage shadow stays; animatePlayer() shows the outfit after it
@@ -1268,9 +1172,9 @@ class WorldScene extends Phaser.Scene {
       const pic = this.selfBody.picture(now, { dead, moving, mounted: !!(c.mountArt || c.sword.visible), dirWay: way, hit: c.hit, idleOffset: player.name.length * 170 });
       if (pic.kind === 'frame') { this.applyTexture(body.setFlipX(pic.flipX), pic.key, FIGURE_SCALE); return; }
       let look = this.lookOf(player, true, dir);
-      if (!this.resolvedTex.has(look)) {
+      if (!this.art.has(look)) {
         this.ensureTexture(look); look = this.lookOf(player, true);
-        if (!this.resolvedTex.has(look)) { this.applyTexture(body, look, FIGURE_SCALE); return; }
+        if (!this.art.has(look)) { this.applyTexture(body, look, FIGURE_SCALE); return; }
       }
       body.setData('wantKey', look).setScale(FIGURE_SCALE);
       body.setFlipX(pic.face ? (((body as any).diag || 0) < 0 && (dir === 'up' || dir === 'down')) : false);
@@ -1291,9 +1195,9 @@ class WorldScene extends Phaser.Scene {
     const sitting = player.meditating;
     this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, false, now);
     let look = this.lookOf(player, false, dir);
-    if (!this.resolvedTex.has(look)) { // still loading: face the camera meanwhile, those frames load first
+    if (!this.art.has(look)) { // still loading: face the camera meanwhile, those frames load first
       this.ensureTexture(look); look = this.lookOf(player, false);
-      if (!this.resolvedTex.has(look)) { this.applyTexture(body, look, FIGURE_SCALE); return; }
+      if (!this.art.has(look)) { this.applyTexture(body, look, FIGURE_SCALE); return; }
     }
     body.setData('wantKey', look).setScale(FIGURE_SCALE); // a late load must not replace the frame below
     const face = !dead && !c.act; if (face) body.setFlipX(((body as any).diag || 0) < 0 && (dir === 'up' || dir === 'down'));
@@ -1304,7 +1208,7 @@ class WorldScene extends Phaser.Scene {
     else if (sitting) {
       const form = this.formOf(player, false), drawn = [0, 1, 2, 3].map(i => `cast-${form?.cast}-meditate-${i}`);
       if (form) for (const key of drawn) this.ensureTexture(key);
-      if (form && drawn.every(key => this.resolvedTex.has(key))) this.applyTexture(body.setFlipX(false), drawn[Math.floor(now / 420) % 4], FIGURE_SCALE);
+      if (form && drawn.every(key => this.art.has(key))) this.applyTexture(body.setFlipX(false), drawn[Math.floor(now / 420) % 4], FIGURE_SCALE);
       else this.animator.play(body, still, 'sit', now, way);
     }
     else if (!moving || c.mountArt || c.sword.visible) this.animator.play(body, still, 'idle', now + player.name.length * 170, way);
@@ -1430,21 +1334,27 @@ class WorldScene extends Phaser.Scene {
     });
     return best ? { portal: best, dist: bestDist } : null;
   }
-  interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; gần NPC (và gần hơn cổng) thì nói chuyện; còn lại qua cổng
-    if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
-    if (this.atNightHerb()) { this.ask('pickHerb', undefined, ask); return; }
-    const near = this.nearestNpc(), gate = this.portalHere();
-    if (this.talksFirst(near, gate)) { this.openDialogue(near.npc); ask?.report(ask.label, `đang nói chuyện với ${near.npc.name}`, true); }
-    else {
-      const spot = gate ? undefined : this.farmSpot();
-      if (!spot) this.ask('travel', undefined, ask, 'interact');
-      else if (spot.primary) void this.runFarm(spot.primary, ask?.report);
-      else ask?.report(ask.label, spot.text, true); // otherwise the prompt only informs, for example how long a crop still needs
-    }
+  interactDecision() {
+    const portal = this.portalHere();
+    return decideInteract({
+      nightHerb: this.atNightHerb() ? NIGHT_HERB.name : undefined,
+      nearNpc: this.nearestNpc(),
+      portal: portal ? { ...portal, gated: hasGate(portal.portal) } : null,
+      portalRealm: portal ? this.realmFor(portal.portal.to) : '',
+      farmSpot: this.farmSpot(),
+    });
   }
-  /** F talks rather than travels: next to somebody, unless a gate is closer. A passage without a gate is wide enough to be used elsewhere. */
-  talksFirst(near: { npc: any; dist: number } | null, gate: { portal: any; dist: number } | null): near is { npc: any; dist: number } {
-    return !!near && near.dist <= 115 && (!gate || !hasGate(gate.portal) || near.dist <= gate.dist);
+  interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; còn lại theo quyết định chung ở interact.ts
+    if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
+    const { action } = this.interactDecision();
+    switch (action.kind) {
+      case 'herb': this.ask('pickHerb', undefined, ask); break;
+      case 'talk': this.openDialogue(action.npc); ask?.report(ask.label, `đang nói chuyện với ${action.npc.name}`, true); break;
+      case 'travel':
+      case 'none': this.ask('travel', undefined, ask, 'interact'); break;
+      case 'farm': void this.runFarm(action.action, ask?.report); break;
+      case 'info': ask?.report(ask.label, action.text, true); break;
+    }
   }
   atNightHerb() {
     const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId);
@@ -1604,7 +1514,6 @@ class WorldScene extends Phaser.Scene {
   }
   updateInteractPrompt() {
     if (!this.room) return;
-    const near = this.nearestNpc(), gate = this.portalHere();
     if (this.hud.talking) { // đi xa NPC đang thoại thì tự đóng
       const speaker = this.npcById(this.dialogueNpcId), self = this.self();
       const talkDist = speaker && self && speaker.map === baseMap(self.map)
@@ -1623,14 +1532,13 @@ class WorldScene extends Phaser.Scene {
       }
       this.closeDialogue();
     }
-    if (this.atNightHerb()) { this.hud.choices([]); this.hud.prompt(`Hái ${NIGHT_HERB.name}`); return; }
-    const talk = this.talksFirst(near, gate), leave = gate && `${hasGate(gate.portal) ? 'Qua cổng' : 'Đi'} tới ${gate.portal.label}${this.realmFor(gate.portal.to) && `, nên có ${this.realmFor(gate.portal.to)}`}`;
-    const spot = talk || gate ? undefined : this.farmSpot();
-    if (talk && gate && !hasGate(gate.portal)) this.hud.choices([{ label: leave! }], () => this.ask('travel', undefined, undefined, 'interact')); // F is taken by the talk
-    else this.hud.choices(spot?.choices ?? [], i => void this.runFarm(spot!.choices[i]));
-    if (talk) this.hud.prompt(`Nói chuyện với ${near.npc.name}`);
-    else if (leave) this.hud.prompt(leave);
-    else this.hud.prompt(spot?.text ?? '', !!spot && !spot.primary);
+    const decision = this.interactDecision();
+    this.hud.choices(decision.choices, i => {
+      const choice = decision.choices[i];
+      if (choice?.kind === 'travel') this.ask('travel', undefined, undefined, 'interact');
+      else if (choice?.kind === 'farm') void this.runFarm(choice.action);
+    });
+    this.hud.prompt(decision.prompt, decision.info);
     this.refreshOnboarding();
   }
   tickClock() {
@@ -1760,11 +1668,11 @@ class WorldScene extends Phaser.Scene {
   castSpell(v: any, plan: Plan, colour: number, lead: number): Spell | undefined {
     const name = SKILLS[v.weapon]?.[v.skill];
     if (!name || this.monsterAt(v.from, v.x, v.y)) return undefined;
-    const keys = spellFrames(name), ready = keys.filter(key => this.resolvedTex.has(key));
+    const keys = spellFrames(name), ready = keys.filter(key => this.art.has(key));
     if (ready.length < keys.length) { for (const key of keys) this.ensureTexture(key); return undefined; }
     const target = this.monsterAt(v.target, v.tx, v.ty), ground = v.ty + (target ? target.img.displayHeight * (1 - target.img.originY) : FOOT);
     const spot = spellSpot(name, v.skill, v, plan.scale, ground, target?.barW > 100);
-    return playSpell(this, keys, key => this.resolvedTex.get(key), v.skill, spot, lead,
+    return playSpell(this, keys, key => this.art.get(key), v.skill, spot, lead,
       { calm: this.reducedMotion.matches, sparks: plan.trail ? (v.skill === 'normal' ? 3 : 6) : 0, colour }, () => this.skillFx.hasWarning, plan.trail ? this.smoke.over(spot) : undefined); // reduced effects: the drawing alone
   }
   /** What a boss throws at a player out of its reach: it flies from the boss after its target and strikes when the server takes the health. */
@@ -2138,7 +2046,7 @@ class WorldScene extends Phaser.Scene {
       if (!calm || !this.loginAt.ms) this.loginAt = { ms: this.clock.now(), now };
       this.life.update(this.loginAt.ms, this.loginAt.now, dt, '');
       this.sky.update(now, calm ? 0 : dt);
-      if (!document.body.classList.contains('login-ready') && [...VILLAGE_GROUND, 'village/building3-1'].every(key => this.resolvedTex.has(key))) document.body.classList.add('login-ready'); // both ground tiles and the atlas are here: hud.css fades the plain colour out
+      if (!document.body.classList.contains('login-ready') && [...VILLAGE_GROUND, 'village/building3-1'].every(key => this.art.has(key))) document.body.classList.add('login-ready'); // both ground tiles and the atlas are here: hud.css fades the plain colour out
       const actors = new Map<object, Actor>();
       this.life.addActors(actors);
       this.lighting.follow(actors);

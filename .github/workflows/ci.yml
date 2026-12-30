@@ -3,8 +3,10 @@ name: CI
 # Giả định repo root = thư mục van-hon-van-dao/ này.
 # Nếu repo root là thư mục cha, chuyển .github/ lên cha và thêm
 # defaults.run.working-directory: van-hon-van-dao + cache-dependency-path tương ứng.
+# Pull requests cover every other branch, so a push there does not run CI a second time.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
