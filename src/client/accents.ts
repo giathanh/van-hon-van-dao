@@ -2,6 +2,7 @@
 // The painted ground (nen/<map>.webp) stays still; this file only adds small sprites above it. Where the liquid is comes from nen.json.
 import Phaser from 'phaser';
 import type { Ambient } from './motion';
+import { FAR, NEAR, layer } from './parallax';
 import wetGrid from './nen/nen.json';
 
 const CELL = 50, W = 1600, H = 1100;
@@ -96,10 +97,16 @@ export function addAccents(scene: Phaser.Scene & { ambient: Ambient<object, Phas
       scene.ambient.add({ targets: m, x: { from: x, to: x - 620 }, y: { from: -40, to: 400 }, alpha: { from: 0.95, to: 0 }, duration: 1100, repeat: -1, repeatDelay: 5200 + rnd() * 6000, delay: 600 + i * 2100, ease: 'Quad.In' });
     }
   }
-  if (theme === 'dapthien') for (let i = 0; i < 9; i++) { // the cloud sea rolls past both sides of the bridge
-    const top = i % 2 === 0, y = top ? 40 + rnd() * 170 : 1000 + rnd() * 90, c = put('acc-cloud', 0, y, top ? -1.8 : 6.4).setScale(1.3 + rnd() * 1.1).setAlpha(0.5);
-    scene.ambient.add({ targets: c, x: { from: -320, to: W + 320 }, duration: 26000 + rnd() * 14000, repeat: -1 }).seek(i * 4200); // already spread out on arrival
-    scene.ambient.add({ targets: c, y: y + 12, duration: 3200 + rnd() * 1500, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  if (theme === 'dapthien') { // the cloud sea rolls past both sides of the bridge: the north bank far away, the south bank close
+    const far: Phaser.GameObjects.GameObject[] = [], near: Phaser.GameObjects.GameObject[] = [];
+    for (let i = 0; i < 9; i++) {
+      const top = i % 2 === 0, y = top ? 40 + rnd() * 170 : 1000 + rnd() * 90, c = put('acc-cloud', 0, y).setScale(1.3 + rnd() * 1.1).setAlpha(0.5);
+      scene.ambient.add({ targets: c, x: { from: -320, to: W + 320 }, duration: 26000 + rnd() * 14000, repeat: -1 }).seek(i * 4200); // already spread out on arrival
+      scene.ambient.add({ targets: c, y: y + 12, duration: 3200 + rnd() * 1500, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      (top ? far : near).push(c);
+    }
+    // On the ground, so neither covers a person, a gate or a red zone. Each is in place at its own end of the map and slips out of sight towards the other.
+    out.push(layer(scene, far, -1.8, FAR, { x: W / 2, y: 400 }), layer(scene, near, -1.8, NEAR, { x: W / 2, y: H - 400 }));
   }
   return out;
 }

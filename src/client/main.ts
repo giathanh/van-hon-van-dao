@@ -32,6 +32,7 @@ import { WorldLighting, type Actor, type Pond } from './lighting';
 import { SEASON_DRIFT } from './daylight';
 import { VillageView, type Body } from './village-view';
 import { WEATHER_TINT, WeatherView } from './weather-view';
+import { FAR, layer, slide } from './parallax';
 import { WorldTime } from './world-time';
 import { WORLD_BOSS, WORLD_BOSS_ID, bossTurn, minutesUntil } from '../server/world-boss';
 import { NIGHT_HERB } from '../server/world-events';
@@ -929,6 +930,7 @@ class WorldScene extends Phaser.Scene {
       const isl = this.lazyImg(200 + i * 400, 120 + (i % 2) * 50, 'island').setDepth(-0.6).setScale(0.48).setAlpha(0.88);
       this.worldObjects.push(isl);
       this.ambient.add({ targets: isl, y: isl.y + 14, duration: 2800 + i * 350, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      if (theme === 'dapthien') this.worldObjects.push(layer(this, [isl], isl.depth, FAR, { x: 800, y: 400 }));
     }
     // The same list tells the server what blocks the way (design/vat-can.ts), so what stands here is what stops people.
     const alive = new Set([...REGIONS[theme].folk, ...REGIONS[theme].animals]);
@@ -2136,6 +2138,7 @@ class WorldScene extends Phaser.Scene {
       this.placeTag(v);
     });
     this.life.update(this.clock.now(), now, dt, this.hud.talking ? this.dialogueNpcId : ''); this.sky.update(now, dt);
+    if (self.map === 'dapthien') slide(this.worldObjects, this.cameras.main.midPoint, this.reducedMotion.matches);
     this.fadeCovers(me);
     this.followShadows(me);
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
