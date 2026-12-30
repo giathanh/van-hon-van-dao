@@ -4,6 +4,9 @@
 export const VIEW_H = 800;
 /** How much larger than one map pixel the world is drawn. A figure (82 px) takes 11.7% of the height of the view. */
 export const WORLD_ZOOM = 1.15;
+/** On trial with the V4 drafts only (?art=v4): a figure takes 24% of the height. The normal game keeps WORLD_ZOOM until the owner chooses. */
+export const CLOSE_ZOOM = 2.36;
+export const worldZoom = (search: string) => new URLSearchParams(search).get('art') === 'v4' ? CLOSE_ZOOM : WORLD_ZOOM;
 export const LOGIN_ZOOM = 1.12;
 /** At WORLD_ZOOM this shows 1600 map pixels, the width of the narrowest maps. */
 export const MAX_VIEW_W = 1600 * WORLD_ZOOM;
