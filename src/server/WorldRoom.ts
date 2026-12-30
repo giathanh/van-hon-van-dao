@@ -30,6 +30,7 @@ import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MED
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ONBOARDING_DONE, normalizeOnboardingStep } from './onboarding-rules.js';
+import type { VfxMessage } from './vfx.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
@@ -219,8 +220,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.showSameMap(client);
   }
   private addMonster(m: Monster) { markSpawn(m); this.state.monsters.set(m.id, m); }
-  private vfx(map: string, payload: Record<string, unknown>) {
-    for (const c of this.clients) if (this.state.players.get(c.sessionId)?.map === map) c.send('vfx', { ...payload, map });
+  private vfx(map: string, payload: Omit<VfxMessage, 'map'>) {
+    const msg: VfxMessage = { ...payload, map };
+    for (const c of this.clients) if (this.state.players.get(c.sessionId)?.map === map) c.send('vfx', msg);
   }
   /** Direct answer to one request. The client shows it where the request was made: in the open panel, otherwise in the log. */
   private reply(client: Client, action: string, ok: boolean, text: string) { client.send('result', { action, ok, text }); }
@@ -772,7 +774,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const now = Date.now(), { map } = m;
     if ((this.bossShotReadyAt.get(m.id) || 0) > now) return;
     this.bossShotReadyAt.set(m.id, now + BOSS_SHOT.everyMs);
-    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, target: victim.name, dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
+    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
     this.clock.setTimeout(() => {
       if (victim.map === map && !victim.retryingHit && !this.disconnectedAt.has(id)) this.monsterHit(m, id, victim);
     }, BOSS_SHOT.flightMs);
@@ -862,7 +864,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     this.onMessage('skill', (client, skill: string) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
-      if (!['normal', 'q', 'w', 'e', 'r'].includes(skill)) return;
+      if (skill !== 'normal' && skill !== 'q' && skill !== 'w' && skill !== 'e' && skill !== 'r') return;
       this.endDialogue(p);
       const now = Date.now(); const key = client.sessionId + skill;
       const cdMs = COOLDOWN_MS[skill];
@@ -879,7 +881,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (!payCost()) return;
         const healed = this.heal(p, SKILL_STATS.e.healPct!);
         this.reply(client, skill, true, `${skillName}: hồi ${healed} HP`);
-        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
+        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
       const range = SKILL_STATS[skill].range;
@@ -899,7 +901,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
       dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + Math.min(dmg, target.hp));
       target.hp -= dmg;
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, target: target.name, dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) {
         target.alive = false;
         const mob = target;
@@ -922,7 +924,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const healed = this.heal(p, artifactHealPct(p.artifact));
       if (p.artifact === 'Nghịch Mệnh Châu') { p.cultivation += 10; this.levelUp(client.sessionId, p); this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: +10 tu vi, hồi ${healed} HP`); }
       else this.reply(client, 'artifact', true, `${p.artifact}: hộ thể hồi ${healed} HP`);
-      this.vfx(p.map, { skillName: p.artifact, skill: 'artifact', weapon: p.weapon, realm: p.realm, from: p.name, dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
+      this.vfx(p.map, { skillName: p.artifact, skill: 'artifact', weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
     });
     this.onMessage('equipArtifact', (client, name: string) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
@@ -957,7 +959,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         }
         const prey = this.preyOf(m);
         if (prey && prey.dist <= MELEE_RANGE) this.monsterHit(m, prey.id, prey.player, () => {
-          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, target: prey.player.name, dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
+          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, fromId: m.id, fromKind: 'monster', target: prey.player.name, targetId: prey.id, targetKind: 'player', dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
         });
       });
     }, TICK_MS);
@@ -980,7 +982,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.bossUltReadyAt.set(m.id, now + BOSS_ULT.everyMs);
         this.mapUltReadyAt.set(m.map, now + BOSS_ULT.mapGapMs);
         const { map, x, y } = m, blast = m.hit ? m.hit * 3 : BOSS_ULT.damage;
-        const area = { weapon: 'Đao', from: m.name, x, y, tx: x, ty: y, radius: BOSS_ULT.radius, warningMs: BOSS_ULT.warningMs };
+        const area = { weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster' as const, x, y, tx: x, ty: y, radius: BOSS_ULT.radius, warningMs: BOSS_ULT.warningMs };
         this.vfx(map, { ...area, skillName: '⚠ ' + m.name + ' sắp tung tuyệt kỹ, rời vùng đỏ!', skill: 'telegraph' });
         this.clock.setTimeout(() => {
           if (!m.alive || m.map !== map) return;
