@@ -1,4 +1,4 @@
-// The weapon in the hand of the V4 player (?art=v4), and the energy that runs along it. The strokes are numbers only, so test/v4-weapon.test.ts loads this file directly: types only from other modules.
+// The weapon in the hand of the V4 player, and the energy that runs along it. The strokes are numbers only, so test/v4-weapon.test.ts loads this file directly: types only from other modules.
 // Everything is worked out in pixels of the V4 pictures (the figure is 413 tall), for a figure that faces left; the view mirrors it.
 import type Phaser from 'phaser';
 import type { Pose } from './poses';

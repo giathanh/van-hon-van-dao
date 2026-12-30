@@ -1,13 +1,14 @@
 // Which V4 picture stands in for a V3 pose, and that both styles keep the same height and ground line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { V4Preview, drawnRows, filesOf, fitTo, mapFile, v4File, v4Wanted } from '../src/client/v4-preview.ts';
+import { V4Preview, drawnRows, filesOf, fitTo, mapFile, v4File, v4Folder } from '../src/client/v4-preview.ts';
 
 const all = (file: string) => filesOf(file.startsWith('char/') ? 'char' : file.split('/')[0]).includes(file);
 
-test('only ?art=v4 turns the preview on', () => {
-  assert.ok(v4Wanted('?art=v4') && v4Wanted('?x=1&art=v4'));
-  for (const search of ['', '?art=v3', '?art=v45', '?v4']) assert.ok(!v4Wanted(search), search);
+test('V4 is the normal look; drafts are only shown when asked for, and V3 can still be seen', () => {
+  for (const search of ['', '?x=1', '?art=v45', '?v4']) assert.equal(v4Folder(search), 'assets/v4/', search);
+  for (const search of ['?art=v4', '?x=1&art=v4']) assert.equal(v4Folder(search), 'v4-test/', search);
+  assert.equal(v4Folder('?art=v3'), undefined);
 });
 
 test('a set asks for the files design/v4-test.py puts there', () => {
@@ -48,8 +49,8 @@ test('things of the map may have a V4 picture; figures, effects and worn pieces 
 
 test('without V4 pictures nothing is asked for and every figure stays V3', async t => {
   const asked: string[] = []; t.mock.method(globalThis, 'fetch', async (url: string) => { asked.push(url); return new Response('Not found', { status: 404 }); });
-  const v4 = new V4Preview({ kindOf: () => 'kiem' } as never); await Promise.all([v4.load('char'), v4.load('mob-rabbit')]);
-  assert.deepEqual(asked, ['v4-test/files.json']);
+  const v4 = new V4Preview({ kindOf: () => 'kiem' } as never, 'assets/v4/'); await Promise.all([v4.load('char'), v4.load('mob-rabbit')]);
+  assert.deepEqual(asked, ['assets/v4/files.json']);
   assert.equal(v4.offers('map/nen/cave.webp'), false);
   assert.equal(v4.show({} as never, {} as never, 'char-down-1', 'idle', 0, 0, 1), false);
 });
@@ -68,7 +69,7 @@ test('empty rows around a figure do not count as its height', () => {
 });
 
 test('a figure without a name, like a rider over the village, does not stop the game', () => {
-  const v4 = new V4Preview({} as never), drawn: number[] = [], view = { tall: false, sync: (_: number, light: number) => drawn.push(light) }, label = { y: 100 };
+  const v4 = new V4Preview({} as never, ''), drawn: number[] = [], view = { tall: false, sync: (_: number, light: number) => drawn.push(light) }, label = { y: 100 };
   const bodies = [{ parentContainer: { visible: true } }, { parentContainer: { visible: true, label } }];
   Object.assign(v4, { armed: new Map(bodies.map(b => [b, view])) });
   v4.sweep({ time: { now: 0 }, game: { loop: { actualFps: 60 } }, effects: { lean: () => false }, reducedMotion: { matches: false }, myBody: () => bodies[1], children: { list: [] } } as never);

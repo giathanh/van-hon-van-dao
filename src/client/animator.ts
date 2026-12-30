@@ -47,7 +47,7 @@ export class Animator {
     this.show(img, art, pose, this.calm(pose) ? 0 : frameAt(pose, elapsed, slow), way);
   }
   private calm(pose: Pose) { return this.scene.reducedMotion.matches && (pose === 'idle' || pose === 'sit'); }
-  /** Shows the V4 picture of a pose, in a game opened with ?art=v4 that has it. */
+  /** Shows the V4 picture of a pose, if there is one. */
   painted(img: Img, art: string, pose: Pose, elapsed: number, way: 1 | -1 = 1, slow = 1): boolean {
     if (!this.v4) return false;
     const at = this.calm(pose) ? 0 : elapsed;

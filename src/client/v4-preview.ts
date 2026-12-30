@@ -1,5 +1,5 @@
-// Preview of the V4 painted style, for a game opened with ?art=v4. Without it nothing here runs and no file is asked for.
-// Most pictures are not approved yet, so they stay on the owner's machine in public/v4-test (gitignored); design/v4-test.py puts them there.
+// The V4 painted style, the official look. Its approved pictures come with the asset release, in public/assets/v4.
+// ?art=v4 shows the drafts instead, which stay on the owner's machine in public/v4-test (gitignored); ?art=v3 shows the old pixel art. design/v4-test.py fills both folders.
 // V4 arrives piece by piece: whatever has no V4 picture yet keeps its V3 one. files.json lists what is there, so nothing missing is asked for.
 // Values imported from other modules would stop test/v4-preview.test.ts from loading this file directly: types only.
 import type Phaser from 'phaser';
@@ -14,7 +14,11 @@ type World = Host & { reducedMotion: MediaQueryList; effects: { lean(now: number
 /** v4-weapon.ts, handed in by main.ts for the reason above. */
 type Weapons = Pick<typeof import('./v4-weapon'), 'WeaponView' | 'kindOf' | 'mirrored' | 'swing'>;
 
-export const v4Wanted = (search: string) => new URLSearchParams(search).get('art') === 'v4';
+/** Where the V4 pictures are; undefined for a game in V3 only. */
+export function v4Folder(search: string): string | undefined {
+  const art = new URLSearchParams(search).get('art');
+  return art === 'v3' ? undefined : art === 'v4' ? 'v4-test/' : 'assets/v4/';
+}
 
 const DIRS = ['down', 'left', 'right', 'up'], MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'];
 /** The player walks in eight pictures for each side. Every other pose is the standing one, which exists for each weapon as body, weapon and fingers and faces left. */
@@ -77,25 +81,27 @@ export class V4Preview {
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
   private listed = new Set<string>();
-  private list = fetch('v4-test/files.json').then(async r => { this.listed = new Set(await r.json()); }).catch(() => { /* no V4 pictures here: everything stays V3 */ });
   private holds?: Holds; private armed = new Map<Img, InstanceType<Weapons['WeaponView']>>();
-  private weapons: Weapons;
-  constructor(weapons: Weapons) { this.weapons = weapons; }
+  private weapons: Weapons; private folder: string; private list: Promise<unknown>;
+  constructor(weapons: Weapons, folder: string) {
+    this.weapons = weapons; this.folder = folder;
+    this.list = fetch(folder + 'files.json').then(async r => { this.listed = new Set(await r.json()); }).catch(() => { /* no V4 pictures here: everything stays V3 */ });
+  }
 
   /** Whether there is a picture, before it is loaded. Known once load() has answered. */
   offers(file: string) { return this.listed.has(file); }
 
-  private async fetch(file: string, type: string) {
-    await this.list; if (!this.listed.has(`${file}.${type}`)) return;
-    const pic = new Image(); pic.src = `v4-test/${file}.${type}`;
+  private async fetch(file: string) {
+    await this.list; if (!this.offers(file + '.webp')) return;
+    const pic = new Image(); pic.src = `${this.folder}${file}.webp`;
     try { await pic.decode(); this.pics.set(file, pic); } catch { /* not there */ }
   }
   /** Fetches and measures the pictures of a set, once. Until they are here the figure is the V3 one. */
   load(set: string): Promise<unknown> {
     const known = this.asked.get(set); if (known) return known;
     const files = filesOf(set);
-    const numbers = set === 'char' && this.list.then(async () => { if (this.offers('char/hold.json')) this.holds = await (await fetch('v4-test/char/hold.json')).json(); }).catch(() => { /* not there: he walks without a weapon */ });
-    const done = Promise.all([numbers, ...files.map(file => this.fetch(file, 'png'))]).then(() => {
+    const numbers = set === 'char' && this.list.then(async () => { if (this.offers('char/hold.json')) this.holds = await (await fetch(this.folder + 'char/hold.json')).json(); }).catch(() => { /* not there: he walks without a weapon */ });
+    const done = Promise.all([numbers, ...files.map(file => this.fetch(file))]).then(() => {
       const rows = files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
       if (rows.length && rows[0].bottom > rows[0].top) this.sizes.set(set, { stand: rows[0], lowest: Math.max(...rows.map(r => r.bottom)) });
     });
@@ -151,7 +157,7 @@ export class V4Preview {
   }
   private redraw(scene: Host, img: Img, file: string) {
     const key = `v4/${file}`; if (img.texture.key === key) return;
-    if (!this.asked.has(file)) this.asked.set(file, this.fetch(file, 'webp'));
+    if (!this.asked.has(file)) this.asked.set(file, this.fetch(file));
     const pic = this.pics.get(file); if (!pic) return;
     if (WHOLE.test(file)) this.whole(scene, file);
     else if (img.width <= 2) return; // the V3 picture gives the size and is not here yet
