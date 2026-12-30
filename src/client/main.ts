@@ -22,10 +22,10 @@ import { isTower } from '../server/tower-rules';
 import { artUrl } from './repo-art';
 import { Atlases, COMMON } from './atlas';
 import { REGIONS, atlasOfMap } from './region';
-import { bodyPlan, castFrameAllowed, needsRepaint } from './pose-guard';
+import { SelfBody, bodyPlan, type Outfit } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
 import { V4Preview } from './v4-preview';
-import { BLOW_MS, BOSS_SLOW, beatFrames, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
+import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
 import { composeFrame } from './dressing';
 import { dressedKey, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
 import { figureCode, isRare, itemsOf, parseLook } from '../server/fashion-rules';
@@ -59,7 +59,7 @@ import { maskPlayer } from './tribulation';
 import { HEAL_LEAD, spellSpot } from './skill-frames';
 import { playSpell, type Spell } from './spell-art';
 import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level, type Plan } from './skill-tiers';
-import { STOP_MS, hitBy, poseTime, pushOf, stops } from './hit-stop';
+import { hitBy, poseTime, pushOf, stops } from './hit-stop';
 import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
@@ -139,13 +139,13 @@ class WorldScene extends Phaser.Scene {
   resolvedTex = new Map<string, string>(); failedTex = new Set<string>(['nen/cave']); // the cave's ground is V4 only
   lazyCbs = new Map<string, ((texKey: string) => void)[]>(); inflightTex = new Map<string, string>();
   atlases = new Atlases(this); loadingPages = new Set<string>(); brokenAtlases = new Set<string>(); // atlases that failed to load: their sprites come one by one
-  /** What we see ourselves in. The saved Đạo Ảnh (Player.daoAnh) sets it, key V changes it on this screen only. */
-  outfit: { kind: 'default' | 'daoanh' | 'donghua'; daoIdx: number; donghuaKey: string } = { kind: 'default', daoIdx: 0, donghuaKey: '' };
-  castFrames: Phaser.Time.TimerEvent[] = []; castUntil = 0; lastCastAt = 0; castId = 0; castWay = 1; castBeat?: Beat; blowAt = -1e9; myName = '';
+  /** What we see ourselves in, and the state of our own body. */
+  selfBody = new SelfBody();
+  myName = '';
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
-  meditating = false; seatedBy = 0; lastMeditateFrame = -1; lastMoveAt = 0; pendingSyncState = false;
+  lastMoveAt = 0; pendingSyncState = false;
   storyInfo?: { chapter: number; total: number; current: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this, v4); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
@@ -571,9 +571,8 @@ class WorldScene extends Phaser.Scene {
     this.onboarding.reset(); this.panelOpen = false; this.panelView = ''; this.lastOnboardingKey = '';
     this.autoStrike = new AutoStrike(); this.bossJoined = this.lastSkillAt = 0; this.dropped = false;
     this.hud?.auto(); // a new session starts with the button off
-    this.autoFarm = this.pills = undefined; this.meditating = this.pendingSyncState = this.pillBusy = this.farmBusy = false;
-    this.outfit = { kind: 'default', daoIdx: 0, donghuaKey: '' };
-    this.castUntil = this.lastCastAt = this.rageUntil = 0; this.blowAt = -1e9; this.castId++;
+    this.autoFarm = this.pills = undefined; this.pendingSyncState = this.pillBusy = this.farmBusy = false;
+    this.selfBody.reset();
     this.life.leave(); this.bodies.clear();
     this.lighting.create();
     this.createFadeCurtain();
@@ -608,11 +607,11 @@ class WorldScene extends Phaser.Scene {
     const me: any = (this.room.state as any).players.get(this.room.sessionId);
     if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
     switch (action) {
-      case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.castAttack('cast'); break;
+      case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.selfBody.pressSkill('artifact', this.self()?.weapon ?? '', this.myDirWay(), this.time.now); break;
       case 'pill': void this.usePill(ask?.report); break;
       case 'interact': this.interactOrTravel(ask); break;
       case 'outfit': say(this.cycleOutfit()); break; // default, then owned Đạo Ảnh, then 32 still looks
-      case 'meditate': { this.closeDialogue(); const was = this.meditating, text = this.toggleMeditate(); say(text, was !== this.meditating); break; }
+      case 'meditate': { this.closeDialogue(); const was = this.selfBody.meditating, text = this.toggleMeditate(); say(text, was !== this.selfBody.meditating); break; }
       case 'farm': {
         if (this.autoFarm) { this.stopAuto(); say('đã tắt'); break; }
         const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
@@ -683,7 +682,7 @@ class WorldScene extends Phaser.Scene {
   runStrike(self: any) {
     if (!loadSettings().strike) return;
     const now = performance.now(), joined = this.bossJoined > 0 && this.bossJoined === bossTurn(this.clock.now())?.at;
-    const busy = this.meditating || self.meditating || this.hud.talking || this.dropped;
+    const busy = this.selfBody.meditating || self.meditating || this.hud.talking || this.dropped;
     if (busy) return;
     const npcDist = this.nearestNpc()?.dist ?? Infinity;
     const peaceful = !!this.npcNav.active || (now >= this.manualCombatUntil && npcDist <= NPC_SAFE_RADIUS);
@@ -1040,14 +1039,13 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) return undefined;
     return (this.sprites.get(this.room.sessionId) as any)?.figure as Phaser.GameObjects.Image | undefined;
   }
-  /** Which outfit is worn, as a string. */
-  outfitKey() { const o = this.outfit; return o.kind === 'daoanh' ? `daoanh:${o.daoIdx}` : o.kind === 'donghua' ? `donghua:${o.donghuaKey}` : 'default'; }
+  private myDirWay(): 1 | -1 { return (this.myBody() as any)?.dir === 'left' ? -1 : 1; }
   /** The only way to change outfit: frames of a cast drawn for the old one must not reach the screen any more. */
-  wear(outfit: typeof this.outfit) { this.stopMeditate(false); this.castUntil = 0; this.castId++; this.outfit = outfit; }
+  wear(outfit: Outfit, daoCast = '') { this.stopMeditate(false); this.selfBody.wear(outfit, daoCast); }
   /** Returns the name of the new look. */
   cycleOutfit(): string { // mặc định -> các Đạo Ảnh đã mở (anim/cast) -> 16 tạo hình tĩnh -> quay vòng
     const owned = DAO_ANH_FORMS.map((f, i) => ({ ...f, i })).filter(f => (this.storyInfo?.daoAnh ?? ['Lâm Nghịch', 'Uyển Nhi']).includes(f.name));
-    const worn = this.outfit, now = worn.kind === 'daoanh' ? 1 + owned.findIndex(f => f.i === worn.daoIdx) : worn.kind === 'donghua' ? 1 + owned.length + Number(worn.donghuaKey.split('-').pop()) : 0;
+    const worn = this.selfBody.outfit, now = worn.kind === 'daoanh' ? 1 + owned.findIndex(f => f.i === worn.daoIdx) : worn.kind === 'donghua' ? 1 + owned.length + Number(worn.donghuaKey.split('-').pop()) : 0;
     const step = (now + 1) % (1 + owned.length + 16);
     if (step >= 1 && step <= owned.length) { this.wearDaoAnh(owned[step - 1].i); return `Đạo Ảnh ${daoAnhName(owned[step - 1].name)}`; }
     if (step === 0) this.wear({ kind: 'default', daoIdx: 0, donghuaKey: '' });
@@ -1067,7 +1065,7 @@ class WorldScene extends Phaser.Scene {
   }
   wearDaoAnh(index: number) {
     const form = DAO_ANH_FORMS[index]; if (!form) return;
-    this.wear({ kind: 'daoanh', daoIdx: index, donghuaKey: '' });
+    this.wear({ kind: 'daoanh', daoIdx: index, donghuaKey: '' }, form.cast);
     // nạp sẵn 16 khung đi + 16 khung cast của Đạo Ảnh này (lazy, không chặn phím V)
     for (const d of ['down', 'left', 'right', 'up']) for (let i = 0; i < 4; i++) this.ensureTexture(`anim-${form.anim}-${d}-${i}`);
     for (const pose of ['attack', 'cast', 'meditate', 'life']) for (let i = 0; i < 4; i++) this.ensureTexture(`cast-${form.cast}-${pose}-${i}`);
@@ -1076,18 +1074,18 @@ class WorldScene extends Phaser.Scene {
   }
   /** The Đạo Ảnh a player is drawn in: our own may be a local preview (key V), others show the one they saved. */
   formOf(player: any, isMe: boolean) {
-    return isMe ? (this.outfit.kind === 'daoanh' ? DAO_ANH_FORMS[this.outfit.daoIdx] : undefined) : DAO_ANH_FORMS.find(f => f.name === player?.daoAnh);
+    return isMe ? (this.selfBody.outfit.kind === 'daoanh' ? DAO_ANH_FORMS[this.selfBody.outfit.daoIdx] : undefined) : DAO_ANH_FORMS.find(f => f.name === player?.daoAnh);
   }
   /** Still image of a player as they stand. */
   lookOf(player: any, isMe: boolean, dir = 'down'): string {
     const form = this.formOf(player, isMe), formKey = form && `anim-${form.anim}-${dir}-0`;
     if (formKey && !this.failedTex.has(formKey)) return formKey;
-    if (isMe && this.outfit.kind === 'donghua') return this.outfit.donghuaKey; // cao ~250px như char/anim -> cùng scale 0.34 mới ngang tầm
+    if (isMe && this.selfBody.outfit.kind === 'donghua') return this.selfBody.outfit.donghuaKey; // cao ~250px như char/anim -> cùng scale 0.34 mới ngang tầm
     const plain = `${player?.gender === 'nữ' ? 'charf' : 'char'}-${dir}-0`, dressed = dressedKey(figureCode(player?.look ?? '', player?.weapon), plain);
     return this.failedTex.has(dressed) ? plain : dressed;
   }
   refreshBodyFrame() { // khung đứng yên của tạo hình đang mặc (sau đổi V / hết cast / hết nộ)
-    const body = this.myBody(); if (!body || this.time.now < this.rageUntil) return; // the rage shadow stays; animatePlayer() shows the outfit after it
+    const body = this.myBody(); if (!body || this.selfBody.isRaging(this.time.now)) return; // the rage shadow stays; animatePlayer() shows the outfit after it
     this.applyTexture(body, this.lookOf((this.room!.state as any).players.get(this.room!.sessionId), true, (body as any).dir), FIGURE_SCALE);
   }
   sendSkill(skill: string, ask?: Ask, auto = false) {
@@ -1102,20 +1100,8 @@ class WorldScene extends Phaser.Scene {
       ask.report(ask.label, 'đã ra chiêu', true);
     }
     // The server takes no ordinary blow sooner than this, so a held key must not start a swing that hits nothing.
-    if (skill === 'normal' && this.time.now - this.blowAt < COOLDOWN_MS.normal) return;
-    this.castAttack(skill === 'e' ? 'cast' : 'attack', undefined, skill === 'normal' ? beatOf(this.self()?.weapon) : undefined);
-  }
-  /** `toX`: where the target stands, once the server has named it. `beat`: the rhythm of an ordinary blow. */
-  castAttack(pose: 'attack' | 'cast', toX?: number, beat?: Beat) {
-    const c: any = this.room && this.sprites.get(this.room.sessionId);
-    if (this.outfit.kind === 'daoanh') {
-      this.castWay = toX === undefined ? (c?.figure?.dir === 'left' ? -1 : 1) : toX < c?.x ? -1 : 1;
-      this.castPose(pose, [0, 1, 2, 3], 95, 1, beat);
-      if (this.time.now < this.castUntil) this.myBody()?.setFlipX(this.castWay < 0);
-      return;
-    }
-    if (c && this.time.now >= this.rageUntil) this.pose(c, pose, toX === undefined ? undefined : toX < c.x ? -1 : 1, beat && BLOW_MS, false, beat);
-    if (beat && c?.act?.beat) this.blowAt = c.act.start;
+    if (skill === 'normal' && !this.selfBody.canBlowNormal(this.time.now, COOLDOWN_MS.normal)) return;
+    this.selfBody.pressSkill(skill, this.self()?.weapon ?? '', this.myDirWay(), this.time.now);
   }
   /** Plays a pose once on a player or monster view; the same pose already running only turns around. */
   pose(who: { act?: Act; figure?: any; barW?: number }, pose: Pose, way?: 1 | -1, ms = clipMs(pose, (who.barW ?? 0) > 100 ? BOSS_SLOW : 1), still = false, beat?: Beat) {
@@ -1125,47 +1111,33 @@ class WorldScene extends Phaser.Scene {
   }
   /** Câu cá, trồng, hái, luyện đan thành công. Đạo Ảnh có khung vẽ sẵn: life-0..1 câu cá, life-2..3 vun trồng. */
   doChore(chore: Chore) {
-    const c: any = this.room && this.sprites.get(this.room.sessionId); if (!c || c.deadAt) return;
+    const c: any = this.room && this.sprites.get(this.room.sessionId); if (!c || this.selfBody.dead) return;
     this.stopMeditate(false); this.lastMoveAt = this.time.now;
-    const ms = CHORE_MS[chore], way = c.figure.dir === 'left' ? -1 : 1, drawn = this.outfit.kind === 'daoanh';
-    if (drawn && chore === 'brew') { this.castWay = 1; this.castPose('cast', [0, 1, 2, 3], 210, 2); }
-    else if (drawn) this.castPose('life', chore === 'fish' ? [0, 1] : [2, 3], 320, chore === 'fish' ? 4 : 2);
-    else this.pose(c, chore === 'fish' ? 'sit' : chore === 'brew' ? 'cast' : 'bend', way, ms, true);
+    const ms = CHORE_MS[chore], way: 1 | -1 = c.figure.dir === 'left' ? -1 : 1;
+    const drawn = this.selfBody.doChore(chore, ms, way, this.time.now);
     if (chore === 'pick') this.animator.motes(c.x + 30 * way, c.y + FOOT, 8, { colours: GOLD, spread: 12, delay: 350, to: () => c });
     else if (!drawn || chore === 'brew') this.animator.prop(chore, c.x, c.y, way, ms, depthAt(c.y) + 0.0005);
-  }
-  castPose(pose: 'attack' | 'cast' | 'life', frames: number[], frameMs: number, loops: number, beat?: Beat) {
-    if (this.outfit.kind !== 'daoanh' || this.time.now < this.rageUntil) return;
-    if (pose !== 'life' && this.time.now - this.lastCastAt < (beat && this.castBeat ? BLOW_MS : 280)) return; // chống trùng: phím bấm + vfx server cùng một chiêu
-    const body = this.myBody(); if (!body) return;
-    const total = frames.length * loops, starts = beat && beatFrames(beat);
-    this.lastCastAt = this.time.now; this.castBeat = beat; this.castUntil = this.time.now + (beat ? BLOW_MS : total * frameMs) + 30;
-    if (beat) this.blowAt = this.time.now;
-    const form = DAO_ANH_FORMS[this.outfit.daoIdx], castId = ++this.castId, castedAs = this.outfitKey();
-    this.castFrames = Array.from({ length: total }, (_, i) =>
-      this.time.delayedCall(starts?.[i] ?? i * frameMs, () => { if (body.active && castFrameAllowed({ now: this.time.now, castUntil: this.castUntil, rageUntil: this.rageUntil, meditating: this.meditating, castId, liveId: this.castId, castedAs, wearing: this.outfitKey() })) this.applyTexture(body.setFlipX(pose !== 'life' && this.castWay < 0), `cast-${form.cast}-${pose}-${frames[i % frames.length]}`, FIGURE_SCALE); })); // drawn facing right
   }
   // ---- thiền định: phím X bật/tắt, hoặc tự vào khi đứng yên lâu (xem update) ----
   /** Returns what happened, for whoever asked. */
   toggleMeditate(): string {
-    if (this.meditating) { this.stopMeditate(true); return 'đã đứng dậy'; }
+    if (this.selfBody.meditating) { this.stopMeditate(true); return 'đã đứng dậy'; }
     this.startMeditate();
-    if (!this.meditating) return 'chưa thiền được lúc này';
+    if (!this.selfBody.meditating) return 'chưa thiền được lúc này';
     const text = byDevice('🧘 Thiền định: hồi khí huyết, linh lực và thêm ít tu vi · di chuyển hoặc bấm X để đứng dậy', '🧘 Thiền định: hồi khí huyết, linh lực và thêm ít tu vi · di chuyển để đứng dậy');
     this.showToast(text);
     return text;
   }
   startMeditate() {
-    if (this.meditating || this.time.now < this.rageUntil) return;
     if (!this.myBody()) return;
-    this.room!.send('meditate', true); this.seatedBy = this.time.now + 2000; // the server recovers us, and stands us up
-    this.meditating = true; this.lastMeditateFrame = -1; // update() chạy khung ngồi theo thời gian
+    if (!this.selfBody.startMeditate(this.time.now)) return;
+    this.room!.send('meditate', true); // the server recovers us, and stands us up
   }
   stopMeditate(refresh: boolean) {
-    if (!this.meditating) return;
+    if (!this.selfBody.stopMeditate()) return;
     this.room?.send('meditate', false);
-    this.meditating = false; this.lastMeditateFrame = -1; this.lastMoveAt = this.time.now;
-    if (refresh && this.time.now >= this.rageUntil) this.refreshBodyFrame();
+    this.lastMoveAt = this.time.now;
+    if (refresh && !this.selfBody.isRaging(this.time.now)) this.refreshBodyFrame();
   }
   // ---- quái sống: HP bar/text cập nhật theo state, chết thì ẩn ----
   initMonsterViews(callbacks: any) {
@@ -1273,34 +1245,57 @@ class WorldScene extends Phaser.Scene {
   }
   /** Loot of an own kill: it leaves the ground once the body is gone, and we reach for it if our hands are free. */
   collect(x: number, y: number) {
-    const c: any = this.room && this.sprites.get(this.room.sessionId); if (!c || c.deadAt) return;
+    const c: any = this.room && this.sprites.get(this.room.sessionId); if (!c || this.selfBody.dead) return;
     this.animator.motes(x, y + 20, 9, { colours: GOLD, spread: 14, to: () => c });
-    const { now } = this.time;
-    if (!c.movedAt && !this.autoFarm && !this.meditating && now >= this.castUntil && now >= this.rageUntil && !(c.act && now < c.act.until)) this.pose(c, 'bend', x < c.x ? -1 : 1, clipMs('bend'), true);
+    if (!c.movedAt && !this.autoFarm) this.selfBody.collect(x < c.x ? -1 : 1, this.time.now);
   }
   /** One player: riding, death, hurt, attack, chores, sitting, walking or just breathing. */
   animatePlayer(c: any, player: any, isMe: boolean, now: number) {
     const body = c.figure as Phaser.GameObjects.Image, dir = (body as any).dir || 'down', dead = player.hp <= 0;
+    const moving = !!c.movedAt, way = dir === 'left' ? -1 : 1;
+    if (isMe) {
+      if (dead && !this.selfBody.dead) {
+        this.selfBody.die(now); this.resetCameraZoom(); this.lastMoveAt = now;
+        if (c.visible) this.animator.motes(c.x, c.y + 14, 26, { delay: 420, colours: GOLD });
+      } else if (!dead && this.selfBody.dead) this.selfBody.revive();
+      if (player.hp < c.lastHp && !dead) {
+        if (this.selfBody.meditating) this.stopMeditate(false);
+        this.lastMoveAt = now;
+        this.selfBody.hurt(way, now);
+      }
+      c.lastHp = player.hp;
+      this.ride(c, player, moving, dead || this.selfBody.isSittingOrStill(now), now); this.adorn(c, player, true, now);
+      const pic = this.selfBody.picture(now, { dead, moving, mounted: !!(c.mountArt || c.sword.visible), dirWay: way, hit: c.hit, idleOffset: player.name.length * 170 });
+      c.shown = pic.plan;
+      if (pic.kind === 'frame') { this.applyTexture(body.setFlipX(pic.flipX), pic.key, FIGURE_SCALE); return; }
+      let look = this.lookOf(player, true, dir);
+      if (!this.resolvedTex.has(look)) {
+        this.ensureTexture(look); look = this.lookOf(player, true);
+        if (!this.resolvedTex.has(look)) { this.applyTexture(body, look, FIGURE_SCALE); return; }
+      }
+      body.setData('wantKey', look).setScale(FIGURE_SCALE);
+      body.setFlipX(pic.face ? (((body as any).diag || 0) < 0 && (dir === 'up' || dir === 'down')) : false);
+      this.animator.play(body, standFrame(look), pic.pose, pic.elapsed, pic.way);
+      if (pic.walkReset) { body.setRotation(0).setY(-c.lift); }
+      return;
+    }
     if (dead && !c.deadAt) {
       c.deadAt = now; c.act = undefined;
-      if (isMe) { this.stopMeditate(false); this.resetCameraZoom(); this.castUntil = 0; this.lastMoveAt = now; }
       if (c.visible) this.animator.motes(c.x, c.y + 14, 26, { delay: 420, colours: GOLD });
     } else if (!dead && c.deadAt) c.deadAt = 0;
     if (player.hp < c.lastHp && !dead) {
-      if (isMe) { this.stopMeditate(false); this.lastMoveAt = now; } // nobody meditates under attack
       if (!c.act || c.act.still || now >= c.act.until) this.pose(c, 'hurt');
     }
     c.lastHp = player.hp;
     const t = poseTime(now, c.hit, c.act);
     if (c.act && (t >= c.act.until || (c.act.still && c.movedAt))) c.act = undefined;
-    const moving = !!c.movedAt, raging = isMe && now < this.rageUntil, sitting = isMe ? this.meditating : player.meditating;
-    this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, isMe, now);
-    const plan = bodyPlan({ dead, raging, casting: isMe && this.outfit.kind === 'daoanh' && (this.meditating || now < this.castUntil) }), stale = needsRepaint(c.shown, plan);
+    const sitting = player.meditating;
+    this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, false, now);
+    const plan = bodyPlan({ dead, raging: false, casting: false });
     c.shown = plan;
-    if (plan === 'cast') { if (stale) this.lastMeditateFrame = -1; return; } // khung cast-* vẽ sẵn
-    const way = dir === 'left' ? -1 : 1; let look = this.lookOf(player, isMe, dir);
+    let look = this.lookOf(player, false, dir);
     if (!this.resolvedTex.has(look)) { // still loading: face the camera meanwhile, those frames load first
-      this.ensureTexture(look); look = this.lookOf(player, isMe);
+      this.ensureTexture(look); look = this.lookOf(player, false);
       if (!this.resolvedTex.has(look)) { this.applyTexture(body, look, FIGURE_SCALE); return; }
     }
     body.setData('wantKey', look).setScale(FIGURE_SCALE); // a late load must not replace the frame below
@@ -1310,7 +1305,7 @@ class WorldScene extends Phaser.Scene {
     if (dead) this.animator.play(body, still, 'death', now - c.deadAt, way);
     else if (c.act) this.animator.play(body, still, c.act.pose, c.act.beat ? beatTime(c.act.beat, t - c.act.start) : t - c.act.start, c.act.way);
     else if (sitting) {
-      const form = this.formOf(player, isMe), drawn = [0, 1, 2, 3].map(i => `cast-${form?.cast}-meditate-${i}`);
+      const form = this.formOf(player, false), drawn = [0, 1, 2, 3].map(i => `cast-${form?.cast}-meditate-${i}`);
       if (form) for (const key of drawn) this.ensureTexture(key);
       if (form && drawn.every(key => this.resolvedTex.has(key))) this.applyTexture(body.setFlipX(false), drawn[Math.floor(now / 420) % 4], FIGURE_SCALE);
       else this.animator.play(body, still, 'sit', now, way);
@@ -1329,10 +1324,10 @@ class WorldScene extends Phaser.Scene {
       if (bao) this.ensureTexture(bao.art!, () => { if (c.active && c.look === player.look) c.orb.setScale(treasureFor('down').h / c.orb.height); }); else c.orb.setScale(1);
       if (old !== dressed()) this.unsew(old);
     }
-    const own = isMe ? this.outfit.kind !== 'default' : !!this.formOf(player, false), dead = player.hp <= 0, dir: Dir = c.figure.dir || 'down', still = this.reducedMotion.matches;
+    const own = isMe ? this.selfBody.outfit.kind !== 'default' : !!this.formOf(player, false), dead = player.hp <= 0, dir: Dir = c.figure.dir || 'down', still = this.reducedMotion.matches;
     c.orb.x = treasureFor(dir).x;
     if (c.worn.canh) {
-      const show = !dead && !own && !(isMe && now < this.rageUntil), { front, wings } = wingsFor(dir);
+      const show = !dead && !own && !(isMe && this.selfBody.isRaging(now)), { front, wings } = wingsFor(dir);
       if (c.wingsAt !== dir) {
         c.wingsAt = dir;
         wings.forEach((w, i) => { const img = c.wings[i]; this.applyTexture(img, w.side > 0 ? 'trang-suc/canh-phai' : 'trang-suc/canh-trai'); if (front) c.moveAbove(img, c.figure); else c.moveBelow(img, c.figure); });
@@ -1678,8 +1673,7 @@ class WorldScene extends Phaser.Scene {
     img: (x, y, key) => this.lazyImg(x, y, key),
     pose: (pose, ms) => {
       const c: any = this.room && this.sprites.get(this.room.sessionId);
-      if (!c || this.time.now < this.rageUntil) return;
-      c.act = undefined; this.pose(c, pose, undefined, ms, true); // walking ends it
+      if (c) this.selfBody.tribulationPose(pose, ms, this.myDirWay(), this.time.now);
     },
     motes: (x, y, count, colours) => this.animator.motes(x, y, count, { colours, spread: 40 }),
     open: () => { this.panel.close(); this.stopMeditate(false); this.lastMoveAt = this.time.now; }, // do not sit down in the middle of it
@@ -1701,10 +1695,12 @@ class WorldScene extends Phaser.Scene {
   playVfx(v: any) {
     const { main: color, pale } = ELEMENTS[elementOf(v.weapon)];
     const ult = v.skill === 'r';
+    let wait: number | undefined;
     if (v.from && v.from === this.myName) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
       gameAudio.play('cast');
-      this.castAttack(['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : v.tx, v.skill === 'normal' ? beatOf(v.weapon) : undefined);
-      if (v.skill === 'normal' && !this.releaseIn(v)) this.blowAt = this.time.now; // the answer came after the swing: the next one of a held key waits for the server, so they meet again
+      const me = this.sprites.get(this.room!.sessionId);
+      const way: 1 | -1 | undefined = v.tx === v.x ? undefined : v.tx < (me?.x ?? v.x) ? -1 : 1;
+      wait = this.selfBody.confirmSkill(v.skill, v.weapon, way, this.myDirWay(), this.time.now);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       if (v.dmg > 0 && v.target) this.advanceOnboarding('attack');
       if (v.target === WORLD_BOSS.name) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
@@ -1712,7 +1708,7 @@ class WorldScene extends Phaser.Scene {
       if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (v.from !== this.myName) this.poseCaster(v);
-    const wait = this.releaseIn(v);
+    wait ??= this.releaseIn(v);
     if (v.dmg > 0 && v.target) this.recordMonsterHit(v, wait);
     if (v.skill === 'telegraph') {
       gameAudio.play('warning');
@@ -1798,11 +1794,8 @@ class WorldScene extends Phaser.Scene {
   releaseIn(v: any): number {
     if (this.monsterAt(v.from, v.x, v.y)) return 0;
     const plain = v.skill === 'normal';
-    if (v.from !== this.myName) return plain ? beatOf(v.weapon)[0] : RELEASE_MS;
-    const act: Act | undefined = (this.sprites.get(this.room!.sessionId) as any)?.act, drawn = this.outfit.kind === 'daoanh', began = drawn ? this.lastCastAt : act?.pose === 'attack' ? act.start : this.time.now;
-    // A blow that found the body busy with a skill leaves with the swing that is on screen.
-    const beat = drawn ? this.castBeat : act?.pose === 'attack' ? act.beat : beatOf(v.weapon);
-    return Math.max(0, (plain && beat ? beat[0] : RELEASE_MS) - (this.time.now - began));
+    if (v.from === this.myName) return this.selfBody.releaseIn(v.skill, v.weapon, this.time.now);
+    return plain ? beatOf(v.weapon)[0] : RELEASE_MS;
   }
   /** The monster or the other player behind a vfx message moves with it. */
   poseCaster(v: any) {
@@ -1829,7 +1822,7 @@ class WorldScene extends Phaser.Scene {
     if (mob) mob.hit = hitBy(mob.hit, now, v, { x: v.tx, y: v.ty }, mob.barW <= 100);
     if (!c) return;
     const { hit } = c; c.hit = hitBy(hit, now, v, v, false);
-    if (c.hit !== hit && now < this.castUntil) { for (const frame of this.castFrames) frame.elapsed -= STOP_MS; this.castUntil += STOP_MS; } // the drawn frames of a Đạo Ảnh
+    if (c.hit !== hit) this.selfBody.holdHit(now); // the drawn frames of a Đạo Ảnh
   }
   /** Everything that belongs to the moment of contact. */
   impact(v: any, color: number, scale = 1, art?: Spell) {
@@ -2058,7 +2051,7 @@ class WorldScene extends Phaser.Scene {
     });
     callbacks.onRemove('players', (p: any, id: any) => { const c: any = this.sprites.get(id); if (c) this.tweens.killTweensOf([c.orb, c.aura]); c?.label.destroy(); c?.destroy(); this.sprites.delete(id); this.unsew(figureCode(c?.look ?? '', p.weapon)); });
   }
-  rageUntil = 0; dragonImg?: Phaser.GameObjects.Image; rageHud?: Phaser.GameObjects.Container;
+  dragonImg?: Phaser.GameObjects.Image; rageHud?: Phaser.GameObjects.Container;
   private zoomTween?: Phaser.Tweens.Tween; private zoomState = { value: 1 };
   /** Keeps the left-corner rage cut-in pinned in screen pixels while the main camera zooms. */
   private syncRageHud() {
@@ -2098,11 +2091,10 @@ class WorldScene extends Phaser.Scene {
     });
   }
   rageMode() {
-    if (!this.room || this.time.now < this.rageUntil) return;
+    if (!this.room || !this.selfBody.startRage(this.time.now)) return;
     for (let i = 0; i < 4; i++) this.ensureTexture(`rage-face-${i}`);
     for (let i = 0; i < 8; i++) this.ensureTexture(`critfx-${i}`);
     this.ensureTexture('black-dragon'); this.ensureTexture('rage-shadow');
-    this.rageUntil = this.time.now + 9000;
     // Chỉ chớp tối nhẹ trong thoáng chốc và hiện cut-in nhỏ ở góc trái để không che vùng đỏ của boss
     const dim = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W, VIEW_H, 0x0a0014, 1).setAlpha(0).setDepth(28).setScrollFactor(0);
     this.tweens.add({ targets: dim, alpha: 0.16, duration: 160, yoyo: true, hold: 180, onComplete: () => dim.destroy() });
@@ -2178,7 +2170,7 @@ class WorldScene extends Phaser.Scene {
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
-      || (!movingInput && (this.meditating || now - this.lastMoveAt > 400))) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
+      || (!movingInput && (this.selfBody.meditating || now - this.lastMoveAt > 400))) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     if (movingInput) {
       const step = self.speed * dt / Math.max(1, input);
       this.pos = walk(self.map, this.pos, { x: this.pos.x + dx * step, y: this.pos.y + dy * step }, Math.hypot(dx, dy) * step);
@@ -2211,24 +2203,14 @@ class WorldScene extends Phaser.Scene {
     this.fadeCovers(me);
     this.followShadows(me);
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
-    if (this.meditating) { // the server decides: a hit it saw stands us up even when the health bar shows no drop
-      if (self.meditating) this.seatedBy = 0; else if (now > this.seatedBy) this.stopMeditate(true);
-    }
-    if (movingInput) { this.lastMoveAt = now; if (this.meditating) this.stopMeditate(false); }
-    else if (!this.meditating && self.hp > 0 && !this.autoFarm && !this.hud.talking
-      && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000 && now >= this.castUntil && now >= this.rageUntil)
+    if (this.selfBody.syncMeditation(self.meditating, now)) this.stopMeditate(true);
+    if (movingInput) { this.lastMoveAt = now; if (this.selfBody.meditating) this.stopMeditate(false); }
+    else if (this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
+      && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {
       this.nextBreath = now + 700;
-      this.sprites.forEach((c: any, id) => { if (c.visible && (c === me ? this.meditating : players.get(id)?.meditating)) this.animator.motes(c.x, c.y, 3, { spread: 70, to: () => c }); });
-    }
-    if (this.meditating && this.outfit.kind === 'daoanh') {
-      const frame = Math.floor(this.time.now / 420) % 4;
-      if (frame !== this.lastMeditateFrame) {
-        this.lastMeditateFrame = frame;
-        const body = this.myBody();
-        if (body) this.applyTexture(body, `cast-${DAO_ANH_FORMS[this.outfit.daoIdx].cast}-meditate-${frame}`, FIGURE_SCALE);
-      }
+      this.sprites.forEach((c: any, id) => { if (c.visible && (c === me ? this.selfBody.meditating : players.get(id)?.meditating)) this.animator.motes(c.x, c.y, 3, { spread: 70, to: () => c }); });
     }
   }
 }

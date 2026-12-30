@@ -100,6 +100,24 @@ test('art that grows out of the ground is hit art of some skill, and flying art 
 });
 
 test('Đạo Ảnh cast frames are drawn facing right, so a target on the left mirrors them', async () => {
-  const main = (await import('node:fs')).readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
-  assert.match(main, /setFlipX\(pose !== 'life' && this\.castWay < 0\), `cast-/);
+  const { registerHooks } = await import('node:module');
+  registerHooks({ resolve: (specifier, context, next) => next(specifier.startsWith('./') && !specifier.endsWith('.ts') && context.parentURL?.includes('/src/client/') ? `${specifier}.ts` : specifier, context) });
+  const { SelfBody } = await import('../src/client/pose-guard.ts');
+  const body = new SelfBody();
+  body.wear({ kind: 'daoanh', daoIdx: 0, donghuaKey: '' }, 'lamnghich');
+  body.pressSkill('q', 'Kiếm', 1, 1000);
+  body.confirmSkill('q', 'Kiếm', -1, 1, 1040);
+  const left = body.picture(1040, { dead: false, moving: false, mounted: false, dirWay: 1 });
+  assert.equal(left.kind, 'frame');
+  if (left.kind === 'frame') assert.equal(left.flipX, true);
+
+  body.confirmSkill('q', 'Kiếm', 1, 1, 1500);
+  const right = body.picture(1500, { dead: false, moving: false, mounted: false, dirWay: 1 });
+  assert.equal(right.kind, 'frame');
+  if (right.kind === 'frame') assert.equal(right.flipX, false);
+
+  body.doChore('fish', 2600, -1, 2500);
+  const chore = body.picture(2500, { dead: false, moving: false, mounted: false, dirWay: -1 });
+  assert.equal(chore.kind, 'frame');
+  if (chore.kind === 'frame') assert.equal(chore.flipX, false);
 });
