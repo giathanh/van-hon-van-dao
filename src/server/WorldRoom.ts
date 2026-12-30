@@ -29,6 +29,7 @@ import { nearestGround, walk } from './terrain.js';
 import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
+import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
 import { ONBOARDING_DONE, normalizeOnboardingStep } from './onboarding-rules.js';
 export { computeBonus };
 
@@ -152,14 +153,27 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private dungeonReturn = new Map<string, { map: string; x: number; y: number }>(); // sessionId -> chỗ đứng trước khi vào bí cảnh
   private dungeonClaimed = new Set<string>(); // sessionId đã mở rương bí cảnh lượt này
   private towerRuns = new Map<string, TowerRun>(); // sessionId -> the floor it is on; dungeonReturn holds the way out
-  private bossAt = 0; // the appearance (BossTurn.at) the world boss in the state belongs to
-  private bossFighters = new Set<string>(); // who has hit it during that appearance; each made it stronger once
-  private bossAnnounced = 0; // the appearance already announced
-  private bossLoading = false;
-  private static bossSlainAt = 0; // latest appearance that ended in a kill, for all rooms of this process
-  private stormAt = 0; // the thunderstorm (EventTurn.at) the rare beast in the state belongs to
-  private stormLoading = false;
-  private static stormSlainAt = 0; // latest thunderstorm whose beast was killed
+  private readonly scheduledHostRef = this.scheduledHost();
+  private readonly worldBoss = new ScheduledMonster({
+    id: WORLD_BOSS_ID,
+    table: 'world_boss_kills',
+    turn: bossTurn,
+    template: { ...WORLD_BOSS, hp: WORLD_BOSS_HP, maxHp: WORLD_BOSS_HP, alive: true },
+    hpPerExtraFighter: WORLD_BOSS_HP_PER_EXTRA,
+    soonMessage: (turn, now) => `🐉 Boss thế giới ${WORLD_BOSS.name} sẽ xuất hiện ở ${MAPS[WORLD_BOSS.map as keyof typeof MAPS].name} sau ${minutesUntil(turn, now)} phút`,
+    spawnMessage: () => `🐉 Boss thế giới ${WORLD_BOSS.name} đang ở ${MAPS[WORLD_BOSS.map as keyof typeof MAPS].name}!`,
+    leaveMessage: (mob) => `🐉 Boss thế giới ${mob.name} đã rời đi`,
+  }, this.scheduledHostRef);
+  private readonly stormBeast = new ScheduledMonster({
+    id: STORM_BEAST.id,
+    table: 'storm_beast_kills',
+    turn: stormTurn,
+    template: { ...STORM_BEAST, maxHp: STORM_BEAST.hp, alive: true, boss: false },
+    stayAcrossTurns: true,
+    soonMessage: (turn, now) => `⚡ Sắp có giông ở ${MAPS[STORM_BEAST.map as keyof typeof MAPS].name}, ${STORM_BEAST.name} sẽ xuất hiện sau ${minutesTo(turn, now)} phút`,
+    spawnMessage: () => `⚡ Giông nổi lên, ${STORM_BEAST.name} xuất hiện ở ${MAPS[STORM_BEAST.map as keyof typeof MAPS].name}!`,
+    leaveMessage: () => `⚡ ${STORM_BEAST.name} đã lẩn mất`,
+  }, this.scheduledHostRef);
   private eventsAnnounced = new Set<string>(); // notices already sent to the room
   private bossUltReadyAt = new Map<string, number>(); // bossId -> mốc được tung tuyệt kỹ tiếp theo
   private bossShotReadyAt = new Map<string, number>(); // bossId -> when it may throw again
@@ -196,7 +210,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   /** Every change of map, whoever makes it, reaches the views here, before anything of the new place is sent. */
   onBeforePatch() {
-    this.state.bossHere = !!this.worldBoss()?.alive;
+    this.state.bossHere = !!this.worldBoss.current()?.alive;
     this.state.announcement = announcementState();
     let moved = false;
     const look = (e: Player | Monster) => { if (this.shownOn.get(e) !== e.map) { this.shownOn.set(e, e.map); moved = true; } };
@@ -591,77 +605,30 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.toast(sessionId, `Chưa ghi được tầng ${run.floor}, hãy leo lại tầng này`);
     }
   }
-  private worldBoss() { return this.state.monsters.get(WORLD_BOSS_ID); }
-  /** Brings the world boss, sends it away and announces it, by the world clock. */
-  private async tickWorldBoss() {
-    const now = worldClock.now(), turn = bossTurn(now), boss = this.worldBoss();
-    if (boss && (!turn?.here || turn.at !== this.bossAt || (boss.alive && WorldRoom.bossSlainAt === turn.at))) {
-      if (boss.alive) this.broadcast('toast', `🐉 Boss thế giới ${boss.name} đã rời đi`);
-      boss.alive = false; // its red zone may still be counting down
-      this.state.monsters.delete(boss.id);
-      this.monsterDamage.delete(WORLD_BOSS_ID);
-      return;
-    }
-    if (!turn) return;
-    if (!turn.here) {
-      if (this.bossAnnounced !== turn.at) { this.bossAnnounced = turn.at; this.broadcast('toast', this.bossNews()); }
-      return;
-    }
-    if (boss || this.bossLoading || WorldRoom.bossSlainAt === turn.at) return;
-    this.bossLoading = true;
-    try {
-      const slain = (await pool.query('select 1 from world_boss_kills where turn=$1', [turn.at])).rowCount;
-      if (slain) { WorldRoom.bossSlainAt = turn.at; return; }
-      if (bossTurn(worldClock.now())?.at === turn.at && WorldRoom.bossSlainAt !== turn.at) this.spawnWorldBoss(turn.at);
-    } catch (e) {
-      console.error('[room] world boss not loaded, will retry:', e);
-    } finally { this.bossLoading = false; }
+  private scheduledHost(): ScheduledMonsterHost {
+    return {
+      getMonster: (id) => this.state.monsters.get(id),
+      addMonster: (mob) => this.addMonster(mob),
+      removeMonster: (id) => { this.state.monsters.delete(id); },
+      damageFighters: (id) => [...(this.monsterDamage.get(id)?.keys() ?? [])],
+      clearDamage: (id) => { this.monsterDamage.delete(id); },
+      broadcast: (message) => { this.broadcast('toast', message); },
+      payKill: (mob, finisherId) => this.payKill(mob, finisherId),
+      savePlayer: (sessionId) => this.savePlayer(sessionId),
+      fighterKey: (sessionId) => this.characterIds.get(sessionId) ?? 'guest',
+      createMonster: () => new Monster(),
+    };
   }
-  private spawnWorldBoss(at: number) {
-    this.bossAt = at; this.bossFighters.clear(); this.monsterDamage.delete(WORLD_BOSS_ID);
-    const boss = new Monster();
-    Object.assign(boss, WORLD_BOSS, { hp: WORLD_BOSS_HP, maxHp: WORLD_BOSS_HP, alive: true });
-    this.addMonster(boss);
-    this.broadcast('toast', this.bossNews());
+  private scheduledMonster(id: string): ScheduledMonster | undefined {
+    if (id === WORLD_BOSS_ID) return this.worldBoss;
+    if (id === STORM_BEAST.id) return this.stormBeast;
+    return undefined;
   }
   /** What there is to know about the world boss right now, '' if nothing. */
   private bossNews() {
     const now = worldClock.now(), turn = bossTurn(now), where = MAPS[WORLD_BOSS.map as keyof typeof MAPS].name;
     if (turn && !turn.here) return `🐉 Boss thế giới ${WORLD_BOSS.name} sẽ xuất hiện ở ${where} sau ${minutesUntil(turn, now)} phút`;
-    return this.worldBoss()?.alive ? `🐉 Boss thế giới ${WORLD_BOSS.name} đang ở ${where}!` : '';
-  }
-  /** The boss grows with every fighter after the first. Rejoining does not count again. */
-  private joinBossFight(boss: Monster, sessionId: string) {
-    const fighter = this.characterIds.get(sessionId) ?? 'guest'; // guests have no identity to tell them apart, so all of them count as one
-    if (this.bossFighters.has(fighter)) return;
-    this.bossFighters.add(fighter);
-    if (this.bossFighters.size > 1) { boss.maxHp += WORLD_BOSS_HP_PER_EXTRA; boss.hp += WORLD_BOSS_HP_PER_EXTRA; }
-  }
-  private slayWorldBoss(boss: Monster, finisherId: string) {
-    WorldRoom.bossSlainAt = this.bossAt;
-    return this.payOnce('world_boss_kills', this.bossAt, boss, finisherId);
-  }
-  private slayStormBeast(beast: Monster, finisherId: string) {
-    WorldRoom.stormSlainAt = this.stormAt;
-    return this.payOnce('storm_beast_kills', this.stormAt, beast, finisherId);
-  }
-  /** Pays for a monster that comes once per `turn` after its death is on record, so that no restart and no other room can pay for it again. */
-  private async payOnce(table: 'world_boss_kills' | 'storm_beast_kills', turn: number, mob: Monster, finisherId: string) {
-    const killId = randomUUID();
-    for (let wait = 250; ; wait = Math.min(wait * 2, 30_000)) {
-      try {
-        // Returns the id on record: ours also when an earlier try was written and only its answer got lost.
-        const { rows } = await pool.query(`insert into ${table}(turn,kill_id) values ($1,$2) on conflict (turn) do update set turn=excluded.turn returning kill_id`, [turn, killId]);
-        if (rows[0].kill_id !== killId) return;
-        break;
-      } catch (e) {
-        console.error(`[room] kill not recorded in ${table}, will retry:`, e);
-        await sleep(wait);
-      }
-    }
-    const fighters = [...(this.monsterDamage.get(mob.id)?.keys() ?? [])];
-    this.payKill(mob, finisherId);
-    for (const id of fighters) void this.savePlayer(id); // the kill is on record: do not leave the reward to the next autosave
+    return this.worldBoss.current()?.alive ? `🐉 Boss thế giới ${WORLD_BOSS.name} đang ở ${where}!` : '';
   }
   private announce(key: string, message: string) {
     if (this.eventsAnnounced.has(key)) return;
@@ -681,39 +648,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       line.push(`🌿 ${NIGHT_HERB.name} sau ${minutesTo(herb, now)} phút`);
       this.announce(`herb-soon-${herb.at}`, `🌿 ${NIGHT_HERB.name} sẽ mọc ở ${herbAt} sau ${minutesTo(herb, now)} phút`);
     }
-    if (storm && !storm.here) {
-      line.push(`⚡ ${STORM_BEAST.name} sau ${minutesTo(storm, now)} phút`);
-      this.announce(`storm-soon-${storm.at}`, `⚡ Sắp có giông ở ${beastAt}, ${STORM_BEAST.name} sẽ xuất hiện sau ${minutesTo(storm, now)} phút`);
-    }
-    const beast = this.state.monsters.get(STORM_BEAST.id);
-    // One still standing when the next spell is a storm too stays, wounds and all.
-    if (beast?.alive && storm?.here && WorldRoom.stormSlainAt !== storm.at) this.stormAt = storm.at;
-    if (beast && (!storm?.here || storm.at !== this.stormAt || (beast.alive && WorldRoom.stormSlainAt === storm.at))) {
-      if (beast.alive) {
-        this.broadcast('toast', `⚡ ${STORM_BEAST.name} đã lẩn mất`);
-        this.monsterDamage.delete(STORM_BEAST.id); // a dead one keeps it: its pay may still be on the way
-      }
-      beast.alive = false;
-      this.state.monsters.delete(STORM_BEAST.id); // the next one comes a tick later: never the same id twice in one patch
-    } else if (!beast && storm?.here && !this.stormLoading && WorldRoom.stormSlainAt !== storm.at) {
-      this.stormLoading = true;
-      try {
-        const slain = (await pool.query('select 1 from storm_beast_kills where turn=$1', [storm.at])).rowCount;
-        if (slain) WorldRoom.stormSlainAt = storm.at;
-        else if (stormTurn(worldClock.now())?.at === storm.at) this.spawnStormBeast(storm.at);
-      } catch (e) {
-        console.error('[room] storm beast not loaded, will retry:', e);
-      } finally { this.stormLoading = false; }
-    }
-    if (this.state.monsters.get(STORM_BEAST.id)?.alive) line.push(`⚡ ${STORM_BEAST.name} ở ${beastAt}`);
+    if (storm && !storm.here) line.push(`⚡ ${STORM_BEAST.name} sau ${minutesTo(storm, now)} phút`);
+    await this.stormBeast.tick(now);
+    if (this.stormBeast.current()?.alive) line.push(`⚡ ${STORM_BEAST.name} ở ${beastAt}`);
     this.state.events = line.join(' · ');
-  }
-  private spawnStormBeast(at: number) {
-    this.stormAt = at; this.monsterDamage.delete(STORM_BEAST.id);
-    const beast = new Monster();
-    Object.assign(beast, STORM_BEAST, { maxHp: STORM_BEAST.hp, alive: true, boss: false });
-    this.addMonster(beast);
-    this.announce(`storm-${at}`, `⚡ Giông nổi lên, ${STORM_BEAST.name} xuất hiện ở ${MAPS[STORM_BEAST.map as keyof typeof MAPS].name}!`);
   }
   /** Once a night for each character, recorded in the same transaction as the herbs. */
   private async pickNightHerb(client: Client) {
@@ -809,8 +747,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.setState(state);
     this.walkNpcs();
     this.clock.setInterval(() => this.walkNpcs(), 1000);
-    void this.tickWorldBoss();
-    this.clock.setInterval(() => void this.tickWorldBoss(), 1000);
+    void this.worldBoss.tick();
+    this.clock.setInterval(() => void this.worldBoss.tick(), 1000);
     void this.tickEvents();
     this.clock.setInterval(() => void this.tickEvents(), 1000);
     this.onMessage('pickHerb', client => void this.pickNightHerb(client));
@@ -894,7 +832,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
       const dmg = dmgBase + p.bonus; // bonus server tự tính từ state DB, xem computeBonus
-      if (target.id === WORLD_BOSS_ID) this.joinBossFight(target, client.sessionId);
+      this.scheduledMonster(target.id)?.joinFight(target, client.sessionId);
       let dealt = this.monsterDamage.get(target.id);
       if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
       dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + Math.min(dmg, target.hp));
@@ -903,8 +841,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (target.hp <= 0) {
         target.alive = false;
         const mob = target;
-        if (mob.id === WORLD_BOSS_ID) { void this.slayWorldBoss(mob, client.sessionId); return; }
-        if (mob.id === STORM_BEAST.id) { void this.slayStormBeast(mob, client.sessionId); return; }
+        const scheduled = this.scheduledMonster(mob.id);
+        if (scheduled) { void scheduled.slay(mob, client.sessionId); return; }
         if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(client.sessionId, mob.map); return; }
         this.payKill(mob, client.sessionId);
         if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
