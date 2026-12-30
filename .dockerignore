@@ -1,4 +1,5 @@
 node_modules
+public/v4-test
 dist
 dist-server
 .git

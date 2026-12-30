@@ -62,7 +62,7 @@ function fakeScene(reducedMotion = false) {
       graphics: () => fakeCloud(),
     },
     tweens: { add: () => ({}), killTweensOf: () => {} },
-    cameras: { main: { width: 1280, height: 720, scrollX: 0, scrollY: 0 } },
+    cameras: { main: { width: 1280, height: 720, scrollX: 0, scrollY: 0, zoom: 1 } },
     reducedMotion: { matches: reducedMotion },
     textures: { exists: () => true },
     time: { now: 0 },
@@ -194,16 +194,17 @@ test('every layer covers the whole view after hours of drift, a walk and a resiz
   const view = new WeatherView(scene);
   view.enter('village', findTime(6, 'quang'));
   for (let i = 0; i < 3000; i++) {
-    cam.width = i < 1500 ? 1280 : 1600; cam.height = 800;
+    cam.width = i < 1500 ? 1280 : 1600; cam.height = 800; cam.zoom = i % 2 ? 1 : 1.55; // a zoomed camera sees less, around the same middle
     cam.scrollX = (i * 37) % 3000 - 200; cam.scrollY = (i * 23) % 2000 - 200;
+    const w = cam.width / cam.zoom, h = cam.height / cam.zoom, left = cam.scrollX + (cam.width - w) / 2, top = cam.scrollY + (cam.height - h) / 2;
     view.update(i * 5000, 5);
     for (const scale of new Set(alive(tiles).map(t => t.scaleX))) {
       const layer = alive(tiles).filter(t => t.scaleX === scale), edge = 32;
       // Inside the fading border the neighbour takes over, so the solid part starts after the first border and ends before the last.
-      assert.ok(Math.min(...layer.map(t => t.x)) + edge * scale <= cam.scrollX);
-      assert.ok(Math.min(...layer.map(t => t.y)) + edge * layer[0].scaleY <= cam.scrollY);
-      assert.ok(Math.max(...layer.map(t => t.x)) + 224 * scale >= cam.scrollX + cam.width);
-      assert.ok(Math.max(...layer.map(t => t.y)) + 224 * layer[0].scaleY >= cam.scrollY + cam.height);
+      assert.ok(Math.min(...layer.map(t => t.x)) + edge * scale <= left);
+      assert.ok(Math.min(...layer.map(t => t.y)) + edge * layer[0].scaleY <= top);
+      assert.ok(Math.max(...layer.map(t => t.x)) + 224 * scale >= left + w);
+      assert.ok(Math.max(...layer.map(t => t.y)) + 224 * layer[0].scaleY >= top + h);
     }
   }
 });

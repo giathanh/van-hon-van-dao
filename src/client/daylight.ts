@@ -34,8 +34,9 @@ export function daylight(hour: number, season: Season): Daylight {
   const sun = mix(s0, s1, t), lamp = mix(l0, l1, t);
   // The sun crosses from the right (morning) to the left (evening): long shadows at both ends, short at noon.
   const arc = Math.min(1, Math.max(-1, (h - 12) / 6.5));
-  const sunShadow = { x: arc * 1.15, y: 0.26 + 0.12 * Math.abs(arc), alpha: 0.5 * sun };
-  const moonShadow = { x: 0.45, y: 0.34, alpha: 0.2 * (1 - sun) };
+  const aside = 0.3 * Math.min(1, Math.max(-1, (h - 12) * 2)); // crosses quickly at noon: a shadow straight behind a figure is hidden by it
+  const sunShadow = { x: arc * 0.85 + aside, y: 0.26 + 0.12 * Math.abs(arc), alpha: 0.55 * sun };
+  const moonShadow = { x: 0.45, y: 0.34, alpha: 0.36 * (1 - sun) };
   return { ambient, sun, lamp, shadow: sunShadow.alpha > moonShadow.alpha ? sunShadow : moonShadow };
 }
 
@@ -71,4 +72,4 @@ export const LAMPS: Record<string, Lamp[]> = {
   'furnace': [[0.5, 0.5, 90, FIRE]],
 };
 /** Texture keys carry the folder of the art and a mark for a late, better version. */
-export const lampsOf = (key: string): Lamp[] => LAMPS[key.replace(/^village\/|~hd$/g, '')] ?? [];
+export const lampsOf = (key: string): Lamp[] => LAMPS[key.replace(/^(v4\/map\/|village\/)|~hd$/g, '')] ?? [];

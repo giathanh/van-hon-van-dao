@@ -12,13 +12,16 @@ import { daylight, lampsOf, shearAsRotations, type Daylight } from './daylight';
 
 const VILLAGE = mapSize('village');
 const SHADOW_DEPTH = -1.5, LIGHT_DEPTH = 8, GLOW_DEPTH = 8.1; // names are at 8.5
-const SHADOWS = 'light/shadows', LIGHT = 'light/map', GLOW = 'light/glow';
+const CONTACT_W = 200; // width of the soft contact shadow at scale 1; figures are 246 px high
+const SHADOWS = 'light/shadows', LIGHT = 'light/map', GLOW = 'light/glow', CONTACT = 'light/contact';
+const SHADE = 0x0b1420;
 const css = (c: number, a = 1) => `rgba(${c >> 16 & 255},${c >> 8 & 255},${c & 255},${a})`;
 
 type Host = Phaser.Scene & { worldObjects: Phaser.GameObjects.GameObject[]; reducedMotion: MediaQueryList; ambient: Ambient<object, Phaser.Tweens.Tween> };
 type Img = Phaser.GameObjects.Image;
 type Lit = { x: number; y: number; reach: number; colour: number; on: boolean };
-export type Actor = { body: Img; x: number; feet: number; visible: boolean };
+/** `lift`: height above the ground while flying. `weight`: 1 = stands firmly, 0 = nothing left that touches the ground. */
+export type Actor = { body: Img; x: number; feet: number; visible: boolean; lift?: number; weight?: number };
 export type Pond = [x: number, y: number, a: number, b: number];
 
 export class WorldLighting {
@@ -27,14 +30,14 @@ export class WorldLighting {
   private glows: Img[] = [];
   private nightOnly: { o: Phaser.GameObjects.Components.AlphaSingle & Phaser.GameObjects.GameObject; alpha: number }[] = [];
   private shadowImg!: Img; private lightImg!: Img; private aura!: Img;
-  private actors = new Map<object, { box: Phaser.GameObjects.Container; img: Img }>();
+  private actors = new Map<object, { box: Phaser.GameObjects.Container; img: Img; contact: Img }>();
   private drawn = '';
   /** What the weather does to the light of the map. */
   tint: [number, number, number] = [1, 1, 1];
   /** Houses with somebody home. Undefined: every lamp of the map burns at night. */
   awake?: Set<string>;
   constructor(private scene: Host) {}
-  private burns(o: Img) { const key = o.texture.key.replace(/^village\/|~hd$/g, ''); return !this.awake || !Object.hasOwn(HOUSES, key) || this.awake.has(key); }
+  private burns(o: Img) { const key = o.texture.key.replace(/^(v4\/map\/|village\/)|~hd$/g, ''); return !this.awake || !Object.hasOwn(HOUSES, key) || this.awake.has(key); }
 
   /** Runs again after a logout, which empties the scene but keeps its textures. */
   create() {
@@ -49,9 +52,11 @@ export class WorldLighting {
     const { textures } = this.scene;
     textures.createCanvas(SHADOWS, 1, 1);
     textures.createCanvas(LIGHT, 1, 1);
-    const glow = textures.createCanvas(GLOW, 128, 128)!, ctx = glow.context, g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128); glow.refresh();
+    for (const [key, at, strength] of [[GLOW, 0.25, 0.45], [CONTACT, 0.5, 0.75]] as const) { // the contact shadow stays dark further out, so the feet do not hide it
+      const disc = textures.createCanvas(key, 128, 128)!, ctx = disc.context, g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(at, `rgba(255,255,255,${strength})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128); disc.refresh();
+    }
   }
   /** After a map was drawn. Its objects are destroyed together with the map, so nothing is cleaned up here. */
   enter(map: string, ms: number, pond?: Pond) {
@@ -70,28 +75,30 @@ export class WorldLighting {
   /** Once a second, at world time `ms`. Redraws only when the minute, the weather or the lit houses changed or more scenery art has arrived. */
   tick(ms: number) {
     const hour = Math.floor(hourAt(ms) * 60) / 60, season = seasonAt(ms);
-    const still = (this.scene.worldObjects as Img[]).filter(o => ['cover', 'shadow', 'light'].some(k => o.getData?.(k)) && o.texture.key !== '__clear');
+    const still = (this.scene.worldObjects as Img[]).filter(o => ['cover', 'light'].some(k => o.getData?.(k)) && o.texture.key !== '__clear');
     const state = `${hour.toFixed(3)}|${season}|${this.tint}|${this.awake && [...this.awake].sort()}|${still.length}|${still.reduce((n, o) => n + (o.texture.key.endsWith('~hd') ? 1 : 0), 0)}`;
     if (state === this.drawn) return;
     this.drawn = state; this.now = daylight(hour, season);
     this.drawShadows(still); this.findLamps(still); this.drawLight(still);
     for (const { o, alpha } of this.nightOnly) o.setAlpha(alpha * this.now.lamp);
   }
-  /** Every frame: shadows under players and monsters, and the soft light around `self`. */
+  /** Every frame: two shadows for each figure, one thrown by the sun or moon and a small dark one where it touches the ground, and the soft light around `self`. */
   follow(actors: Map<object, Actor>, self?: { x: number; y: number }) {
     const { x, y, alpha } = this.now.shadow, m = shearAsRotations(x, y);
     for (const [id, a] of actors) {
       let s = this.actors.get(id);
       if (!s) {
-        const img = this.scene.add.image(0, 0, a.body.texture.key).setTint(0x0b1420).setTintMode(Phaser.TintModes.FILL);
-        s = { img, box: this.scene.add.container(0, 0, [img]).setDepth(SHADOW_DEPTH) };
+        const img = this.scene.add.image(0, 0, a.body.texture.key).setTint(SHADE).setTintMode(Phaser.TintModes.FILL);
+        s = { img, box: this.scene.add.container(0, 0, [img]).setDepth(SHADOW_DEPTH), contact: this.scene.add.image(0, 0, CONTACT).setTint(SHADE).setDepth(SHADOW_DEPTH) };
         this.actors.set(id, s);
       }
       if (s.img.texture !== a.body.texture) s.img.setTexture(a.body.texture.key);
       s.img.setOrigin(0.5, 1).setScale(Math.abs(a.body.scaleX), a.body.scaleY).setFlipX(a.body.flipX).setRotation(m.inner);
-      s.box.setPosition(a.x, a.feet).setRotation(m.outer).setScale(m.sx, m.sy).setAlpha(alpha).setVisible(a.visible && a.body.texture.key !== '__clear');
+      const { lift = 0, weight = 1 } = a, shown = a.visible && a.body.texture.key !== '__clear', wide = a.body.scaleY * CONTACT_W;
+      s.box.setPosition(a.x + x * lift, a.feet - y * lift).setRotation(m.outer).setScale(m.sx, m.sy).setAlpha(alpha * a.body.alpha).setVisible(shown);
+      s.contact.setPosition(a.x, a.feet - 3).setDisplaySize(wide, wide * 0.36).setAlpha(0.6 * weight * a.body.alpha).setVisible(shown);
     }
-    for (const [id, s] of this.actors) if (!actors.has(id)) { s.box.destroy(); this.actors.delete(id); }
+    for (const [id, s] of this.actors) if (!actors.has(id)) { s.box.destroy(); s.contact.destroy(); this.actors.delete(id); }
     if (self) this.aura.setVisible(true).setPosition(self.x, self.y).setAlpha(0.2 * this.now.lamp);
     else this.aura.setVisible(false);
   }
@@ -115,7 +122,7 @@ export class WorldLighting {
       ctx.drawImage(src, -w / 2, -h, w, h);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-in';
-    ctx.fillStyle = css(0x0b1420); ctx.fillRect(0, 0, tex.width, tex.height);
+    ctx.fillStyle = css(SHADE); ctx.fillRect(0, 0, tex.width, tex.height);
     tex.refresh(); this.shadowImg.setAlpha(alpha);
   }
   private findLamps(still: Img[]) {

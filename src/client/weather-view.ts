@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { isRain, weatherAt, type Weather } from '../server/weather';
 import { hourAt } from '../server/world-clock';
 import { Transients } from './transient';
+import { fixedView } from './view';
 
 type Host = Phaser.Scene & { reducedMotion: MediaQueryList };
 /** Pixels per second of each sheet, its size on screen and how strong it is. */
@@ -76,17 +77,17 @@ export class WeatherView {
   /** Covers the view with each layer. The grid is anchored to the map, so walking passes through the fog instead of carrying it along. */
   private drawFog() {
     if (this.fog <= 0) { if (this.fogLayers.length) { const goal = this.fogGoal; this.clearFog(); this.fogGoal = goal; } return; }
-    const { scene } = this, cam = scene.cameras.main;
+    const { scene } = this, cam = scene.cameras.main, view = fixedView(cam);
     if (!this.fogLayers.length) this.fogLayers = FOG_LAYERS.map(s => ({ s, x: 0, y: 0, cols: 0, rows: 0, imgs: [] }));
     for (const l of this.fogLayers) {
       const sx = l.s.scale, sy = sx * FOG_FLAT, w = FOG_STEP * sx, h = FOG_STEP * sy;
-      const cols = Math.ceil((cam.width + 2 * FOG_MARGIN) / w) + 1, rows = Math.ceil((cam.height + 2 * FOG_MARGIN) / h) + 1;
+      const cols = Math.ceil((view.width + 2 * FOG_MARGIN) / w) + 1, rows = Math.ceil((view.height + 2 * FOG_MARGIN) / h) + 1;
       if (cols !== l.cols || rows !== l.rows) { // first time, or the window changed size
         for (const img of l.imgs) img.destroy();
         l.cols = cols; l.rows = rows;
         l.imgs = Array.from({ length: cols * rows }, () => scene.add.image(0, 0, this.fogTexture()).setOrigin(0).setDepth(FOG_DEPTH).setScale(sx, sy));
       }
-      const left = cam.scrollX - FOG_MARGIN, top = cam.scrollY - FOG_MARGIN;
+      const left = cam.scrollX + view.x - FOG_MARGIN, top = cam.scrollY + view.y - FOG_MARGIN;
       const x = left - mod(left - l.x, w) - FOG_EDGE * sx, y = top - mod(top - l.y, h) - FOG_EDGE * sy;
       l.imgs.forEach((img, i) => img.setPosition(x + (i % cols) * w, y + Math.floor(i / cols) * h).setAlpha(l.s.alpha * this.fog));
     }
@@ -158,19 +159,20 @@ export class WeatherView {
     g.putImageData(img, 0, 0); c.refresh(); return key;
   }
   private splash(cam: Phaser.Cameras.Scene2D.Camera) {
-    const ring = this.scene.add.ellipse(cam.scrollX + rnd(0, cam.width), cam.scrollY + rnd(0, cam.height), 7, 3).setStrokeStyle(1, 0xdcefff, 0.7).setDepth(-1);
+    const view = fixedView(cam);
+    const ring = this.scene.add.ellipse(cam.scrollX + view.x + rnd(0, view.width), cam.scrollY + view.y + rnd(0, view.height), 7, 3).setStrokeStyle(1, 0xdcefff, 0.7).setDepth(-1);
     this.fade([ring], { scale: 2.4, alpha: 0, duration: 380 });
   }
   /** One soft swell of light, not a strobe. */
   private lightning(cam: Phaser.Cameras.Scene2D.Camera) {
-    const x = rnd(80, cam.width - 80), g = this.scene.add.graphics().setScrollFactor(0).setDepth(DEPTH).setBlendMode(Phaser.BlendModes.ADD);
-    const points = [new Phaser.Math.Vector2(x, 0)]; while (points.at(-1)!.y < cam.height * 0.42) { const p = points.at(-1)!; points.push(new Phaser.Math.Vector2(p.x + rnd(-34, 34), p.y + rnd(26, 52))); }
+    const view = fixedView(cam), x = view.x + rnd(80, view.width - 80), g = this.scene.add.graphics().setScrollFactor(0).setDepth(DEPTH).setBlendMode(Phaser.BlendModes.ADD);
+    const points = [new Phaser.Math.Vector2(x, view.y)]; while (points.at(-1)!.y < view.y + view.height * 0.42) { const p = points.at(-1)!; points.push(new Phaser.Math.Vector2(p.x + rnd(-34, 34), p.y + rnd(26, 52))); }
     for (const [w, c, a] of [[9, 0x6f8cff, 0.22], [2.5, 0xe8f0ff, 0.95]]) g.lineStyle(w, c, a).strokePoints(points);
     const glow = this.scene.add.rectangle(0, 0, cam.width * 2, cam.height * 2, 0xbfd0ff, 0.14).setScrollFactor(0).setDepth(DEPTH);
     this.fade([g, glow], { alpha: 0, duration: 520, ease: 'Quad.In' });
   }
   private star(cam: Phaser.Cameras.Scene2D.Camera) {
-    const x = rnd(cam.width * 0.2, cam.width * 1.1), y = rnd(-40, cam.height * 0.35), length = rnd(90, 190), g = this.scene.add.graphics({ x, y }).setScrollFactor(0).setDepth(DEPTH).setBlendMode(Phaser.BlendModes.ADD);
+    const view = fixedView(cam), x = view.x + rnd(view.width * 0.2, view.width * 1.1), y = view.y + rnd(-40, view.height * 0.35), length = rnd(90, 190), g = this.scene.add.graphics({ x, y }).setScrollFactor(0).setDepth(DEPTH).setBlendMode(Phaser.BlendModes.ADD);
     g.fillGradientStyle(0xffffff, 0x9fc4ff, 0xffffff, 0x9fc4ff, 0.95, 0, 0.95, 0).fillRect(0, -1.2, length, 2.4).fillStyle(0xffffff, 1).fillCircle(0, 0, 2.6).fillStyle(0xbfe0ff, 0.35).fillCircle(0, 0, 7).setRotation(-0.5);
     this.fleeting.add(g);
     this.scene.tweens.add({ targets: g, x: x - 520, y: y + 284, duration: 1100, ease: 'Quad.In' });
