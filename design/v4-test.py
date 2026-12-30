@@ -1,8 +1,10 @@
-"""Puts the V4 drafts into public/v4-test/, where the game reads them when it is opened with ?art=v4.
+"""Puts the V4 pictures where the game reads them.
 
-Usage: python design/v4-test.py ../van-hon-van-dao-story-catalog
+    python design/v4-test.py ../van-hon-van-dao-story-catalog             all drafts, into public/v4-test (?art=v4)
+    python design/v4-test.py ../van-hon-van-dao-story-catalog --release   the sets in OFFICIAL, into public/assets/v4 (the normal game)
 
-The drafts are not approved: public/v4-test is gitignored and must stay out of commits, releases and pull requests.
+Drafts are not approved: public/v4-test must stay out of commits, releases and pull requests.
+public/assets/v4 goes to every player with the next asset release: add a set to OFFICIAL only after the owner approved it.
 When a newer draft is chosen, change its path below and run this again. A file that is not there is skipped and listed.
 """
 import json
@@ -12,7 +14,10 @@ from pathlib import Path
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'public' / 'v4-test'
+RELEASE = '--release' in sys.argv
+OUT = ROOT / 'public' / ('assets/v4' if RELEASE else 'v4-test')
+# Beginnings of the names in the game. The male player ('char/') waits for his new model, #319.
+OFFICIAL = ('map/', 'mob', 'boss')
 # Backgrounds: chosen in handoff/2026-12-27/muc/03-ban-do.md of the catalog.
 MAPS = {
     'nen/sect': 'sect/lan-2/sect.webp',
@@ -60,7 +65,7 @@ def player(trial: Path) -> None:
     """Writes char/: walking (B5), and standing in Áo vải (B6) as body, weapon and the fingers in front of it, with the numbers in hold.json."""
     out = OUT / 'char'
     out.mkdir(parents=True, exist_ok=True)
-    for old in out.glob('*.png'):
+    for old in [*out.glob('*.png'), *out.glob('*.webp')]:
         old.unlink()
 
     def framed(pic: Image.Image, at: tuple[int, int]) -> Image.Image:
@@ -75,16 +80,16 @@ def player(trial: Path) -> None:
         return framed(whole.resize((round(900 * STAND_SCALE), round(1240 * STAND_SCALE)), Image.LANCZOS), STAND_AT)
 
     for weapon in HOLDS:
-        layer(weapon, 'base', 'back').save(out / f'{weapon}-body.png')
-        layer(weapon, 'weapon').save(out / f'{weapon}-weapon.png')
-        layer(weapon, 'front').save(out / f'{weapon}-hand.png')
-    layer('but', 'base', 'back', 'front').save(out / 'khong-body.png')  # bare hands: both hang open in this one
+        layer(weapon, 'base', 'back').save(out / f'{weapon}-body.webp', quality=92)
+        layer(weapon, 'weapon').save(out / f'{weapon}-weapon.webp', quality=92)
+        layer(weapon, 'front').save(out / f'{weapon}-hand.webp', quality=92)
+    layer('but', 'base', 'back', 'front').save(out / 'khong-body.webp', quality=92)  # bare hands: both hang open in this one
     for side, folder in WALKS.items():
         for i, fist in enumerate(FISTS[side]):
             pic = Image.open(trial / folder / f'{side}-{i + 1}.png').convert('RGBA')
-            framed(pic, WALK_AT).save(out / f'{side}-walk-{i}.png')
+            framed(pic, WALK_AT).save(out / f'{side}-walk-{i}.webp', quality=92)
             if side != 'up':
-                framed(fingers(pic, fist), WALK_AT).save(out / f'{side}-walk-{i}-hand.png')
+                framed(fingers(pic, fist), WALK_AT).save(out / f'{side}-walk-{i}-hand.webp', quality=92)
     stand = lambda p: [round(v * STAND_SCALE + d, 1) for v, d in zip(p, STAND_AT)]
     holds = {name: h | {'grip': stand(h['grip']), 'path': [stand(p) for p in h['path']]} for name, h in HOLDS.items()}
     fists = {side: [[x + WALK_AT[0], y + WALK_AT[1]] for x, y in at] for side, at in FISTS.items()}
@@ -108,14 +113,17 @@ def main() -> None:
     art = Path(sys.argv[1]) / 'assets' / 'imagegen'
     trial, maps = art / 'sheets/characters/ban-thu', art / 'hieu-ung/ban-do-1'
     jobs: dict[str, Path] = {}
-    player(trial)
+    if 'char/'.startswith(OFFICIAL) or not RELEASE:
+        player(trial)
     for mob in sorted((art / 'hieu-ung/quai-v4-5').glob('*/idle.png')):
         for pose in ('idle', 'run', 'windup', 'attack', 'hurt', 'down'):
-            jobs[f'{mob.parent.name}/{pose}.png'] = mob.with_name(f'{pose}.png')
+            jobs[f'{mob.parent.name}/{pose}.webp'] = mob.with_name(f'{pose}.png')
     for prop in sorted((maps / 'props').glob('prop*/prop*.webp')):
         jobs[f'map/{prop.stem}.webp'] = prop
     jobs |= {f'map/{key}.webp': maps / path for key, path in MAPS.items()}
 
+    if RELEASE:
+        jobs = {name: src for name, src in jobs.items() if name.startswith(OFFICIAL)}
     missing = [name for name, src in jobs.items() if not src.exists()]
     for name, src in jobs.items():
         if name in missing:
@@ -125,9 +133,9 @@ def main() -> None:
         if out.suffix == src.suffix:
             out.write_bytes(src.read_bytes())
         else:
-            Image.open(src).convert('RGB').save(out, quality=92)
+            Image.open(src).convert('RGBA').save(out, quality=92)  # an opaque picture is stored without alpha
     # The game asks only for what is listed here.
-    files = sorted(p.relative_to(OUT).as_posix() for p in OUT.rglob('*') if p.suffix in ('.png', '.webp', '.json') and p.name != 'files.json')
+    files = sorted(p.relative_to(OUT).as_posix() for p in OUT.rglob('*') if p.suffix in ('.webp', '.json') and p.name != 'files.json')
     (OUT / 'files.json').write_text(json.dumps(files))
     print(f'{len(jobs) - len(missing)} pictures in {OUT.relative_to(ROOT)}', *(f'missing: {name}' for name in missing), sep='\n')
 

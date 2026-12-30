@@ -24,7 +24,7 @@ import { Atlases, COMMON } from './atlas';
 import { REGIONS, atlasOfMap } from './region';
 import { bodyPlan, castFrameAllowed, needsRepaint } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
-import { V4Preview, v4Wanted } from './v4-preview';
+import { V4Preview, v4Folder } from './v4-preview';
 import * as weapons from './v4-weapon';
 import { BOSS_SLOW, clipMs, type Pose } from './poses';
 import { composeFrame } from './dressing';
@@ -121,7 +121,7 @@ window.addEventListener('cuutieu-join-error', () => loading.close());
 window.addEventListener('cuutieu-stale', () => loading.close());
 if ((window as any).__auth) coverEntry(); // signed in before this module ran
 const savedEffects = (): Level => LEVELS.find(l => l.id === localStorage.getItem(EFFECTS_KEY))?.id ?? 'auto';
-const v4 = v4Wanted(location.search) ? new V4Preview(weapons) : undefined; // ?art=v4
+const v4Art = v4Folder(location.search), v4 = v4Art ? new V4Preview(weapons, v4Art) : undefined;
 class WorldScene extends Phaser.Scene {
   room?: Room;
   sprites = new Map<string, Phaser.GameObjects.Container>();
