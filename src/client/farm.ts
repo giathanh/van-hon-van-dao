@@ -7,10 +7,9 @@ import { BUBBLE_DEPTH, FOOT, depthAt } from './fx';
 import type { Ambient } from './motion';
 import { call } from './panel';
 import { FarmSync, type FarmAnswer } from './farm-sync';
+import type { FarmAction, FarmSpot } from './interact';
 
-export type FarmAction = { label: string; path: string; body: Record<string, unknown> };
-/** `primary` is what F does; without it `text` only informs. */
-export type FarmSpot = { text: string; primary?: FarmAction; choices: FarmAction[] };
+export type { FarmAction, FarmSpot };
 type Host = Phaser.Scene & {
   worldObjects: Phaser.GameObjects.GameObject[];
   ambient: Ambient<object, Phaser.Tweens.Tween>;
