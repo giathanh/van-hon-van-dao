@@ -7,9 +7,11 @@ import { hourAt } from '../server/world-clock';
 import type { Animator } from './animator';
 import type { Actor, Pond } from './lighting';
 import { FOOT, depthAt } from './fx';
+import village from './village.json';
+import { WATERWHEEL_KEY, WaterwheelFx } from './waterwheel';
 
 type Img = Phaser.GameObjects.Image;
-type Host = Phaser.Scene & { reducedMotion: MediaQueryList; animator: Animator; lazyImg(x: number, y: number, key: string): Img };
+type Host = Phaser.Scene & { reducedMotion: MediaQueryList; animator: Animator; worldObjects: Phaser.GameObjects.GameObject[]; effects?: { level: string }; lazyImg(x: number, y: number, key: string): Img };
 /** The picture of a person, and the name, icon and mark that float over them. */
 export type Body = { img: Img; tag?: Phaser.GameObjects.Container };
 type Figure = Body & { who: Person; x: number; y: number };
@@ -25,9 +27,10 @@ export class VillageView {
   private loose = new Set<Phaser.GameObjects.GameObject>();
   private boat?: { box: Phaser.GameObjects.Container; img: Img };
   private pond?: Pond;
+  private waterwheel: WaterwheelFx;
   private nextPuff = 0; private nextFish = 0; private nextCranes = 0; private nextRider = 0;
   private login = false;
-  constructor(private scene: Host) {}
+  constructor(private scene: Host) { this.waterwheel = new WaterwheelFx(scene); }
 
   /** `bodies` are the people of the room, drawn by the scene; the nameless ones are added here. */
   enter(bodies: Map<string, Body>, pond: Pond, login = false) {
@@ -42,8 +45,15 @@ export class VillageView {
     }
     const img = scene.lazyImg(0, 0, 'life/boat').setScale(0.62);
     this.boat = { img, box: this.keep(scene.add.container(0, 0, [scene.add.ellipse(2, 24, 92, 20, 0x0d3b52, 0.35), img])) };
+    const wheel = (village.scenery as [string, number, number, number, boolean?][]).find(([key]) => key === WATERWHEEL_KEY);
+    if (wheel) {
+      const [, x, footY, scale, flip = false] = wheel;
+      const cover = scene.worldObjects.find((o): o is Img => o instanceof Phaser.GameObjects.Image && o.getData?.('cover') === true && o.x === x && o.y === footY);
+      this.waterwheel.enter({ x, footY, scale, flip }, cover);
+    }
   }
   leave() {
+    this.waterwheel.leave();
     for (const o of this.loose) { this.scene.tweens.killTweensOf(o); o.destroy(); }
     this.loose.clear(); this.people = []; this.flyers = []; this.boat = undefined; this.pond = undefined; this.login = false;
   }
@@ -51,6 +61,7 @@ export class VillageView {
   update(ms: number, now: number, dt: number, held: string) {
     if (!this.pond) return;
     const hour = hourAt(ms), weather = weatherAt('village', ms), day = hour > 5.5 && hour < 18.75, calm = this.scene.reducedMotion.matches;
+    this.waterwheel.update(now, dt, calm, this.scene.effects?.level === 'lean');
     this.walk(ms, now, dt, held);
     this.row(now, (day || this.login) && weather !== 'giong');
     this.soar(now);
