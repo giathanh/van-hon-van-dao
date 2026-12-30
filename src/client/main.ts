@@ -11,6 +11,7 @@ import { mountFullscreen } from './fullscreen';
 import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
 import { KEY_ACTIONS, byDevice, isTouch, onDevice } from './keys';
+import { TALK_REACH, decideInteract } from './interact';
 import { OnboardingTracker, type OnboardingPayload, type StepChange } from './onboarding';
 import type { OnboardingStep } from '../server/onboarding-rules';
 import { HeldKeys } from './held-keys';
@@ -654,11 +655,12 @@ class WorldScene extends Phaser.Scene {
       }
       return;
     }
-    const near = this.nearestNpc(), gate = this.portalHere(), nearNpc = this.talksFirst(near, gate);
+    const decision = this.interactDecision();
+    const nearNpc = decision.action.kind === 'talk';
     const view = this.onboarding.view({
       touch: isTouch(),
       nearNpc,
-      npcName: near?.npc?.name,
+      npcName: decision.action.kind === 'talk' ? decision.action.npc.name : undefined,
       hasHealPill,
       fullVitals: !!self && self.hp >= self.maxHp && self.mp >= self.maxMp,
       panelOpen,
@@ -693,7 +695,7 @@ class WorldScene extends Phaser.Scene {
       const near = this.nearestNpc();
       if (near) {
         ringAt = { x: near.npc.x, y: near.npc.y + FOOT };
-        pointTo = { x: near.npc.x, y: near.npc.y, minDist: 115 };
+        pointTo = { x: near.npc.x, y: near.npc.y, minDist: TALK_REACH };
       }
     } else if (step === 'attack') {
       const near = this.nearestAliveMonster();
@@ -1340,21 +1342,27 @@ class WorldScene extends Phaser.Scene {
     });
     return best ? { portal: best, dist: bestDist } : null;
   }
-  interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; gần NPC (và gần hơn cổng) thì nói chuyện; còn lại qua cổng
-    if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
-    if (this.atNightHerb()) { this.ask('pickHerb', undefined, ask); return; }
-    const near = this.nearestNpc(), gate = this.portalHere();
-    if (this.talksFirst(near, gate)) { this.openDialogue(near.npc); ask?.report(ask.label, `đang nói chuyện với ${near.npc.name}`, true); }
-    else {
-      const spot = gate ? undefined : this.farmSpot();
-      if (!spot) this.ask('travel', undefined, ask, 'interact');
-      else if (spot.primary) void this.runFarm(spot.primary, ask?.report);
-      else ask?.report(ask.label, spot.text, true); // otherwise the prompt only informs, for example how long a crop still needs
-    }
+  interactDecision() {
+    const portal = this.portalHere();
+    return decideInteract({
+      nightHerb: this.atNightHerb() ? NIGHT_HERB.name : undefined,
+      nearNpc: this.nearestNpc(),
+      portal: portal ? { ...portal, gated: hasGate(portal.portal) } : null,
+      portalRealm: portal ? this.realmFor(portal.portal.to) : '',
+      farmSpot: this.farmSpot(),
+    });
   }
-  /** F talks rather than travels: next to somebody, unless a gate is closer. A passage without a gate is wide enough to be used elsewhere. */
-  talksFirst(near: { npc: any; dist: number } | null, gate: { portal: any; dist: number } | null): near is { npc: any; dist: number } {
-    return !!near && near.dist <= 115 && (!gate || !hasGate(gate.portal) || near.dist <= gate.dist);
+  interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; còn lại theo quyết định chung ở interact.ts
+    if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
+    const { action } = this.interactDecision();
+    switch (action.kind) {
+      case 'herb': this.ask('pickHerb', undefined, ask); break;
+      case 'talk': this.openDialogue(action.npc); ask?.report(ask.label, `đang nói chuyện với ${action.npc.name}`, true); break;
+      case 'travel':
+      case 'none': this.ask('travel', undefined, ask, 'interact'); break;
+      case 'farm': void this.runFarm(action.action, ask?.report); break;
+      case 'info': ask?.report(ask.label, action.text, true); break;
+    }
   }
   atNightHerb() {
     const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId);
@@ -1514,7 +1522,6 @@ class WorldScene extends Phaser.Scene {
   }
   updateInteractPrompt() {
     if (!this.room) return;
-    const near = this.nearestNpc(), gate = this.portalHere();
     if (this.hud.talking) { // đi xa NPC đang thoại thì tự đóng
       const speaker = this.npcById(this.dialogueNpcId), self = this.self();
       const talkDist = speaker && self && speaker.map === baseMap(self.map)
@@ -1533,14 +1540,13 @@ class WorldScene extends Phaser.Scene {
       }
       this.closeDialogue();
     }
-    if (this.atNightHerb()) { this.hud.choices([]); this.hud.prompt(`Hái ${NIGHT_HERB.name}`); return; }
-    const talk = this.talksFirst(near, gate), leave = gate && `${hasGate(gate.portal) ? 'Qua cổng' : 'Đi'} tới ${gate.portal.label}${this.realmFor(gate.portal.to) && `, nên có ${this.realmFor(gate.portal.to)}`}`;
-    const spot = talk || gate ? undefined : this.farmSpot();
-    if (talk && gate && !hasGate(gate.portal)) this.hud.choices([{ label: leave! }], () => this.ask('travel', undefined, undefined, 'interact')); // F is taken by the talk
-    else this.hud.choices(spot?.choices ?? [], i => void this.runFarm(spot!.choices[i]));
-    if (talk) this.hud.prompt(`Nói chuyện với ${near.npc.name}`);
-    else if (leave) this.hud.prompt(leave);
-    else this.hud.prompt(spot?.text ?? '', !!spot && !spot.primary);
+    const decision = this.interactDecision();
+    this.hud.choices(decision.choices, i => {
+      const choice = decision.choices[i];
+      if (choice?.kind === 'travel') this.ask('travel', undefined, undefined, 'interact');
+      else if (choice?.kind === 'farm') void this.runFarm(choice.action);
+    });
+    this.hud.prompt(decision.prompt, decision.info);
     this.refreshOnboarding();
   }
   tickClock() {
