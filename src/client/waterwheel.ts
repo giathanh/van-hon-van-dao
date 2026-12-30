@@ -30,6 +30,13 @@ const FALL_BOT_Y = 207;
 const FALL_MID_X = 160;
 const POND_SPLASH_SX = 167;
 const POND_SPLASH_SY = 201;
+const WATERFALL_LANES = [
+  { ox: -10, w: 3.0, phase: 0.0, speed: 1.0, alpha: 0.55 },
+  { ox: -5, w: 2.2, phase: 0.35, speed: 1.2, alpha: 0.68 },
+  { ox: 0, w: 3.4, phase: 0.15, speed: 1.05, alpha: 0.72 },
+  { ox: 6, w: 2.4, phase: 0.6, speed: 1.15, alpha: 0.62 },
+  { ox: 11, w: 2.8, phase: 0.82, speed: 0.95, alpha: 0.52 },
+] as const;
 
 export type WaterwheelPlacement = { x: number; footY: number; scale: number; flip?: boolean };
 type Drop = { img: Phaser.GameObjects.Arc; vx: number; vy: number; life: number; maxLife: number; gravity: number };
@@ -72,12 +79,18 @@ export class WaterwheelFx {
     else this.canvasTex = textures.createCanvas(TEX_KEY, SPRITE_W, SPRITE_H) ?? undefined;
 
     if (!this.canvasTex) return;
+    const ready = this.coverReady();
     this.overlay = this.scene.add.image(placement.x, placement.footY, TEX_KEY)
       .setOrigin(0.5, 1)
       .setScale(placement.scale)
       .setFlipX(Boolean(placement.flip))
-      .setDepth(depthAt(placement.footY - FOOT) + 0.0005);
-    this.redraw();
+      .setDepth(depthAt(placement.footY - FOOT) + 0.0005)
+      .setVisible(ready);
+    if (ready) this.redraw();
+  }
+
+  private coverReady() {
+    return !this.cover || (this.cover.active && this.cover.texture.key !== '__clear');
   }
 
   leave() {
@@ -95,8 +108,8 @@ export class WaterwheelFx {
     const { overlay, placement } = this;
     if (!overlay || !placement || !this.canvasTex) return;
 
-    // Respect reduced motion: hide overlay so the static painted sprite shows cleanly.
-    if (calm) {
+    // Respect reduced motion and wait until the underlying lazy cover texture has loaded.
+    if (calm || !this.coverReady()) {
       overlay.setVisible(false);
       this.clearParticles();
       return;
@@ -110,7 +123,8 @@ export class WaterwheelFx {
     this.flow = (this.flow + 1.9 * step) % 1;
 
     // Skip redrawing the canvas texture when the waterwheel is well outside the camera view.
-    if (this.inView(placement) && now - this.lastDraw >= DRAW_INTERVAL_MS) {
+    const visible = this.inView(placement);
+    if (visible && now - this.lastDraw >= DRAW_INTERVAL_MS) {
       this.lastDraw = now;
       this.redraw();
     }
@@ -120,8 +134,8 @@ export class WaterwheelFx {
       return;
     }
 
-    const splash = this.toWorld(POND_SPLASH_SX, POND_SPLASH_SY);
-    if (this.inView(placement)) {
+    if (visible) {
+      const splash = this.toWorld(POND_SPLASH_SX, POND_SPLASH_SY);
       if (now >= this.nextSplash) {
         this.nextSplash = now + 150 + Math.random() * 140;
         this.spawnSplash(splash.x, splash.y, alpha);
@@ -168,6 +182,7 @@ export class WaterwheelFx {
   private spawnSplash(x: number, y: number, alpha: number) {
     if (this.drops.length > 26) return;
     const depth = depthAt(this.placement!.footY - FOOT) + 0.001;
+    const dir = this.placement!.flip ? -1 : 1;
     const count = Math.random() < 0.45 ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const r = 1.2 + Math.random() * 1.4;
@@ -175,7 +190,7 @@ export class WaterwheelFx {
         .setDepth(depth);
       this.drops.push({
         img,
-        vx: (Math.random() - 0.35) * 28,
+        vx: (Math.random() - 0.35) * 28 * dir,
         vy: -24 - Math.random() * 26,
         life: 0,
         maxLife: 0.32 + Math.random() * 0.24,
@@ -212,7 +227,8 @@ export class WaterwheelFx {
   }
 
   private stepParticles(dt: number, wheelAlpha: number) {
-    this.drops = this.drops.filter(d => {
+    if (!this.drops.length && !this.ripples.length) return;
+    if (this.drops.length) this.drops = this.drops.filter(d => {
       d.life += dt;
       if (d.life >= d.maxLife) { d.img.destroy(); return false; }
       d.vy += d.gravity * dt;
@@ -222,7 +238,7 @@ export class WaterwheelFx {
       d.img.setAlpha(k * 0.82 * wheelAlpha);
       return true;
     });
-    this.ripples = this.ripples.filter(r => {
+    if (this.ripples.length) this.ripples = this.ripples.filter(r => {
       r.life += dt;
       if (r.life >= r.maxLife) { r.img.destroy(); return false; }
       const k = r.life / r.maxLife;
@@ -415,14 +431,7 @@ export class WaterwheelFx {
 
     const height = FALL_BOT_Y - FALL_TOP_Y;
     // Translucent rushing streaks.
-    const lanes = [
-      { ox: -10, w: 3.0, phase: 0.0, speed: 1.0, alpha: 0.55 },
-      { ox: -5, w: 2.2, phase: 0.35, speed: 1.2, alpha: 0.68 },
-      { ox: 0, w: 3.4, phase: 0.15, speed: 1.05, alpha: 0.72 },
-      { ox: 6, w: 2.4, phase: 0.6, speed: 1.15, alpha: 0.62 },
-      { ox: 11, w: 2.8, phase: 0.82, speed: 0.95, alpha: 0.52 },
-    ];
-    for (const lane of lanes) {
+    for (const lane of WATERFALL_LANES) {
       for (let k = 0; k < 2; k++) {
         const t = (this.flow * lane.speed + lane.phase + k * 0.5) % 1;
         const y0 = FALL_TOP_Y - 14 + t * (height + 16);
