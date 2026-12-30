@@ -43,7 +43,7 @@ import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
 import { SCENERY } from '../server/scenery';
-import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, standFrame } from './fx';
+import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
 import { linesFor, sceneOf, SCENES, type Line } from './story-lines';
@@ -54,9 +54,11 @@ import { Ambient, treeSway } from './motion';
 import { SkillFx, type Cast } from './skill-fx';
 import { TribulationFx } from './tribulation-fx';
 import { maskPlayer } from './tribulation';
-import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level } from './skill-tiers';
+import { HEAL_LEAD, spellSpot } from './skill-frames';
+import { playSpell, type Spell } from './spell-art';
+import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level, type Plan } from './skill-tiers';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
@@ -514,7 +516,7 @@ class WorldScene extends Phaser.Scene {
   startTimers() {
     this.tickClock();
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.tickClock() });
-    this.time.addEvent({ delay: 400, loop: true, callback: () => this.drawMinimap() });
+    this.time.addEvent({ delay: 400, loop: true, callback: () => { this.drawMinimap(); this.fetchSpells(); } });
     this.time.addEvent({ delay: 20000, loop: true, callback: () => { if (this.room) void this.fetchStory(); } }); // tracker theo kịp khi nhận thưởng chính tuyến
   }
   private noticeEvents?: AbortController;
@@ -1698,15 +1700,18 @@ class WorldScene extends Phaser.Scene {
     this.skillFx.around(cast, plan);
     if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.time.delayedCall(wait, () => this.skillFx.slash(cast, plan.scale));
     if (v.skill === 'e' || v.skill === 'artifact') { // heal / artifact glow column
-      this.skillFx.heal(cast);
-      this.shockwave(v.tx, v.ty + 18, color, 84);
-      this.damageText(v.tx, v.ty, v.dmg, false);
+      const art = this.castSpell(v, plan, pale, HEAL_LEAD), land = () => {
+        art?.strike(); this.shockwave(v.tx, v.ty + 18, color, 84);
+        this.damageText(v.tx, v.ty, v.dmg, false);
+      };
+      if (art) this.tweens.addCounter({ duration: HEAL_LEAD, onComplete: land }); // the clock of the frames, so none is cut off
+      else { this.skillFx.heal(cast); land(); }
       return;
     }
     if (v.radius) { this.skillFx.endWarning(v.x, v.y); this.impact(v, color, plan.scale); return; } // tuyệt kỹ boss nổ ngay tại chỗ, không có đạn bay
     // đạn bay tới mục tiêu; viên đầu tiên chạm thì mới nổ và hiện sát thương
     this.skillFx.phantoms(cast, plan);
-    const n = plan.trail && (ult || v.skill === 'w') ? 3 : 1, flight = flightMs(v.tx - v.x, v.ty - v.y);
+    const n = plan.trail && (ult || v.skill === 'w') ? 3 : 1, flight = flightMs(v.tx - v.x, v.ty - v.y), art = this.castSpell(v, plan, pale, wait + flight);
     const fxKey = flightArt(v.weapon), hand = handAt(v.x, v.y, v.tx, v.ty), size = 0.3 + plan.tier * 0.05;
     this.time.delayedCall(wait, () => { for (let i = 0; i < n; i++) {
       const spread = (i - (n - 1) / 2) * 26, tx = v.tx + spread * 0.3, ty = v.ty - 16 + spread * 0.2;
@@ -1716,8 +1721,23 @@ class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: ghost, alpha: 0, scale: 0.2, duration: 260, onComplete: () => ghost.destroy() }); } });
       if (trail) proj.once('destroy', () => trail.destroy());
       this.tweens.add({ targets: proj, x: tx, y: ty, scale: size, duration: flight + i * 45,
-        onComplete: () => { proj.destroy(); if (i === 0) this.impact(v, color, plan.scale); else this.burst(v.tx, v.ty - 14, color, 6); } });
+        onComplete: () => { proj.destroy(); if (i === 0) this.impact(v, color, plan.scale, art); else this.burst(v.tx, v.ty - 14, color, 6); } });
     } });
+  }
+  /** Loads the skills of our own weapon when a monster is about a screen away, so that a walk through the village downloads nothing. */
+  fetchSpells() {
+    const st: any = this.room?.state, me: any = st?.players.get(this.room!.sessionId), names = Object.values(SKILLS[me?.weapon] ?? {});
+    if (names.length && [...st.monsters.values()].some((m: any) => m.alive && m.map === me.map && Math.hypot(m.x - me.x, m.y - me.y) < 900)) this.ensureTexture(spellFrames(names[0])[0]);
+  }
+  /** Starts the drawn frames of a player's skill, `lead` ms before it lands. Undefined while there are none to show: the old still image serves then. */
+  castSpell(v: any, plan: Plan, colour: number, lead: number): Spell | undefined {
+    const name = SKILLS[v.weapon]?.[v.skill];
+    if (!name || this.monsterAt(v.from, v.x, v.y)) return undefined;
+    const keys = spellFrames(name), ready = keys.filter(key => this.resolvedTex.has(key));
+    if (ready.length < keys.length) { for (const key of keys) this.ensureTexture(key); return undefined; }
+    const target = this.monsterAt(v.target, v.tx, v.ty), ground = v.ty + (target ? target.img.displayHeight * (1 - target.img.originY) : FOOT);
+    return playSpell(this, keys, key => this.resolvedTex.get(key), v.skill, spellSpot(name, v.skill, v, plan.scale, ground, target?.barW > 100), lead,
+      { calm: this.reducedMotion.matches, sparks: plan.trail ? (v.skill === 'normal' ? 3 : 6) : 0, colour }, () => this.skillFx.hasWarning);
   }
   /** What a boss throws at a player out of its reach: it flies from the boss after its target and strikes when the server takes the health. */
   bossShot(v: any, color: number) {
@@ -1764,7 +1784,7 @@ class WorldScene extends Phaser.Scene {
     });
   }
   /** Everything that belongs to the moment of contact. */
-  impact(v: any, color: number, scale = 1) {
+  impact(v: any, color: number, scale = 1, art?: Spell) {
     const tier = tierOf(v.realm);
     const ult = v.skill === 'r', me = this.room && (this.room.state as any).players.get(this.room.sessionId);
     this.burst(v.tx, v.ty - 14, color, ult ? 26 : 12);
@@ -1773,24 +1793,24 @@ class WorldScene extends Phaser.Scene {
     // Quái đứng sát đánh mỗi 1,1 giây: ảnh nhỏ thôi, để còn thấy nhân vật.
     const byMob = !ult && !!this.room && [...(this.room.state as any).monsters.values()].some((m: any) => m.name === v.from);
     const light = v.skill === 'normal'; // small and short as well, so the target is seen flinching or falling
-    const bigFx = this.lazyImg(v.tx, v.ty - (byMob ? 4 : light ? 14 : 60), v.radius ? BOSS_FX : hitFx(v.weapon, v.skill)).setDepth(15).setScale(byMob ? 0.14 : (ult ? 0.95 : light ? 0.32 : 0.6) * scale).setAlpha(0.96);
+    const bigFx = art?.strike() ?? this.lazyImg(v.tx, v.ty - (byMob ? 4 : light ? 14 : 60), v.radius ? BOSS_FX : hitFx(v.weapon, v.skill)).setDepth(15).setScale(byMob ? 0.14 : (ult ? 0.95 : light ? 0.32 : 0.6) * scale).setAlpha(0.96);
     const stand = (art: Phaser.GameObjects.Image) => { // behind the target, which stays in view; a boss is large enough to hide it
       art.setOrigin(0.5, 1).setY(v.ty + 26);
       if (!((this.monsterAt(v.target, v.tx, v.ty)?.barW ?? 0) > 100)) art.setDepth(depthAt(v.ty) - 0.0003);
     };
-    if (!byMob && !v.radius && fromGround(hitFx(v.weapon, v.skill))) stand(bigFx);
-    this.tweens.add({ targets: bigFx, alpha: 0, scale: bigFx.scale * 1.22, angle: v.weapon === 'Quạt' && !ult ? 120 : 0, duration: byMob ? 300 : light ? 380 : 720, onComplete: () => bigFx.destroy() });
-    // mỗi vũ khí chỉ thêm một điểm nhấn, để còn thấy mục tiêu
-    if (v.weapon === 'Đao' && v.skill === 'w') {
+    if (!art && !byMob && !v.radius && fromGround(hitFx(v.weapon, v.skill))) stand(bigFx);
+    if (!art) this.tweens.add({ targets: bigFx, alpha: 0, scale: bigFx.scale * 1.22, angle: v.weapon === 'Quạt' && !ult ? 120 : 0, duration: byMob ? 300 : light ? 380 : 720, onComplete: () => bigFx.destroy() });
+    // mỗi vũ khí chỉ thêm một điểm nhấn, để còn thấy mục tiêu; bộ khung vẽ sẵn đã có điểm nhấn của nó
+    if (!art && v.weapon === 'Đao' && v.skill === 'w') {
       const pillar = this.lazyImg(v.tx, v.ty - 70, 'fx-pillar').setDepth(15).setScale(0.6).setAlpha(0.95);
       stand(pillar);
       this.tweens.add({ targets: pillar, alpha: 0, scaleY: pillar.scaleY * 1.18, duration: 620, onComplete: () => pillar.destroy() });
     }
-    if (ult && v.weapon === 'Thương') {
+    if (!art && ult && v.weapon === 'Thương') {
       const bolt = this.lazyImg(v.tx, v.ty - 110, 'fx-lightning').setDepth(16).setScale(0.9);
       this.tweens.add({ targets: bolt, alpha: 0, duration: 480, onComplete: () => bolt.destroy() });
     }
-    if (ult && v.weapon === 'Kiếm') for (let i = 0; i < 3 + tier * 2; i++) { // mưa phi kiếm giáng xuống mục tiêu
+    if (!art && ult && v.weapon === 'Kiếm') for (let i = 0; i < 3 + tier * 2; i++) { // mưa phi kiếm giáng xuống mục tiêu
       const sx = v.tx - 60 + (Math.random() - 0.5) * 220, sy = v.ty - 340 - Math.random() * 120;
       const sword = this.lazyImg(sx, sy, 'fx-sword').setDepth(16).setScale(0.5).setAngle(flightAngle('fx-sword', 60, v.ty - 10 - sy));
       this.tweens.add({ targets: sword, x: sx + 60, y: v.ty - 10, alpha: 0.15, duration: 300 + Math.random() * 160, delay: i * 40,

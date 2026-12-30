@@ -2,9 +2,10 @@
 // Run after `pnpm run build:server`: node design/liet-ke-sprite.ts
 import fs from 'node:fs';
 import { DUNGEON, MONSTERS, NPCS } from '../dist-server/world.js';
-import { BOSS_FX, HIT_FX } from '../src/client/fx.ts';
+import { BOSS_FX, HIT_FX, spellAtlas, spellFrames } from '../src/client/fx.ts';
 import { monsterTexKey } from '../src/client/monster-tex.ts';
 import { npcArt } from '../src/client/looks.ts';
+import { SKILLS } from '../dist-server/rules.js';
 import { REGIONS, regionArt } from '../src/client/region.ts';
 
 const read = (name: string) => JSON.parse(fs.readFileSync(new URL(`../src/client/${name}`, import.meta.url), 'utf8'));
@@ -19,6 +20,7 @@ const chung = [...walk('char'), ...walk('charf'), 'portal', 'ui2-0', 'herbs', 'f
 const groups: Record<string, string[]> = {
   chung,
   chieu: ['fx-formation', 'fx-slash', 'fx-sword', 'fx-pillar', 'fx-heal', 'fx-seal', 'fx-lightning', 'fx-ice', BOSS_FX, ...Object.values(HIT_FX).flatMap((x) => Object.values(x))],
+  ...Object.fromEntries(Object.entries(SKILLS).map(([weapon, names]) => [spellAtlas(weapon), Object.values(names).flatMap(spellFrames)])),
   no: [...range('rage-face', 4), 'critfx-4', 'critfx-5', 'critfx-6', 'black-dragon', 'rage-shadow'],
   'boss-the-gioi': [monsterTexKey({ name: 'Cổ Lôi Giao', boss: true })], // may be called up on any map
   cuoi: ['mount-crane', 'mount-fox', 'mount-phoenix', 'mount-dragon'],
