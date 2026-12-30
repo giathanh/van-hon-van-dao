@@ -9,7 +9,7 @@ ROOT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 PG_NAME="${PG_NAME:-cuutieu-pg}"
 SERVER_NAME="${SERVER_NAME:-cuutieu-server}"
 VOLUME_NAME="${VOLUME_NAME:-cuutieu-pgdata}"
-IMAGE_NAME="${IMAGE_NAME:-cuu-tieu-tien-canh:local}"
+IMAGE_NAME="${IMAGE_NAME:-van-hon-van-dao:local}"
 
 DB_NAME="${DB_NAME:-cuutieu}"
 DB_USER="${DB_USER:-cuutieu}"
