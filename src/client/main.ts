@@ -61,6 +61,7 @@ import { HEAL_LEAD, spellSpot } from './skill-frames';
 import { playSpell, type Spell } from './spell-art';
 import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level, type Plan } from './skill-tiers';
 import { STOP_MS, hitBy, poseTime, pushOf, stops } from './hit-stop';
+import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
@@ -313,7 +314,7 @@ class WorldScene extends Phaser.Scene {
     this.atlases.map = next; v4?.leave(this);
     for (const v of this.monsterViews.values()) { v.img.setTexture('__clear'); v.mobKey = ''; } // syncMonster() dresses those who live here
     const lost = new Set(this.atlases.release());
-    this.animator.drop(lost);
+    this.animator.drop(lost); this.smoke.drop(lost);
     for (const [key, texKey] of this.resolvedTex) if (lost.has(texKey)) this.resolvedTex.delete(key);
   }
   // add.image có lazy-load: hiện placeholder (procedural nếu có, không thì trong suốt), tải xong tự refresh
@@ -1686,7 +1687,7 @@ class WorldScene extends Phaser.Scene {
   /** Our own player in the room. */
   self(): any { return (this.room?.state as any)?.players.get(this.room!.sessionId); }
   skillFx = new SkillFx(this, (x, y, key) => this.lazyImg(x, y, key), (x, y, color, n) => this.burst(x, y, color, n));
-  beat = new UltBeat(this);
+  beat = new UltBeat(this); smoke = new SmokeField(this);
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** Decorative tweens go through here, so they stop and start with the OS setting (followed in create()). */
   ambient = new Ambient<object, Phaser.Tweens.Tween>({ add: config => this.tweens.add(config) }, this.reducedMotion.matches);
@@ -1767,8 +1768,9 @@ class WorldScene extends Phaser.Scene {
     const keys = spellFrames(name), ready = keys.filter(key => this.resolvedTex.has(key));
     if (ready.length < keys.length) { for (const key of keys) this.ensureTexture(key); return undefined; }
     const target = this.monsterAt(v.target, v.tx, v.ty), ground = v.ty + (target ? target.img.displayHeight * (1 - target.img.originY) : FOOT);
-    return playSpell(this, keys, key => this.resolvedTex.get(key), v.skill, spellSpot(name, v.skill, v, plan.scale, ground, target?.barW > 100), lead,
-      { calm: this.reducedMotion.matches, sparks: plan.trail ? (v.skill === 'normal' ? 3 : 6) : 0, colour }, () => this.skillFx.hasWarning);
+    const spot = spellSpot(name, v.skill, v, plan.scale, ground, target?.barW > 100);
+    return playSpell(this, keys, key => this.resolvedTex.get(key), v.skill, spot, lead,
+      { calm: this.reducedMotion.matches, sparks: plan.trail ? (v.skill === 'normal' ? 3 : 6) : 0, colour }, () => this.skillFx.hasWarning, plan.trail ? this.smoke.over(spot) : undefined); // reduced effects: the drawing alone
   }
   /** What a boss throws at a player out of its reach: it flies from the boss after its target and strikes when the server takes the health. */
   bossShot(v: any, color: number) {
