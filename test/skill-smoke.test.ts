@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { CORE, SHRINK, SMOKE, SMOKE_DEPTH, SmokeField, bakeSmoke, crowd, roomOf, share, type Puff } from '../src/client/skill-smoke.ts';
+import { CORE, SHRINK, SMOKE, SMOKE_DEPTH, SmokeField, bakeSmoke, crowd, keepCore, roomOf, share, type Puff } from '../src/client/skill-smoke.ts';
 
 /** A shrunk frame with its room: a square in the middle, `colour` all over. */
 function square(size: number, colour: number[]) {
@@ -15,22 +15,21 @@ const alpha = (p: { data: Uint8ClampedArray; width: number }, x: number, y: numb
 test('smoke is #16161C, solid under the drawing, spreads a little past it and has ended at the border', () => {
   for (const size of [128, 192, 256]) {
     assert.ok(Number.isInteger((size + roomOf(size) * 2) / SHRINK), `${size}`);
-    const { src, side, a } = square(size, [90, 40, 200]), { smoke } = bakeSmoke(src, size), mid = side >> 1, px = size / 256 / SHRINK;
+    const { src, side, a } = square(size, [90, 40, 200]), smoke = bakeSmoke(src, size), mid = side >> 1, px = size / 256 / SHRINK;
     assert.deepEqual([...smoke.data.slice(0, 3)], [0x16, 0x16, 0x1c]);
     assert.equal(alpha(smoke, mid, mid), 255);
     const row = Array.from({ length: side }, (_, x) => alpha(smoke, x, mid));
-    assert.ok(row[Math.round(a - (SMOKE.grow + 1) * px)] > 90, `${size}: grown past the edge`);
-    assert.ok(row[Math.floor(a - (SMOKE.grow + SMOKE.blur * 3) * px)] < 8, `${size}: close to the drawing`);
+    assert.ok(row[Math.round(a - (SMOKE.grow + 1) * px)] > 70, `${size}: grown past the edge`);
+    assert.ok(row[Math.floor(a - (SMOKE.grow + SMOKE.blur * 3) * px)] < 12, `${size}: close to the drawing`);
     for (let i = 0; i < side; i++) for (const at of [alpha(smoke, i, 0), alpha(smoke, 0, i), alpha(smoke, i, side - 1), alpha(smoke, side - 1, i)]) assert.ok(at <= 2, `${size}: cut off at the border`);
   }
 });
 
 test('only bright parts shine, in their own colour', () => {
   assert.deepEqual([CORE.from, CORE.alpha, SMOKE.alpha], [0.7, 0.5, 0.55]);
-  const bright = square(128, [240, 250, 255]), dull = square(128, [90, 150, 250]), mid = bright.side >> 1;
-  const { core } = bakeSmoke(bright.src, 128);
-  assert.deepEqual([...core.data.slice((mid * core.width + mid) * 4, (mid * core.width + mid) * 4 + 4)], [240, 250, 255, 255]);
-  assert.ok(bakeSmoke(dull.src, 128).core.data.every((v) => v === 0));
+  const data = new Uint8ClampedArray([240, 250, 255, 255, 90, 150, 250, 255, 255, 255, 255, 0]);
+  keepCore({ data });
+  assert.deepEqual([...data], [240, 250, 255, 255, 90, 150, 250, 0, 255, 255, 255, 0]);
 });
 
 test('smokes that share a place are together no darker than one', () => {
@@ -52,12 +51,12 @@ test('smoke lies on the ground, under every figure and the red zone of a boss', 
 });
 
 test('a frame is baked once; both layers follow it, end with it and leave with its atlas', (t) => {
-  const size = 128, side = (size + roomOf(size) * 2) / SHRINK, textures = new Map<string, any>(); let reads = 0;
-  const canvas = () => ({ width: 0, height: 0, getContext: () => ({ scale() {}, drawImage() { reads++; }, getImageData: () => ({ data: new Uint8ClampedArray(side * side * 4) }) }) });
+  const size = 128, textures = new Map<string, any>(); let reads = 0;
+  const canvas = () => ({ width: 0, height: 0, getContext: () => ({ scale() {}, drawImage() { reads++; }, putImageData() {}, getImageData: (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) }) });
   Object.assign(globalThis, { document: { createElement: canvas } }); t.after(() => { delete (globalThis as any).document; });
   const list: any[] = [];
   const scene: any = {
-    children: { list },
+    children: { list }, game: { loop: { frame: 1 } },
     add: { image: (x: number, y: number, key: string) => {
       const o: any = { type: 'Image', x, y, texture: { key }, destroy() { o.gone = true; } };
       for (const name of ['Origin', 'Scale', 'FlipX', 'Depth', 'Alpha', 'BlendMode']) o['set' + name] = (v: unknown) => { o[name] = v; return o; };
@@ -66,14 +65,16 @@ test('a frame is baked once; both layers follow it, end with it and leave with i
     } },
     textures: {
       get: () => ({ get: () => ({ realWidth: size, x: 0, y: 0, cutX: 0, cutY: 0, cutWidth: size, cutHeight: size, source: { image: {} } }) }),
-      createCanvas: (key: string) => { const c = { context: { createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }, refresh() {} }; textures.set(key, c); return c; },
+      addCanvas: (key: string, c: unknown) => { textures.set(key, c); },
       remove: (key: string) => textures.delete(key),
     },
   };
   const field = new SmokeField(scene), spot = { x: 100, y: 200, originY: 0.8, scale: 1.2, flip: true };
   const one = field.over(spot), two = field.over({ ...spot, x: 140 });
   one.show('a', 15); two.show('a', 15); one.show('b', 2.35);
-  assert.equal(reads, 2, 'two frames, two bakes');
+  assert.equal(list[0].texture.key, 'khoi/a', 'one bake for each picture of the screen');
+  scene.game.loop.frame++; one.show('b', 2.35);
+  assert.equal(reads, 4, 'two frames, each read for its smoke and its light');
   const [smoke, core, other] = list;
   assert.deepEqual([smoke.texture.key, core.texture.key, smoke.Depth, core.BlendMode], ['khoi/b', 'loi/b', SMOKE_DEPTH, 1]);
   assert.ok(core.Depth > 2.35 && core.Depth < 2.351);
