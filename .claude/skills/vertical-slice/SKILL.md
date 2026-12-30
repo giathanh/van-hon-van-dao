@@ -367,7 +367,7 @@ differently. When `/vertical-slice` is next run after a PIVOT, check the
 `prototypes/` directory for a `PIVOT-NOTE.md` — use it to frame the new validation
 question and inform scope decisions.
 
-- Revise affected GDDs with `/design-system [mechanic]`
+- Revise affected GDDs with `/system-gdd [mechanic]`
 - Address architecture issues via `/architecture-decision`
 - Then re-run `/vertical-slice` to validate the revised direction
 

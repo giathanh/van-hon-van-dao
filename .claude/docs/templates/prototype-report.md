@@ -73,7 +73,7 @@ directly where possible.]
 1. `/design-review design/gdd/game-concept.md`
 2. `/gate-check`
 3. `/map-systems`
-4. `/design-system [mechanic]` (use learnings in Tuning Knobs and Formulas sections)
+4. `/system-gdd [mechanic]` (use learnings in Tuning Knobs and Formulas sections)
 
 ---
 

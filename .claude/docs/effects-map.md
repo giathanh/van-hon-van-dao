@@ -373,7 +373,7 @@ behavior: strict project defaults for CI, looser developer overrides for local w
 |-------|------|------|------|
 | **design-review** | 5–15 specialist agents spawned in Phase 3b | No specialist agents — single-session analysis only | Phases 1–4 only, no delegation, no next-steps prompt |
 | **gate-check** | Director panel runs in parallel — **width set by `modes.workflow`**, not by this axis | Director panel runs in parallel — same width rule; phase gates always run | Artifact existence checks only, no directors spawned |
-| **design-system** | All section specialists + CD-GDD-ALIGN sign-off gate | Specialists for Sections D and H only (+ G when its knobs interact, + Visual/Audio when visual feedback is central); CD-GDD-ALIGN skipped | No section specialists; CD-GDD-ALIGN skipped |
+| **system-gdd** | All section specialists + CD-GDD-ALIGN sign-off gate | Specialists for Sections D and H only (+ G when its knobs interact, + Visual/Audio when visual feedback is central); CD-GDD-ALIGN skipped | No section specialists; CD-GDD-ALIGN skipped |
 | **art-bible** | `art-director` for Sections 1–4 and 9, Sections 5–8 under their lenses, AD-ART-BIBLE run in-skill | The same section split, AD-ART-BIBLE skipped | The same section split, AD-ART-BIBLE skipped |
 | **architecture-decision** | Engine specialist + TD-ADR gate | Engine specialist; TD-ADR skipped | Engine specialist; TD-ADR skipped |
 | **create-architecture** | TD-ARCHITECTURE + LP-FEASIBILITY agents, in parallel | Both skipped | Both skipped |
@@ -403,7 +403,7 @@ These skills run the same way at `full`, `lean` and `solo`. None of them takes a
 | **architecture-review** | The primary engine specialist's look runs in-skill after the engine audit, from its lens (recorded as NOT ASSESSED when no engine is configured) |
 | **dev-story** | Core programmer routing, plus the engine specialist's check of every code story |
 | **code-review** | One fresh-context engine helper (the primary specialist, with the code, shader and UI lenses) when an engine is configured; the testability check runs in-skill |
-| **security-audit** | `security-engineer` is spawned to run the audit |
+| **game-security-audit** | `security-engineer` is spawned to run the audit |
 
 ---
 
@@ -435,7 +435,7 @@ pipeline's own review steps run in every mode.
   it drafts Sections 5–8 itself under the specialists' lenses in
   `.claude/skills/art-bible/references/` and runs the AD-ART-BIBLE checklist
   itself, in `full` only.
-  **design-system** is different: `lean` keeps the specialists for its high-risk
+  **system-gdd** is different: `lean` keeps the specialists for its high-risk
   sections only (D and H, plus G and Visual/Audio when they matter) and `solo`
   drafts every section without one, and each skipped spawn is announced by name.
   What sets `art-bible`'s **cost** is therefore not `review_mode` but
@@ -600,11 +600,11 @@ balance pass would tune. Optional only when the system defines no such value.
 
 | Skill | full | standard | minimal |
 |-------|------|----------|---------|
-| **design-system** | All 8 sections required | 5 required sections + conditional Formulas; Player Fantasy, Tuning Knobs skipped | Not required — game brief replaces GDDs. Can still be run voluntarily. |
+| **system-gdd** | All 8 sections required | 5 required sections + conditional Formulas; Player Fantasy, Tuning Knobs skipped | Not required — game brief replaces GDDs. Can still be run voluntarily. |
 | **art-bible** | All 9 sections required | Required only if visual asset stories exist; sections 1–4 minimum when required | Not required. Can still be run voluntarily. |
 | **create-architecture** | Full architecture — all layers, module ownership, data flow, API boundaries, full ADR audit | Simplified — system layer map + critical ADR list only | Not required. Can still be run voluntarily. |
 | **ux-design** | UX spec required per screen | Core screens only (main menu, HUD, primary game loop) | Not required. Can still be run voluntarily. |
-| **map-systems** | Required before design-system | Required before design-system | Not required |
+| **map-systems** | Required before system-gdd | Required before system-gdd | Not required |
 | **architecture-decision** | All ADRs on required ADR list must be completed | Critical ADRs only — Foundation layer systems | Not required |
 
 ---
@@ -633,7 +633,7 @@ checklists differ per phase per mode.
 | Technical Setup → Pre-Production | engine, art bible sections 1–4+, 3+ ADRs, architecture, UX specs started | engine, art bible only if visual assets, critical ADRs, architecture | engine configured (required floor) |
 | Pre-Production → Production | sprint plan, complete art bible, epics, UX specs, control manifest; Vertical Slice + its playtest recommended (absent → CONCERNS) | epics, sprint plan; complete art bible, UX specs, control manifest recommended; Vertical Slice recommended | the brief's Build order + stories under `production/epics/`; the Vertical Slice items drop — the core loop is fun and runs end to end, checked on the current build |
 | Production → Polish | core mechanics, tests, smoke check, QA sign-off, 3+ playtests | core mechanics, smoke check, playable end to end, 1+ playtest, no open S1 bugs | smoke check, playable end to end, no open S1 bugs |
-| Polish → Release | all features, content complete, localization (`/localize qa` per locale), QA, smoke, no open S1–S3 bugs, newest `/security-audit` with no open CRITICAL/HIGH | all features, smoke, no open S1 bugs, the security audit | smoke, no open S1 bugs |
+| Polish → Release | all features, content complete, localization (`/localize qa` per locale), QA, smoke, no open S1–S3 bugs, newest `/game-security-audit` with no open CRITICAL/HIGH | all features, smoke, no open S1 bugs, the security audit | smoke, no open S1 bugs |
 
 <!-- gate-check reconciliation: at `full` and `standard` the Vertical Slice
      keeps its long-standing "recommended, not blocking → CONCERNS if absent;
@@ -709,7 +709,7 @@ No documents are auto-deleted, auto-generated, or blocked. The setting only affe
 **Values:** object with sub-flags (see below)
 **Default:** all false / empty
 **Set by:** `/project-settings`
-**Read by:** `/design-system`, `/design-review`, `/art-bible`, `/gate-check`, `/review-all-gdds`, `/qa-plan`
+**Read by:** `/system-gdd`, `/design-review`, `/art-bible`, `/gate-check`, `/review-all-gdds`, `/qa-plan`
 
 > **Why the location is called out.** `resolve_config` reads
 > `workflow_overrides.system_overrides.*` from the document root
@@ -762,7 +762,7 @@ workflow_overrides:
 
 | Skill | How workflow_overrides changes behavior |
 |-------|----------------------------------------|
-| **design-system** | Reads `system_overrides[system_name]` first; falls back to project `workflow`. Applies override-specific section requirements. |
+| **system-gdd** | Reads `system_overrides[system_name]` first; falls back to project `workflow`. Applies override-specific section requirements. |
 | **design-review** | Same lookup — validates against the override tier, not the project default, for the named system. |
 | **art-bible** | If `art_bible_strict: true`, requires all 9 sections regardless of `workflow` level. |
 | **gate-check** | Considers `system_overrides` when validating that all required GDDs are complete. A system at `system_overrides.combat: full` blocks the gate until all 8 sections exist for combat. |
@@ -884,7 +884,7 @@ recommend and proceed — the tradeoff between user control and speed
 **Authoring skills — highest impact.** Each pauses 10–15 times per document in
 `collaborative`. Drops to 2–3 in `guided`, zero in `autonomous`.
 
-`brainstorm`, `design-system`, `art-bible`, `create-architecture`, `ux-design`,
+`brainstorm`, `system-gdd`, `art-bible`, `create-architecture`, `ux-design`,
 `map-systems`, `architecture-decision`, `create-epics`, `create-stories`,
 `sprint-plan`, `prototype`
 
@@ -1030,7 +1030,7 @@ The list is a YAML list of these strings. Skills check whether the current decis
 **Values:** `terse` | `balanced` | `thorough`
 **Default:** *none* — supplied by `modes.rigor` (`minimal`, the default, yields `terse`; `standard` yields `balanced`; `full` yields `thorough`)
 **Set by:** `/start` (via `modes.rigor`), `/project-settings`
-**Read by:** `/design-system`, `/art-bible`, `/create-architecture`, `/ux-design`, `/map-systems`, `/brainstorm`
+**Read by:** `/system-gdd`, `/art-bible`, `/create-architecture`, `/ux-design`, `/map-systems`, `/brainstorm`
 
 **Priority chain:** `docs.density` in `project.yaml` → `modes.rigor` expansion → *(no hardcoded default)*
 
@@ -1068,7 +1068,7 @@ The list is a YAML list of these strings. Skills check whether the current decis
 
 | Skill | terse | balanced | thorough |
 |-------|-------|----------|----------|
-| **design-system** | Each GDD section is 2–5 bullets. Skip Player Fantasy preambles. | Paragraphs with key decisions explained. | Full prose, decision history, alternatives considered. |
+| **system-gdd** | Each GDD section is 2–5 bullets. Skip Player Fantasy preambles. | Paragraphs with key decisions explained. | Full prose, decision history, alternatives considered. |
 | **art-bible** | Each art bible section is a bulleted list of constraints + references. | Paragraphs explaining each visual choice. | Full prose including style explorations, references, rationale per choice. |
 | **create-architecture** | Layer diagrams + decision bullets. No essays. | Diagrams + paragraph explanations of layer choices. | Full prose with rationale, trade-offs, alternatives considered per layer. |
 | **ux-design** | Wireframe descriptions + interaction bullets. | Wireframes + paragraph descriptions of flows. | Full prose including user research summaries, alternative flow considerations. |
@@ -1347,9 +1347,9 @@ which specialists are routed and which architecture sections are required
 **Values:** `true` | `false`  
 **Default:** none — unset is not `false`  
 **Set by:** `/project-settings`  
-**Read by:** `security-audit`, `team-release` (and the `security-engineer` agent)
+**Read by:** `game-security-audit`, `team-release` (and the `security-engineer` agent)
 
-**Priority chain:** `platform.multiplayer` in `project.yaml` → unset (`platform.*` is locked to `project.yaml`, so `project.local.yaml` cannot set it). Nothing writes it except `/project-settings`, so on most projects it is unset: `/security-audit` and `/team-release` ask whether the game is multiplayer rather than reading unset as `false`.
+**Priority chain:** `platform.multiplayer` in `project.yaml` → unset (`platform.*` is locked to `project.yaml`, so `project.local.yaml` cannot set it). Nothing writes it except `/project-settings`, so on most projects it is unset: `/game-security-audit` and `/team-release` ask whether the game is multiplayer rather than reading unset as `false`.
 
 > **Distinct from `platform.online`.** `multiplayer` is *real-time multiplayer
 > specifically* (network specialist, netcode review, replication architecture).
@@ -1366,8 +1366,8 @@ which specialists are routed and which architecture sections are required
 
 | Value | Meaning |
 |-------|---------|
-| `true` | Game has real-time online multiplayer. `/security-audit` runs its netcode category and rates a HIGH finding as release-blocking; `/team-release` adds `network-programmer`'s sign-off. |
-| `false` | No real-time multiplayer. `/security-audit` skips the netcode category and says so; `/team-release` does not spawn `network-programmer`. |
+| `true` | Game has real-time online multiplayer. `/game-security-audit` runs its netcode category and rates a HIGH finding as release-blocking; `/team-release` adds `network-programmer`'s sign-off. |
+| `false` | No real-time multiplayer. `/game-security-audit` skips the netcode category and says so; `/team-release` does not spawn `network-programmer`. |
 
 ---
 
@@ -1375,7 +1375,7 @@ which specialists are routed and which architecture sections are required
 
 | Skill | multiplayer: true | multiplayer: false |
 |-------|------------------|-------------------|
-| **security-audit** | Includes netcode review — authentication, replication, cheat vectors | Netcode review skipped, and the report says so |
+| **game-security-audit** | Includes netcode review — authentication, replication, cheat vectors | Netcode review skipped, and the report says so |
 | **team-release** | `network-programmer` included in release sign-off pipeline | `network-programmer` excluded |
 
 No other skill reads this key: `/dev-story`, `/create-architecture` and `/gate-check`
@@ -1389,9 +1389,9 @@ decide networking scope from the story, GDD or architecture in front of them.
 **Values:** `true` | `false`
 **Default:** none — unset is not `false`
 **Set by:** `/project-settings`
-**Read by:** `security-audit`, `team-release` (and the `security-engineer` agent)
+**Read by:** `game-security-audit`, `team-release` (and the `security-engineer` agent)
 
-**Priority chain:** `platform.online` in `project.yaml` → unset (`platform.*` is locked to `project.yaml`, so `project.local.yaml` cannot set it). Nothing writes it except `/project-settings`: `/security-audit` and `/team-release` ask rather than reading unset as `false`.
+**Priority chain:** `platform.online` in `project.yaml` → unset (`platform.*` is locked to `project.yaml`, so `project.local.yaml` cannot set it). Nothing writes it except `/project-settings`: `/game-security-audit` and `/team-release` ask rather than reading unset as `false`.
 
 > **Independent of `platform.multiplayer`.** A single-player game with Steam
 > Cloud and leaderboards is `online: true, multiplayer: false`. The two settings
@@ -1403,8 +1403,8 @@ decide networking scope from the story, GDD or architecture in front of them.
 
 | Value | Meaning |
 |-------|---------|
-| `true` | Project includes online services (cloud saves, leaderboards, achievements, telemetry, IAP, anything calling external APIs at runtime). `/security-audit` runs Category 2 (network and multiplayer — including a plaintext-token check) when this or `platform.multiplayer` is true or unset; `/team-release` adds a `security-engineer` sign-off. |
-| `false` | Project is fully offline. `/security-audit` skips Category 2 only when `platform.multiplayer` is also false. |
+| `true` | Project includes online services (cloud saves, leaderboards, achievements, telemetry, IAP, anything calling external APIs at runtime). `/game-security-audit` runs Category 2 (network and multiplayer — including a plaintext-token check) when this or `platform.multiplayer` is true or unset; `/team-release` adds a `security-engineer` sign-off. |
+| `false` | Project is fully offline. `/game-security-audit` skips Category 2 only when `platform.multiplayer` is also false. |
 
 ---
 
@@ -1412,7 +1412,7 @@ decide networking scope from the story, GDD or architecture in front of them.
 
 | Skill | online: true | online: false |
 |-------|--------------|---------------|
-| **security-audit** | Category 2 (network) runs — server authority, packet validation, rate limits, plaintext tokens | Category 2 skipped only when `platform.multiplayer` is also false |
+| **game-security-audit** | Category 2 (network) runs — server authority, packet validation, rate limits, plaintext tokens | Category 2 skipped only when `platform.multiplayer` is also false |
 | **team-release** | `security-engineer` sign-off when the game is online or stores player data | No online-driven security sign-off |
 
 No other skill reads this key: `/create-architecture`, `/dev-story`, `/team-live-ops`
@@ -2104,7 +2104,7 @@ and resumes at the first `incomplete` section. No `active.md` needed.
 
 | Skill | Output file | Skeleton written when |
 |-------|-------------|----------------------|
-| **design-system** | `design/gdd/[system].md` | Before Phase 1 (section discussion) |
+| **system-gdd** | `design/gdd/[system].md` | Before Phase 1 (section discussion) |
 | **art-bible** | `design/art/art-bible.md` | From `.claude/docs/templates/art-bible.md`, after asking, when section 1 is approved |
 | **create-architecture** | `docs/architecture/architecture.md` | Not skeleton-first: written once at Phase 7 after its ask (an existing document is updated in place) |
 | **ux-design** | `design/ux/[screen].md` | Before screen discussion |
@@ -2115,7 +2115,7 @@ and resumes at the first `incomplete` section. No `active.md` needed.
 
 > **Note on agents:** `world-builder` and `narrative-director` are agents, not
 > invocable skills — they do not have SKILL.md files. Long-form output from these
-> agents is produced via the skills above (design-system, art-bible, etc.) which
+> agents is produced via the skills above (system-gdd, art-bible, etc.) which
 > are responsible for skeleton-first enforcement.
 
 ---

@@ -1,6 +1,6 @@
-# /design-system — Phase 2: Gather Context
+# /system-gdd — Phase 2: Gather Context
 
-> Part of `/design-system`. `SKILL.md` names when to read this file; the settings it
+> Part of `/system-gdd`. `SKILL.md` names when to read this file; the settings it
 > resolved and the rules under its later headings still apply here.
 
 ## 2. Gather Context (Read Phase)
@@ -20,7 +20,7 @@ mode) and Read those ranges with offset and limit.
 
 ### 2a: Required Reads
 
-> **At `minimal`** (design-system is voluntary at this tier): read
+> **At `minimal`** (system-gdd is voluntary at this tier): read
 > `design/game-brief.md` in place of the game concept, and **skip the systems-index
 > read** — neither `game-concept.md` nor `systems-index.md` exists at `minimal`.
 > Author from the brief's relevant MVP feature and its core loop.

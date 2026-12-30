@@ -149,7 +149,7 @@ phases:
     steps:
       - id: design-system
         name: "System GDDs"
-        command: /design-system
+        command: /system-gdd
         required: true
         repeatable: true
         artifact:
@@ -465,7 +465,7 @@ phases:
 
       - id: security-audit
         name: "Security Audit"
-        command: /security-audit
+        command: /game-security-audit
         required: true
         artifact:
           glob: "production/security/security-audit-*.md"

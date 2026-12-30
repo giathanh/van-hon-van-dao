@@ -1,6 +1,6 @@
-# /design-system — Phase 5: Post-Design Validation
+# /system-gdd — Phase 5: Post-Design Validation
 
-> Part of `/design-system`. `SKILL.md` names when to read this file; the settings it
+> Part of `/system-gdd`. `SKILL.md` names when to read this file; the settings it
 > resolved and the rules under its later headings still apply here.
 
 ## 5. Post-Design Validation
@@ -144,7 +144,7 @@ Present a completion summary:
 > **To validate this GDD, open a fresh Claude Code session and run:**
 > `/design-review design/gdd/[system-name].md`
 >
-> **Never run `/design-review` in the same session as `/design-system`.** The reviewing
+> **Never run `/design-review` in the same session as `/system-gdd`.** The reviewing
 > agent must be independent of the authoring context. Running it here would inherit
 > the full design history, making independent critique impossible.
 

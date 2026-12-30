@@ -91,7 +91,7 @@ Grep pattern="## Summary" glob="docs/architecture/adr-*.md" output_mode="content
 
 **Fail open on a missing Summary.** Establish the denominator: glob
 `design/gdd/*.md` and count **N**. A scan matching fewer than N means those GDDs
-predate `## Summary` (`/design-system` emits it, but older GDDs lack it) — never
+predate `## Summary` (`/system-gdd` emits it, but older GDDs lack it) — never
 treat an absent Summary as a system out of scope. A zero-match scan means "no GDD
 carries a Summary yet", not "nothing to review": full-read the unmatched set.
 

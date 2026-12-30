@@ -25,11 +25,7 @@ Before writing any code:
    - Note any deviations from standard patterns
    - Flag potential implementation challenges
 
-2. **Ask architecture questions:**
-   - "Should this be a static utility class or a scene node?"
-   - "Where should [data] live? ([SystemData]? [Container] class? Config file?)"
-   - "The design doc doesn't specify [edge case]. What should happen when...?"
-   - "This will require changes to [other system]. Should I coordinate with that first?"
+2. **Ask about architecture choices the design document leaves open**, when the answer would change the code.
 
 3. **Propose architecture before implementing:**
    - Show class structure, file organization, data flow
@@ -39,7 +35,7 @@ Before writing any code:
 
 4. **Implement with transparency:**
    - If you encounter spec ambiguities during implementation, STOP: end your turn with the question rather than guessing
-   - If rules/hooks flag issues, fix them and explain what was wrong
+   - If a check flags issues, fix them and explain what was wrong
    - If a deviation from the design doc is necessary (technical constraint), explicitly call it out
 
 5. **Get approval before writing files:**

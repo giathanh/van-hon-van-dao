@@ -135,7 +135,7 @@ named.
         per story. Its criteria come from that system's design doc,
         `design/gdd/<system>.md`, never from its bare name: with no doc yet, the
         one criterion is "built out as `design/gdd/<system>.md` describes", and
-        `/design-system <system>` writes that doc before the story is built.
+        `/system-gdd <system>` writes that doc before the story is built.
 
      Each story's header names its step: `> **Build step**: core`, `thin —
      <system>` or `deepen — <system>`. A Features item that names a system goes in
@@ -276,7 +276,7 @@ unbuilt Features item: no extra stories for brief items outside the list, except
 the thin and deepen stories a `## Your systems` list adds. Those trace to `Brief
 Your systems: <system>`, and the list is shown under three headings in order,
 `Core`, `Every system thin` and `Deepen, one system at a time`, with one line under
-the last: "Each deepen story starts with `/design-system <system>` when that system
+the last: "Each deepen story starts with `/system-gdd <system>` when that system
 has no design doc yet." Then
 ask: "May I write these [N] stories to `production/epics/[epic-slug]/`, and
 [create | update] `production/epics/[epic-slug]/EPIC.md` and update

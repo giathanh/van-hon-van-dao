@@ -123,7 +123,7 @@ satisfy this check.
 > A narrower list — gate verdicts only, hard FAIL on anything else — would wrongly
 > fail skills for reasons that are not their fault: `/prototype` and
 > `/vertical-slice` advertise `PROCEED`/`PIVOT`/`KILL` in their own descriptions,
-> `/adopt` and `/security-audit` rank by severity, and `/project-settings` has no verdict
+> `/adopt` and `/game-security-audit` rank by severity, and `/project-settings` has no verdict
 > by design. A linter that produces false failures on legitimate patterns stops
 > being trusted.
 

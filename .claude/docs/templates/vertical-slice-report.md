@@ -149,7 +149,7 @@ re-run `/vertical-slice` — it resumes from the checkpoint in
 **Core loop change needed:** [What specifically to change]
 
 **Next steps:**
-1. `/design-system [mechanic]` — revise affected GDDs
+1. `/system-gdd [mechanic]` — revise affected GDDs
 2. `/architecture-decision [decision]` — address architecture issues
 3. `/vertical-slice` — re-validate after revisions
 

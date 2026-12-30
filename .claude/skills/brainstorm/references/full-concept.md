@@ -179,7 +179,7 @@ List every step, in order.
 3. `/design-review design/gdd/game-concept.md`: check the concept is complete
 4. The `creative-director` agent: refine the pillars
 5. `/map-systems`: the systems, their dependencies and priorities, in the systems index
-6. `/design-system`: one GDD per system from step 5
+6. `/system-gdd`: one GDD per system from step 5
 7. `/create-architecture`: the architecture blueprint and its Required ADR list
 8. `/architecture-decision`: one ADR per decision on that list
 9. `/architecture-review`: the TR registry and traceability matrix (needed before the

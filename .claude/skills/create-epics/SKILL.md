@@ -65,7 +65,7 @@ when they asked for epics.
 Read `design/game-brief.md`. None: stop, "No `design/game-brief.md` — run `/start`
 or `/brainstorm` first." Never ask for GDDs, a systems index, an architecture
 document, ADRs, a TR registry or a control manifest, and never send the user to
-`/design-system`, `/map-systems` or `/create-architecture` first: this tier has none
+`/system-gdd`, `/map-systems` or `/create-architecture` first: this tier has none
 by design.
 
 Report first, word for word:
@@ -87,7 +87,7 @@ per group of features that ship together. Every epic names its slug, since
 1. **The system GDDs.** `bash .claude/scripts/gdd-structure-check.sh` lists every
    system GDD; the game concept, systems index, pillars, cross-reviews and the other
    non-system documents are left out for you. Their count is **N**. N is 0: stop,
-   "No system GDDs found in `design/gdd/` — run `/design-system` first."
+   "No system GDDs found in `design/gdd/` — run `/system-gdd` first."
 2. **What is in scope.** Each GDD's `## Summary` quick reference gives its layer and
    priority. A GDD with no Summary (older GDDs predate it) takes its layer from
    `design/gdd/systems-index.md`. Never treat an absent `## Summary` as an absent system:

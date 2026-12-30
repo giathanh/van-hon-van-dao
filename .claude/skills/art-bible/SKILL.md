@@ -3,6 +3,7 @@ name: art-bible
 description: "Author the Art Bible — visual identity gating asset production. Run before /map-systems."
 argument-hint: "[--review full|lean|solo]"
 user-invocable: true
+disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, Write, Edit, Agent, AskUserQuestion, Bash(bash "*/.claude/skills/art-bible/../../hooks/yaml-helper.sh" resolve_config *)
 model: sonnet
 ---
@@ -355,7 +356,7 @@ after Section 4 must not read like a finished bible.
 Before presenting next steps, check project state:
 - Does `design/gdd/systems-index.md` exist? → map-systems is done, skip that option
 - Is an engine configured — `engine.name` present in `project.yaml`, or a configured Engine field (not `[TO BE CONFIGURED]`) in `.claude/docs/technical-preferences.md`? → setup-engine is done, skip that option
-- Does `design/gdd/` contain any `*.md` files? → design-system has been run, skip that option
+- Does `design/gdd/` contain any `*.md` files? → system-gdd has been run, skip that option
 - Does `design/gdd/gdd-cross-review-*.md` exist? → review-all-gdds is done
 - Do GDDs exist (check above)? → include /consistency-check option
 
@@ -368,7 +369,7 @@ At `workflow: minimal`, the pool is `/create-stories` (no stories yet) or
 **Option pool — include only if not already done:**
 - `[_] Run /map-systems — decompose the concept into systems before writing GDDs` (skip if systems-index.md exists)
 - `[_] Run /setup-engine — configure the engine (asset standards may need revisiting after engine is set)` (skip if engine configured)
-- `[_] Run /design-system — start the first GDD` (skip if any GDDs exist)
+- `[_] Run /system-gdd — start the first GDD` (skip if any GDDs exist)
 - `[_] Run /review-all-gdds — cross-GDD consistency check (required before Technical Setup gate)` (skip if gdd-cross-review-*.md exists)
 - `[_] Run /asset-spec — generate per-asset visual specs and AI generation prompts from approved GDDs` (include if GDDs exist)
 - `[_] Run /consistency-check — scan existing GDDs against the art bible for visual direction conflicts` (include if GDDs exist)
@@ -406,6 +407,6 @@ Every section follows: **Question → Options → Decision → Draft (`art-direc
 After the art bible is approved:
 - Run `/map-systems` to decompose the concept into game systems before authoring GDDs
 - Run `/setup-engine` if the engine is not yet configured (asset standards may need revisiting after engine selection)
-- Run `/design-system [first-system]` to start authoring per-system GDDs
+- Run `/system-gdd [first-system]` to start authoring per-system GDDs
 - Run `/consistency-check` once GDDs exist to validate them against the art bible's visual rules
 - Run `/create-architecture` to produce the master architecture document

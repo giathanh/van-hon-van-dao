@@ -141,7 +141,7 @@ non-boilerplate code, stop and say so:**
 > Found: [N] mechanics, [N] formulas, [N] tuning values.
 > Reverse-documentation infers design from behaviour; with no behaviour to read,
 > anything I produce would be invention wearing the format of a design document.
-> If the design exists only in your head, `/design-system [name]` is the skill
+> If the design exists only in your head, `/system-gdd [name]` is the skill
 > that captures it — it asks rather than infers."
 
 **Do not proceed on a partial count by filling the rest.** A path with two

@@ -7,7 +7,7 @@
 
 ### → Next up
 **[Story NNN: title]** — [what it delivers]
-Command: `/story-done [story-path]` for an In Review story, or an In Progress one whose work is written; otherwise `/dev-story [story-path]`, or `/design-system <system>` first for a deepen story whose system has no design doc (Step 4m), with its one line of why
+Command: `/story-done [story-path]` for an In Review story, or an In Progress one whose work is written; otherwise `/dev-story [story-path]`, or `/system-gdd <system>` first for a deepen story whose system has no design doc (Step 4m), with its one line of why
 
 ### Coming up after that
 - [the next Ready stories in build order, at most 3]

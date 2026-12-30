@@ -265,7 +265,7 @@ straight after `/brainstorm`, as the recommended next step, and `/setup-engine` 
 - Concept: `/setup-engine` → `/brainstorm` → `/prototype` → `/art-bible` → `/map-systems` →
   `/gate-check`. With no engine set, `/setup-engine` moves after `/prototype`: the playable
   first, the engine last
-- Systems Design: `/design-system` (once per system) → `/review-all-gdds` → `/gate-check`
+- Systems Design: `/system-gdd` (once per system) → `/review-all-gdds` → `/gate-check`
 - Architecture: `/create-architecture` → `/architecture-decision` (once per decision) →
   `/architecture-review` → `/create-control-manifest` → `/ux-design` (accessibility and
   interaction patterns) → `/test-setup` → `/gate-check`
@@ -290,7 +290,7 @@ engine other than `web`, add `/prototype --path html` after step 1 as the fast o
    root holds 10 or more source files (it writes the brief from the game), and then do not mention
    `/brainstorm` at all; `/brainstorm` only when it holds fewer
 
-At `standard` and `full`, steps 1 to 3, then `/design-system retrofit [path]`,
+At `standard` and `full`, steps 1 to 3, then `/system-gdd retrofit [path]`,
 `/architecture-decision retrofit [path]`, `/architecture-review` and `/gate-check`.
 
 Present `minimal` as the documented floor, not a lesser mode, and name its trade once: no GDDs, so

@@ -72,7 +72,7 @@ record with a targeted grep (not a full read):
 
 > **The `>?` is load-bearing, and so are `Draft`/`Implemented`.** Both emitters
 > write this field inside a blockquote — `.claude/docs/templates/game-design-document.md`
-> and `/design-system` produce `> **Status**: …` — so an anchor of
+> and `/system-gdd` produce `> **Status**: …` — so an anchor of
 > `^\*\*Status\*\*:` matches nothing and reports *every* template-compliant GDD
 > as missing its Status. The template's own value list offers `Draft` and
 > `Implemented`, so both must count as valid.

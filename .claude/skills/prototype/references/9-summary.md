@@ -24,7 +24,7 @@ Recommended path (in order, `standard`/`full`):
 2. `/gate-check` — confirm readiness to advance to Systems Design
 3. `/art-bible` — define visual identity (optional but worth doing before GDDs)
 4. `/map-systems` — decompose the concept into all game systems
-5. `/design-system [mechanic]` — GDD for each MVP system; use prototype learnings
+5. `/system-gdd [mechanic]` — GDD for each MVP system; use prototype learnings
    in the Tuning Knobs and Formulas sections
 6. `/review-all-gdds` — cross-system consistency check
 

@@ -9,7 +9,7 @@ paths:
 are:
 
 - **Appends to `production/session-state/active.md`** — the session checkpoint
-  the hooks and the next session rely on. An append, never a rewrite of what is
+  the next session relies on. An append, never a rewrite of what is
   already there.
 - **A subagent's new file at the path its orchestrating skill named.** Only a
   new file under `production/`, `docs/` or `tests/`, only at a path the skill's
