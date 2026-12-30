@@ -52,6 +52,7 @@ export function renderWardrobe({ owned, worn, gender, weapon }: Wardrobe, stones
     const tried = Object.values(trying).filter(id => !Object.values(worn).includes(id!)).map(id => FASHION[id!].name);
     note.replaceChildren(tried.length ? `Đang thử: ${tried.join(', ')}. ` : 'Bấm vào một món để xem thử trước khi mặc. Thời trang không đổi chỉ số.');
     if (tried.length) { const off = node('button', 'Bỏ thử', 'phu'); off.type = 'button'; off.onclick = () => { trying = {}; draw(); }; note.append(off); }
+    note.append(node('b', 'Trang phục chưa hiện trên bản đồ, hiện chỉ thấy trong bảng này.')); // until the V4 figure can be dressed (#319)
     tabs.replaceChildren(...(Object.keys(FASHION_SLOTS) as Slot[]).map(s => {
       const b = node('button', FASHION_SLOTS[s]); b.type = 'button'; b.setAttribute('aria-pressed', String(s === slot)); b.onclick = () => { slot = s; draw(); };
       return b;

@@ -1,7 +1,7 @@
 // The size of the canvas and what fixed things may assume about it: pure numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_VIEW_W, VIEW_H, ZOOM_LEVELS, fixedView, sharpness, viewWidth, zoomLevel } from '../src/client/view.ts';
+import { MAX_VIEW_W, MIN_VIEW_W, VIEW_H, ZOOM_LEVELS, fixedView, sharpness, viewWidth, zoomLevel } from '../src/client/view.ts';
 
 test('the canvas has one pixel per screen pixel, up to a cap that is lower for phones', () => {
   assert.equal(sharpness(1920, 1080, 1, false), 1.35);
@@ -10,7 +10,12 @@ test('the canvas has one pixel per screen pixel, up to a cap that is lower for p
   assert.equal(sharpness(1024, 768, 3, true), 1.5);
   assert.ok(Math.abs(sharpness(812, 375, 3, true) - 375 * 3 / VIEW_H) < 0.001);
   assert.equal(sharpness(900, 600, 1, false), 1, 'a small window keeps the 800 lines of the view');
-  assert.ok(Math.abs(sharpness(900, 1200, 2, false) - 900 * 2 / 1280) < 0.001, 'a tall window is limited by its width');
+  assert.ok(Math.abs(sharpness(900, 1200, 2, false) - 900 * 2 / MIN_VIEW_W) < 0.001, 'a tall window is limited by its width');
+});
+
+test('a tablet held sideways is filled from top to bottom', () => {
+  for (const [w, h] of [[1024, 768], [1180, 820], [1133, 744]])
+    assert.ok(Math.abs(viewWidth(w, h) / VIEW_H - w / h) < 0.001, `${w}x${h}`);
 });
 
 test('no window shows more than the map, at any zoom level', () => {

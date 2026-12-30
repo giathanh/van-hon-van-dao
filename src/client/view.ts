@@ -8,13 +8,15 @@ export const DEFAULT_LEVEL = 1;
 /** The saved choice, or the default when nothing sensible was saved. */
 export const zoomLevel = (saved: string | null) => ZOOM_LEVELS.findIndex(l => l.name === saved) < 0 ? DEFAULT_LEVEL : ZOOM_LEVELS.findIndex(l => l.name === saved);
 export const LOGIN_ZOOM = 1.12;
+/** The narrowest view, for a window taller than 5:4. A 4:3 tablet is still filled from edge to edge. */
+export const MIN_VIEW_W = 1000;
 /** The widest view, so that a very wide window does not stretch the canvas without end. */
 export const MAX_VIEW_W = 1920;
 /** Canvas pixels per view pixel, at most. A 4K or Retina window would otherwise be 2.4 to 2.7: twice the pixels for little more detail, as figures are drawn from 246 px art. */
 const MAX_SHARP = 2, MAX_SHARP_TOUCH = 1.5;
 
 export const viewWidth = (width: number, height: number, zoom = 1, mapWidth = 1600) =>
-  Math.round(Math.min(MAX_VIEW_W, mapWidth * zoom, Math.max(1280, VIEW_H * width / height)));
+  Math.round(Math.min(MAX_VIEW_W, mapWidth * zoom, Math.max(MIN_VIEW_W, VIEW_H * width / height)));
 
 /** One canvas pixel per screen pixel up to the cap, and never fewer than the view has. */
 export function sharpness(width: number, height: number, dpr: number, touch: boolean, view = viewWidth(width, height)): number {
