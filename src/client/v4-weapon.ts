@@ -25,7 +25,7 @@ const COLORS: Record<string, [number, number, number, number]> = {
 const SWINGS: Record<string, [back: number, to: number, push: number]> = {
   kiem: [-0.45, 0.98, 26], dao: [-0.6, 1.75, 8], thuong: [0.12, -1.42, 44], truong: [0.3, -0.75, 14], cung: [0.35, 1.08, 6], quat: [-0.35, 0.6, 10], but: [-0.35, 0.95, 10],
 };
-/** RELEASE_MS of fx.ts: the blow leaves the weapon. The clip ends at 360. */
+/** RELEASE_MS of fx.ts: the blow leaves the weapon. The clip ends at 360. An ordinary blow arrives here in the time of the clip (beatTime of poses.ts). */
 export const HIT = 90;
 const sat = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => 1 - (1 - sat(x)) ** 3, { sin, cos, PI, hypot } = Math;
 const mix = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];

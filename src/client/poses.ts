@@ -61,6 +61,24 @@ export function frameAt(pose: Pose, elapsed: number, slow = 1): number {
   return loop ? i % frames.length : Math.min(i, frames.length - 1);
 }
 
+/** An ordinary blow of a player, in ms: drawing back, striking, coming home. It leaves the hand when the first part ends. */
+export type Beat = readonly [draw: number, strike: number, home: number];
+/** The one table for the rhythm of ordinary blows. Each row lasts BLOW_MS, which is under the server's cooldown (COOLDOWN_MS.normal). */
+export const BLOW_MS = 420;
+export const BEATS: Record<string, Beat> = {
+  'Kiếm': [150, 40, 230], 'Đao': [150, 40, 230], 'Trượng': [170, 85, 165], 'Quyền': [100, 85, 235],
+  'Cung': [170, 40, 210], 'Quạt': [85, 125, 210], 'Thương': [105, 85, 230], 'Bút': [110, 85, 225],
+};
+export const beatOf = (weapon: string): Beat => Object.hasOwn(BEATS, weapon) ? BEATS[weapon] : BEATS['Kiếm'];
+/** When each of the four attack frames starts: draw back, strike, and two that share the way home. The last entry is the end. */
+export const beatFrames = ([draw, strike, home]: Beat): number[] => [0, draw, draw + strike, draw + strike + home / 2, draw + strike + home];
+/** The time inside CLIPS.attack that shows a blow `elapsed` ms after its start, so frames, weapon and light keep one clock. */
+export function beatTime(beat: Beat, elapsed: number): number {
+  const at = beatFrames(beat), { ms } = CLIPS.attack;
+  let i = 0; while (i < at.length - 1 && elapsed >= at[i + 1]) i++;
+  return i === at.length - 1 ? ms * i : ms * (i + Math.max(0, elapsed - at[i]) / (at[i + 1] - at[i]));
+}
+
 export type Pixels = { data: Uint8ClampedArray; width: number; height: number };
 export type Room = { side: number; top: number };
 /** Free space around the figure, the same for all of its frames, so that a leaning head is not cut off. */
