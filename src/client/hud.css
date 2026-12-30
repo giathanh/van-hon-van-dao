@@ -235,6 +235,13 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .tiep{align-self:flex-end;margin-top:auto;padding:5px 14px 6px;background:var(--ngoc);color:#fff;font-weight:700}
 .tiep:hover{background:#28635b}
 .thoai .buoc{margin-bottom:8px;padding-top:8px;border-top:1px solid var(--ke);font-size:var(--co-16)}
+.thoai-chan{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:auto}
+.thoai-chan .tiep{margin-top:0}
+.dan-duong{min-height:32px;padding:4px 12px 5px;border-radius:var(--bo-nut);background:transparent;color:var(--chu-ngoc);font-size:var(--co-16);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.dan-duong:hover{background:var(--men-sang)}
+.dan-duong-thanh{position:fixed;left:50%;top:118px;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:10px;padding:5px 8px 5px 14px;max-width:calc(100vw - 24px);font-size:var(--co-14);font-weight:700;white-space:nowrap}
+.dan-duong-thanh span{overflow:hidden;text-overflow:ellipsis}
+.dan-duong-thanh .phu{flex:none;min-height:28px;padding:2px 10px 3px;font-size:var(--co-14)}
 
 /* character sheet */
 .to{position:fixed;left:24px;top:132px;z-index:3;width:300px;max-height:calc(100vh - 332px);min-height:220px;overflow-y:auto;padding:12px 16px 14px;font-size:var(--co-16)}
@@ -584,6 +591,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
   .chieu{left:auto;right:10px;bottom:10px;transform:none;gap:6px;padding:6px 8px 12px}.cach{width:2px}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
+  body:has(.boss:not([hidden])) .dan-duong-thanh{top:164px}
   .ban-lon{padding:8px 12px 12px;width:min(calc(100vw - 24px),calc((100vh - 80px) * 1.9))}.map-tools{flex-basis:156px;font-size:var(--co-14)}
   .bai{width:52px;height:68px}.bai.lon{width:60px;height:78px}
   .muc{left:10px;right:auto;bottom:10px;padding:4px}.muc button{width:48px;font-size:var(--co-14)}.muc :is(img,svg){width:28px;height:28px}.muc #sysopen{min-width:48px}
@@ -674,6 +682,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .thoai{left:8px;right:154px;bottom:8px;width:auto;max-width:560px;margin:0 auto;transform:none;max-height:calc(100dvh - 64px);gap:12px;padding:8px 12px 10px}
   .mat{padding:5px}.mat img{width:80px;height:95px;image-rendering:auto}.tiep{position:sticky;bottom:0;min-height:36px}
   .thoai p{margin-top:3px;font-size:var(--co-16)}.thoai .buoc{padding-top:5px;font-size:var(--co-16)}
+  .dan-duong{min-height:36px;padding:4px 10px;font-size:var(--co-14)}
+  .dan-duong-thanh{top:56px;padding:3px 6px 3px 10px;font-size:var(--co-12)}
+  .dan-duong-thanh .phu{min-height:26px;padding:1px 8px 2px;font-size:var(--co-12)}
   .to{left:8px;top:8px;max-height:calc(100dvh - 16px)}
   .nguoi{width:236px;padding:2px 10px 9px;font-size:var(--co-12)}.nguoi h2{font-size:var(--co-16)}.nguoi .muc-nguoi{gap:4px}.nguoi .dong{height:36px;min-height:0}
   #more{inset:auto 154px 8px auto;width:332px;max-height:calc(100dvh - 16px)}
