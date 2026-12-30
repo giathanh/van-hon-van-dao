@@ -162,7 +162,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     hpPerExtraFighter: WORLD_BOSS_HP_PER_EXTRA,
     soonMessage: (turn, now) => `🐉 Boss thế giới ${WORLD_BOSS.name} sẽ xuất hiện ở ${MAPS[WORLD_BOSS.map as keyof typeof MAPS].name} sau ${minutesUntil(turn, now)} phút`,
     spawnMessage: () => `🐉 Boss thế giới ${WORLD_BOSS.name} đang ở ${MAPS[WORLD_BOSS.map as keyof typeof MAPS].name}!`,
-    leaveMessage: (mob) => `🐉 Boss thế giới ${mob.name} đã rời đi`,
+    leaveMessage: () => `🐉 Boss thế giới ${WORLD_BOSS.name} đã rời đi`,
   }, this.scheduledHostRef);
   private readonly stormBeast = new ScheduledMonster({
     id: STORM_BEAST.id,
@@ -284,10 +284,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clients.getById(sessionId)?.send('gain', { stones, cultivation, kill });
   }
   /** Shares the reward of a dead monster by damage. Every contributor gets the kill for their quests, in a party or not. */
-  private payKill(target: Monster, finisherId: string) {
-    const dealt = this.monsterDamage.get(target.id);
-    this.monsterDamage.delete(target.id);
-    const team = [...(dealt ?? [])].flatMap(([sid, damage]) => {
+  private payKill(target: Monster, finisherId: string, dealt?: Map<string, number>) {
+    const damageMap = dealt ?? this.monsterDamage.get(target.id);
+    if (!dealt) this.monsterDamage.delete(target.id);
+    const team = [...(damageMap ?? [])].flatMap(([sid, damage]) => {
       const p = this.state.players.get(sid);
       return p ? [{ sid, p, damage }] : [];
     });
@@ -610,10 +610,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       getMonster: (id) => this.state.monsters.get(id),
       addMonster: (mob) => this.addMonster(mob),
       removeMonster: (id) => { this.state.monsters.delete(id); },
-      damageFighters: (id) => [...(this.monsterDamage.get(id)?.keys() ?? [])],
+      takeDamage: (id) => { const d = this.monsterDamage.get(id); this.monsterDamage.delete(id); return d; },
       clearDamage: (id) => { this.monsterDamage.delete(id); },
       broadcast: (message) => { this.broadcast('toast', message); },
-      payKill: (mob, finisherId) => this.payKill(mob, finisherId),
+      payKill: (mob, finisherId, dealt) => this.payKill(mob, finisherId, dealt),
       savePlayer: (sessionId) => this.savePlayer(sessionId),
       fighterKey: (sessionId) => this.characterIds.get(sessionId) ?? 'guest',
       createMonster: () => new Monster(),
@@ -623,12 +623,6 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (id === WORLD_BOSS_ID) return this.worldBoss;
     if (id === STORM_BEAST.id) return this.stormBeast;
     return undefined;
-  }
-  /** What there is to know about the world boss right now, '' if nothing. */
-  private bossNews() {
-    const now = worldClock.now(), turn = bossTurn(now), where = MAPS[WORLD_BOSS.map as keyof typeof MAPS].name;
-    if (turn && !turn.here) return `🐉 Boss thế giới ${WORLD_BOSS.name} sẽ xuất hiện ở ${where} sau ${minutesUntil(turn, now)} phút`;
-    return this.worldBoss.current()?.alive ? `🐉 Boss thế giới ${WORLD_BOSS.name} đang ở ${where}!` : '';
   }
   private announce(key: string, message: string) {
     if (this.eventsAnnounced.has(key)) return;
@@ -1404,7 +1398,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.openView(client, p);
     this.sendContacts(client, p);
     if (characterId) openInbox(client, characterId);
-    const news = this.bossNews(); if (news) client.send('toast', news);
+    const news = this.worldBoss.news(); if (news) client.send('toast', news);
     if (this.state.events) client.send('toast', this.state.events);
   }
   /** Puts a session out for good. Reaches a connected client only; one that dropped is turned away in onReconnect. */

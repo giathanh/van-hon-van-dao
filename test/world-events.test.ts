@@ -179,7 +179,24 @@ test('killing the storm beast right before the sky clears while the database is 
     await waitFor(() => one.self().spiritStones === expectedStones, 'paid in full despite slow DB');
     await waitFor(async () => (await a.me()).spirit_stones === expectedStones, 'saved');
   } finally {
+    releaseDb();
     pool.query = origQuery;
   }
+  await one.room.leave();
+});
+
+test('a wounded storm beast stays across consecutive storms with its lost HP intact', async () => {
+  const doubleStorm = firstSpell(at => inHours(at) && wet(at) && wet(at + SPELL_MS));
+  setClock(doubleStorm);
+  const a = await player({ realm: 'Đạp Thiên', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
+  const one = await enter(a.token);
+  await waitFor(() => one.beast()?.alive, 'beast');
+  await one.strike();
+  const woundedHp = one.beast().hp;
+  assert.ok(woundedHp > 0 && woundedHp < STORM_BEAST.hp);
+  setClock(doubleStorm + SPELL_MS);
+  await sleep(1200);
+  assert.equal(one.beast()?.alive, true);
+  assert.equal(one.beast().hp, woundedHp);
   await one.room.leave();
 });

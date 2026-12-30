@@ -18,17 +18,17 @@ export interface ScheduledMonsterSpec {
   hpPerExtraFighter?: number;
   soonMessage(turn: ScheduledTurn, now: number): string;
   spawnMessage(): string;
-  leaveMessage(mob: Monster): string;
+  leaveMessage(): string;
 }
 
 export interface ScheduledMonsterHost {
   getMonster(id: string): Monster | undefined;
   addMonster(mob: Monster): void;
   removeMonster(id: string): void;
-  damageFighters(id: string): string[];
+  takeDamage(id: string): Map<string, number> | undefined;
   clearDamage(id: string): void;
   broadcast(message: string): void;
-  payKill(mob: Monster, finisherId: string): void;
+  payKill(mob: Monster, finisherId: string, dealt?: Map<string, number>): void;
   savePlayer(sessionId: string): Promise<void>;
   fighterKey(sessionId: string): string;
   createMonster(): Monster;
@@ -64,6 +64,13 @@ export class ScheduledMonster {
     return this.host.getMonster(this.spec.id);
   }
 
+  /** What there is to know about this monster right now, '' if nothing. */
+  news(now = worldClock.now()): string {
+    const turn = this.spec.turn(now);
+    if (turn && !turn.here) return this.spec.soonMessage(turn, now);
+    return this.current()?.alive ? this.spec.spawnMessage() : '';
+  }
+
   /** Brings the monster, sends it away and announces it, by the world clock. */
   async tick(now = worldClock.now()): Promise<void> {
     const turn = this.spec.turn(now);
@@ -76,7 +83,7 @@ export class ScheduledMonster {
 
     if (mob && (!turn?.here || turn.at !== this.turnAt || (mob.alive && slain === turn.at))) {
       if (mob.alive) {
-        this.host.broadcast(this.spec.leaveMessage(mob));
+        this.host.broadcast(this.spec.leaveMessage());
         this.host.clearDamage(this.spec.id); // a dead one keeps its damage table: its pay may still be on the way
       }
       mob.alive = false; // its red zone may still be counting down
@@ -141,6 +148,7 @@ export class ScheduledMonster {
   async slay(mob: Monster, finisherId: string): Promise<void> {
     const turn = this.turnAt;
     slainTurns.set(this.spec.id, turn);
+    const dealt = this.host.takeDamage(mob.id);
     const killId = randomUUID();
     for (let wait = 250; ; wait = Math.min(wait * 2, 30_000)) {
       try {
@@ -149,18 +157,15 @@ export class ScheduledMonster {
           `insert into ${this.spec.table}(turn,kill_id) values ($1,$2) on conflict (turn) do update set turn=excluded.turn returning kill_id`,
           [turn, killId],
         );
-        if (rows[0].kill_id !== killId) {
-          this.host.clearDamage(mob.id);
-          return;
-        }
+        if (rows[0].kill_id !== killId) return;
         break;
       } catch (e) {
         console.error(`[room] kill not recorded in ${this.spec.table}, will retry:`, e);
         await sleep(wait);
       }
     }
-    const fighters = this.host.damageFighters(mob.id);
-    this.host.payKill(mob, finisherId);
+    const fighters = [...(dealt?.keys() ?? [])];
+    this.host.payKill(mob, finisherId, dealt);
     for (const id of fighters) void this.host.savePlayer(id); // the kill is on record: do not leave the reward to the next autosave
   }
 }

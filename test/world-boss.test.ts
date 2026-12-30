@@ -158,6 +158,7 @@ test('killing the world boss right before it leaves while the database is slow s
     await waitFor(() => one.self().spiritStones === 144 + 600, 'paid in full despite slow DB');
     await waitFor(async () => (await a.me()).spirit_stones === 744, 'saved');
   } finally {
+    releaseDb();
     pool.query = origQuery;
   }
   await one.room.leave();
