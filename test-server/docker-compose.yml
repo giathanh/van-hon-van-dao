@@ -1,7 +1,7 @@
 # Unlimited test server for checking graphics and animation. Never point it at a database with real players.
 #   docker compose -f test-server/docker-compose.yml up -d --build --wait
 # It has its own project name, database and volume, so it can run next to the main stack.
-name: vhk-test-server
+name: van-hon-van-dao-test
 services:
   postgres:
     image: postgres:17-alpine

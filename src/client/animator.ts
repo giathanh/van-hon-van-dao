@@ -1,120 +1,29 @@
-// Shows the frames of poses.ts on Phaser images, and the small effects that belong to them.
+// Shows the pose of a figure (its V4 picture, v4-preview.ts), and the small effects that belong to poses.
 import Phaser from 'phaser';
 import { FOOT } from './fx';
-import { UseLog } from './frame-cache';
-import { CLIPS, bake, facing, frameAt, frameFor, framesOf, isStill, roomFor, type Beat, type Pixels, type Pose } from './poses';
+import { frameAt, type Beat, type Pose } from './poses';
 import type { V4Preview } from './v4-preview';
 
 type Img = Phaser.GameObjects.Image;
-/** What the animator needs from the scene: lazy loading of art, and the setting for less motion. */
-type Host = Phaser.Scene & {
-  resolvedTex: Map<string, string>; reducedMotion: MediaQueryList;
-  ensureTexture(key: string): void; lazyImg(x: number, y: number, key: string): Img;
-};
+/** What the animator needs from the scene: lazy loading of props, and the setting for less motion. */
+type Host = Phaser.Scene & { reducedMotion: MediaQueryList; lazyImg(x: number, y: number, key: string): Img };
 /** A pose that plays once, or until `until` for a pose that loops. `still`: walking ends it. `beat`: the rhythm of an ordinary blow; any other attack keeps that of its clip. */
 export type Act = { pose: Pose; start: number; until: number; way: 1 | -1; still?: boolean; beat?: Beat };
 export type Chore = 'fish' | 'plant' | 'pick' | 'brew';
 
-const KEEP_MS = 20_000, CROWDED = 140, MAX_BAKED = 320, MAX_STILLS = 48; // baked frames: dropped when unused this long once CROWDED, and never more than MAX_BAKED; the same for still pixels
-// With more than MAX_BAKED frames in regular use, dropped ones are baked again: memory stays bounded at the cost of extra bakes.
-const BAKES_PER_TICK = 2; // about 4 ms each: a new monster fades into motion instead of stopping the game
 export const SPIRIT = [0xbff3ff, 0xffffff, 0xffe9a8], GOLD = [0xffe08a, 0xfff6cf, 0xffc65a];
 
 export class Animator {
-  private stills = new Map<string, Pixels | undefined>();
-  private stillUse = new UseLog(MAX_STILLS / 2, MAX_STILLS, KEEP_MS); // still source -> last time it was baked from
-  private used = new UseLog(CROWDED, MAX_BAKED, KEEP_MS); // baked texture -> last time it was shown
-  private met = new Set<string>(); // figures whose drawn frames were requested
   private specks = new Set<Phaser.GameObjects.Arc>();
-  private bakes = 0; private now = 0;
-  private scene: Host; private v4?: V4Preview;
-  constructor(scene: Host, v4?: V4Preview) { this.scene = scene; this.v4 = v4; }
+  private scene: Host; private v4: V4Preview;
+  constructor(scene: Host, v4: V4Preview) { this.scene = scene; this.v4 = v4; }
 
-  /** Once per update, before any show(). */
-  tick(now: number) {
-    const last = this.now; // nothing has been shown yet this update: what the last one showed is still on screen
-    this.now = now; this.bakes = BAKES_PER_TICK;
-    for (const name of this.used.trim(now, last)) this.scene.textures.remove(name);
-    for (const source of this.stillUse.trim(now)) this.stills.delete(source);
-  }
-  /** Shows a pose of the figure `art`. Until its frame is ready the image keeps what it shows now. */
+  /** Shows a pose of the figure `art`. */
   play(img: Img, art: string, pose: Pose, elapsed: number, way: 1 | -1 = 1, slow = 1) {
-    if (this.painted(img, art, pose, elapsed, way, slow)) return;
-    if (!this.met.has(art)) { // a hurt or death frame must be here before it is needed
-      this.met.add(art);
-      for (const p of Object.keys(CLIPS) as Pose[]) for (const f of framesOf(art, p)) if (f.art) this.scene.ensureTexture(f.art);
-    }
-    this.show(img, art, pose, this.calm(pose) ? 0 : frameAt(pose, elapsed, slow), way);
+    const at = this.calm(pose) ? 0 : elapsed;
+    this.v4.show(this.scene, img, art, pose, at, frameAt(pose, at, slow), way);
   }
   private calm(pose: Pose) { return this.scene.reducedMotion.matches && (pose === 'idle' || pose === 'sit'); }
-  /** Shows the V4 picture of a pose, if there is one. */
-  painted(img: Img, art: string, pose: Pose, elapsed: number, way: 1 | -1 = 1, slow = 1): boolean {
-    if (!this.v4) return false;
-    const at = this.calm(pose) ? 0 : elapsed;
-    return this.v4.show(this.scene, img, art, pose, at, frameAt(pose, at, slow), way);
-  }
-  private show(img: Img, art: string, pose: Pose, i: number, way: 1 | -1) {
-    const frame = frameFor(art, pose, i), key = frame.art ?? art, source = this.scene.resolvedTex.get(key);
-    const side = facing(key), flip = side !== 0 && side !== way;
-    const name = source && this.texture(source, pose, i, isStill(frame.shape) ? undefined : frame.shape, flip ? -way as 1 | -1 : way);
-    if (!name) {
-      if (!source) this.scene.ensureTexture(key);
-      if (this.used.has(img.texture.key)) this.used.touch(img.texture.key, this.now); // still on screen
-      return;
-    }
-    if (side) img.setFlipX(flip);
-    if (img.texture.key === name) return;
-    img.setTexture(name);
-    if (name === source) { img.setOrigin(0.5); return; }
-    // The middle of the still image stays where it was: the space above the head must not move the figure.
-    const { height } = this.scene.textures.get(source!).getSourceImage() as { height: number }, { top } = roomFor(height);
-    img.setOrigin(0.5, (top + height / 2) / (top + height));
-  }
-  /** Back to the still image, for a figure that leaves the screen. */
-  rest(img: Img, art: string) {
-    const source = this.scene.resolvedTex.get(art);
-    if (source && img.texture.key !== source) img.setTexture(source).setOrigin(0.5);
-  }
-  private texture(source: string, pose: Pose, i: number, shape: Parameters<typeof bake>[1] | undefined, way: 1 | -1): string | undefined {
-    if (!shape) return source;
-    const name = `pose/${source}/${pose}-${i}${shape.lean && way < 0 ? '-l' : ''}`;
-    if (!this.used.has(name)) {
-      if (this.bakes <= 0) return undefined;
-      const still = this.pixels(source); if (!still) return undefined;
-      this.bakes--;
-      const made = bake(still, shape, way), tex = this.scene.textures.createCanvas(name, made.width, made.height)!;
-      const image = tex.context.createImageData(made.width, made.height); image.data.set(made.data);
-      tex.context.putImageData(image, 0, 0); tex.refresh();
-    }
-    this.used.touch(name, this.now);
-    return name;
-  }
-  /** Frees the copies of a dressed look that left the map. */
-  forget(code: string) {
-    const mine = (name: string) => name.includes(`ao|${code}|`);
-    for (const name of this.used.keys()) if (mine(name)) { this.used.delete(name); this.scene.textures.remove(name); }
-    for (const name of [...this.stills.keys()]) if (mine(name)) { this.stills.delete(name); this.stillUse.delete(name); }
-  }
-  private pixels(source: string): Pixels | undefined {
-    if (this.stills.has(source)) this.stillUse.touch(source, this.now);
-    else {
-      const src = this.scene.textures.get(source).getSourceImage() as unknown;
-      let still: Pixels | undefined;
-      if (src instanceof HTMLImageElement || src instanceof HTMLCanvasElement) { // art drawn on the GPU by sprites.ts cannot be read and stays still
-        const canvas = document.createElement('canvas'); canvas.width = src.width; canvas.height = src.height;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(src, 0, 0);
-        still = ctx.getImageData(0, 0, src.width, src.height);
-      }
-      this.stills.set(source, still); this.stillUse.touch(source, this.now);
-    }
-    return this.stills.get(source);
-  }
-
-  /** These textures are gone: so are the frames baked from them. */
-  drop(lost: Set<string>) {
-    for (const name of [...this.used.keys()]) if (lost.has(name.slice(5, name.lastIndexOf('/')))) { this.used.delete(name); this.scene.textures.remove(name); }
-    for (const key of lost) { this.stills.delete(key); this.stillUse.delete(key); this.met.delete(key); }
-  }
   /** The map was left: what still floats belongs to the old one. */
   clear() { for (const m of this.specks) { this.scene.tweens.killTweensOf(m); m.destroy(); } this.specks.clear(); }
   /** Specks of spirit energy. They drift up, or fly to `to` when it is given. */

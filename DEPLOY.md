@@ -21,7 +21,7 @@ Thiếu một trong ba biến cuối thì game vẫn chạy, nhưng nút "Quên 
 
 ## Cách 1: Render
 
-1. Đẩy nội dung thư mục `game-cuu-tieu-tien-canh/` lên gốc một repo GitHub.
+1. Đẩy nội dung thư mục `van-hon-van-dao/` lên gốc một repo GitHub.
 2. Render, New, Blueprint, chọn repo. Render đọc `render.yaml`.
 3. Mở URL Render cấp và kiểm tra `/health`.
 

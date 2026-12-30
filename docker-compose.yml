@@ -1,6 +1,6 @@
 # Local stack: PostgreSQL + one server that also serves the client on http://localhost:2567
 # The server creates the tables itself on start.
-name: cuu-tieu-local
+name: van-hon-van-dao
 services:
   postgres:
     image: postgres:17-alpine

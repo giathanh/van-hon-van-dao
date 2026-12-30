@@ -1,54 +1,44 @@
-// The V4 painted style, the official look. Its approved pictures come with the asset release, in public/assets/v4.
-// ?art=v4 shows the drafts instead, which stay on the owner's machine in public/v4-test (gitignored); ?art=v3 shows the old pixel art. design/v4-test.py fills both folders.
-// V4 arrives piece by piece: whatever has no V4 picture yet keeps its V3 one. files.json lists what is there, so nothing missing is asked for.
+// The V4 painted style, the only look for figures and the map. Its pictures are in public/assets/v4 (design/v4-test.py puts them there).
+// What has no V4 picture yet is shown as "pending", never as the old art. files.json lists what is there, so nothing missing is asked for.
 // Values imported from other modules would stop test/v4-preview.test.ts from loading this file directly: types only.
 import type Phaser from 'phaser';
 import type { Pose } from './poses';
-import type { Holds, Moment } from './v4-weapon';
 
 type Source = HTMLImageElement | HTMLCanvasElement;
 type Img = Phaser.GameObjects.Image;
-type Host = Phaser.Scene & { resolvedTex: Map<string, string>; ensureTexture(key: string): void };
-type Named = Phaser.GameObjects.Container & { label?: Phaser.GameObjects.Text };
-type World = Host & { reducedMotion: MediaQueryList; effects: { lean(now: number, fps: number, mine: boolean): boolean }; myBody(): Img | undefined };
-/** v4-weapon.ts, handed in by main.ts for the reason above. */
-type Weapons = Pick<typeof import('./v4-weapon'), 'WeaponView' | 'kindOf' | 'mirrored' | 'swing'>;
+type Host = Phaser.Scene;
 
-/** Where the V4 pictures are; undefined for a game in V3 only. */
-export function v4Folder(search: string): string | undefined {
-  const art = new URLSearchParams(search).get('art');
-  return art === 'v3' ? undefined : art === 'v4' ? 'v4-test/' : 'assets/v4/';
-}
+export const FOLDER = 'assets/v4/';
+const MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'];
+/** Pictures of the player, drawn facing right. One outfit and one sword for now. */
+const CHAR = { idle: 3, walk: 6, attack: 5, hurt: 1, sit: 1 };
+const IDLE_MS = 400, WALK_MS = 80, ATTACK_ENDS = [90, 150, 200, 310]; // ms of khung.csv in the catalog: 420 in all
+/** The canvas a figure is laid out in, and the rows drawn on it. Map scales (FIGURE_SCALE, monsterScale) are chosen for it. */
+const FIGURE = { top: 13, bottom: 248, height: 248 };
 
-const DIRS = ['down', 'left', 'right', 'up'], MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'];
-/** The player walks in eight pictures for each side. Every other pose is the standing one, which exists for each weapon as body, weapon and fingers and faces left. */
-const WALK = { frames: 8, ms: 80 }, KINDS = ['kiem', 'dao', 'thuong', 'truong', 'cung', 'quat', 'but'];
-
-/** The folder that dresses a V3 figure: the male player, dressed or plain, or a monster. Nobody else has V4 pictures. */
+/** The folder that dresses a figure: the male player, dressed or plain, or a monster. Nobody else has V4 pictures. */
 export const setOf = (art: string) => /(?:^|\|)char-(?:down|left|right|up)-\d$/.test(art) ? 'char' : /^(mob|boss)/.test(art) ? art : undefined;
 /** Every picture of a set, a standing one first: it gives the size. */
 export function filesOf(set: string): string[] {
-  const count = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}-${i}`);
-  if (set === 'char') return ['char/khong-body', ...KINDS.flatMap(kind => ['body', 'weapon', 'hand'].map(part => `char/${kind}-${part}`)),
-    ...DIRS.flatMap(dir => count(`char/${dir}-walk`, WALK.frames).flatMap(file => dir === 'up' ? file : [file, file + '-hand']))]; // seen from behind, the weapon is behind him
-  return MOB_FILES.map(file => `${set}/${file}`);
+  if (set !== 'char') return MOB_FILES.map(file => `${set}/${file}`);
+  return Object.entries(CHAR).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => `char/${name}-${i}`));
 }
 
-/** The V4 picture for a pose of the V3 figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the V3 clip, `kind` the weapon of the player. */
-export function v4File(art: string, pose: Pose, elapsed: number, frame: number, has: (file: string) => boolean, kind = 'khong'): string | undefined {
+/** The V4 picture for a pose of the figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the clip. */
+export function v4File(art: string, pose: Pose, elapsed: number, frame: number, has: (file: string) => boolean): string | undefined {
   const set = setOf(art); if (!set) return undefined;
   if (set !== 'char') { // an ordinary blow has no wind-up of its own: its first step, before the hit leaves, is one
     const files: Partial<Record<Pose, string>> = { walk: frame < 2 ? 'run' : 'idle', charge: 'windup', attack: frame ? 'attack' : 'windup', hurt: 'hurt', death: 'down' };
     return [`${set}/${files[pose]}`, `${set}/idle`].find(has);
   }
-  const walk = `char/${/(\w+)-\d$/.exec(art)![1]}-walk-`;
-  // A missing step holds the one before it instead of flickering.
-  if (pose === 'walk') for (let i = Math.floor(elapsed / WALK.ms) % WALK.frames; i >= 0; i--) if (has(walk + i)) return walk + i;
-  return [`char/${kind}-body`, 'char/khong-body'].find(has);
+  const step = (ms: number, n: number) => Math.floor(elapsed / ms) % n, blow = ATTACK_ENDS.findIndex(end => elapsed < end);
+  const name = pose === 'walk' ? `walk-${step(WALK_MS, CHAR.walk)}` : pose === 'attack' || pose === 'cast' ? `attack-${blow < 0 ? ATTACK_ENDS.length : blow}`
+    : pose === 'hurt' || pose === 'death' ? 'hurt-0' : pose === 'sit' ? 'sit-0' : `idle-${step(IDLE_MS, CHAR.idle)}`;
+  return [`char/${name}`, 'char/idle-0'].find(has);
 }
 
-/** The V4 picture that may replace a V3 thing of the map. Figures change with their pose, in show(); effects and worn pieces are V3 only. */
-export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|(chieu|trang-suc|v4)\/|aura$|artifact-orb$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
+/** The key under which a thing of the map is looked up. None: an effect, the interface or the farm, which keep their own art. Figures go through show(). */
+export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|farm\/|nen\/nongtrai|(chieu|trang-suc|v4)\/|aura$|artifact-orb$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
 
 export type Box = { top: number; bottom: number };
 /** Rows between which something is drawn. Soft edges do not count. */
@@ -59,8 +49,8 @@ export function drawnRows({ data, width, height }: { data: Uint8ClampedArray; wi
   while (bottom > top && !drawn(bottom - 1)) bottom--;
   return { top, bottom };
 }
-/** Brings a V4 set to the size of the V3 canvas, so both styles share scale and place on the map. `lowest`: last drawn row of the whole set.
- *  `originY` puts the V4 soles where the V3 soles are, V3 being drawn around the middle of its canvas. */
+/** Brings a V4 set to the size of the figure canvas `v3`. `lowest`: last drawn row of the whole set.
+ *  `originY` puts the V4 soles where the canvas has its soles, the canvas being drawn around the middle of its canvas. */
 export function fitTo(v3: Box & { height: number }, stand: Box, lowest: number) {
   const scale = (v3.bottom - v3.top) / (stand.bottom - stand.top), height = Math.ceil(lowest * scale);
   return { scale, height, originY: (stand.bottom * scale - (v3.bottom - v3.height / 2)) / height };
@@ -71,8 +61,12 @@ function rowsOf(src: Source): Box {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(src, 0, 0);
   return drawnRows(ctx.getImageData(0, 0, src.width, src.height));
 }
-const FEET = 42; // FOOT of fx.ts
 const WHOLE = /^map\/(nen\/|ground)/; // painted for the size they are shown at
+
+/** What a missing picture is called, by the start of its name. */
+const ALT: [RegExp, string][] = [[/^charf?-|^anim-|^cast-|^donghua|^npc/, 'Nhân vật'], [/^boss/, 'Boss'], [/^mob/, 'Quái'], [/^beast|^linhthu/, 'Linh thú'], [/^tree/, 'Cây'],
+  [/^building|^house/, 'Nhà'], [/^prop|^village\//, 'Đạo cụ'], [/^cuoi|^mount/, 'Thú cưỡi'], [/^nen\//, 'Nền'], [/^island/, 'Đảo'], [/^portal/, 'Cổng']];
+export const altText = (art: string) => ALT.find(([re]) => re.test(art.replace(/^.*\|/, '')))?.[1] ?? art.replace(/^.*\//, '');
 
 export class V4Preview {
   private pics = new Map<string, HTMLImageElement>();
@@ -80,12 +74,10 @@ export class V4Preview {
   private sizes = new Map<string, { stand: Box; lowest: number }>();
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
-  private listed = new Set<string>();
-  private holds?: Holds; private armed = new Map<Img, InstanceType<Weapons['WeaponView']>>();
-  private weapons: Weapons; private folder: string; private list: Promise<unknown>;
-  constructor(weapons: Weapons, folder: string) {
-    this.weapons = weapons; this.folder = folder;
-    this.list = fetch(folder + 'files.json').then(async r => { this.listed = new Set(await r.json()); }).catch(() => { /* no V4 pictures here: everything stays V3 */ });
+  private listed = new Set<string>(); private ready = false;
+  private list: Promise<unknown>;
+  constructor() {
+    this.list = fetch(FOLDER + 'files.json').then(async r => { this.listed = new Set(await r.json()); }).catch(() => { /* no V4 pictures here: everything is pending */ }).then(() => { this.ready = true; });
   }
 
   /** Whether there is a picture, before it is loaded. Known once load() has answered. */
@@ -93,76 +85,78 @@ export class V4Preview {
 
   private async fetch(file: string) {
     await this.list; if (!this.offers(file + '.webp')) return;
-    const pic = new Image(); pic.src = `${this.folder}${file}.webp`;
+    const pic = new Image(); pic.src = `${FOLDER}${file}.webp`;
     try { await pic.decode(); this.pics.set(file, pic); } catch { /* not there */ }
   }
-  /** Fetches and measures the pictures of a set, once. Until they are here the figure is the V3 one. */
+  /** Fetches and measures the pictures of a set, once. */
   load(set: string): Promise<unknown> {
     const known = this.asked.get(set); if (known) return known;
     const files = filesOf(set);
-    const numbers = set === 'char' && this.list.then(async () => { if (this.offers('char/hold.json')) this.holds = await (await fetch(this.folder + 'char/hold.json')).json(); }).catch(() => { /* not there: he walks without a weapon */ });
-    const done = Promise.all([numbers, ...files.map(file => this.fetch(file))]).then(() => {
+    const done = Promise.all(files.map(file => this.fetch(file))).then(() => {
       const rows = files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
       if (rows.length && rows[0].bottom > rows[0].top) this.sizes.set(set, { stand: rows[0], lowest: Math.max(...rows.map(r => r.bottom)) });
     });
     this.asked.set(set, done);
     return done;
   }
-  /** Shows the V4 picture. False: there is none. */
+  /** Shows the figure `art`: its V4 picture, nothing while that loads, or the pending mark if there is none. */
   show(scene: Host, img: Img, art: string, pose: Pose, elapsed: number, frame: number, way: 1 | -1): boolean {
-    const set = setOf(art); if (!set) return false;
-    void this.load(set);
-    const kind = this.weapons.kindOf(art), file = v4File(art, pose, elapsed, frame, this.has, kind), fit = file && this.fitOf(scene, set);
-    if (!fit) return false;
-    const part = (name: string) => {
-      const key = `v4/${name}`, pic = this.pics.get(name);
-      if (pic && !scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX) * scene.cameras.main.zoom); // the camera's zoom holds the sharpness of the canvas
-      return pic && key;
-    };
-    const key = part(file)!;
+    const set = setOf(art);
+    if (set) void this.load(set);
+    const file = set && v4File(art, pose, elapsed, frame, this.has), fit = file && this.fitOf(set);
+    if (!file || !fit) {
+      if (set && filesOf(set).some(f => !this.ready || this.offers(f + '.webp'))) { if (!img.texture.key.startsWith('v4/')) img.setTexture('__clear'); }
+      else this.pend(scene, img, FIGURE.height, FIGURE.height, art);
+      return true;
+    }
+    const key = `v4/${file}`, pic = this.pics.get(file)!;
+    if (!scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX) * scene.cameras.main.zoom); // the camera's zoom holds the sharpness of the canvas
     if (img.texture.key !== key) img.setTexture(key).setOrigin(0.5, fit.originY);
-    const step = /-walk-(\d)$/.exec(file)?.[1], dir = /(\w+)-\d$/.exec(art)?.[1] ?? '';
-    img.setFlipX(set === 'char' ? !step && way > 0 : way < 0); // monsters are drawn facing right, the standing player left; he walks in a picture for each side
-    if (set !== 'char') return true;
-    // Breath and the lean into a blow turn and stretch him around his soles.
-    const lean = pose === 'attack' ? this.weapons.swing(kind, elapsed).lean * way : 0, high = pose === 'idle' ? 1 + 0.009 * (1 - Math.cos(elapsed / 400)) : 1;
-    img.setRotation(lean).setX(FEET * Math.sin(lean)).setScale(img.scaleX, img.scaleX * high); img.y -= FEET * (high - 1);
-    if (!this.holds || !img.parentContainer) return true;
-    let view = this.armed.get(img);
-    if (!view) { this.armed.set(img, view = new this.weapons.WeaponView(scene, img)); img.once('destroy', () => this.armed.delete(img)); }
-    const now: Moment = { kind, holds: this.holds, pose, ms: elapsed, dir, step: step ? +step : undefined, flip: (step ? this.weapons.mirrored(dir) : way > 0) ? -1 : 1, scale: fit.scale, row: fit.originY * fit.height / fit.scale,
-      part: name => part(`char/${name}`), hand: step ? (dir === 'up' ? undefined : `${dir}-walk-${step}-hand`) : `${kind}-hand` };
-    view.set(now);
+    img.setFlipX(way < 0); // all are drawn facing right
     return true;
   }
-  /** Weapons follow the bodies, which have their places now. Their energy obeys the settings for fewer effects and less motion; that of others is fainter. */
-  private arm(scene: World) {
-    const now = scene.time.now, off = scene.effects.lean(now, scene.game.loop.actualFps, true), mine = scene.myBody();
-    for (const [body, view] of this.armed) if (body.parentContainer?.visible) {
-      const { label } = body.parentContainer as Named; // the riders over the village wear his picture and have no name
-      if (label) label.y -= view.tall ? 18 : 8; // he is taller than the V3 figure, and the head of a pole taller still; update() puts the name back every frame
-      view.sync(scene.reducedMotion.matches ? 0 : now / 1000, off ? 0 : body === mine ? 1 : 0.35);
-    }
-  }
-  /** After every update: whatever shows a V3 picture gets its V4 version, if there is one. */
-  sweep(scene: World, list: Phaser.GameObjects.GameObject[] = scene.children.list) {
-    if (list === scene.children.list) this.arm(scene);
+  /** After every update: whatever still shows old art of the map gets its V4 picture, or the pending mark. */
+  sweep(scene: Host, list: Phaser.GameObjects.GameObject[] = scene.children.list) {
+    if (!this.ready) return;
     for (const o of list as (Img & { list?: Phaser.GameObjects.GameObject[] })[]) {
       if (o.list) { this.sweep(scene, o.list); continue; }
       if (o.type !== 'Image') continue;
-      const key: string | undefined = o.data?.get('wantKey') ?? o.data?.get('art') ?? (o.texture.key.startsWith('farm/') ? o.texture.key : undefined);
-      const file = key && mapFile(key); // no key: drawn by code (light, shadows, weather)
-      if (file) this.redraw(scene, o, file);
+      const key: string | undefined = o.data?.get('wantKey') ?? o.data?.get('art'); // no key: drawn by code (light, shadows, weather)
+      if (!key) continue;
+      if (key.startsWith('trang-suc/')) { o.setAlpha(0); continue; } // worn pieces are not drawn for this figure yet
+      if (/^(v4|pending)\//.test(o.texture.key) && !o.data.get('loading')) continue;
+      if (setOf(key)) this.show(scene, o, key, 'idle', 0, 0, 1);
+      else { const file = mapFile(key); if (file) this.redraw(scene, o, file, key); }
     }
   }
-  private redraw(scene: Host, img: Img, file: string) {
-    const key = `v4/${file}`; if (img.texture.key === key) return;
+  private redraw(scene: Host, img: Img, file: string, art: string) {
+    if (img.width <= 2) return; // the old picture gives the size and is not here yet
+    if (!this.offers(file + '.webp')) { this.pend(scene, img, img.width, img.height, art); return; }
+    const key = `v4/${file}`;
     if (!this.asked.has(file)) this.asked.set(file, this.fetch(file));
-    const pic = this.pics.get(file); if (!pic) return;
+    const pic = this.pics.get(file); if (!pic) { this.pend(scene, img, img.width, img.height, art); img.setData('loading', true); return; }
     if (WHOLE.test(file)) this.whole(scene, file);
-    else if (img.width <= 2) return; // the V3 picture gives the size and is not here yet
     else if (!scene.textures.exists(key)) this.paint(scene, key, pic, img.width, img.height, img.width / pic.width, Math.min(1, pic.width / img.width));
-    img.setTexture(key);
+    img.setTexture(key); img.setData('loading', false);
+  }
+  /** Like the `alt` text of an <img>: a faint frame that says what is missing, as large as what it stands for. */
+  private pend(scene: Host, img: Img, width: number, height: number, art: string) {
+    const name = altText(art), key = `pending/${name}/${width}x${height}`;
+    if (!scene.textures.exists(key)) {
+      const tex = scene.textures.createCanvas(key, width, height)!, ctx = tex.context;
+      const ground = Math.min(width, height) > 600, line = Math.max(1, Math.min(width, height) / 160);
+      if (ground) { ctx.fillStyle = 'rgb(52,60,72)'; ctx.fillRect(0, 0, width, height); } // nothing is under a ground
+      else {
+        ctx.globalAlpha = 0.35; ctx.strokeStyle = '#e6ebff'; ctx.lineWidth = line; ctx.strokeRect(width * 0.2 + line / 2, height * 0.2, width * 0.6 - line, height * 0.78);
+        ctx.globalAlpha = 0.5;
+      }
+      ctx.fillStyle = '#e6ebff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `${Math.round(Math.max(9, Math.min(36, width * 0.13)))}px "Alegreya Sans", sans-serif`;
+      ctx.fillText(name, width / 2, height * 0.6, width * 0.58);
+      tex.refresh();
+    }
+    if (img.texture.key !== key) img.setTexture(key);
+    img.setFlipX(false); // the words must not be mirrored
   }
   /** The grounds of the map we left, up to 22 MB each. */
   leave(scene: Host) { for (const file of this.pics.keys()) if (WHOLE.test(file) && scene.textures.exists(`v4/${file}`)) scene.textures.remove(`v4/${file}`); }
@@ -170,11 +164,9 @@ export class V4Preview {
     const key = `v4/${file}`; if (!scene.textures.exists(key)) scene.textures.addImage(key, this.pics.get(file)!);
     return key;
   }
-  private fitOf(scene: Host, set: string) {
+  private fitOf(set: string) {
     const known = this.fits.get(set), size = this.sizes.get(set); if (known || !size) return known;
-    const v3 = set === 'char' ? 'char-down-1' : set, texKey = scene.resolvedTex.get(v3); // char-*-1 is the V3 player standing (fx.ts)
-    if (!texKey) { scene.ensureTexture(v3); return undefined; }
-    const src = scene.textures.get(texKey).getSourceImage() as Source, fit = fitTo({ ...rowsOf(src), height: src.height }, size.stand, size.lowest);
+    const fit = fitTo(FIGURE, size.stand, size.lowest);
     this.fits.set(set, fit);
     return fit;
   }

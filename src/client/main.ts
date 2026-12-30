@@ -24,8 +24,7 @@ import { Atlases, COMMON } from './atlas';
 import { REGIONS, atlasOfMap } from './region';
 import { bodyPlan, castFrameAllowed, needsRepaint } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
-import { V4Preview, v4Folder } from './v4-preview';
-import * as weapons from './v4-weapon';
+import { V4Preview } from './v4-preview';
 import { BLOW_MS, BOSS_SLOW, beatFrames, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
 import { composeFrame } from './dressing';
 import { dressedKey, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
@@ -69,7 +68,7 @@ import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, t
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
-import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, fixedView, sharpness, viewWidth, worldZoom } from './view';
+import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, fixedView, sharpness, viewWidth, ZOOM_LEVELS, zoomLevel } from './view';
 
 // The sign-in form keeps its donate link hidden until the server says the page is open.
 void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
@@ -98,10 +97,12 @@ const CHAPTER_OBJECTIVES = [
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
 const VILLAGE_GROUND = ['village/ground', 'village/ground-east'];
-const sharp = () => sharpness(window.innerWidth, window.innerHeight, window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches);
-const ZOOM = worldZoom(location.search);
+const sharp = () => sharpness(window.innerWidth, window.innerHeight, window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches, screenView());
+const ZOOM_KEY = 'cuutieu-zoom';
+let level = zoomLevel(localStorage.getItem(ZOOM_KEY)), ZOOM: number = ZOOM_LEVELS[level].zoom, mapWidth = 1600;
+const screenView = () => viewWidth(window.innerWidth, window.innerHeight, ZOOM, mapWidth);
 /** The size of the canvas in pixels. */
-const canvasSize = () => ({ width: Math.round(viewWidth(window.innerWidth, window.innerHeight) * sharp()), height: Math.round(VIEW_H * sharp()) });
+const canvasSize = () => ({ width: Math.round(screenView() * sharp()), height: Math.round(VIEW_H * sharp()) });
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
 const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 'Thất Thải Tiên Dực': 0xffb0f0 }; // the flying sword of the others keeps its own blue
 const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/plant|\/farm\/(water|fertilize)/, 'plant'], [/\/gather\/herb|\/(cave|farm)\/harvest|\/animal\/collect/, 'pick'], [/\/alchemy\/craft/, 'brew']];
@@ -123,7 +124,7 @@ window.addEventListener('cuutieu-join-error', () => loading.close());
 window.addEventListener('cuutieu-stale', () => loading.close());
 if ((window as any).__auth) coverEntry(); // signed in before this module ran
 const savedEffects = (): Level => LEVELS.find(l => l.id === localStorage.getItem(EFFECTS_KEY))?.id ?? 'auto';
-const v4Art = v4Folder(location.search), v4 = v4Art ? new V4Preview(weapons, v4Art) : undefined;
+const v4 = new V4Preview();
 class WorldScene extends Phaser.Scene {
   room?: Room;
   sprites = new Map<string, Phaser.GameObjects.Container>();
@@ -240,7 +241,6 @@ class WorldScene extends Phaser.Scene {
     // The old look stays on the figure until the new one is painted. Drawing a removed texture stops the whole game.
     if ([...this.sprites.values()].some((c: any) => c.figure?.texture?.key.includes(`ao|${code}|`))) { this.time.delayedCall(500, () => this.unsew(code)); return; }
     for (const key of [...this.resolvedTex.keys()]) if (readDressed(key)?.code === code) { this.resolvedTex.delete(key); this.textures.remove(key); }
-    this.animator.forget(code);
   }
   flushLazy() {
     if (this.load.isLoading()) return; // sự kiện 'complete' của loader sẽ flush tiếp phần đang xếp hàng
@@ -309,13 +309,14 @@ class WorldScene extends Phaser.Scene {
   switchAtlas(map: string) {
     const { width, height } = mapSize(map);
     this.cameras.main.setBounds(0, 0, width, height);
+    mapWidth = width; this.fitCanvas(); // a narrow map limits how wide the view may be
     const next = atlasOfMap(map); if (next === this.atlases.map) return;
     if (this.atlases.map === 'village') for (const key of VILLAGE_GROUND) this.releaseGround(key);
     for (const key of [...this.lazyCbs.keys()]) if (this.atlases.groupOf(key) === this.atlases.map) this.lazyCbs.delete(key); // only objects of the old map waited for these
-    this.atlases.map = next; v4?.leave(this);
+    this.atlases.map = next; v4.leave(this);
     for (const v of this.monsterViews.values()) { v.img.setTexture('__clear'); v.mobKey = ''; } // syncMonster() dresses those who live here
     const lost = new Set(this.atlases.release());
-    this.animator.drop(lost); this.smoke.drop(lost);
+    this.smoke.drop(lost);
     for (const [key, texKey] of this.resolvedTex) if (lost.has(texKey)) this.resolvedTex.delete(key);
   }
   // add.image có lazy-load: hiện placeholder (procedural nếu có, không thì trong suốt), tải xong tự refresh
@@ -376,7 +377,7 @@ class WorldScene extends Phaser.Scene {
     }
     // A query of its own: the browser skips `change` on a list whose `matches` was already read, and update() reads reducedMotion all the time.
     this.ambient.follow(window.matchMedia(this.reducedMotion.media));
-    if (v4) this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => v4.sweep(this));
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => v4.sweep(this));
     if (this.atlases.arrived(COMMON)) this.openAtlas(COMMON);
     makeTextures(this); // procedural fallback; hand-drawn assets loaded in preload keep their keys
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
@@ -455,11 +456,18 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
     window.addEventListener('online', () => this.onboarding.retryPending());
     window.addEventListener('resize', () => this.fitCanvas());
+    const zoomButton = document.getElementById('zoom') as HTMLButtonElement;
+    const paintZoom = () => { zoomButton.textContent = ZOOM_LEVELS[level].name; zoomButton.setAttribute('aria-label', `Tầm nhìn: ${ZOOM_LEVELS[level].name}. Bấm để đổi`); };
+    zoomButton.addEventListener('click', () => {
+      level = (level + 1) % ZOOM_LEVELS.length; ZOOM = ZOOM_LEVELS[level].zoom;
+      localStorage.setItem(ZOOM_KEY, ZOOM_LEVELS[level].name); paintZoom(); this.fitCanvas(true);
+    });
+    paintZoom();
     void this.connect();
   }
   /** The window changed: the same spot stays in the middle, drawn with the pixels of the new size. */
-  private fitCanvas() {
-    const { width, height } = canvasSize(); if (width === this.scale.width && height === this.scale.height) return;
+  private fitCanvas(rezoomed = false) {
+    const { width, height } = canvasSize(); if (!rezoomed && width === this.scale.width && height === this.scale.height) return;
     const cam = this.cameras.main, { x, y } = cam.midPoint;
     this.scale.setGameSize(width, height);
     this.setZoom(this.zoomState.value); cam.centerOn(x, y);
@@ -937,7 +945,7 @@ class WorldScene extends Phaser.Scene {
     const theme = themeOf(map);
     const isCosmic = ['thienvan', 'lathien', 'dapthien', 'dongphugioi'].includes(theme) || map.startsWith('bicanh:');
     // One painted ground per map (design/dung-nen.py), so shores, roads and snow meet without square steps.
-    const tiled = theme === 'cave' && !v4?.offers('map/nen/cave.webp'); // only V4 has a painted cave
+    const tiled = theme === 'cave' && !v4.offers('map/nen/cave.webp'); // only V4 has a painted cave
     if (!tiled) this.worldObjects.push(this.lazyImg(0, 0, `nen/${GROUNDS.has(theme) || theme === 'cave' ? theme : 'lathien'}`).setOrigin(0).setDepth(-3), ...addAccents(this, theme));
     else for (let x = 0; x < 1600; x += 64) for (let y = 0; y < 1100; y += 64)
       this.worldObjects.push(this.lazyImg(x + 32, y + 32, 'tile-wood').setDepth(-3).setDisplaySize(64, 64));
@@ -1217,7 +1225,7 @@ class WorldScene extends Phaser.Scene {
     if (m.x !== v.tx || m.y !== v.ty) v.speed = far / GLIDE_MS;
     v.tx = m.x; v.ty = m.y;
     v.c.setDepth(monsterDepth(v.c.y)); v.c.setVisible(visible || !!v.dyingAt); // chết: diễn xong mới ẩn, khác map: ẩn ngay
-    if (!v.c.visible) { v.act = undefined; this.animator.rest(v.img, v.mobKey); }
+    if (!v.c.visible) v.act = undefined;
     if (visible && !v.tag.visible) { this.layoutTags(); v.shift = v.wantShift; } // appears in its free place instead of sliding there
     v.tag.setVisible(visible); this.placeTag(v);
     this.nextTagLayout = 0; // it may have stepped into another tag
@@ -1247,7 +1255,7 @@ class WorldScene extends Phaser.Scene {
       v.img.setPosition(push.x, v.float + push.y);
       if (v.dyingAt) {
         if (now - v.dyingAt < clipMs('death', slow)) { this.animator.play(v.img, v.mobKey, 'death', now - v.dyingAt, v.way, slow); continue; }
-        v.dyingAt = 0; v.c.setVisible(false); this.animator.rest(v.img, v.mobKey);
+        v.dyingAt = 0; v.c.setVisible(false);
         if (v.loot) this.collect(v.c.x, v.c.y);
         continue;
       }
@@ -1289,17 +1297,12 @@ class WorldScene extends Phaser.Scene {
     this.ride(c, player, moving, dead || sitting || !!c.act?.still, now); this.adorn(c, player, isMe, now);
     const plan = bodyPlan({ dead, raging, casting: isMe && this.outfit.kind === 'daoanh' && (this.meditating || now < this.castUntil) }), stale = needsRepaint(c.shown, plan);
     c.shown = plan;
-    if (plan === 'shadow') { // giữ thân bóng tối Hắc Long Nộ; sau khi hồi sinh phải vẽ lại, không để khung chết
-      if (stale) { this.applyTexture(body, 'rage-shadow', 0.15); body.setFlipX(false); }
-      return;
-    }
     if (plan === 'cast') { if (stale) this.lastMeditateFrame = -1; return; } // khung cast-* vẽ sẵn
     const way = dir === 'left' ? -1 : 1; let look = this.lookOf(player, isMe, dir);
     if (!this.resolvedTex.has(look)) { // still loading: face the camera meanwhile, those frames load first
       this.ensureTexture(look); look = this.lookOf(player, isMe);
       if (!this.resolvedTex.has(look)) { this.applyTexture(body, look, FIGURE_SCALE); return; }
     }
-    if (stale) this.animator.rest(body, look); // revived or rage over: the still image first, in case the living frame is not baked yet
     body.setData('wantKey', look).setScale(FIGURE_SCALE); // a late load must not replace the frame below
     const face = !dead && !c.act; if (face) body.setFlipX(((body as any).diag || 0) < 0 && (dir === 'up' || dir === 'down'));
     else body.setFlipX(false);
@@ -1313,9 +1316,7 @@ class WorldScene extends Phaser.Scene {
       else this.animator.play(body, still, 'sit', now, way);
     }
     else if (!moving || c.mountArt || c.sword.visible) this.animator.play(body, still, 'idle', now + player.name.length * 170, way);
-    else if (this.animator.painted(body, still, 'walk', now)) body.setRotation(0).setY(-c.lift); // drawn steps: the swing and bob made for V3 would move the feet
-    else if (isMe && this.outfit.kind === 'donghua') this.animator.play(body, look, 'walk', now, way);
-    else { const prefix = look.replace(/-(down|left|right|up)-0$/, ''); this.applyTexture(body, `${prefix}-${dir}-${Math.floor(now / 120) % 4}`, FIGURE_SCALE); }
+    else { this.animator.play(body, still, 'walk', now, way); body.setRotation(0).setY(-c.lift); } // drawn steps need no swing or bob
   }
   /** What is worn around the body: wings, ground circle, treasure and footprints. The same for every player on the map. */
   adorn(c: any, player: any, isMe: boolean, now: number) {
@@ -2131,7 +2132,6 @@ class WorldScene extends Phaser.Scene {
       this.dragonImg = this.lazyImg(me.x, me.y - 20, 'black-dragon').setDepth(2.35).setScale(0.34).setAlpha(0);
       this.tweens.add({ targets: this.dragonImg, alpha: 0.96, scale: 0.42, duration: 700, ease: 'Back.Out' });
       const body = (me as any).figure as Phaser.GameObjects.Image;
-      if (body) this.applyTexture(body, 'rage-shadow', 0.15);
       this.time.delayedCall(9000, () => {
         if (body?.active) this.refreshBodyFrame(); // hết nộ: trả về tạo hình/Đạo Ảnh đang mặc
         if (this.dragonImg) this.tweens.add({ targets: this.dragonImg, alpha: 0, scale: 0.2, duration: 500,
@@ -2145,7 +2145,6 @@ class WorldScene extends Phaser.Scene {
     this.beat.update(now);
     if (!this.room) {
       if (!this.loginBg) return;
-      this.animator.tick(now);
       const calm = this.reducedMotion.matches;
       if (!calm || !this.loginAt.ms) this.loginAt = { ms: this.clock.now(), now };
       this.life.update(this.loginAt.ms, this.loginAt.now, dt, '');
@@ -2188,7 +2187,6 @@ class WorldScene extends Phaser.Scene {
     if (!this.hud.talking && now >= this.nextSendAt && Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 0.5) { this.nextSendAt = now + 60; this.room.send('move', this.pos); }
     this.finishOnboardingStep(this.onboarding.recordMove(this.pos.x, this.pos.y, self.map));
     this.drawOnboardingGuide(self, me, now);
-    this.animator.tick(now);
     this.animateMonsters(now, dt);
     for (const { img, art, from } of this.idlers) if (img.active) this.animator.play(img, art, 'idle', now + from);
     const ease = 1 - Math.pow(0.65, dt * 60); // cùng độ mượt ở mọi tần số quét
@@ -2238,4 +2236,4 @@ class WorldScene extends Phaser.Scene {
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
 mountHeroPreview();
-void Promise.allSettled([v4?.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, ...canvasSize(), scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));
+void Promise.allSettled([v4.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, ...canvasSize(), scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));

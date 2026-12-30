@@ -1,7 +1,7 @@
 // The size of the canvas and what fixed things may assume about it: pure numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOSE_ZOOM, MAX_VIEW_W, VIEW_H, WORLD_ZOOM, fixedView, sharpness, viewWidth, worldZoom } from '../src/client/view.ts';
+import { MAX_VIEW_W, VIEW_H, ZOOM_LEVELS, fixedView, sharpness, viewWidth, zoomLevel } from '../src/client/view.ts';
 
 test('the canvas has one pixel per screen pixel, up to a cap that is lower for phones', () => {
   assert.equal(sharpness(1920, 1080, 1, false), 1.35);
@@ -13,20 +13,25 @@ test('the canvas has one pixel per screen pixel, up to a cap that is lower for p
   assert.ok(Math.abs(sharpness(900, 1200, 2, false) - 900 * 2 / 1280) < 0.001, 'a tall window is limited by its width');
 });
 
-test('no window shows more than the narrowest map', () => {
-  for (const [w, h] of [[812, 375], [3440, 1080], [1920, 1080], [600, 900]]) assert.ok(viewWidth(w, h) / WORLD_ZOOM <= 1600 + 0.5, `${w}x${h}`);
-  assert.equal(viewWidth(3440, 1080), Math.round(MAX_VIEW_W));
+test('no window shows more than the map, at any zoom level', () => {
+  for (const { zoom } of ZOOM_LEVELS) for (const [w, h] of [[812, 375], [3440, 1080], [1920, 1080], [600, 900]]) {
+    assert.ok(viewWidth(w, h, zoom) / zoom <= 1600 + 0.5, `${w}x${h} @${zoom}`);
+    assert.ok(VIEW_H / zoom <= 1100, `height @${zoom}`);
+  }
+  assert.equal(viewWidth(3440, 1080, 1.2), MAX_VIEW_W);
+  assert.equal(viewWidth(1920, 1080, 0.85, 4400), 1422, 'the wide village is not cut');
 });
 
 test('fixedView is the part of an unscrolled layer that lands on the screen', () => {
-  const cam = { width: 1920, height: 1080, zoom: 1.35 * WORLD_ZOOM }, view = fixedView(cam);
+  const cam = { width: 1920, height: 1080, zoom: 1.35 * 1.2 }, view = fixedView(cam);
   const onScreen = (v: number, size: number) => size / 2 + (v - size / 2) * cam.zoom; // how the camera draws it
   assert.ok(Math.abs(onScreen(view.x, cam.width)) < 1e-9 && Math.abs(onScreen(view.y, cam.height)) < 1e-9);
   assert.ok(Math.abs(onScreen(view.x + view.width, cam.width) - 1920) < 1e-9 && Math.abs(onScreen(view.y + view.height, cam.height) - 1080) < 1e-9);
 });
 
-test('only the V4 drafts are seen from close by', () => {
-  for (const search of ['', '?art=v3', '?art=v45', '?v4']) assert.equal(worldZoom(search), WORLD_ZOOM, search);
-  assert.equal(worldZoom('?x=1&art=v4'), CLOSE_ZOOM);
-  assert.equal(Math.round(82 * CLOSE_ZOOM / VIEW_H * 100), 24, 'a figure is 82 px tall');
+test('the player picks one of three zoom levels, and a bad saved value falls back to the middle one', () => {
+  assert.deepEqual(ZOOM_LEVELS.map(l => Math.round(82 * l.zoom / VIEW_H * 100)), [9, 10, 12], 'a figure is 82 px tall');
+  assert.equal(zoomLevel('Gần'), 2);
+  assert.equal(zoomLevel(null), 1);
+  assert.equal(zoomLevel('constructor'), 1);
 });

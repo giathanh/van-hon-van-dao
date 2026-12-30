@@ -1,8 +1,8 @@
 name: CI
 
-# Giả định repo root = thư mục game-cuu-tieu-tien-canh/ này.
+# Giả định repo root = thư mục van-hon-van-dao/ này.
 # Nếu repo root là thư mục cha, chuyển .github/ lên cha và thêm
-# defaults.run.working-directory: game-cuu-tieu-tien-canh + cache-dependency-path tương ứng.
+# defaults.run.working-directory: van-hon-van-dao + cache-dependency-path tương ứng.
 on:
   push:
   pull_request:

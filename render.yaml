@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cuu-tieu-tien-canh
+    name: van-hon-van-dao
     runtime: docker
     plan: free
     healthCheckPath: /health
