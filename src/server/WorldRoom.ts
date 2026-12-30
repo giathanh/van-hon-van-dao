@@ -26,7 +26,7 @@ import { pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ONBOARDING_DONE, normalizeOnboardingStep } from './onboarding-rules.js';
@@ -37,7 +37,7 @@ export const RECONNECT_GRACE_SECONDS = 30; // giữ player trong room 30s sau kh
 export const STALE_SESSION_CODE = 4009; // an auto-rejoining tab's session number is older than the latest join
 export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5000 }; // tối đa 5 tin / 5 giây / session
 export const NPC_TALK_REWARD = { spiritStones: 50, cultivation: 30 }; // thưởng lần đầu nói chuyện với mỗi NPC
-export const NPC_TALK_RANGE = 260; // phải đứng cùng map và trong tầm này mới nói chuyện được
+export { NPC_TALK_RANGE };
 export const MONSTER_LEASH_RANGE = 500; // quái xa điểm spawn quá mức này thì bỏ đuổi, quay về bãi
 const TALK_PROTECTION_MS = 45_000;
 const TALK_RENEW_WINDOW_MS = 10_000;
@@ -88,6 +88,7 @@ export class Player extends Schema {
   lastCombatAt = 0;
   dialogue?: { npc: Npc; map: string; until: number };
   dialogueBlockedUntil = 0;
+  pendingDialogue?: symbol;
   defeats = 0;
   hitId?: string;
   appliedPill?: string;
@@ -222,6 +223,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private reply(client: Client, action: string, ok: boolean, text: string) { client.send('result', { action, ok, text }); }
   private toast(sessionId: string, message: string) { this.clients.getById(sessionId)?.send('toast', message); }
   private endDialogue(p: Player, now = Date.now()) {
+    p.pendingDialogue = undefined;
     if (!p.dialogue) return;
     p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, Math.min(now, p.dialogue.until) + TALK_REENTRY_MS);
     p.dialogue = undefined;
@@ -1065,7 +1067,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (until - now <= TALK_RENEW_WINDOW_MS) talk.until = now + TALK_PROTECTION_MS;
       client.send('npcTalkProtection', { npcId, remainingMs: talk.until - now });
     });
-    this.onMessage('npcTalk', (client, data: string | { npcId?: string; id?: string; protect?: boolean }) => {
+    this.onMessage('npcTalk', async (client, data: string | { npcId?: string; id?: string; protect?: boolean }) => {
       const p = this.state.players.get(client.sessionId); if (!p || this.isDown(p)) return;
       const npcId = typeof data === 'string' ? data : String(data?.npcId || data?.id || '');
       const npc = this.state.npcs.find(n => n.id === npcId); // the live one: people walk around
@@ -1074,6 +1076,16 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         client.send('toast', 'Không tìm thấy NPC này');
         return;
       }
+      const protect = typeof data === 'object' && data?.protect === true;
+      if (protect && p.hits) {
+        // Settle already queued hits before granting protection. Closing or acting cancels this request.
+        const request = Symbol();
+        p.pendingDialogue = request;
+        await p.hits;
+        if (p.pendingDialogue !== request) return;
+        p.pendingDialogue = undefined;
+        if (this.state.players.get(client.sessionId) !== p || this.disconnectedAt.has(client.sessionId) || this.isDown(p)) return;
+      }
       if (npc.map !== baseMap(p.map) || Math.hypot(npc.x - p.x, npc.y - p.y) > NPC_TALK_RANGE) {
         client.send('npcTalk', { npcId, name: npc.name, role: npc.role, dialogue: null, firstTime: false, reward: null, error: 'too_far' });
         client.send('toast', 'Hãy lại gần ' + npc.name + ' rồi nói chuyện');
@@ -1081,10 +1093,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       const now = Date.now();
       let protectionUntil = 0;
-      if (typeof data === 'object' && data?.protect === true) {
+      if (protect) {
         const active = this.dialogueUntil(p, now);
         if (p.dialogue?.npc === npc) protectionUntil = active;
-        else if (!active && !p.hits && now >= p.dialogueBlockedUntil) {
+        else if (!active && now >= p.dialogueBlockedUntil) {
           protectionUntil = now + TALK_PROTECTION_MS;
           p.dialogue = { npc, map: p.map, until: protectionUntil };
           p.meditating = false;
@@ -1211,7 +1223,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       savedHit = p.hitId;
       // In the tower what is saved is what the player walked in with, like the position.
       const vitals = (isTower(p.map) && this.towerRuns.get(sessionId)?.before) || p;
-      c.state.vitals = { hp: vitals.hp, mp: vitals.mp, lastCombatAt: p.lastCombatAt };
+      c.state.vitals = { hp: vitals.hp, mp: vitals.mp, lastCombatAt: p.lastCombatAt, dialogueBlockedUntil: p.dialogueBlockedUntil };
       c.state.artifact = artifact;
       c.state.visitedMaps = [...p.visitedMaps];
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
@@ -1307,6 +1319,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.hp = Math.max(0, Math.min(vitals?.hp ?? p.maxHp, p.maxHp));
         p.mp = Math.max(0, Math.min(vitals?.mp ?? p.maxMp, p.maxMp));
         p.lastCombatAt = vitals?.lastCombatAt ?? 0;
+        p.dialogueBlockedUntil = c.state.vitals?.dialogueBlockedUntil ?? 0;
         let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
         talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
         const oldSession = this.sessionByCharacter.get(characterId);
@@ -1318,6 +1331,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           // trong room sang session mới thay vì tạo nhân vật trùng từ DB.
           // Chỉ số suy ra (máu tối đa, bonus) giữ bản vừa tính từ DB; phần còn lại lấy từ room vì mới hơn.
           await this.waitForCombat(oldPlayer);
+          this.endDialogue(oldPlayer);
+          p.dialogueBlockedUntil = oldPlayer.dialogueBlockedUntil;
           for (const id of oldPlayer.visitedMaps) p.visitedMaps.add(id);
           p.hitId = oldPlayer.hitId;
           p.appliedPill = oldPlayer.appliedPill;
@@ -1492,7 +1507,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     this.disconnectedAt.set(sessionId, Date.now());
     const leaving = this.state.players.get(sessionId);
-    if (leaving) await leaving.hits;
+    if (leaving) {
+      this.endDialogue(leaving);
+      await leaving.hits;
+    }
     await this.savePlayer(sessionId, true);
     const left = this.state.players.get(sessionId);
     if (left?.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, left.map);

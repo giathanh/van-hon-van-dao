@@ -56,7 +56,7 @@ import { TribulationFx } from './tribulation-fx';
 import { maskPlayer } from './tribulation';
 import { CAMERA_ZOOM, ELEMENTS, EffectBudget, LEVELS, elementOf, planFor, shouldZoomOnCast, tierOf, type Level } from './skill-tiers';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_TALK_RANGE, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
@@ -653,7 +653,10 @@ class WorldScene extends Phaser.Scene {
     if (!loadSettings().strike) return;
     const now = performance.now(), joined = this.bossJoined > 0 && this.bossJoined === bossTurn(this.clock.now())?.at;
     const busy = this.meditating || self.meditating || this.hud.talking || this.dropped;
-    if (this.autoStrike.due({ me: self, mobs: [...(this.room!.state as any).monsters.values()], now, busy, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal');
+    if (busy) return;
+    const approachingNpc = !!this.npcNav.active || (this.nearestNpc()?.dist ?? Infinity) <= NPC_TALK_RANGE;
+    const mobs = [...(this.room!.state as any).monsters.values()];
+    if (this.autoStrike.due({ me: self, mobs, now, busy, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID }, SKILL_STATS.normal.range)) this.sendSkill('normal');
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {

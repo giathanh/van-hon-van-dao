@@ -91,3 +91,69 @@ test('a reader is protected from a boss projectile already in flight and a warne
     await room.leave();
   }
 });
+
+async function joinReader(token: string) {
+  const room = await new Client(server.ws).joinOrCreate('world', { token });
+  const world = matchMaker.getLocalRoomById(room.roomId) as any;
+  const talks: any[] = [];
+  room.onMessage('npcTalk', value => talks.push(value));
+  room.onMessage('*', () => {});
+  const player = await waitFor(() => world.state.players.get(room.sessionId), 'reader');
+  const greet = () => room.send('npcTalk', { npcId: 'npc-tudo', protect: true });
+  return { room, world, player, greet, talks };
+}
+
+test('the character keeps the dialogue cooldown through session replacement and a fresh login', async () => {
+  const { token } = await server.player({ map: 'sect', x: 620, y: 360 });
+  const first = await joinReader(token);
+  first.greet();
+  await waitFor(() => first.talks[0]?.protectionUntil, 'initial protection');
+  const replacement = await joinReader(token);
+  replacement.greet();
+  assert.equal((await waitFor(() => replacement.talks[0], 'after replacement')).remainingMs, 0);
+  await replacement.room.leave();
+  await waitFor(() => !replacement.world.state.players.has(replacement.room.sessionId), 'saved on leave');
+  const fresh = await joinReader(token);
+  try {
+    fresh.greet();
+    assert.equal((await waitFor(() => fresh.talks[0], 'after login')).remainingMs, 0);
+  } finally {
+    await fresh.room.leave();
+  }
+});
+
+for (const cancel of [false, true]) {
+  test(`a pending hit settles before protection, cancel=${cancel}`, async () => {
+    const { token } = await server.player({ map: 'sect', x: 620, y: 360 });
+    const { room, world, player, greet, talks } = await joinReader(token);
+    const gate = await server.pool.connect();
+    try {
+      await gate.query('begin');
+      await gate.query('lock table damage_checkpoints in share mode');
+      const hp = player.hp;
+      const hit = world.damage(room.sessionId, player, 12);
+      greet();
+      if (cancel) room.send('npcTalkEnd');
+      // A reply to a later request confirms the room processed both messages.
+      const replied = new Promise<void>(resolve => room.onMessage('destinations', () => resolve()));
+      room.send('destinations');
+      await replied;
+      assert.equal(talks.length, 0);
+      await gate.query('rollback');
+      await hit;
+      assert.equal(player.hp, hp - 12);
+      if (cancel) {
+        assert.equal(player.dialogue, undefined);
+        assert.equal(talks.length, 0);
+      } else {
+        assert.ok((await waitFor(() => talks[0], 'protection after hit')).remainingMs > 0);
+        await world.damage(room.sessionId, player, 12);
+        assert.equal(player.hp, hp - 12);
+      }
+    } finally {
+      await gate.query('rollback');
+      gate.release();
+      await room.leave();
+    }
+  });
+}
