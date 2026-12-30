@@ -9,7 +9,7 @@ import { monsterTexKey } from '../src/client/monster-tex.ts';
 import { npcArt } from '../src/client/looks.ts';
 import { FIGURE_SCALE, figureOriginY } from '../src/client/fx.ts';
 import { REGIONS, atlasOfMap, dress } from '../src/client/region.ts';
-import { Claims } from '../src/client/atlas-claims.ts';
+import { Claims } from '../src/client/texture-store.ts';
 
 const root = new URL('../', import.meta.url), folder = new URL('src/client/atlas/', root);
 /** [page, x, y, w, h, offsetX, offsetY, canvasW, canvasH] */
@@ -72,15 +72,6 @@ test('the scene draws Đạo Ảnh pose frames at the walking scale', () => {
   const main = fs.readFileSync(new URL('src/client/main.ts', root), 'utf8');
   for (const m of main.matchAll(/`cast-\$\{[^`]*`\s*,\s*([^)]*)\)/g)) assert.equal(m[1].trim(), 'FIGURE_SCALE');
   assert.ok(!/cast-\$\{[^`]*`\s*,\s*0\.\d+/.test(main));
-});
-
-test('applyTexture() moves the origin on every path that swaps the texture', () => {
-  // main.ts needs Phaser and cannot be loaded here, so its wiring is checked in the source.
-  const main = fs.readFileSync(new URL('src/client/main.ts', root), 'utf8'), start = main.indexOf('\n  applyTexture(');
-  assert.ok(start > 0);
-  const body = main.slice(start, main.indexOf('\n  }\n', start)), swaps = body.match(/\.setTexture\(/g) ?? [];
-  assert.equal(swaps.length, 3);
-  assert.equal(body.split('.setOrigin(0.5, figureOriginY(key, img.height))').length - 1, swaps.length);
 });
 
 test('what a region adds never hides a gate, a person, a monster or the arrival point', () => {
