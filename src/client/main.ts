@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { Client, Room, Callbacks } from '@colyseus/sdk';
 import { mountLoading } from './loading-screen';
 import { FileShares, SHOW_DELAY_MS } from './loading-gate';
+import { GroundTiles } from './ground-tiles';
 import { groundColour, makeTextures, themeOf } from './sprites';
 import { call, logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
@@ -102,7 +103,8 @@ const CHAPTER_OBJECTIVES = [
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
-const VILLAGE_GROUND = ['village/ground', 'village/ground-east'];
+const overview = (map: string) => `ground-tiles/${map}/overview`;
+const streamed = (map: string) => hasArtFile(overview(map));
 const sharp = () => sharpness(window.innerWidth, window.innerHeight, window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches, screenView());
 const ZOOM_KEY = 'cuutieu-zoom';
 let level = zoomLevel(localStorage.getItem(ZOOM_KEY)), ZOOM: number = ZOOM_LEVELS[level].zoom, mapWidth = 1600;
@@ -171,7 +173,7 @@ class WorldScene extends Phaser.Scene {
   }, {
     proceduralOnly: PROCEDURAL_ONLY,
     failed: ['nen/cave'], // the cave's ground is V4 only
-    villageGround: VILLAGE_GROUND,
+    villageGround: [overview('village')],
     originY: figureOriginY,
     atlasOfMap,
     dressedOf: readDressed,
@@ -204,6 +206,29 @@ class WorldScene extends Phaser.Scene {
   panelOpen = false; panelView = ''; lastOnboardingKey = '';
   guideRing?: Phaser.GameObjects.Ellipse; guideArrow?: Phaser.GameObjects.Triangle;
   fileShares = new FileShares();
+  private tiledMap = '';
+  private tiles = new GroundTiles<HTMLImageElement>({
+    open: tile => {
+      const image = new Image();
+      image.fetchPriority = tile.visible ? 'high' : 'low';
+      image.src = artUrl(`ground-tiles/${tile.key}`);
+      return image;
+    },
+    show: (tile, image) => {
+      const key = `ground-tiles/${tile.key}`;
+      this.textures.addImage(key, image)?.setFilter(Phaser.Textures.FilterMode.LINEAR); // whole tiles would get mipmaps and the cut ones at the edges not: they must look alike
+      const sprite = this.add.image(tile.x, tile.y, key).setOrigin(0).setDepth(-3);
+      return () => { sprite.destroy(); this.textures.remove(key); };
+    },
+  });
+  /** Map backgrounds cut by design/ground-tiles.ts. Only the tiles around the camera are kept. */
+  private syncTiles(centre: Point) {
+    if (this.tiledMap) this.tiles.follow(this.tiledMap, mapSize(this.tiledMap), this.cameras.main, centre);
+  }
+  private leaveTiles() {
+    this.tiledMap = '';
+    this.tiles.clear();
+  }
   private atlasParts(group: string): number[] {
     if (!this.atlases.has(group)) return [];
     return this.atlases.pages(group).map(([page]) => this.fileShares.of(page, this.art.isAtlasBroken(group) || this.textures.exists(page)));
@@ -212,14 +237,14 @@ class WorldScene extends Phaser.Scene {
   entryParts(): number[] { return [...this.atlasParts(COMMON), 0, 0, 0]; }
   /** Painted ground of a map; a cave is laid with tiles. */
   private groundsOf(map: string): string[] {
-    if (map === 'village') return VILLAGE_GROUND;
+    if (streamed(map)) return [overview(map)];
     const theme = themeOf(map);
     return [theme === 'cave' ? 'tile-wood' : `nen/${GROUNDS.has(theme) ? theme : 'lathien'}`];
   }
   /** What a map needs before it is worth looking at. */
   private mapParts(map: string): number[] {
     return [
-      ...this.atlasParts(COMMON), ...this.atlasParts(atlasOfMap(map)),
+      ...this.atlasParts(COMMON), ...this.atlasParts(atlasOfMap(map)), ...this.tiles.parts,
       ...this.groundsOf(map).map(key => this.fileShares.of(key, this.art.hasOrFailed(key))),
       ...baseMap(map) === FARM_MAP ? [this.farm.built ? 1 : 0] : [],
     ];
@@ -249,6 +274,16 @@ class WorldScene extends Phaser.Scene {
     const { width, height } = mapSize(map);
     this.cameras.main.setBounds(0, 0, width, height);
     mapWidth = width; this.fitCanvas(); // a narrow map limits how wide the view may be
+    if (streamed(map)) {
+      const centre = this.loginBg ? VILLAGE_SPAWN : this.self();
+      this.tiledMap = map;
+      this.cameras.main.setBackgroundColor(groundColour(map)).centerOn(centre.x, centre.y);
+      this.syncTiles(centre);
+      if (!this.tiles.ready) this.mapFade.watch(this.fadeRun, '__tiles__');
+    } else {
+      this.leaveTiles();
+      this.cameras.main.setBackgroundColor('#183826');
+    }
     if (atlasOfMap(map) === this.art.map) return;
     v4.leave(this);
     for (const v of this.monsterViews.values()) { v.img.setTexture('__clear'); v.mobKey = ''; } // syncMonster() dresses those who live here
@@ -471,6 +506,7 @@ class WorldScene extends Phaser.Scene {
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     this.mapFade.reset(); this.fadeCurtain = undefined;
+    this.leaveTiles(); // not before the wait above: the world is still on screen there
     for (const o of this.children.getAll()) o.destroy();
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.guideRing = undefined; this.guideArrow = undefined; this.resetCameraZoom();
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
@@ -733,7 +769,7 @@ class WorldScene extends Phaser.Scene {
     document.body.classList.add('login-bg');
     document.body.classList.remove('login-ready'); // after a logout elsewhere the art of the village is gone
     this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
-    this.switchAtlas('village');
+    this.resetCameraZoom(); this.switchAtlas('village');
     this.farm.leave(); this.life.leave(); this.bodies.clear();
     const now = this.clock.now();
     this.sky.enter('village', now, this.effects.level === 'lean'); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = housesAwake(now);
@@ -761,7 +797,7 @@ class WorldScene extends Phaser.Scene {
     }
     this.life.enter(this.bodies, village.pond as Pond, true);
     this.lighting.enter('village', now, village.pond as Pond);
-    this.resetCameraZoom(); this.cameras.main.centerOn(cx, cy);
+    this.cameras.main.centerOn(cx, cy);
     this.tickClock();
   }
   exitLoginBg() {
@@ -822,7 +858,7 @@ class WorldScene extends Phaser.Scene {
   // A fifth value of true mirrors the sprite.
   renderVillage() {
     const { width, height } = mapSize('village');
-    this.worldObjects.push(...VILLAGE_GROUND.map((key, i) => this.lazyImg(i * width / VILLAGE_GROUND.length, 0, key).setOrigin(0).setDepth(-3)), ...addAccents(this, 'village'));
+    this.worldObjects.push(...addAccents(this, 'village'));
     for (const [key, x, footY, scale, flip = false] of village.scenery as [string, number, number, number, boolean?][])
       this.addCover(`village/${key}`, x, footY, scale, flip);
     const season = seasonAt(this.clock.now()), snow = season === 'Đông';
@@ -856,7 +892,8 @@ class WorldScene extends Phaser.Scene {
     const isCosmic = ['thienvan', 'lathien', 'dapthien', 'dongphugioi'].includes(theme) || map.startsWith('bicanh:');
     // One painted ground per map (design/dung-nen.py), so shores, roads and snow meet without square steps.
     const tiled = theme === 'cave' && !v4.offers('map/nen/cave.webp'); // only V4 has a painted cave
-    if (!tiled) this.worldObjects.push(this.lazyImg(0, 0, `nen/${GROUNDS.has(theme) || theme === 'cave' ? theme : 'lathien'}`).setOrigin(0).setDepth(-3), ...addAccents(this, theme));
+    if (this.tiledMap) this.worldObjects.push(...addAccents(this, theme));
+    else if (!tiled) this.worldObjects.push(this.lazyImg(0, 0, `nen/${GROUNDS.has(theme) || theme === 'cave' ? theme : 'lathien'}`).setOrigin(0).setDepth(-3), ...addAccents(this, theme));
     else for (let x = 0; x < 1600; x += 64) for (let y = 0; y < 1100; y += 64)
       this.worldObjects.push(this.lazyImg(x + 32, y + 32, 'tile-wood').setDepth(-3).setDisplaySize(64, 64));
 
@@ -1563,7 +1600,7 @@ class WorldScene extends Phaser.Scene {
     let boss: any, near = 760;
     st.monsters.forEach((m: any) => { const d = m.boss && m.alive && m.map === me.map ? Math.hypot(m.x - me.x, m.y - me.y) : near; if (d < near) { near = d; boss = m; } });
     this.hud.boss(boss);
-    const painted = me.map === 'village' ? VILLAGE_GROUND : [`nen/${themeOf(me.map)}`];
+    const painted = [streamed(me.map) ? overview(me.map) : `nen/${themeOf(me.map)}`];
     const images = painted.map(key => this.textures.exists(key) ? this.textures.get(key).getSourceImage() as HTMLImageElement : undefined);
     const things = (this.worldObjects as any[]).filter(o => o.getData?.('art')).map((o): Thing => ({ art: o.getData('art').replace(/^\w+\//, ''), x: o.x, y: o.y }));
     this.hud.minimap(me, st, `${me.map} ${things.length} ${images.map(Boolean)}`, (w, h) => sketch(w, h, mapSize(me.map), groundColour(me.map), things, images));
@@ -2051,6 +2088,10 @@ class WorldScene extends Phaser.Scene {
     }
   }
   update(_time: number, deltaMs: number) {
+    if (this.tiledMap) {
+      this.syncTiles(this.cameras.main.midPoint);
+      if (this.tiles.ready) this.mapFade.done(this.fadeRun, '__tiles__', performance.now());
+    }
     if (this.mapFade.active) this.syncFadeCurtain(this.mapFade.update(performance.now(), this.reducedMotion.matches));
     const now = this.time.now, dt = Math.min(deltaMs, 100) / 1000;
     this.beat.update(now);
@@ -2060,7 +2101,7 @@ class WorldScene extends Phaser.Scene {
       if (!calm || !this.loginAt.ms) this.loginAt = { ms: this.clock.now(), now };
       this.life.update(this.loginAt.ms, this.loginAt.now, dt, '');
       this.sky.update(now, calm ? 0 : dt);
-      if (!document.body.classList.contains('login-ready') && [...VILLAGE_GROUND, 'village/building3-1'].every(key => this.art.has(key))) document.body.classList.add('login-ready'); // both ground tiles and the atlas are here: hud.css fades the plain colour out
+      if (!document.body.classList.contains('login-ready') && this.tiles.ready && this.art.has('village/building3-1')) document.body.classList.add('login-ready'); // the ground on screen and the atlas are here: hud.css fades the plain colour out
       const actors = new Map<object, Actor>();
       this.life.addActors(actors);
       this.lighting.follow(actors);

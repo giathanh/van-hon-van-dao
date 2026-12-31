@@ -101,6 +101,8 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/daylight.ts`, `lighting.ts` | Ánh sáng, bóng đổ và đèn theo giờ, theo mùa (số liệu thuần và phần vẽ) |
 | `src/server/village-life.ts`, `src/client/village-view.ts` | Lịch sinh hoạt của người Sơn Thôn (luật thuần theo giờ, dùng chung) và phần vẽ: dân làng, khói bếp, thuyền, cá, hạc, người ngự kiếm |
 | `src/server/weather.ts`, `src/client/weather-view.ts` | Thời tiết từng vùng (luật thuần theo giờ, dùng chung) và phần vẽ mưa, giông, bão tuyết, sao băng, tro lửa |
+| `src/client/ground-tiles.ts`, `ground-tiles/` | Nền bản đồ ghép từ mảnh 1024×1024: chỉ giữ mảnh đang thấy và một vòng quanh đó, mảnh lỗi thì tự tải lại (luật thuần, `test/ground-tiles.test.ts`). Bản đồ nào có `ground-tiles/<map>/overview.webp` thì dùng mảnh, bản đồ nhỏ và bản đồ lớn đọc chính ảnh đó. Hiện chỉ có Sương Khẩu |
+| `design/ground-tiles.ts` | Cắt nền V4 của Sương Khẩu thành các mảnh trên và ảnh thu nhỏ (cần `dwebp`, `cwebp`). Nền V4 của làng (`public/assets/v4/map/ground*.webp`) đổi thì phải chạy lại `node design/ground-tiles.ts` |
 | `src/client/parallax.ts` | Lớp cảnh trôi lệch tốc độ so với mặt đất, đang thử ở Vực Khởi Nguyên (`test/parallax.test.ts`) |
 | `src/server/world-clock.ts`, `clock.ts`, `src/client/world-time.ts` | Đồng hồ thế giới theo giờ Việt Nam, chung cho mọi người chơi |
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |
