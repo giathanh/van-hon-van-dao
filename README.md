@@ -25,7 +25,7 @@ Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Nhân 
 
 Khi bán được hàng, thắng đấu giá hoặc bị vượt giá, bạn sẽ thấy thông báo trên màn hình và trong khung chat. Nếu đang ngoại tuyến, bạn sẽ nhận tin khi vào lại nhân vật. Máy chủ tự chốt phiên hết giờ theo đợt tối đa 20 phiên mỗi 2 giây.
 
-Mở **Nhiều hơn → Phím tắt** (trên điện thoại là **Hướng dẫn**) để chỉnh riêng nhạc nền và âm thanh hiệu ứng. Kéo về 0 để tắt. Phím **M** bật hoặc tắt nhạc nền. Trình duyệt lưu lựa chọn trên thiết bị. Nếu trình duyệt tạm dừng âm thanh, chạm vào màn hình để nghe tiếp.
+Mở **Cài đặt → Phím tắt** (trên điện thoại là **Hướng dẫn**) để chỉnh riêng nhạc nền và âm thanh hiệu ứng. Kéo về 0 để tắt. Phím **M** bật hoặc tắt nhạc nền. Trình duyệt lưu lựa chọn trên thiết bị. Nếu trình duyệt tạm dừng âm thanh, chạm vào màn hình để nghe tiếp.
 
 Nhạc nền có sẵn của game và bốn hiệu ứng mới khi ra chiêu, trúng đòn, lên tầng và boss báo vùng đỏ đều được tạo trực tiếp bằng Web Audio trong `src/client/game-audio.ts`. Các hiệu ứng được tổng hợp từ dao động âm, không dùng bản ghi hoặc mẫu âm thanh bên ngoài.
 
@@ -159,10 +159,10 @@ Mở [trang quản trị](http://localhost:2567/admin) ở `/admin` trên máy c
 |---|---|
 | WASD | Di chuyển |
 | Chuột trái, chạm | Đi tới chỗ bấm trên bản đồ; giữ và rê ngón tay để đi theo ngón tay; bấm vào người chơi khác để mở menu |
-| Space, 1–4 | Đánh thường, kỹ năng. Tới gần quái thì tự đánh thường, tắt ở **Nhiều hơn > Treo máy** |
+| Space, 1–4 | Đánh thường, kỹ năng. Tới gần quái thì tự đánh thường, tắt ở **Cài đặt > Treo máy** |
 | G, H | Pháp bảo, dùng Hồi Xuân Đan |
 | F | Nói chuyện, đóng hội thoại, qua cổng |
-| T, X | Treo máy (cài đặt ở **Nhiều hơn > Treo máy**), thiền |
+| T, X | Treo máy (cài đặt ở **Cài đặt > Treo máy**), thiền |
 | V | Đổi tạo hình Đạo Ảnh |
 | C, L, J | Bảng nhân vật, nhiệm vụ, danh sách phím |
 | Z | Bản đồ lớn có chú giải |
@@ -175,7 +175,7 @@ Mở [trang quản trị](http://localhost:2567/admin) ở `/admin` trên máy c
 
 Boss thế giới Cổ Lôi Giao ra ở Huyết Nham Hiệp lúc 12, 20 và 22 giờ mỗi ngày (giờ Việt Nam), được báo trước 10 phút và ở lại tối đa 30 phút.
 
-Điểm danh, cửa hàng, chợ, đấu giá, động phủ, thư, tông môn, bang hội và các hệ khác nằm trong nút **Nhiều hơn**.
+Điểm danh, cửa hàng, chợ, đấu giá, động phủ, thư, tông môn, bang hội và các hệ khác nằm trong các mục của bảng mở từ thanh dưới.
 
 ## Cấu trúc
 

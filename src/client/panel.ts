@@ -5,9 +5,9 @@ import { gameAudio } from './game-audio';
 import { donateOpen } from './donate/status';
 import type { DailyQuest } from '../server/daily-quests';
 import { REPORT_REASONS } from '../server/moderation-rules';
-import { REALMS } from '../server/stats';
+import { BEAST_MAX_LEVEL, REALMS, VALID_ORIGINS, VALID_YI_JING, beastBonus } from '../server/stats';
 import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-rules';
-import type { DropSource } from '../server/drops';
+import { dungeonNote, type DropSource } from '../server/drops';
 import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
 import { lookCode } from '../server/fashion-rules';
 import { drawDoll } from './dressing';
@@ -19,7 +19,7 @@ import { HERO, panelRoute, panelTabs, type PanelName, type PanelView } from './p
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
 import type { TribulationAsk } from './tribulation-fx';
-import { CAVE_SEED_COST, SKILLS, bridgeLack, pillRefusal, tribulationText } from '../server/rules';
+import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, SKILLS, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, dungeonLevel, tribulationLack, pillRefusal, tribulationText } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
@@ -102,8 +102,6 @@ const ICONS: Record<string, string> = { 'Linh Thảo': 'item4-2', 'Linh Ngư': '
   'Trúc Cơ Đan': 'item2-1', 'Kết Đan Hoàn': 'item2-0', 'Nguyên Anh Đan': 'item3-0' };
 const SOURCES: Record<string, string> = { 'Linh Thảo': 'Dùng để luyện đan và rèn đồ. Hái ở Nhiệm vụ > Hoạt động hoặc mua ở Cửa hàng.', 'Linh Ngư': 'Dùng để luyện đan. Câu ở Nhiệm vụ > Hoạt động hoặc mua ở Cửa hàng.', 'Thú Cốt': 'Dùng để luyện Cổ Thần thể. Cứ hạ 3 quái được 1, đánh chung thì tính theo phần sát thương.' };
 const SUPPLY_USE: Record<string, string> = { 'Hồi Xuân Đan': 'Hồi đầy khí huyết và linh lực.', 'Linh Thảo': 'Dùng để luyện đan và rèn đồ.', 'Linh Ngư': 'Dùng để luyện đan.' };
-const YI_JING = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
-const ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
 const HOA_PHAM = ['Làm thợ điêu khắc', 'Mở quán trà', 'Dạy học sơn thôn', 'Ngắm tuyết hóa phàm'];
 const ARTIFACTS = ['Nghịch Mệnh Châu', 'Phá Hồn Tiên', 'Phong Tiên Ấn'];
 /** Gear looks better at +4 and again at +8. */
@@ -111,11 +109,10 @@ const GEAR_ICONS: Record<string, string[]> = { armor: ['armor4-2', 'armor2-3', '
 const gearIcon = (slot: string, plus = 0) => GEAR_ICONS[slot][plus >= 8 ? 2 : plus >= 4 ? 1 : 0];
 const BEAST_ICONS: Record<string, string> = { 'Văn Thú': 'beast4-5', 'Lôi Oa': 'beast2-11' };
 const beastRows = (b: { beasts: any[]; activeBeast: string }): Row[] => b.beasts.map((x): Row => {
-  const extraLv = Math.max(0, (x.level || 1) - 1);
-  const stageAtk = x.stage === 'Tiến hóa' ? 8 : x.stage === 'Trưởng thành' ? 4 : 0;
-  const atk = extraLv * 2 + stageAtk, hp = extraLv * 15 + stageAtk * 5, active = x.name === b.activeBeast;
+  const { atk, hp } = beastBonus({ beasts: [x], activeBeast: x.name }), active = x.name === b.activeBeast;
+  const maxed = Math.floor(Number(x.level) || 1) >= BEAST_MAX_LEVEL;
   return { title: x.name, icon: BEAST_ICONS[x.name], tag: active ? 'Đang theo' : undefined, on: active,
-    text: `Cấp ${x.level} · ${x.stage} · thân mật ${x.intimacy}${atk || hp ? ` · +${atk} công, +${hp} HP` : ''}`, actions: [
+    text: `Cấp ${x.level}${maxed ? ' (tối đa chỉ số)' : ''} · ${x.stage} · thân mật ${x.intimacy}${atk || hp ? ` · +${atk} công, +${hp} HP` : ''}`, actions: [
     { label: 'Cho ăn', path: '/life/beasts/feed', body: { name: x.name } },
     ...(active ? [] : [{ label: 'Cho theo', path: '/life/beasts/active', body: { name: x.name }, quiet: true }])] };
 });
@@ -171,7 +168,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
   }).concat({ title: 'Bậc cao hơn Địa phẩm', text: 'Không bán ở đây. Quái và boss từ Xích Sa Mạc trở đi làm rơi, xem tỉ lệ ở quầy Đồ rơi.' }),
   'Đồ rơi': async c => {
     const { sources } = await get('/extras/equipment/drops') as { sources: DropSource[] }, have: Record<string, number> = c.state.inventory ?? {};
-    return [{ title: 'Trang bị rơi từ quái', text: `Hạ quái có tỉ lệ ra một món ngẫu nhiên trong bốn món của bậc. Đánh chung thì mỗi con vẫn ra nhiều nhất một món, gây sát thương càng nhiều càng dễ nhận. Vào Bí cảnh cùng đội thì tỉ lệ nhân theo số người. Phân giải món thừa ở Nhân vật > Trang bị được 1 mảnh, ${SHARDS_PER_PIECE} mảnh đổi một món tự chọn.` },
+    return [{ title: 'Trang bị rơi từ quái', text: `Hạ quái có tỉ lệ ra một món ngẫu nhiên trong bốn món của bậc. Đánh chung thì mỗi con vẫn ra nhiều nhất một món, gây sát thương càng nhiều càng dễ nhận. Trong Bí cảnh, bậc đồ theo cấp quái, tức cảnh giới của người thấp nhất trong đội; tỉ lệ nhân theo số người vào. Phân giải món thừa ở Nhân vật > Trang bị được 1 mảnh, ${SHARDS_PER_PIECE} mảnh đổi một món tự chọn.` },
       ...GRADES.flatMap((grade): Row[] => {
         const goods = Object.values(DROP_GEAR).filter(x => x.grade === grade), from = sources.filter(s => s.grade === grade);
         if (!goods.length) return []; // sold, not dropped
@@ -243,14 +240,15 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     ];
   },
   'Hoạt động': async () => {
-    const c = await me(), have: Record<string, number> = c.state.inventory ?? {};
+    const today = await get('/extras/activities'), c = await me(), have: Record<string, number> = c.state.inventory ?? {};
+    const left = `Hôm nay còn nhận được ${Math.max(0, today.cap - today.used).toLocaleString('vi')}/${today.cap.toLocaleString('vi')} tu vi (chung câu cá, hái thảo, kỳ ngộ).`;
     return [
       { head: 'Thu thập', note: 'chờ 5 giây mỗi lần' },
-      { half: true, title: 'Câu cá', icon: 'item4-5', text: `Linh Ngư, đang có ${have['Linh Ngư'] ?? 0}`, actions: [{ label: 'Thả câu', path: '/extras/gather/fish' }] },
-      { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}`, actions: [{ label: 'Hái', path: '/extras/gather/herb' }] },
+      { half: true, title: 'Câu cá', icon: 'item4-5', text: `Linh Ngư, đang có ${have['Linh Ngư'] ?? 0}. ${left}`, actions: [{ label: 'Thả câu', path: '/extras/gather/fish' }] },
+      { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}. ${left}`, actions: [{ label: 'Hái', path: '/extras/gather/herb' }] },
       { head: 'Phiêu lưu' },
-      { title: 'Kỳ ngộ', icon: 'item4-10', text: 'Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây.', actions: [{ label: 'Tìm kỳ ngộ', path: '/extras/cultivation/encounter' }] },
-      { title: 'Bí cảnh', icon: 'ui2-2', text: 'Chờ 10 phút kể từ khi vào. Vào cùng đội: quái có máu và thưởng nhân theo số người, ai cũng mở được rương.', actions: [
+      { title: 'Kỳ ngộ', icon: 'item4-10', text: `Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây. ${left} Còn ${today.stoneLeft}/${today.stoneLimit} lần có thể nhận Linh Thạch.`, actions: [{ label: 'Tìm kỳ ngộ', path: '/extras/cultivation/encounter' }] },
+      { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c.realm]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, actions: [
         { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
       towerCard(c.realm, await get('/tower')),
     ];
@@ -262,20 +260,25 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
     const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
-    return [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
+    const shown = cultivationShown(c.realm, c.state), noTribulation = tribulationLack(c.realm, c.layer, c.cultivation);
+    const star = c.state.bodyStar || 0, bones = c.state.inventory?.['Thú Cốt'] ?? 0, noBody = bodyLack(star, c.spirit_stones, bones);
+    const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
+    const bridgeRank = crossed && !REALMS.slice(-2).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : '';
+    const rows: (Row | false)[] = [
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
       { head: 'Rèn luyện' },
-      { title: 'Cổ Thần thể', icon: 'item4-6', text: 'Mỗi lần luyện cần 2 Thú Cốt.', meters: [['Sao', c.state.bodyStar || 0, 9]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body' }] },
-      { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: crossed && !REALMS.slice(-2).includes(c.realm) ? 'Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : undefined,
+      { title: 'Cổ Thần thể', icon: 'item4-6', text: `Mỗi sao tăng 50 khí huyết tối đa.${bodyCost}`, meters: [['Sao', star, BODY_STARS]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body', off: !!noBody, why: noBody }] },
+      shown.bridge && { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: `Vượt đủ 9 cầu để đạt Đạp Thiên, mỗi cầu thưởng Linh Thạch.${bridgeRank}`,
         meters: [['Cầu', crossed, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge', off: !!noBridge, why: noBridge }] },
       { head: 'Đạo pháp' },
-      { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', chips: ARTIFACTS.map(name => ({ label: name, act: ['equipArtifact', name], on: name === artifact })) },
-      { title: 'Ý Cảnh', text: c.state.yiJing ? undefined : 'Chưa chọn', chips: YI_JING.map(name => ({ label: name, path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
-      { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Chọn tối đa 3, bấm lại để bỏ.',
-        chips: ORIGINS.map(name => ({ label: name, path: '/extras/cultivation/origin', body: { name }, on: origins.includes(name) })) },
-      { title: 'Hóa phàm', text: 'Mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
+      { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', text: 'Dùng trong trận để hồi khí huyết. Nghịch Mệnh Châu hồi ít hơn nhưng cho thêm tu vi.', chips: ARTIFACTS.map(name => ({ label: name, act: ['equipArtifact', name], on: name === artifact })) },
+      shown.yiJing && { title: 'Ý Cảnh', text: `Chọn một để chiêu đánh mạnh thêm.${c.state.yiJing ? '' : ' Chưa chọn.'}`, chips: VALID_YI_JING.map(name => ({ label: name, path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
+      shown.origins && { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Mỗi cái làm chiêu đánh mạnh thêm. Chọn tối đa 3, bấm lại để bỏ.',
+        chips: VALID_ORIGINS.map(name => ({ label: name, path: '/extras/cultivation/origin', body: { name }, on: origins.includes(name) })) },
+      { title: 'Hóa phàm', text: 'Nhận tu vi và tăng tỉ lệ độ kiếp, mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
         chips: HOA_PHAM.map(experience => ({ label: experience, path: '/extras/cultivation/hoapham', body: { experience }, on: done.includes(experience), off: done.includes(experience) })) },
     ];
+    return rows.filter((row): row is Row => !!row);
   },
   'Tổng quan': async () => {
     const c = await me();
@@ -591,7 +594,7 @@ const tabName = (tab: string) => (tab === 'Phím tắt' ? byDevice(tab, 'Hướn
 
 /** Turns a server answer into one readable line; fields without a label here are skipped. */
 const LABELS: Record<string, string> = {
-  bought: 'Đã mua', caught: 'Nhận', received: 'Nhận', equipped: 'Đã mặc', gathered: 'Nhận', crafted: 'Luyện được', used: 'Đã dùng', text: '', cultivationGain: 'tu vi +', gained: 'Linh Thảo +',
+  bought: 'Đã mua', caught: 'Nhận', received: 'Nhận', equipped: 'Đã mặc', gathered: 'Nhận', crafted: 'Luyện được', used: 'Đã dùng', text: '', cultivationGain: 'tu vi +', stones: 'Linh Thạch +', gained: 'Linh Thảo +',
   readyInSeconds: 'chín sau (giây)', streak: 'chuỗi ngày', claimed: 'Linh Thạch +', unlocked: 'mở Đạo Ảnh', completed: 'xong chương',
   bridge: 'cầu', bodyStar: 'sao', activeMount: 'thú cưỡi', activeWing: 'cánh', caveLevel: 'cấp động phủ', insight: 'ngộ', title: 'danh hiệu', message: '',
 };

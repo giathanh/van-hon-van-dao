@@ -14,7 +14,7 @@
 # COMPLETE, so an "N/8" score would actively misreport it. The caller applies the
 # tier; this script only says what is on disk.
 #
-# PLACEHOLDER names present sections that hold nothing yet: /design-system
+# PLACEHOLDER names present sections that hold nothing yet: /system-gdd
 # writes every heading first with `[To be designed]` under it, so a skeleton
 # has every section PRESENT. A section counts as a placeholder when its body,
 # down to the next heading at its own level or above, holds only that marker,
@@ -43,7 +43,7 @@ cd "$(dirname "$0")/../.." || { echo "gdd-structure-check: cannot reach repo roo
 # required section; LABEL is the canonical name reported to the caller.
 #
 # "Detailed Rules" is authored as "## Detailed Design" by the GDD template and by
-# /design-system. They denote the SAME required section. Accepting only one name
+# /system-gdd. They denote the SAME required section. Accepting only one name
 # reports 7/8 MISSING on every conforming GDD — the exact failure this guard
 # exists to prevent, and it is regression-tested.
 MATCH=("Overview" \

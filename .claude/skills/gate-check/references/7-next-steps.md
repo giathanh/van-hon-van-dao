@@ -26,11 +26,11 @@ built), then `/create-stories`, then `/dev-story` on the next story — the rout
 For **Concept → Systems Design** (`/gate-check systems-design`) PASS — option [A] is
 `/map-systems` when `design/gdd/systems-index.md` does not exist yet (many
 projects write it during Concept, as the workflow catalog orders it), otherwise
-`/design-system [first system in the index's design order]`:
+`/system-gdd [first system in the index's design order]`:
 ```
 Gate passed. What would you like to do next?
 [A] Run /map-systems — decompose the concept into systems and a design order (recommended next step)
-    — or, when the systems index already exists: Run /design-system [first system] — author its GDD
+    — or, when the systems index already exists: Run /system-gdd [first system] — author its GDD
 [B] Revisit the concept first — return here when it is settled
 [C] Stop here for this session
 ```
@@ -114,7 +114,7 @@ Based on the verdict, suggest specific next steps:
 - **Need a quick sprint check?** → `/sprint-status` for current sprint progress snapshot
 - **Performance unknown?** → `/perf-profile`
 - **Not localized?** → `/localize`
-- **No security audit, or open CRITICAL/HIGH findings?** → `/security-audit` (after fixes, `/security-audit quick` to confirm)
+- **No security audit, or open CRITICAL/HIGH findings?** → `/game-security-audit` (after fixes, `/game-security-audit quick` to confirm)
 - **Ready for release?** → `/launch-checklist`
 
 ---

@@ -79,7 +79,7 @@ Grep pattern="^  - name:" path="design/registry/entities.yaml" output_mode="cont
 Take the intended values from the registry for any constant or formula it lists
 (the `constants:` and `formulas:` blocks); these are the authoritative cross-doc
 figures a GDD must not contradict. **If `design/registry/entities.yaml` does not
-exist or has no entries** (it ships as an empty stub until `/design-system`
+exist or has no entries** (it ships as an empty stub until `/system-gdd`
 populates it), skip this and use the GDD alone.
 
 Then read the GDD for the system from `design/gdd/` to understand intended design
@@ -92,7 +92,7 @@ If the data files are FOUND but neither source gives targets for this domain,
 the sections that judge against targets (Outliers Detected, and Progression
 Analysis where the domain has a curve) are `NOT ASSESSED — NO DATA`. Each one names what was missing — the
 GDD it looked for in `design/gdd/`, and whether the registry was absent or empty
-— and names `/design-system`, which writes both.
+— and names `/system-gdd`, which writes both.
 
 ---
 

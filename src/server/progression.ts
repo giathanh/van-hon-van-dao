@@ -3,8 +3,8 @@ import { authMiddleware } from './auth.js';
 import { Character, GameError, pick, spendStones, withMyCharacter } from './character.js';
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
-import { TOP_LAYER, tribulationNeed } from './rules.js';
-import { nextOnboardingStep, onboardingProgress } from './onboarding-rules.js';
+import { tribulationLack } from './rules.js';
+import { ONBOARDING_DONE, nextOnboardingStep, onboardingProgress } from './onboarding-rules.js';
 import { NPCS } from './world.js';
 
 export const progressionRouter: Router = Router();
@@ -27,7 +27,7 @@ export const DAO_ANH: Record<string, { daoThong: string; outfit: string; price: 
 const VILLAGERS = NPCS.filter(n => n.map === 'village').map(n => n.id);
 const atLeast = (have: number, need: number, unit: string) => (have >= need ? '' : `Còn thiếu ${need - have} ${unit}`);
 /** `lack` says what is still missing, or '' when the reward may be claimed. */
-const CHAPTERS: { name: string; objective: string; lack: (c: Character) => string; reward: number; unlock: string | null }[] = [
+export const CHAPTERS: { name: string; objective: string; lack: (c: Character) => string; reward: number; unlock: string | null }[] = [
   { name: 'Sương Khẩu Thức Tỉnh', objective: 'Gặp người trong thôn', lack: (c) => (VILLAGERS.some(id => c.state.npcTalked?.includes(id)) ? '' : 'Chưa nói chuyện với ai trong thôn'), reward: 50, unlock: null },
   { name: 'Lên Thiên Phong Sơn', objective: 'Bái nhập một tông môn ở mục Tông & bang', lack: (c) => (c.state.sect ? '' : 'Chưa bái nhập tông môn'), reward: 80, unlock: 'Nam Cung Liệt' },
   { name: 'Gió Cát Xích Sa', objective: 'Hạ 5 quái', lack: (c) => atLeast(c.state.stats.kills, 5, 'quái'), reward: 120, unlock: 'Thanh Lôi' },
@@ -100,11 +100,8 @@ progressionRouter.get('/tribulation', async (req, res) => {
 progressionRouter.post('/tribulation', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const idx = REALMS.indexOf(c.realm);
-    if (idx < 0 || idx >= REALMS.length - 1) throw new GameError('Đã ở đỉnh cảnh giới');
-    if (idx === REALMS.length - 2) throw new GameError('Muốn Đạp Thiên phải vượt đủ 9 cầu');
-    if (idx === 0 && c.layer < TOP_LAYER) throw new GameError(`Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện ${c.layer})`);
-    const need = tribulationNeed(idx);
-    if (c.cultivation < need) throw new GameError(`Cần ${need} tu vi (hiện ${c.cultivation})`);
+    const lack = tribulationLack(c.realm, c.layer, c.cultivation);
+    if (lack) throw new GameError(lack);
     const { chance, pill, loss } = tribulationOdds(c);
     if (pill) c.state.inventory['Ngưng Khí Đan']--;
     const roll = Math.random() * 100;
@@ -119,9 +116,13 @@ progressionRouter.get('/onboarding', async (req, res) => {
 });
 progressionRouter.post('/onboarding', async (req, res) => {
   const input = { step: req.body?.step, skip: req.body?.skip };
-  res.json(await withMyCharacter(req, (c) => {
+  res.json(await withMyCharacter(req, async (c, client) => {
     const next = nextOnboardingStep(c.onboarding_step, input);
     if (next === null) throw new GameError('Bước hướng dẫn không hợp lệ');
+    // The step jumps to the end either way, so only this tells a skipped tutorial from a finished one.
+    if (input.skip === true && c.onboarding_step < ONBOARDING_DONE) {
+      await client.query("insert into character_milestones(character_id, milestone) values ($1, 'tutorial:skipped') on conflict do nothing", [c.id]);
+    }
     c.onboarding_step = next;
     return onboardingProgress(c.onboarding_step);
   }));

@@ -1,6 +1,6 @@
-# /design-system — Phase 1: Parse Arguments & Validate
+# /system-gdd — Phase 1: Parse Arguments & Validate
 
-> Part of `/design-system`. `SKILL.md` names when to read this file; the settings it
+> Part of `/system-gdd`. `SKILL.md` names when to read this file; the settings it
 > resolved and the rules under its later headings still apply here.
 
 ## 1. Parse Arguments & Validate
@@ -37,8 +37,8 @@ A system name or retrofit path is **required**. If missing:
    - Options: `[A] Yes — design [system-name]` / `[B] Pick a different system` / `[C] Stop here`
    - If [A]: proceed with that system name. If [B]: ask which system to design (plain text). If [C]: exit.
 3. If no systems index exists, fail with:
-   > "Usage: `/design-system <system-name>` — e.g., `/design-system movement`
-   > Or to fill gaps in an existing GDD: `/design-system retrofit design/gdd/[system-name].md`
+   > "Usage: `/system-gdd <system-name>` — e.g., `/system-gdd movement`
+   > Or to fill gaps in an existing GDD: `/system-gdd retrofit design/gdd/[system-name].md`
    > No systems index found. Run `/map-systems` first to map your systems and get the design order."
 
 **Detect retrofit mode:**

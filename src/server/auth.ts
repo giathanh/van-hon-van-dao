@@ -182,6 +182,7 @@ authRouter.post('/guest', async (req, res) => {
   res.status(201).json({ token: signToken(r.rows[0].id), user: r.rows[0] });
 });
 authRouter.post('/upgrade', authMiddleware, async (req, res) => {
+  limit(`upgrade|${(req as any).userId}`, 10, WINDOW);
   const { email, password } = credentials(req.body);
   const r = await pool.query('update users set email=$1,password_hash=$2,is_guest=false where id=$3 and is_guest returning id,email,is_guest',
     [email, await hashPassword(password), (req as any).userId]).catch(conflict('Email đã được đăng ký'));

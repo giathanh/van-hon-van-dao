@@ -12,6 +12,8 @@ export const economyRouter: Router = Router();
 economyRouter.use(authMiddleware);
 
 const AUCTION_HOURS = 24;
+export const MAX_OPEN_LISTINGS = 20;
+export const MAX_OPEN_AUCTIONS = 20;
 
 async function row(sql: string, id: string, missing: string, client: Pick<PoolClient, 'query'> = pool as any) {
   const r = await client.query(sql, [id]);
@@ -33,6 +35,8 @@ economyRouter.get('/market', async (req, res) => {
 economyRouter.post('/market/list', async (req, res) => {
   const price = amount(req.body?.price);
   const listing = await withMyCharacter(req, async (c, client) => {
+    const open = (await client.query<{ n: number }>('select count(*)::int as n from market_listings where seller_character_id=$1 and sold_at is null and cancelled_at is null', [c.id])).rows[0].n;
+    if (open >= MAX_OPEN_LISTINGS) throw new GameError(`Tối đa ${MAX_OPEN_LISTINGS} món đang bán cùng lúc`);
     const item = takeItem(c, req.body?.item);
     return (await client.query('insert into market_listings(seller_character_id,item_name,price) values($1,$2,$3) returning *', [c.id, item, price])).rows[0];
   });
@@ -118,6 +122,8 @@ economyRouter.get('/auctions', async (req, res) => {
 economyRouter.post('/auction/create', async (req, res) => {
   const startPrice = amount(req.body?.startPrice ?? 50);
   const auction = await withMyCharacter(req, async (c, client) => {
+    const open = (await client.query<{ n: number }>('select count(*)::int as n from auctions where seller_character_id=$1 and closed_at is null', [c.id])).rows[0].n;
+    if (open >= MAX_OPEN_AUCTIONS) throw new GameError(`Tối đa ${MAX_OPEN_AUCTIONS} phiên đấu giá đang mở cùng lúc`);
     const item = takeItem(c, req.body?.item);
     return (await client.query('insert into auctions(seller_character_id,item_name,current_bid,ends_at) values($1,$2,$3,$4) returning *',
       [c.id, item, startPrice, new Date(Date.now() + AUCTION_HOURS * 3600_000)])).rows[0];

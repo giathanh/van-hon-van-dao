@@ -9,8 +9,8 @@ import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
-import { REALMS } from './stats.js';
-import { bridgeLack } from './rules.js';
+import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
+import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
@@ -77,13 +77,25 @@ extrasRouter.post('/equipment/exchange', async (req, res) => {
 });
 
 // Gathering
+/** Pays as much of `gain` as today's shared cap still allows and returns what was paid. */
+function payActivity(c: Character, gain: number): number {
+  const paid = Math.max(0, Math.min(gain, activityDailyCap(c.realm) - c.state.activities.gained));
+  c.state.activities.gained += paid;
+  c.cultivation += paid;
+  return paid;
+}
+extrasRouter.get('/activities', async (req, res) => {
+  res.json(await withMyCharacter(req, (c) => ({
+    used: c.state.activities.gained, cap: activityDailyCap(c.realm),
+    stoneLeft: Math.max(0, ENCOUNTER_STONE_LIMIT - c.state.activities.encounters), stoneLimit: ENCOUNTER_STONE_LIMIT,
+  })));
+});
 extrasRouter.post('/gather/fish', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     cooldown(c, 'fish', GATHER_COOLDOWN_MS);
     advanceDaily(c, 'fish');
     giveItem(c, 'Linh Ngư');
-    const weather = weatherAt('village', worldClock.now()), gain = Math.round((season() === 'Hạ' ? 30 : 10) * fishingBonus(weather)); // the pond is in Sơn Thôn
-    c.cultivation += gain;
+    const weather = weatherAt('village', worldClock.now()), gain = payActivity(c, Math.round((season() === 'Hạ' ? 30 : 10) * fishingBonus(weather))); // the pond is in Sơn Thôn
     return { caught: 'Linh Ngư', cultivationGain: gain, season: season(), weather: WEATHER_NAMES[weather] };
   }));
 });
@@ -92,8 +104,7 @@ extrasRouter.post('/gather/herb', async (req, res) => {
     cooldown(c, 'herb', GATHER_COOLDOWN_MS);
     giveItem(c, 'Linh Thảo');
     c.state.stats.herbs++;
-    const gain = season() === 'Thu' ? 24 : 12;
-    c.cultivation += gain;
+    const gain = payActivity(c, season() === 'Thu' ? 24 : 12);
     return { gathered: 'Linh Thảo', cultivationGain: gain, season: season() };
   }));
 });
@@ -219,31 +230,30 @@ extrasRouter.post('/fashion/wear', async (req, res) => {
 });
 
 // Cultivation
-const YI = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
-const ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
 extrasRouter.post('/cultivation/yijing', async (req, res) => {
-  if (!YI.includes(req.body?.name)) throw new GameError('Ý Cảnh: ' + YI.join(', '));
+  if (!VALID_YI_JING.includes(req.body?.name)) throw new GameError('Ý Cảnh: ' + VALID_YI_JING.join(', '));
   res.json(await withMyCharacter(req, (c) => {
     c.state.yiJing = req.body.name;
     return { yiJing: c.state.yiJing, skillDamageBonus: 8 };
   }));
 });
 extrasRouter.post('/cultivation/origin', async (req, res) => {
-  if (!ORIGINS.includes(req.body?.name)) throw new GameError('Bản Nguyên: ' + ORIGINS.join(', '));
+  if (!VALID_ORIGINS.includes(req.body?.name)) throw new GameError('Bản Nguyên: ' + VALID_ORIGINS.join(', '));
   res.json(await withMyCharacter(req, (c) => {
     const i = c.state.origins.indexOf(req.body.name);
     if (i >= 0) c.state.origins.splice(i, 1);
     else if (c.state.origins.length >= 3) throw new GameError('Tối đa 3 Bản Nguyên');
     else c.state.origins.push(req.body.name);
+    c.state.originsUsed = true; // keeps the section on the panel after the last one is dropped, see cultivationShown()
     return { origins: c.state.origins, skillDamageBonus: c.state.origins.length * 5 };
   }));
 });
 extrasRouter.post('/cultivation/body', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const star = c.state.bodyStar || 0;
-    if (star >= 9) throw new GameError('Cổ Thần cửu tinh là tối đa');
-    spendStones(c, (star + 1) * 100);
-    takeItem(c, 'Thú Cốt', 2);
+    if (star >= BODY_STARS) throw new GameError('Cổ Thần cửu tinh là tối đa');
+    spendStones(c, bodyStoneCost(star));
+    takeItem(c, 'Thú Cốt', BODY_BONES);
     c.state.bodyStar = star + 1;
     return { bodyStar: c.state.bodyStar, maxHpBonus: c.state.bodyStar * 50 };
   }));
@@ -272,9 +282,11 @@ extrasRouter.post('/cultivation/encounter', async (req, res) => {
   const { id, ...out } = await withMyCharacter(req, (c) => {
     cooldown(c, 'encounter', ENCOUNTER_COOLDOWN_MS);
     const e = ENCOUNTERS[Math.floor(Math.random() * ENCOUNTERS.length)];
-    c.spirit_stones += e.stones;
-    c.cultivation += e.cultivation;
-    return { ...e, id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
+    const stones = c.state.activities.encounters < ENCOUNTER_STONE_LIMIT ? e.stones : 0;
+    c.state.activities.encounters++;
+    c.spirit_stones += stones;
+    const { cultivation, ...found } = e; // the result line reads cultivationGain, as for the other two activities
+    return { ...found, stones, cultivationGain: payActivity(c, cultivation), id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
   });
   if (out.heal) onlineCharacters.get(id)?.heal();
   res.json(out);

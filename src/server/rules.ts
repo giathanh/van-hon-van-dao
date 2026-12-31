@@ -37,6 +37,13 @@ export const meleeDamage = (level: number) => 4 + level * 2;
  *  At 3 s a new character still beat a level 21 monster by running in circles (test/boss-kite.test.ts). */
 export const BOSS_SHOT = { everyMs: 2500, flightMs: 500, minLevel: 21 };
 export const canShoot = (mob: { boss: boolean; level: number }) => mob.boss || mob.level >= BOSS_SHOT.minLevel;
+// The secret realm (issue #433). One level, one realm, as realmOfLevel() has it for every other monster.
+/** The level of its monsters: that of the visitor of the lowest realm, so everybody inside can fight them. */
+export const dungeonLevel = (realms: string[]) => Math.max(1, Math.min(...realms.map(r => REALMS.indexOf(r) + 1)));
+/** Health for one visitor. The curve stays close to the monsters of the maps (test/dungeon-level.test.ts), the guard has twice as much. */
+export const dungeonHp = (level: number, guard: boolean) => Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1);
+/** The cultivation is 5% of the tribulation of that realm. */
+export const dungeonChest = (level: number) => ({ stones: 25 * level, cultivation: 25 * level, pills: Math.min(3, 1 + Math.floor(level / 6)) });
 export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has them
 export const LAYER_CULTIVATION = 120; // total cultivation needed per layer
 export const tribulationNeed = (realmIndex: number) => (realmIndex + 1) * 500;
@@ -67,6 +74,9 @@ export const MEDITATE_REGEN = { hp: 2, mp: 3 };
 export const MEDITATE_PAY_MS = 12_000;
 export const meditationGain = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 500;
 export const meditationDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
+/** Fishing, herb gathering and encounters share this much cultivation a day, apart from the meditation cap. */
+export const activityDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
+export const ENCOUNTER_STONE_LIMIT = 10; // encounters a day that still pay Linh Thạch
 export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
 /** Splits a whole reward by weight. The parts are whole and add up to exactly `total`: leftovers go to the largest remainders. */
 export function splitReward(total: number, weights: number[]): number[] {
@@ -77,6 +87,38 @@ export function splitReward(total: number, weights: number[]): number[] {
   const byRemainder = parts.map((_, i) => i).sort((a, b) => (exact[b] - parts[b]) - (exact[a] - parts[a]));
   for (const i of byRemainder.slice(0, left)) parts[i]++;
   return parts;
+}
+
+/** What is still missing to attempt the tribulation, or ''. */
+export function tribulationLack(realm: string, layer: number, cultivation: number): string {
+  const index = REALMS.indexOf(realm);
+  if (index < 0 || index >= REALMS.length - 1) return 'Đã ở đỉnh cảnh giới';
+  if (index === REALMS.length - 2) return 'Muốn Đạp Thiên phải vượt đủ 9 cầu';
+  if (index === 0 && layer < TOP_LAYER) return `Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện ${layer})`;
+  const need = tribulationNeed(index);
+  return cultivation >= need ? '' : `Cần ${need} tu vi (hiện ${cultivation})`;
+}
+
+export const BODY_STARS = 9;
+export const BODY_BONES = 2; // Thú Cốt for each star
+export const bodyStoneCost = (star: number) => (star + 1) * 100;
+/** What is still missing to train the star after `star`, or ''. */
+export function bodyLack(star: number, stones: number, bones: number): string {
+  if (star >= BODY_STARS) return 'Cổ Thần cửu tinh là tối đa';
+  const lacks = [[bodyStoneCost(star) - stones, 'Linh Thạch'], [BODY_BONES - bones, 'Thú Cốt']] as const;
+  const missing = lacks.filter(([n]) => n > 0).map(([n, unit]) => `${n.toLocaleString('vi')} ${unit}`);
+  return missing.length ? `Còn thiếu ${missing.join(' và ')}` : '';
+}
+
+/** Which of the later cultivation sections to draw: each from the realm where it comes into use, or once it has been used.
+ *  Only the panel hides them, the server takes these choices at any realm. */
+export function cultivationShown(realm: string, state: { yiJing?: string; origins?: string[]; originsUsed?: boolean; bridge?: number }) {
+  const from = (first: string) => REALMS.indexOf(realm) >= REALMS.indexOf(first);
+  return {
+    yiJing: !!state.yiJing || from('Trúc Cơ'),
+    origins: !!state.originsUsed || !!state.origins?.length || from('Kết Đan'), // the flag outlives the last one dropped
+    bridge: !!state.bridge || from('Thiên Tôn'), // one realm ahead of the first bridge
+  };
 }
 
 /** What is still missing to cross the next of the nine bridges, or ''. They lead from Đại Thiên Tôn to Đạp Thiên. */

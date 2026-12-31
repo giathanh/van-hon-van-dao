@@ -39,7 +39,7 @@ below), and the agents that work at them are team members, not director gates.
 `automation` drives the Decision Points note above. See the Decision Points note above and
 `.claude/docs/automation-modes.md` for how each mode changes pipeline behavior.
 
-`workflow` sizes the Phase 1 design document the way `/design-system` does:
+`workflow` sizes the Phase 1 design document the way `/system-gdd` does:
 `## Summary` plus all 8 sections at `full`; at `standard`, Overview, Detailed
 Design, Edge Cases, Dependencies and Acceptance Criteria, plus Formulas whenever
 the mechanic defines numeric rules (a combat mechanic almost always does); at

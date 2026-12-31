@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { Client } from '@colyseus/sdk';
-import { boot, waitFor } from './helpers.ts';
+import { boot } from './helpers.ts';
 import { containsBannedWord } from '../src/server/text-filter.ts';
 
-const { post, player, close, ws } = await boot();
+const { post, player, close } = await boot();
 after(close);
 
 test('character creation rejects banned words repeatedly but accepts substrings', async () => {
@@ -57,16 +56,4 @@ test('ordinary words with "phò" are allowed while the insult is not', async () 
   const { data: { token } } = await post('/api/auth/guest');
   const made = await post('/api/auth/character', token, { name: 'Phò Mã', gender: 'nam', weapon: 'Kiếm' });
   assert.equal(made.status, 201);
-});
-
-test('guests with a banned name join under the default name', async () => {
-  const joinedName = async (name: string) => {
-    const room = await new Client(ws).joinOrCreate<any>('world', { name });
-    try {
-      return (await waitFor(() => room.state.players?.get(room.sessionId), 'guest in state') as any).name;
-    } finally { await room.leave(); }
-  };
-  assert.equal(await joinedName('Lữ khách'), 'Khách Lữ khách');
-  // The last two only become banned words once normalized, or once "!" is stripped.
-  for (const name of ['Địt_Mẹ', 'địt'.normalize('NFD'), 'đ!ị!t']) assert.equal(await joinedName(name), 'Khách Đạo hữu', name);
 });

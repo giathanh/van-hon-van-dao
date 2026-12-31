@@ -8,15 +8,15 @@ import { boot, sleep, waitFor } from './helpers.ts';
 const { player, pool, ws, close } = await boot();
 after(close);
 const { worldClock } = await import('../dist-server/clock.js');
-const { bossTurn } = await import('../dist-server/world-boss.js');
-const { WorldRoom } = await import('../dist-server/WorldRoom.js');
+const { WORLD_BOSS_ID, bossTurn } = await import('../dist-server/world-boss.js');
+const { forgetSlain, slainTurn } = await import('../dist-server/scheduled-monster.js');
 
 const at = (time: string) => Date.parse(`2026-12-${time}:00+07:00`);
 const setClock = (time: string) => { const start = at(time), boot = Date.now(); worldClock.now = () => start + Date.now() - boot; };
 const fighter = () => player({ realm: 'Đạp Thiên', map: 'sea', x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
 
 async function enter(token?: string, roomId?: string) {
-  const options = token ? { token } : { name: 'Khách thử' };
+  const options = { token: token ?? (await player()).token };
   const room: any = roomId ? await new Client(ws).joinById(roomId, options) : await new Client(ws).create('world', options);
   const toasts: string[] = [], gains: any[] = [];
   room.onMessage('*', () => {});
@@ -92,10 +92,7 @@ test('every fighter after the first adds 10,000 HP once, even after leaving and 
   two = await enter(b.token, one.room.roomId);
   await two.strike();
   assert.equal(one.boss().maxHp, 30_000);
-  const guests = [await enter(undefined, one.room.roomId), await enter(undefined, one.room.roomId)];
-  for (const g of guests) await g.strike();
-  assert.equal(one.boss().maxHp, 40_000, 'guests cannot be told apart, so they count as one');
-  await Promise.all([one, two, ...guests].map(p => p.room.leave()));
+  await Promise.all([one, two].map(p => p.room.leave()));
 });
 
 test('the reward is shared by damage as before, and neither a new room nor a restart brings the boss back', async () => {
@@ -120,14 +117,14 @@ test('the reward is shared by damage as before, and neither a new room nor a res
   await waitFor(() => !other.boss(), 'gone from the other room too');
   await Promise.all([one, two, other].map(p => p.room.leave()));
 
-  (WorldRoom as any).bossSlainAt = 0; // a restarted server remembers nothing but the database
+  forgetSlain(WORLD_BOSS_ID); // a restarted server remembers nothing but the database
   const again = await enter(a.token);
-  await waitFor(() => (WorldRoom as any).bossSlainAt === at('03T20:00'), 'looked up');
+  await waitFor(() => slainTurn(WORLD_BOSS_ID) === at('03T20:00'), 'looked up');
   await sleep(1200);
   assert.equal(again.boss(), undefined);
   // Even a copy that is somehow still standing pays nothing.
-  again.world.spawnWorldBoss(at('03T20:00'));
-  (WorldRoom as any).bossSlainAt = 0;
+  again.world.worldBoss.spawn(at('03T20:00'));
+  forgetSlain(WORLD_BOSS_ID);
   again.boss().hp = 1;
   await again.strike();
   await sleep(500);
@@ -136,6 +133,32 @@ test('the reward is shared by damage as before, and neither a new room nor a res
   setClock('03T22:00');
   await waitFor(() => again.boss()?.alive, 'the next appearance comes as usual');
   await again.room.leave();
+});
+
+test('killing the world boss right before it leaves while the database is slow still pays in full', async () => {
+  setClock('05T12:00');
+  const a = await fighter(), one = await enter(a.token);
+  await waitFor(() => one.boss()?.alive, 'boss');
+  one.boss().hp = 1;
+  let releaseDb!: () => void;
+  const dbGate = new Promise<void>(resolve => { releaseDb = resolve; });
+  const origQuery = pool.query.bind(pool);
+  pool.query = (async (sql: any, params?: any) => {
+    if (typeof sql === 'string' && sql.includes('insert into world_boss_kills')) await dbGate;
+    return origQuery(sql, params);
+  }) as any;
+  try {
+    await one.strike();
+    setClock('05T12:30'); // the boss's time is up before the DB write finishes
+    await waitFor(() => !one.boss(), 'removed on schedule');
+    releaseDb();
+    await waitFor(() => one.self().spiritStones === 144 + 600, 'paid in full despite slow DB');
+    await waitFor(async () => (await a.me()).spirit_stones === 744, 'saved');
+  } finally {
+    releaseDb();
+    pool.query = origQuery;
+  }
+  await one.room.leave();
 });
 
 test('a restart before the kill lets the same appearance go on, and it can still be paid once', async () => {

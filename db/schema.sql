@@ -290,3 +290,47 @@ alter table characters add column if not exists session_seq int not null default
 -- New player onboarding (issue #238): 0..5 while active, 6 when completed or skipped.
 -- Defaults to 6 so existing characters and direct/demo inserts never see the tutorial; only character creation starts at 0.
 alter table characters add column if not exists onboarding_step smallint not null default 6 check (onboarding_step between 0 and 6);
+
+-- Player progress and play time (issue #432), shown as totals only on the admin overview.
+-- One row the first time a character reaches a milestone. reached_at is null when it was reached before this was recorded.
+create table if not exists character_milestones (
+  character_id uuid not null references characters(id) on delete cascade,
+  milestone text not null,
+  reached_at timestamptz default now(),
+  primary key (character_id, milestone)
+);
+-- Connected time per character and Vietnam day, and how much of it the auto-farm was on.
+create table if not exists play_days (
+  character_id uuid not null references characters(id) on delete cascade,
+  day date not null,
+  ms bigint not null default 0,
+  auto_ms bigint not null default 0,
+  primary key (character_id, day)
+);
+create index if not exists idx_play_days_day on play_days(day);
+
+-- Everything a character row proves was reached: its realm, the tutorial steps and the story chapters behind it.
+create or replace function milestones_of(realm text, step int, state jsonb) returns setof text language sql immutable as $$
+  select 'realm:' || realm
+  union all select 'step:' || n from generate_series(1, step) n
+  union all select 'chapter:' || n from generate_series(1,
+    case when jsonb_typeof(state->'story'->'chapter') = 'number'
+      then least((state->'story'->>'chapter')::numeric, 100)::int - 1 else 0 end) n
+$$;
+-- A trigger, so that every way of writing a character records its milestones without a query of its own.
+create or replace function record_milestones() returns trigger language plpgsql as $$
+begin
+  insert into character_milestones(character_id, milestone) select new.id, m from milestones_of(new.realm, new.onboarding_step, new.state) m
+    on conflict do nothing;
+  return null;
+end $$;
+create or replace trigger trg_character_milestones_new after insert on characters
+  for each row execute function record_milestones();
+create or replace trigger trg_character_milestones after update of realm, onboarding_step, state on characters
+  for each row when (old.realm is distinct from new.realm or old.onboarding_step is distinct from new.onboarding_step
+    or old.state->'story' is distinct from new.state->'story')
+  execute function record_milestones();
+-- Characters from before the triggers: what they already have, with no date.
+insert into character_milestones(character_id, milestone, reached_at)
+  select c.id, m, null from characters c, lateral milestones_of(c.realm, c.onboarding_step, c.state) m
+  on conflict do nothing;

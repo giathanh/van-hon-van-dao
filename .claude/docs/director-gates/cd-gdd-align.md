@@ -4,7 +4,7 @@
 
 Agent: `creative-director` | Model tier: Opus | Domain: Vision, pillars, player experience
 
-**Trigger**: After a system GDD is authored (design-system, or any workflow that
+**Trigger**: After a system GDD is authored (system-gdd, or any workflow that
 produces a GDD)
 
 **Context to pass**:

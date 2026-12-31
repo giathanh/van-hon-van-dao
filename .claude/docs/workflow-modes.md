@@ -80,7 +80,7 @@ Silently ignoring it would leave an override that does nothing, unnoticed.
 > phase boundary, by which point every in-scope GDD should be on disk. An
 > unmatched key there is genuinely suspicious.
 >
-> `/design-system` **creates** `design/gdd/<system>.md`, so before its first run
+> `/system-gdd` **creates** `design/gdd/<system>.md`, so before its first run
 > the override key matches no stem *by definition* — that is the healthy case,
 > not an error. It must not report the key as orphaned, and must not refuse to
 > apply the tier it names. The same holds for any other authoring skill running
@@ -90,7 +90,7 @@ Silently ignoring it would leave an override that does nothing, unnoticed.
 ---
 
 Step 1 (the per-system override) applies to skills that act on a named system:
-- **Single-system, resolve once per run**: `design-system`, `design-review`,
+- **Single-system, resolve once per run**: `system-gdd`, `design-review`,
   `dev-story`, `story-done`, `create-stories` (one story/epic per invocation).
 - **Multi-system, resolve once per item**: `story-readiness` (per story across
   `all`/`sprint` scope), `qa-plan` and `regression-suite` audit (per GDD/system).
@@ -164,7 +164,7 @@ Edge Cases, Dependencies, Tuning Knobs, Acceptance Criteria.
 
 > **Section-name alias.** "Detailed Rules" is the canonical name in the design
 > standard, but the GDD template (`.claude/docs/templates/game-design-document.md`)
-> and `/design-system` author this section under the heading `## Detailed Design`
+> and `/system-gdd` author this section under the heading `## Detailed Design`
 > (with Core Rules / States / Interactions sub-headings). The two names denote the
 > **same required section** — any skill that detects or validates section presence
 > (`design-review`, `gate-check`, `adopt`, `project-stage-detect`) must accept
@@ -237,8 +237,8 @@ resolution chain above.
 
 Project has `modes.workflow: standard`, `workflow_overrides.system_overrides.combat: full`.
 
-- `/design-system combat` → effective tier **full** → requires all 8 sections
-- `/design-system inventory` → no override → effective tier **standard** → 5 sections + conditional Formulas
+- `/system-gdd combat` → effective tier **full** → requires all 8 sections
+- `/system-gdd inventory` → no override → effective tier **standard** → 5 sections + conditional Formulas
 - `/gate-check` (Systems Design → Technical Setup) → requires the combat GDD at 8 sections AND every other MVP GDD at 5 sections before passing
 
 ---
@@ -248,7 +248,7 @@ Project has `modes.workflow: standard`, `workflow_overrides.system_overrides.com
 **Authoring** — branch on the effective tier for required sections (and, for
 `brainstorm`, for which design artifact is produced — `design/game-brief.md` at
 `minimal` vs `design/gdd/game-concept.md` at `standard`/`full`):
-`brainstorm`, `design-system`, `art-bible`, `create-architecture`, `ux-design`,
+`brainstorm`, `system-gdd`, `art-bible`, `create-architecture`, `ux-design`,
 `map-systems`, `architecture-decision`.
 
 **Review/validation** — validate against the effective tier; missing

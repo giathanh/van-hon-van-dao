@@ -18,7 +18,7 @@ entity registry (`design/registry/entities.yaml`). Uses a grep-first approach:
 reads the registry once, then targets only the GDD sections that mention
 registered names — no full document reads unless a conflict needs investigation.
 
-**This skill is the write-time safety net.** It catches what `/design-system`'s
+**This skill is the write-time safety net.** It catches what `/system-gdd`'s
 per-section checks may have missed and what `/review-all-gdds`'s holistic review
 catches too late.
 
@@ -60,7 +60,7 @@ Read path="design/registry/entities.yaml"
 ```
 
 If the file does not exist or has no entries:
-> "Entity registry is empty. Run `/design-system` to write GDDs — the registry
+> "Entity registry is empty. Run `/system-gdd` to write GDDs — the registry
 > is populated automatically after each GDD is completed. Nothing to check yet."
 
 Verdict: **NOT ASSESSED — entity registry empty**. Stop: nothing was compared,

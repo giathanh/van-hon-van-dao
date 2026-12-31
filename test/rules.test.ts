@@ -1,7 +1,7 @@
 // The HUD's cultivation ring follows the same numbers the server uses to raise a layer and to allow a tribulation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, mpRegen, realmProgress, tribulationText } from '../dist-server/rules.js';
+import { SKILL_STATS, TOP_LAYER, artifactHealPct, bodyLack, cultivationShown, tribulationLack, healAmount, mpRegen, realmProgress, tribulationText } from '../dist-server/rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 
 test('realmProgress fills one bead per layer, then aims at the tribulation', () => {
@@ -33,4 +33,27 @@ test('tribulationText tells what the server asks for', () => {
   assert.equal(tribulationText('Ngưng Khí'), 'tầng 15, 500 tu vi');
   assert.equal(tribulationText('Trúc Cơ'), '1.000 tu vi');
   for (const realm of [REALMS.at(-2)!, REALMS.at(-1)!]) assert.equal(tribulationText(realm), '');
+});
+
+test('a new character sees only what is of use early, and what was already chosen stays (issue #431)', () => {
+  const hidden = { yiJing: false, origins: false, bridge: false };
+  assert.deepEqual(cultivationShown('Ngưng Khí', {}), hidden);
+  assert.deepEqual(cultivationShown('Ngưng Khí', { yiJing: '', origins: [], bridge: 0 }), hidden);
+  assert.deepEqual(cultivationShown('Trúc Cơ', {}), { ...hidden, yiJing: true });
+  assert.deepEqual(cultivationShown('Kết Đan', {}), { ...hidden, yiJing: true, origins: true });
+  assert.equal(cultivationShown('Không Kiếp', {}).bridge, false);
+  assert.equal(cultivationShown('Thiên Tôn', {}).bridge, true);
+  assert.equal(cultivationShown('Ngưng Khí', { origins: [], originsUsed: true }).origins, true, 'dropping the last one keeps the section');
+  assert.deepEqual(cultivationShown('Ngưng Khí', { yiJing: 'Sinh Tử', origins: ['Kim'], bridge: 1 }), { yiJing: true, origins: true, bridge: true });
+});
+
+test('the tribulation and body training buttons say what is missing', () => {
+  assert.equal(tribulationLack('Ngưng Khí', 1, 0), `Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện 1)`);
+  assert.equal(tribulationLack('Trúc Cơ', 1, 400), 'Cần 1000 tu vi (hiện 400)');
+  assert.equal(tribulationLack('Trúc Cơ', 1, 1000), '');
+  assert.match(tribulationLack(REALMS.at(-2)!, 1, 0), /9 cầu/);
+  assert.equal(bodyLack(0, 100, 2), '');
+  assert.equal(bodyLack(1, 50, 0), 'Còn thiếu 150 Linh Thạch và 2 Thú Cốt');
+  assert.equal(bodyLack(0, 100, 1), 'Còn thiếu 1 Thú Cốt');
+  assert.match(bodyLack(9, 9999, 9), /tối đa/);
 });

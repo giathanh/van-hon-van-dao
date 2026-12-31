@@ -134,7 +134,11 @@ export class WorldLighting {
       this.glows.push(g); scene.worldObjects.push(g);
       scene.ambient.add({ targets: g, scale: g.scale * 1.12, duration: 900 + this.glows.length * 137 % 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     }
-    this.glows.forEach((g, i) => { const l = this.lamps[i]; g.setPosition(l.x, l.y).setTint(l.colour).setAlpha(l.on ? 0.5 * this.now.lamp : 0); });
+    this.glows.forEach((g, i) => {
+      const l = this.lamps[i]; g.setVisible(!!l);
+      if (!l) return; // art that arrived late may have fewer lamps than what it replaced
+      g.setPosition(l.x, l.y).setTint(l.colour).setAlpha(l.on ? 0.5 * this.now.lamp : 0);
+    });
   }
   private drawLight(still: Img[]) {
     const tex = this.lightImg.texture as Phaser.Textures.CanvasTexture, ctx = tex.context, k = 1 / this.lightImg.scaleX;
