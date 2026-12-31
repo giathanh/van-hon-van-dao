@@ -137,7 +137,7 @@ Lệnh dọn worktree đã merge, file tạm của test và ảnh chụp, bộ �
 
 ## Phát triển
 
-Cần Node.js 22.18 trở lên (bản đầu tiên của dòng 22 chạy thẳng file `.ts`) và pnpm. Node 22 và 24 có sẵn corepack: chạy `corepack enable`. Node 25 trở lên: `npm install -g corepack` rồi `corepack enable`. Corepack tự dùng đúng phiên bản pnpm ghi trong `package.json`.
+Cần Node.js 22.18 trở lên (bản đầu tiên của dòng 22 chạy thẳng file `.ts`) và pnpm. CI và các image chạy Node 26, nên dùng bản này là sát nhất. Node 22 và 24 có sẵn corepack: chạy `corepack enable`. Node 25 trở lên: `npm install -g corepack` rồi `corepack enable`. Corepack tự dùng đúng phiên bản pnpm ghi trong `package.json`.
 
 ```bash
 pnpm install
