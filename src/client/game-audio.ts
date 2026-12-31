@@ -1,5 +1,22 @@
 type Channel = 'music' | 'effects';
-type Cue = 'cast' | 'hit' | 'level' | 'warning';
+// Contiguous takes in effects.wav. Times are milliseconds in the original buffer.
+export const EFFECTS = {
+  blade:   { start: 0,    length: 260,  takes: 3 },
+  bow:     { start: 780,  length: 280,  takes: 2 },
+  fist:    { start: 1340, length: 205,  takes: 2 },
+  cast:    { start: 1750, length: 355,  takes: 3 },
+  impact:  { start: 2815, length: 235,  takes: 4 },
+  heavy:   { start: 3755, length: 645,  takes: 1 },
+  hit:     { start: 4400, length: 300,  takes: 2 },
+  heal:    { start: 5000, length: 800,  takes: 1 },
+  level:   { start: 5800, length: 1100, takes: 1 },
+  warning: { start: 6900, length: 1100, takes: 1 },
+} as const;
+type Cue = keyof typeof EFFECTS;
+type Mix = {
+  ctx: AudioContext; music: GainNode; effects: GainNode;
+  buffer?: AudioBuffer; loading?: Promise<void>; retryAt?: number;
+};
 const KEY = 'cuutieu-audio';
 
 function preferences() {
@@ -50,12 +67,24 @@ function accompaniment(output: GainNode) {
   return window.setInterval(pluck, 620);
 }
 
+function loadEffects(mix: Mix) {
+  if (mix.buffer || mix.ctx.currentTime < (mix.retryAt ?? 0)) return;
+  mix.loading ??= fetch(new URL('./effects.wav', import.meta.url))
+    .then(async response => {
+      if (!response.ok) throw new Error(response.statusText);
+      mix.buffer = await mix.ctx.decodeAudioData(await response.arrayBuffer());
+    })
+    .catch(() => { mix.retryAt = mix.ctx.currentTime + 10; })
+    .finally(() => { mix.loading = undefined; });
+}
+
 export class GameAudio {
   private settings = preferences();
   private active = false;
-  private mix?: { ctx: AudioContext; music: GainNode; effects: GainNode };
+  private mix?: Mix;
   private timer?: number;
   private next: Partial<Record<Cue, number>> = {};
+  private lastTake: Partial<Record<Cue, number>> = {};
 
   volume(channel: Channel) { return this.settings[channel]; }
 
@@ -72,6 +101,7 @@ export class GameAudio {
         this.mix[channel].disconnect();
         this.mix[channel] = bus(this.mix.ctx, 0);
       } else this.mix[channel].gain.value = (volume / 100) ** 2;
+      if (channel === 'effects' && volume) loadEffects(this.mix);
       this.syncMusic();
     }
     window.dispatchEvent(new Event('cuutieu-volume'));
@@ -94,6 +124,7 @@ export class GameAudio {
       }
       const { ctx } = this.mix;
       if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+      if (this.settings.effects) loadEffects(this.mix);
       this.syncMusic();
     } catch { /* Audio is optional. Retry on the next gesture. */ }
   };
@@ -120,28 +151,38 @@ export class GameAudio {
     }
   }
 
-  // Original Web Audio sweeps and pulses, synthesized without samples.
+  // Only the slider preview can wait for decoding. Combat sounds must never play late.
+  async previewEffects() {
+    const bus = this.mix?.effects;
+    if (!bus || !this.active || !this.settings.effects) return;
+    await this.mix?.loading;
+    if (this.mix?.effects === bus) this.play('cast');
+  }
+
   play(cue: Cue) {
     if (!this.active || !this.settings.effects || this.mix?.ctx.state !== 'running') return;
-    const { ctx, effects } = this.mix;
+    const { ctx, effects, buffer } = this.mix;
     if (ctx.currentTime < (this.next[cue] ?? 0)) return;
+    if (!buffer && cue !== 'warning') return;
     this.next[cue] = ctx.currentTime + 0.1;
-    switch (cue) {
-      case 'cast':
-        tone(effects, 'triangle', 420, 0.16, 0.23, 1950);
-        break;
-      case 'hit':
-        tone(effects, 'triangle', 320, 0.24, 0.16, 65);
-        tone(effects, 'square', 1170, 0.045, 0.055, 170);
-        break;
-      case 'level':
-        tone(effects, 'sine', 720, 0.14, 0.52, 1870);
-        tone(effects, 'sine', 1445, 0.08, 0.38, 2480, 0.09);
-        break;
-      case 'warning':
-        for (const delay of [0, 0.19]) tone(effects, 'triangle', 850, 0.23, 0.18, 410, delay);
-        break;
+    if (!buffer) {
+      // Keep the boss warning audible even when the download fails.
+      for (const delay of [0, 0.19]) tone(effects, 'triangle', 850, 0.23, 0.18, 410, delay);
+      return;
     }
+    const { start, length, takes } = EFFECTS[cue];
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    let index = 0;
+    if (takes > 1) {
+      const previous = this.lastTake[cue];
+      index = previous === undefined ? Math.floor(Math.random() * takes)
+        : (previous + 1 + Math.floor(Math.random() * (takes - 1))) % takes;
+      this.lastTake[cue] = index;
+      source.playbackRate.value = 0.96 + Math.random() * 0.08;
+    }
+    source.connect(effects);
+    source.start(0, (start + index * length) / 1000, length / 1000);
   }
 }
 

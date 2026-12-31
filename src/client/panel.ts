@@ -871,7 +871,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       slider.setAttribute('aria-valuetext', value.textContent);
     };
     slider.oninput = () => gameAudio.setVolume(channel, slider.valueAsNumber);
-    if (channel === 'effects') slider.onchange = () => gameAudio.play('cast');
+    if (channel === 'effects') slider.onchange = () => { void gameAudio.previewEffects(); };
     slider.onpointerup = () => slider.blur();
     window.addEventListener('cuutieu-volume', sync);
     sync();

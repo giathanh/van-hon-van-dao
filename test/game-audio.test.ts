@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test, { type TestContext } from 'node:test';
-import { GameAudio } from '../src/client/game-audio.ts';
+import { setImmediate as settle } from 'node:timers/promises';
+import { EFFECTS, GameAudio } from '../src/client/game-audio.ts';
 
 function browser(t: TestContext, saved: string | null = null) {
   const events: string[] = [], timers = new Set<() => void>();
+  const downloads: URL[] = [];
   const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
   class Context {
     state = 'suspended';
@@ -11,6 +14,7 @@ function browser(t: TestContext, saved: string | null = null) {
     destination = {};
     onstatechange?: () => void;
     voices = 0;
+    samples: { offset: number; duration: number; rate: number }[] = [];
     buses: { value: number }[] = [];
     constructor() { contexts.push(this); }
     async resume() { this.state = 'running'; this.onstatechange?.(); }
@@ -25,10 +29,23 @@ function browser(t: TestContext, saved: string | null = null) {
     createOscillator() {
       return { frequency: param(), connect: (node: object) => node, start: () => this.voices++, stop() {} };
     }
+    async decodeAudioData() { return this; }
+    createBufferSource() {
+      const source = {
+        buffer: undefined as unknown, playbackRate: { value: 1 }, connect() {},
+        start: (_: number, offset: number, duration: number) => {
+          assert.equal(source.buffer, this);
+          this.samples.push({ offset, duration, rate: source.playbackRate.value });
+          this.voices++;
+        },
+      };
+      return source;
+    }
   }
   const contexts: Context[] = [];
   const globals = {
     AudioContext: Context,
+    fetch: async (url: URL) => { downloads.push(url); return new Response(new ArrayBuffer(1)); },
     localStorage: { getItem: () => saved, setItem: (_: string, value: string) => { saved = value; } },
     window: {
       dispatchEvent: (e: Event) => events.push(e.type),
@@ -44,8 +61,30 @@ function browser(t: TestContext, saved: string | null = null) {
       else Reflect.deleteProperty(globalThis, key);
     });
   }
-  return { contexts, events, timers };
+  return { contexts, events, timers, downloads };
 }
+
+test('every take is audible, fades to silence and fits the mono PCM bank exactly', () => {
+  const wav = readFileSync(new URL('../src/client/effects.wav', import.meta.url));
+  assert.equal(wav.toString('ascii', 8, 12), 'WAVE');
+  assert.equal(wav.readUInt16LE(22), 1);
+  assert.equal(wav.readUInt32LE(24), 24000);
+  assert.equal(wav.readUInt16LE(34), 16);
+  const pcm = new Int16Array(wav.buffer, wav.byteOffset + 44, (wav.length - 44) / 2);
+  let at = 0;
+  for (const [name, { start, length, takes }] of Object.entries(EFFECTS)) {
+    assert.equal(start * 24, at, name);
+    for (let i = 0; i < takes; i++) {
+      const take = pcm.subarray(at, at + length * 24);
+      at += length * 24;
+      const peak = take.reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+      assert.ok(peak > 3000 && peak < 12000, name);
+      assert.equal(take[0], 0);
+      assert.equal(take.at(-1), 0);
+    }
+  }
+  assert.equal(at, pcm.length);
+});
 
 test('separate settings survive reload and M restores the previous music volume', t => {
   const { events } = browser(t, '{"music":-1,"effects":"0","lastMusic":0}');
@@ -75,27 +114,38 @@ test('blocked storage and unavailable Web Audio do not prevent play or volume ch
   audio.leave();
 });
 
-test('one music timer and two independent gain buses across gestures, interruptions and logout', t => {
-  const { contexts, timers } = browser(t, '{"music":50}');
+test('one music timer and two independent gain buses across gestures, interruptions and logout', async t => {
+  const { contexts, timers, downloads } = browser(t, '{"music":50}');
   const audio = new GameAudio();
   audio.unlock();
   const ctx = contexts[0];
   assert.equal(ctx.state, 'running');
   assert.equal(ctx.voices, 0);
   audio.enter(); audio.unlock();
+  await settle();
+  assert.equal(downloads.length, 1);
+  assert.match(downloads[0].pathname, /effects\.wav$/);
   assert.equal(contexts.length, 1);
   assert.equal(timers.size, 1);
   assert.deepEqual(ctx.buses.map(b => b.value), [0.25, 0.65 ** 2]);
   assert.equal(ctx.voices, 2);
   audio.setVolume('music', 0);
   assert.equal(timers.size, 0);
-  for (const cue of ['cast', 'hit', 'level', 'warning'] as const) {
+  for (const cue of Object.keys(EFFECTS) as (keyof typeof EFFECTS)[]) {
     const before: number = ctx.voices;
     audio.play(cue);
     assert.ok(ctx.voices > before);
     const count: number = ctx.voices;
     audio.play(cue);
     assert.equal(ctx.voices, count, 'same-frame duplicate');
+    const { start, length, takes } = EFFECTS[cue];
+    const first = ctx.samples.at(-1)!;
+    assert.equal(first.duration, length / 1000);
+    assert.ok(Array.from({ length: takes }, (_, i) => (start + i * length) / 1000).includes(first.offset));
+    assert.ok(first.rate >= 0.96 && first.rate <= 1.04);
+    ctx.currentTime += 0.45;
+    audio.play(cue);
+    if (takes > 1) assert.notEqual(ctx.samples.at(-1)?.offset, first.offset);
   }
   ctx.currentTime++;
   audio.setVolume('effects', 0);
@@ -117,5 +167,50 @@ test('one music timer and two independent gain buses across gestures, interrupti
   audio.unlock();
   assert.equal(contexts.length, 2);
   assert.equal(timers.size, 1);
+  audio.leave();
+});
+
+test('only the slider preview waits for a cold unmute, and muting again cancels it', async t => {
+  const { contexts } = browser(t, '{"effects":0}');
+  const audio = new GameAudio();
+  audio.unlock(); audio.enter();
+  audio.setVolume('effects', 60);
+  audio.play('impact');
+  await audio.previewEffects();
+  assert.deepEqual(contexts[0].samples.map(s => s.duration), [EFFECTS.cast.length / 1000]);
+  audio.leave();
+  audio.unlock(); audio.enter();
+  const pending = audio.previewEffects();
+  audio.setVolume('effects', 0);
+  audio.setVolume('effects', 60);
+  await pending;
+  assert.equal(contexts[1].voices, 0);
+  audio.leave();
+});
+
+test('loading never replays past blows, even across logout, and the boss warning survives a failure', async t => {
+  const { contexts, downloads } = browser(t, '{"effects":0}');
+  const audio = new GameAudio();
+  audio.unlock(); audio.enter();
+  assert.equal(downloads.length, 0);
+  audio.setVolume('effects', 60);
+  audio.play('impact');
+  audio.leave();
+  const fetchOk = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  audio.unlock(); audio.enter();
+  await settle();
+  const ctx = contexts[1];
+  audio.play('impact');
+  assert.equal(contexts[0].voices + ctx.voices, 0);
+  audio.play('warning');
+  assert.equal(ctx.voices, 2);
+  globalThis.fetch = fetchOk;
+  ctx.currentTime = 11;
+  audio.unlock();
+  await settle();
+  assert.equal(ctx.voices, 2);
+  audio.play('impact');
+  assert.equal(ctx.samples.length, 1);
   audio.leave();
 });

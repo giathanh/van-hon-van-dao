@@ -27,7 +27,9 @@ Khi bán được hàng, thắng đấu giá hoặc bị vượt giá, bạn s�
 
 Mở **Cài đặt → Phím tắt** (trên điện thoại là **Hướng dẫn**) để chỉnh riêng nhạc nền và âm thanh hiệu ứng. Kéo về 0 để tắt. Phím **M** bật hoặc tắt nhạc nền. Trình duyệt lưu lựa chọn trên thiết bị. Nếu trình duyệt tạm dừng âm thanh, chạm vào màn hình để nghe tiếp.
 
-Nhạc nền có sẵn của game và bốn hiệu ứng mới khi ra chiêu, trúng đòn, lên tầng và boss báo vùng đỏ đều được tạo trực tiếp bằng Web Audio trong `src/client/game-audio.ts`. Các hiệu ứng được tổng hợp từ dao động âm, không dùng bản ghi hoặc mẫu âm thanh bên ngoài.
+Nhạc nền vẫn do Web Audio tổng hợp. Bộ hiệu ứng [effects.wav](src/client/effects.wav) gồm 20 mẫu tạo mới bằng Sound, cắt và phối riêng cho game (PCM mono 24 kHz, 375 KiB). Trình duyệt tải một tệp khi người chơi tương tác và đã bật hiệu ứng. Bảng `EFFECTS` trong `src/client/game-audio.ts` ghi vị trí, độ dài mỗi mẫu theo mili giây và số biến thể liên tiếp.
+
+Khi tự đánh, hãy nghe tiếng vung vũ khí lúc đòn rời tay và tiếng va chạm khi sát thương hiện trên quái. Đổi giữa Kiếm, Cung và Quyền để nghe sự khác biệt. Tuyệt kỹ có tiếng trúng nặng hơn. Tiếng trầm khi mất máu, âm ngân khi hồi phục hoặc lên tầng và hai nhịp chiêng trống báo vùng đỏ của boss có thể nghe riêng với nhạc nền tắt. Chạy `node --test test/combat-audio.test.ts test/game-audio.test.ts` để kiểm tra các sự kiện và ranh giới từng mẫu.
 
 ### Tài khoản demo trên server hiện tại
 

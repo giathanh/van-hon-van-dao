@@ -1,4 +1,5 @@
 import { gameAudio } from './game-audio';
+import { combatCue } from './combat-audio';
 import { donateOpen } from './donate/status';
 import { noticeReceiver, type EconomyNotice } from './economy-notices';
 import Phaser from 'phaser';
@@ -1592,12 +1593,15 @@ class WorldScene extends Phaser.Scene {
     const view = this.cameras.main.worldView, bar = document.getElementById('boss')!.getBoundingClientRect(); // all zero while hidden
     return { top: view.y, clear: Math.max(view.y, pageToMap({ x: 0, y: bar.bottom }, this.game.canvas.getBoundingClientRect(), view).y) + 16 };
   };
+  playCombatCue(v: VfxMessage, phase: 'release' | 'contact') {
+    const cue = combatCue(v, phase, isOwnVfx(v, this.room?.sessionId), this.self()?.map);
+    if (cue) gameAudio.play(cue);
+  }
   playVfx(v: VfxMessage) {
     const { main: color, pale } = ELEMENTS[elementOf(v.weapon)];
     const ult = v.skill === 'r', mine = isOwnVfx(v, this.room?.sessionId);
     let wait: number | undefined;
     if (mine) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
-      gameAudio.play('cast');
       const me = this.sprites.get(this.room!.sessionId);
       const way: 1 | -1 | undefined = v.tx === v.x ? undefined : v.tx < (me?.x ?? v.x) ? -1 : 1;
       wait = this.selfBody.confirmSkill(v.skill, v.weapon, way, this.myDirWay(), this.time.now);
@@ -1627,8 +1631,12 @@ class WorldScene extends Phaser.Scene {
     const plan = planFor(v.skill, v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
     this.skillFx.around(cast, plan);
-    if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.time.delayedCall(wait, () => this.skillFx.slash(cast, plan.scale));
+    if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.time.delayedCall(wait, () => {
+      this.playCombatCue(v, 'release');
+      this.skillFx.slash(cast, plan.scale);
+    });
     if (v.skill === 'e' || v.skill === 'artifact') { // heal / artifact glow column
+      this.playCombatCue(v, 'release');
       const art = this.castSpell(v, plan, pale, HEAL_LEAD), land = () => {
         art?.strike(); this.shockwave(v.tx, v.ty + 18, color, 84);
         this.damageText(v.tx, v.ty, v.dmg, false);
@@ -1727,6 +1735,7 @@ class WorldScene extends Phaser.Scene {
   }
   /** Everything that belongs to the moment of contact. */
   impact(v: VfxMessage, color: number, scale = 1, art?: Spell) {
+    this.playCombatCue(v, 'contact');
     const tier = tierOf(v.realm);
     const ult = v.skill === 'r', me = this.room && (this.room.state as any).players.get(this.room.sessionId);
     this.burst(v.tx, v.ty - 14, color, ult ? 26 : 12);
