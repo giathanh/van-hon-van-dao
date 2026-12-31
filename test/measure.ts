@@ -36,44 +36,36 @@ const PROBE = `(() => {
 
 type Sent = { url: string; bytes: number };
 const { port, close } = await boot();
-const chrome = await launchChrome().catch(async (e) => { await close(); throw e; }), { cdp, listeners } = chrome;
+const chrome = await launchChrome().catch(async (e) => { await close(); throw e; });
 let failed = false;
 try {
   /** Opens the game with an empty cache and plays until the hero can be moved. */
   async function enter(device: typeof DEVICES[number]) {
-    const { browserContextId } = await cdp('Target.createBrowserContext'); // a cache and a localStorage of its own
-    const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', browserContextId, width: device.width, height: device.height });
-    const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
-    const page = (method: string, params?: object) => cdp(method, params, sessionId);
+    const context = await chrome.newContext({ viewport: { width: device.width, height: device.height }, deviceScaleFactor: device.dpr, isMobile: device.mobile, hasTouch: device.mobile }); // a cache and a localStorage of its own
+    const tab = await context.newPage(), session = await context.newCDPSession(tab);
+    const page = (method: string, params?: object): Promise<any> => session.send(method as any, params as any);
     const run = async (expression: string) => {
       const { result, exceptionDetails } = await page('Runtime.evaluate', { expression, returnByValue: true, userGesture: true });
       assert.ok(!exceptionDetails, `${expression}: ${exceptionDetails?.exception?.description}`);
       return result.value;
     };
     const files: Sent[] = [], open = new Map<string, string>(); let quietSince = Date.now();
-    listeners.set(sessionId, (method, p) => {
-      if (method === 'Network.requestWillBeSent' && p.request.url.startsWith('http')) open.set(p.requestId, p.request.url);
-      else if ((method === 'Network.loadingFinished' || method === 'Network.loadingFailed') && open.has(p.requestId)) {
-        if (p.encodedDataLength) files.push({ url: open.get(p.requestId)!, bytes: p.encodedDataLength });
-        open.delete(p.requestId);
-      } else return;
-      quietSince = Date.now();
-    });
+    session.on('Network.requestWillBeSent', (p) => { if (p.request.url.startsWith('http')) { open.set(p.requestId, p.request.url); quietSince = Date.now(); } });
+    const ended = (p: { requestId: string; encodedDataLength?: number }) => {
+      if (!open.has(p.requestId)) return;
+      if (p.encodedDataLength) files.push({ url: open.get(p.requestId)!, bytes: p.encodedDataLength });
+      open.delete(p.requestId); quietSince = Date.now();
+    };
+    session.on('Network.loadingFinished', ended); session.on('Network.loadingFailed', ended);
     const settled = () => waitFor(() => !open.size && Date.now() - quietSince > 1500, 'the network to go quiet', 90_000);
     const total = () => ({ files: files.length, bytes: files.reduce((sum, f) => sum + f.bytes, 0) });
-    const press = async (code: string, ms = 60) => {
-      const key = { code, key: code.at(-1)!.toLowerCase(), windowsVirtualKeyCode: code.charCodeAt(3) };
-      await page('Input.dispatchKeyEvent', { type: 'keyDown', ...key }); await sleep(ms);
-      await page('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-    };
+    const press = (code: string, ms = 60) => tab.keyboard.press(code, { delay: ms });
 
-    await page('Network.enable'); await page('Page.enable');
-    await page('Emulation.setDeviceMetricsOverride', { width: device.width, height: device.height, deviceScaleFactor: device.dpr, mobile: device.mobile });
-    if (device.mobile) await page('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await page('Network.enable');
     await page('Emulation.setCPUThrottlingRate', { rate: device.cpu });
     await page('Network.emulateNetworkConditions', { offline: false, latency: device.rtt, downloadThroughput: device.mbps * 1e6 / 8, uploadThroughput: device.mbps * 1e6 / 8 });
-    await page('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
-    await page('Page.navigate', { url: `http://127.0.0.1:${port}/` });
+    await tab.addInitScript(PROBE);
+    await tab.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'commit' });
     await waitFor(() => run('window.__measure?.backdropAt'), 'the login screen', 90_000);
     await settled();
     const login = total();
@@ -90,7 +82,7 @@ try {
     const leave = async () => { // logs out first: the server keeps the place of a page that just closes for a while
       await run(`window.dispatchEvent(new Event('cuutieu-logout'))`);
       await waitFor(() => !room.state.players.size, 'the player to leave');
-      await cdp('Target.disposeBrowserContext', { browserContextId }); listeners.delete(sessionId);
+      await context.close();
     };
     return { run, press, settled, total, room, me, login, village, firstLoad, times, leave };
   }
@@ -115,9 +107,12 @@ try {
     assert.ok(me.hp > 0 && kills > 0, `the fight did not go on: ${kills} kills, ${me.hp} health`);
     await game.press('KeyT');
 
-    Object.assign(me, { x: 2200, y: 200 }); // next to the gate, instead of a long walk that downloads nothing
-    await sleep(1000); await game.press('KeyF');
-    await waitFor(() => me.map === 'sect', 'Thiên Phong Sơn'); await sleep(500); await game.settled();
+    await waitFor(async () => { // one press can miss: the hero may still be moving after the fight
+      Object.assign(me, { x: 2200, y: 200 }); // next to the gate, instead of a long walk that downloads nothing
+      await sleep(1000); await game.press('KeyF');
+      return waitFor(() => me.map === 'sect', 'the gate', 2000).catch(() => false);
+    }, 'Thiên Phong Sơn', 15_000);
+    await sleep(500); await game.settled();
     renderer = await game.run(`(() => { const gl = document.createElement('canvas').getContext('webgl'); return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL); })()`);
     rows.push({ device, idle, fight, kills, login: game.login, village: game.village, sect: game.total(), firstLoad: game.firstLoad, times: game.times });
     await game.leave();
@@ -132,10 +127,9 @@ try {
     return `${n(avg)} / ${n(low)} FPS: **${ok ? 'đạt' : 'chưa đạt'}**`;
   };
   const commit = execFileSync('git', ['describe', '--always', '--dirty', '--exclude=*'], { encoding: 'utf8' }).trim();
-  const { product } = await cdp('Browser.getVersion');
   console.log(`
 - Commit: \`${commit}\`, ngày đo: ${new Date().toISOString().slice(0, 10)}
-- Trình duyệt: ${product} (không cửa sổ), WebGL: ${renderer}
+- Trình duyệt: Chromium ${chrome.version()} (không cửa sổ), WebGL: ${renderer}
 - Máy đo: ${os.cpus()[0].model}, ${os.cpus().length} nhân, ${Math.round(os.totalmem() / 2 ** 30)} GB RAM, ${os.type()} ${os.release()}
 
 ${table(['', ...rows.map((r) => r.device.name)], [
