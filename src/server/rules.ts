@@ -18,6 +18,28 @@ export const SKILL_STATS: Record<string, { damage: number; mp: number; range: nu
   normal: { damage: 16, mp: 0, range: 190 }, q: { damage: 24, mp: 6, range: 190 }, w: { damage: 20, mp: 10, range: 190 }, e: { damage: 0, mp: 12, range: 0, healPct: 18 }, r: { damage: 52, mp: 24, range: 260 },
 };
 export const COOLDOWN_MS: Record<string, number> = { normal: 450, q: 900, w: 1600, e: 5000, r: 9000, artifact: 5000 };
+export const STAFF_HEAL = { healPct: 25, lockPct: 10, allies: 4, range: SKILL_STATS.r.range };
+type HealTarget = { staffHealState: string; partyId: string; map: string; x: number; y: number; hp: number; maxHp: number };
+
+/** The caster has a separate slot. Skip unavailable allies before taking the nearest four. */
+export function staffHealTargets<T extends HealTarget>(caster: T, players: Iterable<[string, T]>,
+  waitMs: (p: T, id: string) => number = p => p.staffHealState === 'ready' ? 0 : Infinity) {
+  let wait = Infinity;
+  const targets: T[] = [], allies: { player: T; distance: number }[] = [];
+  for (const [id, player] of players) {
+    if (player.map !== caster.map || player.hp <= 0 || player.hp >= player.maxHp) continue;
+    if (player !== caster && (!caster.partyId || player.partyId !== caster.partyId)) continue;
+    const distance = Math.hypot(player.x - caster.x, player.y - caster.y);
+    if (distance > STAFF_HEAL.range) continue;
+    const left = waitMs(player, id);
+    if (left > 0) { wait = Math.min(wait, left); continue; }
+    if (player === caster) targets.push(player);
+    else allies.push({ player, distance });
+  }
+  allies.sort((a, b) => a.distance - b.distance);
+  for (const ally of allies.slice(0, STAFF_HEAL.allies)) targets.push(ally.player);
+  return { targets, wait };
+}
 // Recovery is a share of the maximum, so it keeps its worth at every realm. The percents give a new character
 // (140 health, 80 spirit power) what the old flat numbers did: 25 for `e`, about 30 or 45 for an artifact, 2 MP a tick.
 /** What `e` does besides healing. `ms` is how long the lasting part stays; casting again starts it over, it never adds up. */

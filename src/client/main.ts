@@ -66,7 +66,7 @@ import { hitBy, poseTime, pushOf, stops } from './hit-stop';
 import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, staffHealTargets, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
@@ -502,6 +502,7 @@ class WorldScene extends Phaser.Scene {
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
     if (m.action === 'teleport') this.showToast(m.text);
+    if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
     if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
     clearTimeout(asked.timer); this.asked = undefined;
@@ -601,7 +602,8 @@ class WorldScene extends Phaser.Scene {
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
-    const step = run.step({ me: self, mobs: [...state.monsters.values()], pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const staffTargets = () => staffHealTargets(self, state.players.entries()).targets;
+    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -1002,7 +1004,8 @@ class WorldScene extends Phaser.Scene {
     if (this.hud.talking) this.closeDialogue();
     this.stopMeditate(false);
     const now = performance.now();
-    if (!auto && skill !== 'e') this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
+    const staffHeal = skill === 'r' && this.self()?.weapon === 'Trượng';
+    if (!auto && skill !== 'e' && !staffHeal) this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
     this.room?.send('skill', skill); this.autoStrike.used(now); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
@@ -1011,7 +1014,7 @@ class WorldScene extends Phaser.Scene {
     }
     // The server takes no ordinary blow sooner than this, so a held key must not start a swing that hits nothing.
     if (skill === 'normal' && !this.selfBody.canBlowNormal(this.time.now, COOLDOWN_MS.normal)) return;
-    this.selfBody.pressSkill(skill, this.self()?.weapon ?? '', this.myDirWay(), this.time.now);
+    this.selfBody.pressSkill(staffHeal ? 'e' : skill, this.self()?.weapon ?? '', this.myDirWay(), this.time.now);
   }
   /** Plays a pose once on a player or monster view; the same pose already running only turns around. */
   pose(who: { act?: Act; figure?: any; barW?: number }, pose: Pose, way?: 1 | -1, ms = clipMs(pose, (who.barW ?? 0) > 100 ? BOSS_SLOW : 1), still = false, beat?: Beat) {
@@ -1600,12 +1603,12 @@ class WorldScene extends Phaser.Scene {
   }
   playVfx(v: VfxMessage) {
     const { main: color, pale } = ELEMENTS[elementOf(v.weapon)];
-    const ult = v.skill === 'r', mine = isOwnVfx(v, this.room?.sessionId);
+    const ult = v.skill === 'r' && !v.heals, mine = isOwnVfx(v, this.room?.sessionId);
     let wait: number | undefined;
     if (mine) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
       const me = this.sprites.get(this.room!.sessionId);
       const way: 1 | -1 | undefined = v.tx === v.x ? undefined : v.tx < (me?.x ?? v.x) ? -1 : 1;
-      wait = this.selfBody.confirmSkill(v.skill, v.weapon, way, this.myDirWay(), this.time.now);
+      wait = this.selfBody.confirmSkill(v.heals ? 'e' : v.skill, v.weapon, way, this.myDirWay(), this.time.now);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
       if (v.targetKind === 'monster' && v.targetId === WORLD_BOSS_ID) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
@@ -1629,6 +1632,15 @@ class WorldScene extends Phaser.Scene {
       this.tweens.add({ targets: banner, y: v.y - 112, alpha: 0, duration: 1100, onComplete: () => banner.destroy() });
     }
     if (v.skill === 'shot') { this.bossShot(v, color); return; }
+    if (v.heals) {
+      this.playCombatCue(v, 'release');
+      for (const { x, y, amount } of v.heals) {
+        this.skillFx.heal({ x, y, tx: x, ty: y, main: color, pale, phantom: weaponIcons(v.weapon)[2] });
+        this.shockwave(x, y + 18, color, 84);
+        this.damageText(x, y, -amount, false);
+      }
+      return;
+    }
     const plan = planFor(v.skill, v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
     this.skillFx.around(cast, plan);
@@ -1724,7 +1736,7 @@ class WorldScene extends Phaser.Scene {
     if (!c) return;
     const beat = v.skill === 'normal' ? beatOf(v.weapon) : undefined;
     if (beat && c.act?.beat && this.time.now - c.act.start >= beat[0] + beat[1]) c.act = undefined; // the network brought the next blow a little early
-    this.pose(c, ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
+    this.pose(c, !v.heals && ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
   }
   /** Our own ultimate has touched its target: we both hold still, and the image of the monster is thrown back. */
   holdHit(v: VfxMessage) {
@@ -2093,10 +2105,16 @@ class WorldScene extends Phaser.Scene {
       const target = c === me ? this.pos : { x: c.tx ?? c.x, y: c.ty ?? c.y }, k = c === me ? 0.6 : ease;
       c.x += (target.x - c.x) * k; c.y += (target.y - c.y) * k;
       if (Math.hypot(target.x - c.x, target.y - c.y) > 200) c.setPosition(target.x, target.y);
-      c.setVisible(players.get(id)?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
+      const player = players.get(id);
+      const waiting = player?.staffHealState === 'waiting' && (c === me || (self.weapon === 'Trượng' && self.partyId && self.partyId === player.partyId));
+      if (player && c.waiting !== waiting) {
+        c.waiting = waiting;
+        c.label.setText(waiting ? `${player.name} ⏳` : player.name);
+      }
+      c.setVisible(player?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
       c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
       if (c.movedAt && now - c.movedAt > 150) c.animate(); // không còn patch vị trí: về khung đứng yên
-      this.animatePlayer(c, players.get(id) ?? self, c === me, now);
+      this.animatePlayer(c, player ?? self, c === me, now);
     });
     if (now > this.nextTagLayout) { this.nextTagLayout = now + 120; this.layoutTags(); }
     this.monsterViews.forEach(v => {

@@ -43,3 +43,5 @@ Người chơi vào tông nào cũng được, không phụ thuộc hệ vũ kh�
 ## 3. Chỗ tên chưa khớp với tác dụng
 
 Vài chiêu trong truyện có tác dụng khác, ví dụ Thiết Bích Trận cần ba người và Định Căn chống đẩy lùi. Trong game, chiêu 3 của mọi hệ chỉ hồi máu cho bản thân. Làm đúng tác dụng là việc cân bằng riêng.
+
+Khác với tuyệt kỹ tấn công của bảy hệ còn lại, **Bách Mạch Quy Nguyên** của Trượng hồi máu cho cả tổ đội (bản thân và tối đa 4 đồng đội).

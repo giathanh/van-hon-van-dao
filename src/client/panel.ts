@@ -507,7 +507,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     ];
   },
   'Treo máy': async () => {
-    const s = loadSettings(), names = SKILLS[(window as any).__auth?.weapon] ?? {};
+    const s = loadSettings(), weapon = (window as any).__auth?.weapon, names = SKILLS[weapon] ?? {};
     const pick = (label: string, change: Partial<Settings>, on: boolean): Action => ({ label, on, run: () => { saveSettings({ ...loadSettings(), ...change }); return true; } });
     const percent = (n: number) => (n ? `Dưới ${n}%` : 'Không dùng');
     return [
@@ -521,7 +521,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { title: 'Chiêu được dùng', text: 'Chiêu đang hồi hoặc thiếu linh lực thì đánh thường.',
         chips: AUTO_SKILLS.map(k => pick(names[k] ?? k, { skills: s.skills.includes(k) ? s.skills.filter(x => x !== k) : [...s.skills, k] }, s.skills.includes(k))) },
       { head: 'Giữ mạng' },
-      { title: `Hồi bằng ${names.e ?? 'chiêu 3'}`, text: 'Theo phần trăm khí huyết.', chips: HEAL_STEPS.map(n => pick(percent(n), { healAt: n }, s.healAt === n)) },
+      { title: `Hồi bằng ${names.e ?? 'chiêu 3'}`, text: weapon === 'Trượng' ? `Nếu bật ${names.r}, cũng dùng mức này cho bản thân và đồng đội trong tầm.` : 'Theo phần trăm khí huyết.', chips: HEAL_STEPS.map(n => pick(percent(n), { healAt: n }, s.healAt === n)) },
       { title: 'Dùng Hồi Xuân Đan', text: 'Theo phần trăm khí huyết. Hết đan thì báo, không tự mua.', chips: PILL_STEPS.map(n => pick(percent(n), { pillAt: n }, s.pillAt === n)) },
       { head: 'Điểm dừng' },
       { title: 'Khi đủ tu vi độ kiếp', text: 'Không bao giờ tự độ kiếp. Trọng thương thì luôn dừng.', chips: [pick('Cày tiếp', { stopWhenReady: false }, !s.stopWhenReady), pick('Tự dừng', { stopWhenReady: true }, s.stopWhenReady)] },

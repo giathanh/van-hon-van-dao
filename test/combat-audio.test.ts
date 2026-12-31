@@ -29,6 +29,7 @@ test('only confirmed positive damage to an identified monster produces contact',
   assert.deepEqual(cues({ targetKind: 'player' }), ['blade', undefined]);
   assert.deepEqual(cues({ targetId: undefined }), ['blade', undefined]);
   assert.deepEqual(cues({ targetKind: undefined }), ['blade', undefined]);
+  assert.deepEqual(cues({ skill: 'r', weapon: 'Trượng', dmg: undefined, heals: [{ x: 10, y: 20, amount: 35 }] }), ['heal', undefined]);
   for (const skill of ['e', 'artifact'] as const)
     assert.deepEqual(cues({ skill, dmg: -30, targetKind: undefined, targetId: undefined }), ['heal', undefined]);
 });
