@@ -3,7 +3,7 @@
 import type { Act, Chore } from './animator';
 import { RELEASE_MS } from './fx';
 import { STOP_MS, poseTime, type Hit } from './hit-stop';
-import { BLOW_MS, beatFrames, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
+import { BLOW_MS, beatFrames, beatOf, beatTime, clipMs, skillMotion, type Beat, type Pose } from './poses';
 
 /** What the body shows: the dead pose, the Hắc Long Nộ shadow, a drawn cast/sit frame, or the living figure. */
 export type Shown = 'living' | 'death' | 'shadow' | 'cast';
@@ -107,15 +107,13 @@ export class SelfBody {
 
   /** Player pressed a skill or artifact key. */
   pressSkill(skill: string, weapon: string, dirWay: 1 | -1, now: number) {
-    const pose: 'attack' | 'cast' = skill === 'e' || skill === 'artifact' ? 'cast' : 'attack';
-    const beat = skill === 'normal' ? beatOf(weapon) : undefined;
+    const { pose, beat } = skillMotion(skill, weapon);
     this.castAttack(pose, undefined, dirWay, beat, now);
   }
 
   /** Server confirmed a skill via vfx. Returns ms until the blow leaves the hand. */
   confirmSkill(skill: string, weapon: string, way: 1 | -1 | undefined, dirWay: 1 | -1, now: number): number {
-    const pose: 'attack' | 'cast' = ['normal', 'q', 'w', 'r'].includes(skill) ? 'attack' : 'cast';
-    const beat = skill === 'normal' ? beatOf(weapon) : undefined;
+    const { pose, beat } = skillMotion(skill, weapon);
     this.castAttack(pose, way, dirWay, beat, now);
     const wait = this.releaseIn(skill, weapon, now);
     if (skill === 'normal' && !wait) this.blowAt = now;

@@ -1,3 +1,4 @@
+import { ACTIVITY_REACH, ACTIVITY_SPOTS } from '../dist-server/activity-spots.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -35,13 +36,17 @@ const PORTALS: PortalEdge[] = [
 ];
 const canTake = (portal: PortalEdge, who: { x: number; y: number }) => Math.hypot(portal.x - who.x, portal.y - who.y) < 120;
 
-test('nextNpcFor points to the current chapter giver, and advances after talking to them or when claimable', () => {
+test('nextNpcFor points to the current chapter giver, and advances only when claimable', () => {
   assert.deepEqual(
     nextNpcFor({ chapter: 1, currentNpcId: 'npc-ly', scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES }),
     { npcId: 'npc-truong', npcName: 'Trưởng Thôn', map: 'village', mapName: 'Sương Khẩu', chapter: 1 },
   );
   assert.deepEqual(
     nextNpcFor({ chapter: 1, currentNpcId: 'npc-truong', scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES }),
+    undefined,
+  );
+  assert.deepEqual(
+    nextNpcFor({ chapter: 1, claimable: true, currentNpcId: 'npc-truong', scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES }),
     { npcId: 'npc-tudo', npcName: 'Hạ Hầu Liệt', map: 'sect', mapName: 'Thiên Phong Sơn', chapter: 2 },
   );
   assert.deepEqual(
@@ -185,4 +190,37 @@ test('NpcNavigator waits for server position to catch up before arriving at an N
   });
   assert.equal(s2.kind, 'arrive');
   assert.equal(nav.active, undefined);
+});
+
+test('every story arrow leads to the actual speaker and both legs have portal routes', async () => {
+  const { CHAPTERS } = await import('../dist-server/story.js');
+  const { SCENES: scenes } = await import('../src/client/story-lines.ts');
+  const { NPCS: npcs, PORTALS: portals, MAPS } = await import('../dist-server/world.js');
+  let from = 'village';
+  for (const [i, ch] of CHAPTERS.entries()) {
+    const input = { scenes, npcs, chapter: i + 1 };
+    const target = nextNpcFor(input)!;
+    const npc = npcs.find(n => n.id === ch.giver)!;
+    assert.equal(target.npcId, npc.id);
+    assert.equal(target.mapName, MAPS[npc.map as keyof typeof MAPS].name);
+    assert.ok(findPortalRoute(from, target.map, portals), ch.name);
+    assert.ok(findPortalRoute(target.map, ch.map, portals), ch.name);
+    assert.equal(nextNpcFor({ ...input, currentNpcId: npc.id }), undefined);
+    assert.equal(nextNpcFor({ ...input, currentNpcId: npc.id, claimable: true })?.npcId, CHAPTERS[i + 1]?.giver);
+    from = ch.map;
+  }
+});
+
+test('activity directions cross portals and wait until the server sees the player within reach', () => {
+  for (const spot of ACTIVITY_SPOTS) {
+    const nav = new NpcNavigator();
+    const target = { npcId: spot.id, npcName: spot.name, map: spot.map, mapName: MAP_NAMES.village, chapter: 0, reach: ACTIVITY_REACH - 10 };
+    assert.ok(nav.start(target, 'sect', PORTALS).ok);
+    const ctx = { npcs: [spot], portals: PORTALS, canTakePortal: canTake };
+    assert.equal(nav.step({ ...ctx, map: 'sect', pos: PORTALS[1], now: 0 }).kind, 'portal');
+    const far = { x: spot.x + ACTIVITY_REACH + 1, y: spot.y };
+    assert.equal(nav.step({ ...ctx, map: spot.map, pos: far, now: 100 }).kind, 'walk');
+    assert.equal(nav.step({ ...ctx, map: spot.map, pos: spot, serverPos: far, now: 200 }).kind, 'wait');
+    assert.equal(nav.step({ ...ctx, map: spot.map, pos: spot, serverPos: spot, now: 300 }).kind, 'arrive');
+  }
 });

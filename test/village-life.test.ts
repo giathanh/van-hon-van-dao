@@ -6,6 +6,7 @@ import { Client } from '@colyseus/sdk';
 import type { Farm } from '../dist-server/farm-rules.js';
 import type { Place } from '../dist-server/village-life.js';
 process.env.WORLD_CLOCK = '2026-12-24T12:01'; // rain in the lowlands for 40 minutes, noon rest in the village
+const { activityRoom } = await import('./activity-room.ts');
 const { boot, waitFor } = await import('./helpers.ts');
 const { player, ws, close } = await boot(); // before the first test: --test-force-exit ends the file with the last test it knows of
 after(close);
@@ -110,14 +111,16 @@ test('water works once per crop and never on a ripe one', () => {
   assert.equal(cropStage(farm.plots[1]!, 50_000), 'chin');
 });
 
-test('in the room: rain waters the field and helps fishing, and people are talked to where they stand now', async () => {
+test('in the room: rain waters the field and helps fishing, and people are talked to where they stand now', async (t) => {
   assert.ok(isRain(weatherAt('village', at(12.02))));
   const [x, feet] = PLACES.gocDa;
   const a = await player({ spirit_stones: 500, x, y: feet + 20 });
   const sown = await a.post('/api/farm/plant', { crop: 'Lúa', plot: 0 });
   assert.equal(sown.status, 200, JSON.stringify(sown)); assert.equal(sown.data.farm.plots[0]!.watered, true);
   assert.match((await a.post('/api/farm/water', { plot: 0 })).data.error, /đang mưa/);
-  const fish = await a.post('/api/extras/gather/fish');
+  const b = await player(), fisher = await activityRoom(t, ws, b.token);
+  fisher.standAt('bank');
+  const fish = await b.post('/api/extras/gather/fish');
   assert.ok([15, 45].includes(fish.data.cultivationGain), JSON.stringify(fish.data)); assert.equal(fish.data.weather, 'Mưa');
 
   const room = await new Client(ws).joinOrCreate('world', { token: a.token }), talks: any[] = [];

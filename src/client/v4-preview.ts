@@ -45,8 +45,9 @@ export function v4File(art: string, pose: Pose, elapsed: number, frame: number, 
   // A partial cast must never flash an attack between two casting frames.
   if (!has(set + '/idle-0')) return undefined;
   if (pose === 'cast' && FOUR.every(i => has(set + '/cast-' + i))) return set + '/cast-' + frame;
-  if ((pose === 'attack' || pose === 'cast') && !has(set + '/attack-4')) {
-    return FOUR.every(i => has(set + '/attack-' + i)) ? set + '/attack-' + frame : set + '/idle-0';
+  if (pose === 'attack' || pose === 'cast') {
+    if (!FOUR.every(i => has(set + '/attack-' + i))) return set + '/idle-0';
+    if (!has(set + '/attack-4')) return set + '/attack-' + frame;
   }
   const step = (ms: number, n: number) => Math.floor(elapsed / ms) % n, blow = ATTACK_ENDS.findIndex(end => elapsed < end);
   const name = pose === 'walk' ? `walk-${step(WALK_MS, CHAR.walk)}` : pose === 'attack' || pose === 'cast' ? `attack-${blow < 0 ? ATTACK_ENDS.length : blow}`

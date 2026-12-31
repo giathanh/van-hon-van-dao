@@ -1,3 +1,4 @@
+import { activityRoom } from './activity-room.ts';
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
@@ -59,9 +60,11 @@ function rotation(first: DailyId) {
   throw new Error('Missing rotation');
 }
 
-test('only successful fishing, sowing and crafting advance the assigned counters', async () => {
+test('only successful fishing, sowing and crafting advance the assigned counters', async (t) => {
   const a = await player({}, { quests: rotation('fish'), inventory: { 'Linh Thảo': 3 } });
   const progress = async () => (await a.get(route)).data.daily.map((t: DailyQuest) => t.done);
+  const fisher = await activityRoom(t, ws, a.token);
+  fisher.standAt('bank');
   assert.equal((await a.post('/api/extras/gather/fish')).status, 200);
   assert.equal((await a.post('/api/extras/gather/fish')).status, 429);
   assert.equal((await a.post('/api/life/cave/plant')).status, 200);

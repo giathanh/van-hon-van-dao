@@ -70,6 +70,11 @@ export const BEATS: Record<string, Beat> = {
   'Cung': [170, 40, 210], 'Quạt': [85, 125, 210], 'Thương': [105, 85, 230], 'Bút': [110, 85, 225],
 };
 export const beatOf = (weapon: string): Beat => Object.hasOwn(BEATS, weapon) ? BEATS[weapon] : BEATS['Kiếm'];
+/** The same action for key presses and for player skills received from the room. */
+export function skillMotion(skill: string, weapon: string) {
+  const pose: 'attack' | 'cast' = ['normal', 'q', 'w', 'r'].includes(skill) ? 'attack' : 'cast';
+  return { pose, beat: skill === 'normal' ? beatOf(weapon) : undefined };
+}
 /** When each of the four attack frames starts: draw back, strike, and two that share the way home. The last entry is the end. */
 export const beatFrames = ([draw, strike, home]: Beat): number[] => [0, draw, draw + strike, draw + strike + home / 2, draw + strike + home];
 /** The time inside CLIPS.attack that shows a blow `elapsed` ms after its start, so frames, weapon and light keep one clock. */

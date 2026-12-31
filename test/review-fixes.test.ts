@@ -370,8 +370,8 @@ test('review round 2', async (t) => {
   });
 });
 
-test('chapter 3: the synced kill count is the one the reward is checked against, also after a reload', async () => {
-  const a = await player({ realm: 'Không Kiếp', x: 569, y: 817 }, { stats: { kills: 4, herbs: 0 }, story: { chapter: 3 } });
+test('chapter 3: village kills sync across sessions without advancing the desert hunt', async () => {
+  const a = await player({ realm: 'Không Kiếp', x: 569, y: 817 }, { stats: { kills: 4, herbs: 0 }, story: { chapter: 3, kills: 4 }, npcTalked: ['npc-liumi'] });
   const story = async () => (await a.get('/api/progression/story')).data;
   const one = await enter(a.token);
   assert.equal(one.self().kills, 4, 'kills of earlier sessions count');
@@ -379,10 +379,12 @@ test('chapter 3: the synced kill count is the one the reward is checked against,
   await waitFor(() => one.mob('mob-0').alive, 'mob-0 alive', 15000);
   one.room.send('skill', 'normal');
   await waitFor(() => one.self().kills === 5, 'the kill reaches the client');
-  assert.equal((await story()).claimable, true);
+  assert.equal((await story()).claimable, false);
+  assert.match((await story()).lack, /Xích Sa Mạc .*4\/5/);
   await one.room.leave();
   const two = await enter(a.token);
   assert.equal(two.self().kills, 5);
+  assert.equal((await a.post('/api/progression/story/claim')).status, 400);
   await two.room.leave();
 });
 

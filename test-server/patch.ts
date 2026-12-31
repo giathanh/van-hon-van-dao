@@ -31,7 +31,7 @@ sub('character.ts',
   ['  c.state.inventory[item] -= n;\n', ''],
   ['  if (c.spirit_stones < cost) throw new GameError(`Không đủ linh thạch (cần ${cost})`);\n  c.spirit_stones -= cost;\n', ''],
   ['  c.state.cooldowns[action] = Date.now() + ms;\n', '']);
-sub('social.ts', ['SECT_TASKS_PER_DAY = 20', 'SECT_TASKS_PER_DAY = 1e9']);
+sub('sects.ts', ['SECT_TASKS_PER_DAY = 20', 'SECT_TASKS_PER_DAY = 1e9']);
 sub('transfer.ts',
   ['RECEIVE_DAILY_STONE_CAP = 10_000', 'RECEIVE_DAILY_STONE_CAP = 1e9'],
   ['if (REALMS.indexOf(c.realm) > 0) return;', 'if (true) return;']);
@@ -40,7 +40,7 @@ sub('extras.ts',
   ["    if (last.last === today) throw new GameError('Đã điểm danh hôm nay');\n", ''],
   ["    if (q.claimed) throw new GameError('Đã nhận thưởng kỳ này');\n", ''],
   ['if (q.doneKills < q.kills || q.doneHerbs < q.herbs) {', 'if (false) {']);
-sub('progression.ts', ['const lack = ch ? ch.lack(c) :', "const lack = ch ? '' :"], ['const lack = ch.lack(c);', "const lack: string = '';"]);
+sub('progression.ts', ['const lack = ch ? storyLack(c, ch) :', "const lack = ch ? '' :"], ['const lack = storyLack(c, ch);', "const lack: string = '';"]);
 sub('life.ts', ['CAVE_GROW_SECONDS = 30', 'CAVE_GROW_SECONDS = 5']);
 sub('shop-rules.ts',
   ['REALMS.indexOf(realm) >= REALMS.indexOf(need)', 'true || REALMS.indexOf(realm) >= REALMS.indexOf(need)'],

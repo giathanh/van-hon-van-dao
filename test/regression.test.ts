@@ -1,4 +1,5 @@
 // One test per finding of the review; each failed on the code before the fixes (see FIXES.md).
+import { activityRoom } from './activity-room.ts';
 import assert from 'node:assert';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
@@ -98,8 +99,9 @@ test('review findings', async (t) => {
     assert.equal(codes.at(-1), 429);
   });
 
-  await t.test('9. gathering has a cooldown', async () => {
-    const a = await player();
+  await t.test('9. gathering has a cooldown', async (t) => {
+    const a = await player(), gatherer = await activityRoom(t, ws, a.token);
+    gatherer.standAt('west');
     const codes = [];
     for (let i = 0; i < 5; i++) codes.push((await a.post('/api/extras/gather/herb')).status);
     assert.deepEqual(codes, [200, 429, 429, 429, 429]);

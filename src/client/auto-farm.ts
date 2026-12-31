@@ -44,6 +44,25 @@ const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 // Dynamic camps send individual slot ids, never a monster with the camp id.
 export const atDynamicCamp = (camp: Camp, me: Point) => camp.radius !== undefined && gap(camp, me) <= STAND_OFF;
 
+type DynamicCamp = Point & { id: string; map: string; radius: number };
+export function huntSites(fixed: readonly Camp[], camps: readonly DynamicCamp[]): readonly Camp[] {
+  return [...fixed, ...camps.map(c => ({ ...c, id: `camp:${c.id}`, boss: false }))];
+}
+
+/** The quest arrow uses the predicted position and the monsters in the player's view. */
+export function guideTarget(pos: Point, map: string, monsters: ReadonlyMap<string, Mob>, sites: readonly Camp[]) {
+  let best: Camp | undefined, dist = Infinity;
+  const consider = (m: Camp) => {
+    const d = gap(m, pos);
+    if (d < dist) { dist = d; best = m; }
+  };
+  monsters.forEach(m => { if (m.alive && m.map === map) consider(m); });
+  if (!best) for (const m of sites) {
+    if (m.map === map && !monsters.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
+  }
+  return best ? { mob: best, dist } : null;
+}
+
 const nearest = <T extends Point>(list: T[], to: Point): T | undefined => {
   let found: T | undefined, best = Infinity;
   for (const x of list) { const d = gap(x, to); if (d < best) { best = d; found = x; } }
