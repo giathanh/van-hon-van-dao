@@ -25,7 +25,7 @@ import type { TribulationAsk } from './tribulation-fx';
 import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
-import { FARM_ART, ITEM_ART } from './farm-art';
+import { FARM_ART, ITEM_ART, PRODUCT_ART } from './farm-art';
 import { MOUNT_ART, WING_ICONS, daoAnhFace } from './looks';
 import { portraitUrl } from './portraits';
 import { artUrl } from './repo-art';
@@ -240,7 +240,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     };
     const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
     return [
-      { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. Mục tiêu: ${story.objective}.` : story.current, meters: [['Chương', story.chapter, story.total]],
+      { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. ${story.objective}. Nên có ${story.realm}.` : story.current, meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
         actions: [
           { label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack },
           ...(story.chapter === 5 && !story.claimable ? [visitActivity('herb')] : []),
@@ -789,7 +789,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     });
     return [...lines.values()];
   };
-  const picture = (name: string) => { const img = el('img'); if (/^(i|sua|thit)-/.test(name)) img.className = 'nong'; /* farm goods, not the animals */ img.src = FARM_ART[name] ?? (name.includes('/') ? name : hudIcon(name)); img.alt = ''; return img; };
+  const picture = (name: string) => { const img = el('img'); if (PRODUCT_ART.has(name)) img.className = 'nong'; /* farm goods, not the animals */ img.src = FARM_ART[name] ?? (name.includes('/') ? name : hudIcon(name)); img.alt = ''; return img; };
   const gearOf = (slot: GearSlot, item: Piece | undefined, weapon: string) => {
     const forged = GEAR[`${slot}-linh`], canCraft = gradeRank(item) < gradeRank(forged); // the forge knows one grade only
     const stats = [item?.atk ? `+${item.atk} công` : '', item?.hp ? `+${item.hp} HP` : ''].filter(Boolean).join(', ');

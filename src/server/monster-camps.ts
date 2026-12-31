@@ -15,7 +15,7 @@ export const campRespawnMs = (hunters: number) => Math.max(8_000, 20_000 - 3_000
 export const campPopulation = (camp: MonsterCamp, hunters: number) => Math.min(camp.count, 3 + hunters);
 
 type Actor = Point & { map: string };
-type Mob = Actor & { id: string; hp: number; maxHp: number; alive: boolean; returning?: boolean };
+type Mob = Actor & { id: string; hp: number; maxHp: number; alive: boolean; clearControl?(): void; returning?: boolean };
 type Slot<M extends Mob> = {
   camp: MonsterCamp; id: string; index: number; mob?: M; diedAt?: number;
   /** The way back: its resting place first, then the corners it went round. Each point sees the one before it, the monster sees the last. */
@@ -95,7 +95,7 @@ export class MonsterCamps<M extends Mob> {
           // A quiet camp gives up what it has too many of, but never a monster that fights, is hurt or is on somebody's screen.
           if (surplus > 0 && mob?.alive && !mob.returning && mob.hp === mob.maxHp
             && !players.some(p => p.map === mob.map && squared(p, mob) < OUT_OF_VIEW ** 2)) {
-            mob.alive = false; slot.diedAt = now; surplus--;
+            mob.clearControl?.(); mob.alive = false; slot.diedAt = now; surplus--;
           }
           continue;
         }
@@ -104,7 +104,7 @@ export class MonsterCamps<M extends Mob> {
         if (!point) continue;
         const species = camp.species[index % camp.species.length];
         if (!mob) slot.mob = create({ ...point, id, map: camp.map, name: species.name, level: species.level, hp: species.maxHp, maxHp: species.maxHp });
-        else Object.assign(mob, point, { hp: mob.maxHp, alive: true, returning: false });
+        else { mob.clearControl?.(); Object.assign(mob, point, { hp: mob.maxHp, alive: true, returning: false }); }
         slot.trail = [point]; slot.aim = undefined; slot.diedAt = undefined;
         slot.restUntil = now + this.random() * 3000; slot.detourAt = 0;
         alive.push(slot.mob!);
@@ -114,7 +114,7 @@ export class MonsterCamps<M extends Mob> {
 
   /** One step of every monster. `reset` forgets the damage of one that is home again, `shoot` runs when its prey is in sight but out of reach. */
   move<P extends Actor>(now: number, hunters: Hunter<P>[], melee: number, leash: number,
-    reset: (m: M) => void, shoot: (m: M, id: string, p: P) => void) {
+    reset: (m: M) => void, shoot: (m: M, id: string, p: P) => void, factor: (m: M) => number = () => 1) {
     const byMap = new Map<string, (Hunter<P> & Point)[]>();
     for (const { id, player } of hunters) {
       const list = byMap.get(player.map), hunter = { id, player, x: player.x, y: player.y };
@@ -124,7 +124,7 @@ export class MonsterCamps<M extends Mob> {
     for (const slot of this.slots.values()) {
       const { mob: m, trail, camp } = slot;
       if (!m?.alive) continue;
-      const step = chaseSpeed(m.map, false) * MONSTER_STEP_MS / 1000;
+      let step = chaseSpeed(m.map, false) * MONSTER_STEP_MS / 1000;
       if (squared(trail[0], m) > leash ** 2) m.returning = true;
       if (m.returning) {
         slot.aim = undefined;
@@ -137,6 +137,8 @@ export class MonsterCamps<M extends Mob> {
         continue;
       }
 
+      step *= factor(m);
+      if (!step) continue;
       const at = { x: m.x, y: m.y };
       let prey: Hunter<P> & Point | undefined, best = MONSTER_SIGHT ** 2;
       for (const h of byMap.get(m.map) ?? []) {
