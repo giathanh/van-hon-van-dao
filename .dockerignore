@@ -1,19 +1,27 @@
-**/node_modules
-# Agent worktrees live in .claude/worktrees: each is a full copy of the repo (about 340 MB)
-.claude
+# Only what Dockerfile and scripts/backup.Dockerfile copy, so no key, worktree or local picture is ever sent to Docker.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!tsconfig.server.json
+!vite.config.ts
+!index.html
+!admin.html
+!donate.html
+!db
+!public
+!src
+!design/sprite-dung.ts
+!scripts/assets.lock
+!scripts/fetch-assets.sh
+# For scripts/backup.Dockerfile
+!scripts/backup.ts
+# Downloaded inside the image from the release pinned in scripts/assets.lock
+public/assets
 public/v4-test
-dist
-dist-server
-.git
-.github
-.env
-.env.*
-backup.env
-test
-*.md
-# Source artwork: 40 MB that no code imports
 src/client/assets-raw
-assets-unused
-portal
-# Local 3D models (about 600 MB, gitignored); public/assets is still sent
-/assets
+**/.DS_Store
+**/.env*
+**/*.key
+**/*.pem

@@ -86,6 +86,15 @@ jobs:
           docker build -f scripts/backup.Dockerfile -t backup:ci .
           docker run --rm --network host -e DATABASE_URL=postgres://cuutieu:cuutieu_dev@127.0.0.1:5432/cuutieu -e BACKUP_REMOTE=/tmp/remote backup:ci node backup.ts once
 
+      # Render and a VPS build this image. Port 2568 because the network is the host's.
+      # A missing file is answered with index.html, so the checks look for what only the right file has.
+      - name: Game image (build, start, then ask for the page, a script and a picture)
+        run: |
+          docker build -t game:ci .
+          docker run -d --name game --network host -e PORT=2568 -e AUTH_SECRET="$(openssl rand -hex 32)" -e DATABASE_URL=postgres://cuutieu:cuutieu_dev@127.0.0.1:5432/cuutieu game:ci
+          sh scripts/check-image.sh http://127.0.0.1:2568 || { docker logs game; exit 1; }
+          docker stop game
+
       - name: Upload dialogue portrait artifacts
         uses: actions/upload-artifact@v4
         with:

@@ -29,7 +29,7 @@ pnpm run measure        # build rồi đo lượng tải lần đầu và FPS b�
 
 # Khôi phục public/assets (bị gitignore, phân phối qua GitHub Release ghim trong scripts/assets.lock, có kiểm tra SHA-256)
 FETCH_ONLY=public/assets sh scripts/fetch-assets.sh
-pnpm run cleanup        # liệt kê rác chiếm ổ cứng (worktree đã merge, file tạm, bộ đệm build); thêm --yes để xóa
+pnpm run cleanup        # liệt kê rác chiếm ổ cứng (worktree đã merge, file tạm, bộ đệm build, image không tên); thêm --yes để xóa
 pnpm run art            # tải ảnh nguồn, cắt lại ảnh chuyển động, chạy kiểm tra chuẩn hóa (Python 3.12+ và design/requirements.txt)
 pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-suc, atlas, icon, catalog
 ```
@@ -173,7 +173,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 
 ### 5. Bản đồ, HUD & Asset
 - File Vite sinh ra có mã băm nằm ở `dist/build/` và được lưu đệm một năm; `public/assets` chép sang `dist/assets/` không có mã băm nên trình duyệt luôn hỏi lại. Đừng gộp hai thư mục: tên như `cast-chudat-attack-0` trông giống có mã băm.
-- `public/assets/` bị gitignore và tải qua `scripts/fetch-assets.sh` (POSIX `sh`, ưu tiên `curl`/`wget`). Giữ bước tải/cache trong cả `Dockerfile` và `.github/workflows/ci.yml`.
+- `public/assets/` bị gitignore và tải qua `scripts/fetch-assets.sh` (POSIX `sh`, ưu tiên `curl`/`wget`). Giữ bước tải/cache trong cả `Dockerfile` và `.github/workflows/ci.yml`. Các bước đầu của `Dockerfile` và `test-server/Dockerfile` phải giống hệt nhau (`test/asset-lock.test.ts`), và chỉ chép những file lúc build cần; `scripts/check-image.sh` kiểm tra image đang chạy.
 - **Nguồn hình chính thức** là repo [`ntrhieu98/van-hon-van-dao-story-catalog`](https://github.com/ntrhieu98/van-hon-van-dao-story-catalog): sheet gốc đã duyệt nằm ở `assets/sheets/` (nhân vật ở `nhan-vat/`, chân dung ở `chan-dung/`), gói ảnh cho game là GitHub Release `v*-assets` được ghim trong `scripts/assets.lock`. Vẽ và duyệt hình mới ở repo đó trước, phát hành tag mới, rồi đổi cả ba dòng `ASSET_REPO`, `ASSET_TAG`, `ASSET_SHA256` ở đây. Không quay lại gói cũ của `ntrhieu98/mmorpg2d-tu-tien` vì không còn tải được (404).
 - Khung `anim-*`/`cast-*` cắt từ `src/client/assets-raw` bằng `design/cat-sprite.py`: mọi khung của một bộ chung một cỡ canvas, chân ở mép dưới (riêng khung gốc của Đạo Ảnh lệch cỡ, `dong-atlas.py` chuẩn hóa khi đóng atlas). Sửa ảnh xong phải phát hành tag asset mới và đổi `ASSET_TAG` cùng `ASSET_SHA256` trong `scripts/assets.lock`.
 - Thêm hoặc đổi sprite trên bản đồ (`region.ts`, `world.ts`, `monster-tex.ts`) thì chạy lại `pnpm run build:server && python design/dong-atlas.py && python design/catalog.py`. `test/atlas.test.ts` báo nếu quên. Sprite chưa có trong atlas vẫn hiện, nhưng phải tải bằng file lẻ.

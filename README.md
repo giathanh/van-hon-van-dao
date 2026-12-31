@@ -108,6 +108,8 @@ docker compose down                   # Dừng và xóa container, giữ dữ li
 
 Mở <http://localhost:2567>. Thêm `-v` vào `down` là xóa luôn mọi nhân vật. Chạy từ worktree nào cũng dùng chung một bộ container và một database, nên lần `up --build` sau cùng quyết định code đang chạy.
 
+Image tự tải bộ hình ghim trong `scripts/assets.lock` và không lấy hình trong `public/assets` trên máy. Muốn xem hình vừa sửa thì chạy `pnpm run play` hoặc `pnpm run dev:*`. Thêm file mới mà lúc build cần tới thì khai báo ở cả `Dockerfile`, `.dockerignore` và hai file tương ứng trong `test-server/`.
+
 Lỗi `Cannot connect to the Docker daemon` nghĩa là Docker Desktop chưa mở: chạy `open -a Docker`.
 
 #### Dung lượng ổ cứng
@@ -131,7 +133,7 @@ pnpm run cleanup --yes --only cache     # Chỉ một loại: worktrees, temp ho
 pnpm run cleanup --hours 2              # Tính cả thứ đã để yên từ 2 giờ trước (mặc định 24)
 ```
 
-Lệnh dọn worktree đã merge, file tạm của test và ảnh chụp, và bộ đệm build image. Worktree còn thay đổi chưa commit, chưa merge, có file riêng như `.env` hoặc đang có chương trình chạy thì được giữ, kèm lý do. Database, container đang chạy và image có tên không bị đụng tới. Bộ đệm build của Docker dùng chung cho mọi dự án trên máy, nên dự án khác cũng có thể build chậm hơn một lần.
+Lệnh dọn worktree đã merge, file tạm của test và ảnh chụp, bộ đệm build và image cũ không còn tên. Worktree còn thay đổi chưa commit, chưa merge, có file riêng như `.env` hoặc đang có chương trình chạy thì được giữ, kèm lý do. Database, container đang chạy và image có tên không bị đụng tới. Hai thứ cuối dùng chung cho mọi dự án trên máy, nên dự án khác cũng có thể build chậm hơn một lần.
 
 ## Phát triển
 

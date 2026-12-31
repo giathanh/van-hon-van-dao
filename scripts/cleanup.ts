@@ -2,7 +2,7 @@
 // Run: pnpm run cleanup [--yes] [--only worktrees,temp,cache] [--hours 24]
 //   worktrees   finished ones: merged, nothing uncommitted, no program inside. Branches stay.
 //   temp        folders that tests, screenshots and agents of this project left in the temp folders
-//   cache       Docker build cache older than --hours
+//   cache       Docker build cache older than --hours, and images that a newer build left without a name
 // It never touches the database, running containers, tagged images or the main checkout.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -101,11 +101,15 @@ function main() {
     if (all.length > old.length) console.log(`  giữ              ${all.length - old.length} mục còn mới hoặc là bản git`);
   }
   if (only.includes('cache')) {
-    console.log('Bộ đệm build');
-    const prune = ['builder', 'prune', '--force', '--filter', `until=${Math.ceil(hours)}h`]; // shared by every project on this computer, but only a cache
+    console.log('Bộ đệm build và image không còn tên');
+    // Both are shared by every project on this computer. Without --all, image prune takes only images with no name and no container.
+    const prunes = ['builder', 'image'].map((kind) => [kind, 'prune', '--force', '--filter', `until=${Math.ceil(hours)}h`]);
     if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) console.log('  bỏ qua           Docker chưa cài hoặc chưa mở');
-    else if (!opt.yes) console.log(`  sẽ chạy          docker ${prune.join(' ')}`);
-    else { const r = spawnSync('docker', prune, { encoding: 'utf8' }); if (r.status !== 0) failed = true; console.log(`  Docker: ${lines(r.status === 0 ? r.stdout : r.stderr).pop() ?? 'không rõ kết quả'}`); }
+    else for (const prune of prunes) {
+      if (!opt.yes) { console.log(`  sẽ chạy          docker ${prune.join(' ')}`); continue; }
+      const r = spawnSync('docker', prune, { encoding: 'utf8' }); if (r.status !== 0) failed = true;
+      console.log(`  docker ${prune[0]}: ${lines(r.status === 0 ? r.stdout : r.stderr).pop() ?? 'không rõ kết quả'}`);
+    }
   }
   console.log(opt.yes ? `\nĐã giải phóng khoảng ${human(total)}.` : `\nCó thể giải phóng khoảng ${human(total)}. Chưa xóa gì, chạy \`pnpm run cleanup --yes\` để xóa.`);
   if (failed) process.exitCode = 1;

@@ -1,20 +1,28 @@
-node_modules
-dist
-dist-server
-.git
-.github
-.claude
-.env
-.env.*
-test
-docs
-portal
-*.md
+# Only what the Dockerfile copies, so no key, worktree or local picture is ever sent to Docker.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!tsconfig.server.json
+!vite.config.ts
+!index.html
+!admin.html
+!donate.html
+!db
+!public
+!src
+!design/sprite-dung.ts
+!scripts/assets.lock
+!scripts/fetch-assets.sh
+!test-server/dev.ts
+!test-server/patch.ts
+!test-server/start.ts
+# Downloaded inside the image from the release pinned in scripts/assets.lock
+public/assets
+public/v4-test
+src/client/assets-raw
+**/.DS_Store
+**/.env*
 **/*.key
 **/*.pem
-# Downloaded inside the image from the pinned release
-public/assets
-src/client/assets-raw
-assets-unused
-design/chan-dung-mau
-/assets
