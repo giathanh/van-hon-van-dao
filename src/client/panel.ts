@@ -46,6 +46,7 @@ type Row =
   | { bag: Record<string, Item[]> }
   | { inviteCount: number }
   | { contacts: Friends }
+  | { audio: true }
   | { keys: KeyRow[] }
   | { wardrobe: Wardrobe; stones?: number } // with `stones` it sells, without it is the closet
   | { counters: Counter[]; stones: number }
@@ -495,6 +496,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { title: 'Khi đủ tu vi độ kiếp', text: 'Không bao giờ tự độ kiếp. Trọng thương thì luôn dừng.', chips: [pick('Cày tiếp', { stopWhenReady: false }, !s.stopWhenReady), pick('Tự dừng', { stopWhenReady: true }, s.stopWhenReady)] },
     ];
   },
+  'Âm thanh': async () => [{ audio: true }],
   'Phím tắt': async () => [{ keys: isTouch() ? KEYS.filter(row => row.touch) : KEYS }],
   'Tài khoản': async () => {
     const [{ guest, email, emailVerified, mailReady, deleteAt, character }, open] = await Promise.all([get('/auth/character'), donateOpen()]);
@@ -857,21 +859,36 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   };
   const volumeControls = el('div', '', 'am-luong');
   for (const channel of ['music', 'effects'] as const) {
-    const label = el('label'), slider = el('input'), value = el('span');
+    const name = channel === 'music' ? 'Nhạc nền' : 'Âm thanh hiệu ứng';
+    const row = el('div', '', 'tam'), words = el('div', '', 'chu');
+    words.append(el('h3', name), el('p', channel === 'music' ? 'Vân Lộ – Hoài Hương' : 'Ra chiêu, trúng đòn và cảnh báo boss'));
+    const toggle = el('button'), slider = el('input'), value = el('span');
+    toggle.type = 'button';
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-label', name);
+    toggle.onclick = () => {
+      const enabled = gameAudio.toggle(channel);
+      if (channel === 'effects' && enabled) void gameAudio.previewEffects();
+    };
     slider.type = 'range';
-    slider.setAttribute('aria-label', channel === 'music' ? 'Nhạc nền' : 'Âm thanh hiệu ứng');
+    slider.setAttribute('aria-label', name);
     const sync = () => {
-      slider.value = String(gameAudio.volume(channel));
-      value.textContent = slider.value === '0' ? 'Tắt' : slider.value + '%';
+      const volume = gameAudio.volume(channel);
+      toggle.setAttribute('aria-checked', String(volume > 0));
+      putText(toggle, volume ? 'Bật' : 'Tắt');
+      slider.value = String(volume);
+      value.textContent = volume + '%';
       slider.setAttribute('aria-valuetext', value.textContent);
     };
-    slider.oninput = () => gameAudio.setVolume(channel, slider.valueAsNumber);
+    let dragStart: number | undefined;
+    slider.onpointerdown = () => { dragStart = gameAudio.volume(channel); };
+    slider.oninput = () => gameAudio.setVolume(channel, slider.valueAsNumber, dragStart);
     if (channel === 'effects') slider.onchange = () => { void gameAudio.previewEffects(); };
-    slider.onpointerup = () => slider.blur();
+    slider.onpointerup = slider.onpointercancel = () => { dragStart = undefined; slider.blur(); };
     window.addEventListener('cuutieu-volume', sync);
     sync();
-    label.append(channel === 'music' ? 'Nhạc nền' : 'Hiệu ứng', slider, value);
-    volumeControls.append(label);
+    row.append(words, slider, value, toggle);
+    volumeControls.append(row);
   }
   const renderKeys = (rows: KeyRow[]): Node => {
     const box = el('div'), grid = el('div', '', 'phim'), touch = isTouch();
@@ -887,7 +904,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         if (touch && result[2] && (action === 'interact' || action === 'char')) root.hidden = true;
       } });
     }
-    box.append(volumeControls, el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi, chạm vào người chơi khác để mở menu.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
+    box.append(el('p', touch ? 'Chạm vào từng dòng để dùng. Chạm hoặc giữ trên bản đồ để đi, chạm vào người chơi khác để mở menu.' : 'Bấm vào từng dòng cũng dùng được.'), grid);
     return box;
   };
   const chip = (a: Action, subject: string) => {
@@ -1024,6 +1041,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       }), el('span', `${row.stones.toLocaleString('vi')} LT`, 'tien'));
       return bar;
     }
+    if ('audio' in row) return volumeControls;
     if ('keys' in row) return renderKeys(row.keys);
     if ('head' in row) {
       const head = el('h4', row.head, 'nhom');

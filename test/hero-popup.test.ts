@@ -19,7 +19,7 @@ test('the menu bar keeps its four shortcuts and the popup has nine sections', ()
     ['Tổng quan', 'Trang bị', 'Ngoại hình', 'Đồng hành'], [], [],
     ['Nhiệm vụ', 'Hoạt động'], ['Nông trại', 'Động phủ'], [],
     ['Sạp hàng', 'Đấu giá', 'Giao dịch', 'Nông sản'],
-    ['Hộp thư', 'Bạn bè', 'Tông & bang', 'Xếp hạng'], ['Treo máy', 'Phím tắt', 'Tài khoản'],
+    ['Hộp thư', 'Bạn bè', 'Tông & bang', 'Xếp hạng'], ['Treo máy', 'Âm thanh', 'Phím tắt', 'Tài khoản'],
   ]);
 });
 
@@ -30,7 +30,8 @@ test('legacy names and section links open the intended views', () => {
     ['Chợ', 'Chợ', 'Sạp hàng'], ['Giao dịch', 'Chợ', 'Giao dịch'],
     ['Thư & bạn', 'Cộng đồng', 'Hộp thư'], ['Bạn bè', 'Cộng đồng', 'Bạn bè'],
     ['Tông & bang', 'Cộng đồng', 'Tông & bang'], ['Xếp hạng', 'Cộng đồng', 'Xếp hạng'],
-    ['Treo máy', 'Cài đặt', 'Treo máy'], ['Phím tắt', 'Cài đặt', 'Phím tắt'], ['Tài khoản', 'Cài đặt', 'Tài khoản'],
+    ['Treo máy', 'Cài đặt', 'Treo máy'], ['Âm thanh', 'Cài đặt', 'Âm thanh'],
+    ['Phím tắt', 'Cài đặt', 'Phím tắt'], ['Tài khoản', 'Cài đặt', 'Tài khoản'],
     ['Động phủ', 'Nông trại', 'Động phủ'],
   ] as const) assert.deepEqual(panelRoute(name), { section, view }, name);
   for (const section of HERO) {
