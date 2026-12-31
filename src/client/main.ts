@@ -51,7 +51,7 @@ import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
 import { MONSTERS, MONSTER_CAMPS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
-import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
+import { MOUNT_ART, MOUNT_MOTION, mountMotion, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
 import { linesFor, SCENES, type Line } from './story-lines';
 import { NpcNavigator, nextNpcFor, type NextNpcTarget } from './npc-nav';
@@ -885,7 +885,7 @@ class WorldScene extends Phaser.Scene {
   }
   followShadows(me: Phaser.GameObjects.Container) {
     const actors = new Map<object, Actor>(), left = (since: number) => since ? Math.max(0, 1 - (this.time.now - since) / clipMs('death')) : 1; // a dying body turns into light
-    this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1) }); });
+    this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : c.mountHeight ?? 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1) }); });
     for (const v of this.monsterViews.values()) actors.set(v, { body: v.img, x: v.c.x, feet: v.c.y + v.img.displayHeight * (1 - v.img.originY), visible: v.c.visible, weight: left(v.dyingAt) });
     for (const o of this.worldObjects as Phaser.GameObjects.Image[]) if (o.getData?.('shadow')) actors.set(o, { body: o, x: o.x, feet: o.y + o.displayHeight * (1 - o.originY), visible: o.visible });
     this.life.addActors(actors);
@@ -1282,7 +1282,7 @@ class WorldScene extends Phaser.Scene {
       c.nextGlow = now + 900;
       this.animator.motes(c.x, c.y + FOOT - 8, 1, { spread: 22, colours: [c.worn.canh?.tint ?? c.worn.y?.hem ?? 0xffe9a8] });
     }
-    if (c.worn.dau && c.movedAt && c.visible && !dead && Math.hypot(c.x - (c.stepX ?? 0), c.y - (c.stepY ?? 0)) > 26) {
+    if (!c.mountArt && !c.sword.visible && c.worn.dau && c.movedAt && c.visible && !dead && Math.hypot(c.x - (c.stepX ?? 0), c.y - (c.stepY ?? 0)) > 26) {
       const dx = c.x - (c.stepX ?? c.x), dy = c.y - (c.stepY ?? c.y); c.stepX = c.x; c.stepY = c.y; c.stepSide = -(c.stepSide ?? 1);
       if (Math.hypot(dx, dy) < 90) {
         const a = Math.atan2(dy, dx), print = this.lazyImg(c.x - Math.sin(a) * 6 * c.stepSide, c.y + FOOT + Math.cos(a) * 4 * c.stepSide, 'trang-suc/dau-chan').setDepth(2.9).setScale(0.36).setRotation(a - 0.45).setTint(c.worn.dau.tint ?? 0xffffff);
@@ -1294,16 +1294,29 @@ class WorldScene extends Phaser.Scene {
   ride(c: any, player: any, moving: boolean, onFoot: boolean, now: number) {
     const art = !onFoot && Object.hasOwn(MOUNT_ART, player.mount) ? MOUNT_ART[player.mount] : '', fly = !art && !onFoot && !!player.wing && moving;
     if (art !== (c.mountArt ?? '')) { c.mountArt = art; c.mount.setVisible(!!art); if (art) this.applyTexture(c.mount, art, 0.3); }
+    c.mountHeight = 0;
     if (art) {
-      this.animator.play(c.mount, art, moving ? 'walk' : 'idle', now, c.figure.dir === 'left' ? -1 : 1);
-      c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY);
+      const m = MOUNT_MOTION[art], calm = this.reducedMotion.matches;
+      c.ridePhase = (c.ridePhase ?? 0) + Math.min(60, now - (c.rideAt ?? now)) * 2 * Math.PI / (m.period * (moving ? 1 : 2));
+      c.rideAt = now;
+      const motion = mountMotion(art, c.ridePhase, moving, calm);
+      c.mountHeight = motion.height;
+      c.lift = motion.lift;
+      if (c.figure.dir === 'left' || c.figure.dir === 'right') c.rideLeft = c.figure.dir === 'left';
+      const drawn = c.mount.texture.key.startsWith('v4/');
+      c.mount.setFlipX(drawn && !!c.rideLeft !== m.left).setAngle((c.rideLeft ? -1 : 1) * motion.tilt);
+      c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY) - motion.height;
+      if (moving && c.visible && !calm && now >= (c.nextTrail ?? 0)) {
+        c.nextTrail = now + 180;
+        this.animator.motes(c.x + (c.rideLeft ? 16 : -16), c.y + FOOT - motion.height, 1, { spread: 10, colours: [m.colour] });
+      }
     }
     c.sword.setVisible(fly);
     if (fly) {
       const hover = this.reducedMotion.matches ? 0 : Math.sin(now / 200) * 2;
       c.sword.setAngle(flightAngle('fx-sword', c.figure.dir === 'left' ? -1 : 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
     }
-    c.lift = art ? 28 : fly ? 18 : 0;
+    if (!art) c.lift = fly ? 18 : 0;
     c.figure.y = c.bob - c.lift;
   }
   /** Finds a free place for every tag on this map; update() then glides the tags there. */
