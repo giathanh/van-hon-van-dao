@@ -16,32 +16,39 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Three machines side by side: everything but the tests on one, half of the test files on each of the others.
+# A step or service with & in front of its name is used again below with *.
 jobs:
-  typecheck-build-test:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
+    services: &services
       postgres:
         image: postgres:17-alpine
         env: { POSTGRES_DB: cuutieu, POSTGRES_USER: cuutieu, POSTGRES_PASSWORD: cuutieu_dev }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U cuutieu" --health-interval 2s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
 
       # Đọc phiên bản pnpm từ packageManager trong package.json
-      - uses: pnpm/action-setup@v6
+      - &pnpm
+        uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - &node
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
 
-      - name: Install
+      - &install
+        name: Install
         run: pnpm install --frozen-lockfile
 
       # The key follows scripts/assets.lock, so a new asset release never reuses the old cache.
-      - name: Cache assets
+      - &cache-assets
+        name: Cache assets
         uses: actions/cache@v4
         with:
           path: |
@@ -50,7 +57,8 @@ jobs:
           key: assets-${{ hashFiles('scripts/assets.lock', 'scripts/fetch-assets.sh') }}
 
       # Downloads, checks the SHA-256 and extracts only when public/assets/.release differs from the lock.
-      - name: Restore assets
+      - &restore-assets
+        name: Restore assets
         run: FETCH_ONLY="public/assets src/client/assets-raw" sh scripts/fetch-assets.sh --if-stale
 
       - uses: actions/setup-python@v5
@@ -71,11 +79,9 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
-      - name: Build (client Vite + server tsc -> dist/ + dist-server/)
+      - &build
+        name: Build (client Vite + server tsc -> dist/ + dist-server/)
         run: pnpm run build
-
-      - name: Test
-        run: pnpm test
 
       - name: Load test (20 client join/move/chat)
         run: node test/load.ts
@@ -103,3 +109,26 @@ jobs:
             design/chan-dung-mau/*.webp
             src/client/chan-dung/*.webp
           retention-days: 30
+
+  # Node splits the files by their place in the list. More files at once on one machine is not an option:
+  # many tests fight in real time and fail when the machine is busy.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    services: *services
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - *cache-assets
+      - *restore-assets
+      - *build
+
+      # The same command as `pnpm test`, for one part of the files.
+      - name: Test
+        run: node --test --test-force-exit --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} "test/*.test.ts"
