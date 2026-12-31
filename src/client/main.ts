@@ -1,3 +1,5 @@
+import { ACTIVITY_SPOTS, ACTIVITY_REACH, encounterAt, inReach, type Activity, type ActivitySpot } from '../server/activity-spots';
+import type { FarmSpot } from './interact';
 import { gameAudio } from './game-audio';
 import { combatCue } from './combat-audio';
 import { donateOpen } from './donate/status';
@@ -375,6 +377,7 @@ class WorldScene extends Phaser.Scene {
       if (path.includes('/farm/') && e.detail.data?.message) this.showToast(e.detail.data.message);
       void this.fetchStory(); void this.countPills(); // chính tuyến và túi đồ có thể vừa đổi
     });
+    window.addEventListener('cuutieu-activity', (e: any) => this.visitActivity(e.detail));
     window.addEventListener('cuutieu-goto-npc', (e: any) => {
       if (e.detail) this.startNpcNav(e.detail as NextNpcTarget);
     });
@@ -499,6 +502,7 @@ class WorldScene extends Phaser.Scene {
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
     clearTimeout(this.asked?.timer); this.asked = undefined;
     this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
+    this.activityMarkers.clear(); this.activityCooldowns = {};
     this.tribulation.forget(); this.refreshHud = undefined;
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
@@ -655,7 +659,13 @@ class WorldScene extends Phaser.Scene {
     this.pillBusy = false;
   }
   async countPills() {
-    try { this.pills = Number((await loadMe()).state.inventory?.['Hồi Xuân Đan'] ?? 0); this.hud.pills(this.pills); this.refreshOnboarding(); } catch { /* the next successful action asks again */ }
+    try {
+      const room = this.room, { state } = await loadMe();
+      if (room !== this.room) return;
+      this.activityCooldowns = state.cooldowns ?? {};
+      this.pills = Number(state.inventory?.['Hồi Xuân Đan'] ?? 0);
+      this.hud.pills(this.pills); this.refreshOnboarding();
+    } catch { /* the next successful action asks again */ }
   }
   persistOnboarding(payload: OnboardingPayload): Promise<{ step?: number } | void> {
     if (!(window as any).__auth?.token) return Promise.resolve();
@@ -1378,7 +1388,7 @@ class WorldScene extends Phaser.Scene {
       nearNpc: this.nearestNpc(),
       portal: portal ? { ...portal, gated: hasGate(portal.portal) } : null,
       portalAdvice: portal ? placeAdvice(portal.portal.to, this.realmFor(portal.portal.to)) : '',
-      farmSpot: this.farmSpot(),
+      farmSpot: this.farmSpot() ?? this.activityHere(),
     });
   }
   interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; còn lại theo quyết định chung ở interact.ts
@@ -1412,6 +1422,48 @@ class WorldScene extends Phaser.Scene {
       this.add.text(x, y - 46, NIGHT_HERB.name, { ...TYPE, fontSize: '16px', color: '#bff3ff', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(8.5),
     ];
   }
+  activityCooldowns: Record<string, number> = {};
+  activityMarkers = new Map<string, Phaser.GameObjects.Container>();
+  availableSpot(s: ActivitySpot) {
+    if (s.kind === 'encounter') return encounterAt(this.clock.now()) === s.id && !(this.activityCooldowns.encounter > Date.now());
+    return s.kind === 'fish' || !(this.activityCooldowns[s.id] > Date.now());
+  }
+  visitActivity(kind: Activity) {
+    const dist = (s: ActivitySpot) => Math.hypot(s.x - this.pos.x, s.y - this.pos.y);
+    const spot = ACTIVITY_SPOTS.filter(s => s.kind === kind && this.availableSpot(s)).sort((a, b) => dist(a) - dist(b))[0];
+    if (!spot) {
+      this.panel.close();
+      this.showToast(kind === 'herb' ? 'Linh Thảo chưa mọc lại' : 'Chưa có kỳ ngộ, hãy quay lại sau một phút');
+      return;
+    }
+    this.startNpcNav({ npcId: spot.id, npcName: spot.name, map: spot.map, mapName: 'Sương Khẩu', chapter: 0, reach: ACTIVITY_REACH - 10 });
+  }
+  drawActivities() {
+    const map = this.self()?.map;
+    for (const s of ACTIVITY_SPOTS) {
+      const marker = this.activityMarkers.get(s.id);
+      if (map !== s.map || !this.availableSpot(s)) {
+        marker?.destroy(); this.activityMarkers.delete(s.id); continue;
+      }
+      if (marker?.active) continue;
+      const ring = this.add.ellipse(0, FOOT, 76, 36, 0x7be0c3, 0.35).setStrokeStyle(2, 0xffdf90);
+      const label = this.add.text(0, -32, s.name, { ...TYPE, fontSize: '16px', color: '#fff2bc', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5);
+      const group = this.add.container(s.x, s.y, [ring, label]).setDepth(-1.5);
+      if (s.kind === 'herb') group.add(this.lazyImg(0, 12, 'herbs').setScale(0.6));
+      this.activityMarkers.set(s.id, group);
+    }
+  }
+  activityHere(): FarmSpot | undefined {
+    const me = this.self();
+    const s = me && ACTIVITY_SPOTS.find(spot => this.availableSpot(spot) && inReach(spot, me));
+    if (!s) return;
+    if (s.kind === 'encounter') {
+      const labels = s.id === 'chess' ? ['Xin chỉ giáo', 'Mở túi dưới bàn'] : ['Uống nước suối', 'Vớt đá sao'];
+      return { text: s.name, choices: labels.map((label, choice) => ({ label, path: '/extras/cultivation/encounter', body: { choice } })) };
+    }
+    const label = s.kind === 'fish' ? 'Thả câu' : 'Hái Linh Thảo';
+    return { text: label, primary: { label, path: '/extras/gather/' + s.kind, body: {} }, choices: [] };
+  }
   farmSpot() {
     const me: any = this.room?.state.players.get(this.room.sessionId);
     return me && baseMap(me.map) === FARM_MAP ? this.farm.spot(this.pos.x, this.pos.y) : undefined;
@@ -1420,7 +1472,7 @@ class WorldScene extends Phaser.Scene {
     if (this.farmBusy) return; // a second press would act on what the first one is about to change
     this.farmBusy = true;
     this.farm.used(action);
-    if (!await runAction('Nông trại', action.path, action.body, report) && report === logReport) this.showToast('Chưa làm được, xem lý do trong khung chat');
+    if (!await runAction(action.path.startsWith('/extras/') ? action.label : 'Nông trại', action.path, action.body, report) && report === logReport) this.showToast('Chưa làm được, xem lý do trong khung chat');
     this.farmBusy = false;
   }
   openDialogue(npc: any) {
@@ -1524,7 +1576,8 @@ class WorldScene extends Phaser.Scene {
     if (this.dropped || !this.room?.connection.isOpen) return;
     if (self.hp <= 0 || this.autoFarm) { this.cancelNpcNav(); return; }
     const st: any = this.room!.state;
-    const npc = baseMap(self.map) === baseMap(active.map) ? this.npcById(active.npcId) : undefined;
+    const spot = ACTIVITY_SPOTS.find(s => s.id === active.npcId);
+    const npc = spot ?? (baseMap(self.map) === baseMap(active.map) ? this.npcById(active.npcId) : undefined);
     const npcs = npc ? [npc] : [];
     const portals = this.npcNav.needsPortals(self.map) ? [...st.portals] : [];
     const step = this.npcNav.step({ map: self.map, pos: this.pos, serverPos: self, now, npcs, portals, canTakePortal: canTake, hasWalkGoal: !!this.walk.goal });
@@ -1539,7 +1592,8 @@ class WorldScene extends Phaser.Scene {
     } else if (step.kind === 'arrive') {
       this.hud.nav();
       this.stopWalk();
-      this.openDialogue(step.npc);
+      if (spot) this.showToast(this.availableSpot(spot) ? 'Chạm nút tương tác hoặc nhấn F' : 'Địa điểm này hiện chưa có hoạt động');
+      else this.openDialogue(step.npc);
     } else if (step.kind === 'error') {
       this.hud.nav();
       this.stopWalk();
@@ -2110,7 +2164,7 @@ class WorldScene extends Phaser.Scene {
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); }
+    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); this.drawActivities(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
     const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
     if (steer) { this.press.drop(); this.cancelNpcNav(); this.walkTo(steer, true); }

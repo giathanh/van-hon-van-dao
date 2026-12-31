@@ -13,6 +13,7 @@ export interface NextNpcTarget {
   map: string;
   mapName: string;
   chapter: number;
+  reach?: number;
 }
 
 /** Distance at which we stop walking and open dialogue (inside the 115px prompt range and server talk range). */
@@ -206,8 +207,8 @@ export class NpcNavigator {
       this.cancel();
       return { kind: 'error', reason: 'missing_npc' };
     }
-    if (Math.hypot(npc.x - input.pos.x, npc.y - input.pos.y) <= NPC_ARRIVE_DIST) {
-      const synced = !input.serverPos || Math.hypot(npc.x - input.serverPos.x, npc.y - input.serverPos.y) <= NPC_ARRIVE_SYNC_DIST;
+    if (Math.hypot(npc.x - input.pos.x, npc.y - input.pos.y) <= (target.reach ?? NPC_ARRIVE_DIST)) {
+      const synced = !input.serverPos || Math.hypot(npc.x - input.serverPos.x, npc.y - input.serverPos.y) <= (target.reach ?? NPC_ARRIVE_SYNC_DIST);
       if (!synced) {
         this.arriveWaitAt ??= input.now;
         if (input.now - this.arriveWaitAt < ARRIVE_SYNC_TIMEOUT_MS) return { kind: 'wait' };
