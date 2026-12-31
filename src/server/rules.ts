@@ -12,13 +12,41 @@ export const SKILLS: Record<string, Record<string,string>> = {
   'Thương':{normal:'Phá Giáp Thứ',q:'Hồi Mã Thương',w:'Tuyết Lạc Liên Thứ',e:'Thiết Bích Trận',r:'Phá Quân Nhất Kích'}, // Phá Quân Thương Tông
   'Bút':{normal:'Tinh La',q:'Thiên La Võng',w:'Tử Môn',e:'Hưu Môn',r:'Bát Môn Kim Tỏa'} // Thiên Cơ Lâu
 };
-/** Base damage, spirit power spent and reach of each skill. `e` heals `healPct` percent of max health instead. Level and gear are added on the server. */
+/** Base damage, spirit power spent and reach of each skill. `e` heals `healPct` percent of max health instead, see healSkill() for the weapons that differ. Level and gear are added on the server. */
 export const SKILL_STATS: Record<string, { damage: number; mp: number; range: number; healPct?: number }> = {
   normal: { damage: 16, mp: 0, range: 190 }, q: { damage: 24, mp: 6, range: 190 }, w: { damage: 20, mp: 10, range: 190 }, e: { damage: 0, mp: 12, range: 0, healPct: 18 }, r: { damage: 52, mp: 24, range: 260 },
 };
 export const COOLDOWN_MS: Record<string, number> = { normal: 450, q: 900, w: 1600, e: 5000, r: 9000, artifact: 5000 };
 // Recovery is a share of the maximum, so it keeps its worth at every realm. The percents give a new character
 // (140 health, 80 spirit power) what the old flat numbers did: 25 for `e`, about 30 or 45 for an artifact, 2 MP a tick.
+/** What `e` does besides healing. `ms` is how long the lasting part stays; casting again starts it over, it never adds up. */
+export type HealSkill = {
+  healPct: number; ms?: number;
+  cutMs?: number; // every hit brings Q, W and R closer by this, but not the skill that hit
+  guardPct?: number; // less damage taken; several sources do not add up, the highest counts
+  hastePct?: number; // faster walk; does not add up with a mount or wings, the faster counts
+  mpPct?: number; // spirit power given back at once, percent of the maximum
+};
+/** By weapon; a weapon that is not here only heals. Provisional numbers. */
+export const HEAL_SKILLS: Record<string, HealSkill> = {
+  'Kiếm': { healPct: 18, ms: 6000, cutMs: 300 },
+  'Quyền': { healPct: 20, ms: 4000, guardPct: 20 },
+  'Quạt': { healPct: 14, mpPct: 25 },
+  'Cung': { healPct: 16, ms: 3000, hastePct: 20 },
+};
+export const healSkill = (weapon: string): HealSkill => Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : { healPct: SKILL_STATS.e.healPct! };
+/** What the skill sheet says besides the heal, '' when there is nothing. */
+export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct }: HealSkill): string {
+  const seconds = (x: number) => `${(x / 1000).toLocaleString('vi')} giây`;
+  return [
+    cutMs && `Trong ${seconds(ms)}, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn ${seconds(cutMs)}`,
+    guardPct && `Giảm ${guardPct}% sát thương phải chịu trong ${seconds(ms)}`,
+    hastePct && `Chạy nhanh hơn ${hastePct}% trong ${seconds(ms)}`,
+    mpPct && `Hồi ${mpPct}% linh lực tối đa`,
+  ].filter(Boolean).join('. ');
+}
+/** The skills whose wait a Kiếm hit shortens. */
+export const CUT_SKILLS = ['q', 'w', 'r'] as const;
 export const artifactHealPct = (artifact: string) => artifact === 'Nghịch Mệnh Châu' ? 22 : 32; // the first also gives cultivation
 export const healAmount = (maxHp: number, pct: number) => Math.round(maxHp * pct / 100);
 /** Spirit power regained on each tick of the room (1.1 s): from empty to full in about 44 seconds at any realm. */

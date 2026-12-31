@@ -86,6 +86,8 @@ export class AutoFarm {
 
   /** A skill was sent or confirmed by the server: leave it alone until its cooldown is over. */
   used(skill: string, now: number) { this.readyAt.set(skill, now + (this.cooldown[skill] ?? 5000) + 50); }
+  /** The server brought the end of these cooldowns closer. */
+  cut(skills: string[], ms: number) { for (const k of skills) { const at = this.readyAt.get(k); if (at !== undefined) this.readyAt.set(k, at - ms); } }
   gain(m: { kill?: boolean; stones: number; cultivation: number }) { if (m.kill) this.kills++; this.stones += m.stones; this.cultivation += m.cultivation; }
   perHour(now: number) { const ms = now - this.startedAt; return ms < 1000 ? 0 : Math.round(this.cultivation * 3600_000 / ms); }
 

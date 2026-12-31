@@ -21,12 +21,12 @@ import { friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
 import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
 import { recordFloor, towerBest } from './tower.js';
-import { computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
+import { BASE_SPEED, computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
 import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, type HealSkill } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -91,6 +91,8 @@ export class Player extends Schema implements PlayerFields {
   // Không có @type nên chỉ tồn tại phía server
   huntDay = '';
   meditatedMs = 0; // towards the next payment
+  baseSpeed = 240; // from mount and wings, without the haste of an `e`
+  effect?: { until: number; cutMs?: number; guardPct?: number; hastePct?: number; timer: { clear(): void } }; // lasting part of `e`, gone with the visit
   meditation = { day: '', gained: 0 }; // cultivation from meditation today; replaced, never changed in place, so a running save keeps its copy
   lastCombatAt = 0;
   dialogue?: { npc: Npc; map: string; until: number };
@@ -263,6 +265,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private arrive(client: Client, p: Player, portal: typeof PORTALS[number], action: string) {
     this.endDialogue(p);
+    this.endEffect(client.sessionId, p);
     p.meditating = false;
     p.map = portal.to === FARM_MAP ? `${FARM_MAP}:${this.characterIds.get(client.sessionId) ?? client.sessionId}` : portal.to;
     p.x = portal.tx; p.y = portal.ty;
@@ -281,7 +284,34 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private sendContacts(client: Client, p: Player) {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
   }
-  private applyStats(p: Player, state: any) { Object.assign(p, derivedStats(p.realm, p.layer, state)); p.hp = Math.min(p.hp, p.maxHp); p.mp = Math.min(p.mp, p.maxMp); p.mount = String(state?.activeMount || ''); p.wing = String(state?.activeWing || ''); p.look = lookCode(state?.fashion?.worn); p.daoAnh = wornDaoAnh(state); Object.assign(p, appearanceOf(state?.appearance)); }
+  private applyStats(p: Player, state: any) { Object.assign(p, derivedStats(p.realm, p.layer, state)); p.hp = Math.min(p.hp, p.maxHp); p.mp = Math.min(p.mp, p.maxMp); p.mount = String(state?.activeMount || ''); p.wing = String(state?.activeWing || ''); p.look = lookCode(state?.fashion?.worn); p.daoAnh = wornDaoAnh(state); Object.assign(p, appearanceOf(state?.appearance)); p.baseSpeed = p.speed; this.setSpeed(p); }
+  private setSpeed(p: Player) { p.speed = Math.max(p.baseSpeed, BASE_SPEED * (1 + (p.effect?.hastePct ?? 0) / 100)); }
+  /** Starts the lasting part of `e`, over again when it is still running. The client counts down by the `effect` message. */
+  private startEffect(sessionId: string, p: Player, { ms, cutMs, guardPct, hastePct }: HealSkill) {
+    if (!ms) return;
+    p.effect?.timer.clear();
+    const timer = this.clock.setTimeout(() => this.endEffect(sessionId, p), ms);
+    p.effect = { until: Date.now() + ms, cutMs, guardPct, hastePct, timer };
+    this.setSpeed(p);
+    this.clients.getById(sessionId)?.send('effect', { ms });
+  }
+  /** Over: it ran out, or the player fell, changed map or lost the game. */
+  private endEffect(sessionId: string, p: Player) {
+    if (!p.effect) return;
+    p.effect.timer.clear(); p.effect = undefined;
+    this.setSpeed(p);
+    this.clients.getById(sessionId)?.send('effect', { ms: 0 });
+  }
+  private liveEffect(p: Player) { return p.effect && Date.now() < p.effect.until ? p.effect : undefined; }
+  /** What a blow of this size takes from the player, now or when it lands. */
+  private taken(p: Player, amount: number, at = Date.now()) { return Math.round(amount * (100 - (p.effect && at < p.effect.until ? p.effect.guardPct ?? 0 : 0)) / 100); }
+  /** A hit while Thanh Phong Bất Tuyệt lasts: the other attacks are ready sooner, never sooner than now. */
+  private cutCooldowns(client: Client, p: Player, hit: string, now: number) {
+    const ms = this.liveEffect(p)?.cutMs; if (!ms) return;
+    const skills = CUT_SKILLS.filter(k => k !== hit && now - this.sessions.cooldownAt(client.sessionId, k) < COOLDOWN_MS[k]);
+    for (const k of skills) this.sessions.setCooldown(client.sessionId, k, this.sessions.cooldownAt(client.sessionId, k) - ms);
+    if (skills.length) client.send('cooldownCut', { skills, ms });
+  }
   /** Pays for a fight and tells the player the exact amounts, so the auto-farm totals never have to guess. */
   private earn(sessionId: string, p: Player, stones: number, cultivation: number, kill: boolean) {
     p.spiritStones += stones;
@@ -393,8 +423,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     } finally { clearTimeout(timer); }
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
-  private damage(sessionId: string, p: Player, amount: number, onHit?: () => void, onlyOn?: string) {
+  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string) {
     if (this.isProtected(p)) return;
+    amount = this.taken(p, amount); // as it lands, not when the write gets through
     const characterId = this.characterIds.get(sessionId);
     // A blow struck in a tower floor must not land on somebody who has left it meanwhile.
     const gone = () => this.state.players.get(sessionId) !== p || (!!onlyOn && p.map !== onlyOn);
@@ -437,7 +468,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       p.hp = Math.max(0, p.hp - amount);
       if (this.isDown(p)) this.defeat(sessionId, p);
-      onHit?.();
+      onHit?.(amount);
     };
     const pending = (p.hits ?? Promise.resolve()).then(apply).catch(error => {
       console.error('[room] damage checkpoint failed', characterId, error);
@@ -447,6 +478,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     return pending;
   }
   private defeat(sessionId: string, p: Player) {
+    this.endEffect(sessionId, p);
     p.defeats++;
     p.hp = 0;
     this.clock.setTimeout(() => { if (this.state.players.get(sessionId) === p) this.revive(sessionId, p); }, DOWN_MS);
@@ -496,6 +528,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (this.characterIds.has(sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
       p.meditating = false;
       this.endDialogue(p);
+      this.endEffect(sessionId, p);
       p.map = map; Object.assign(p, DUNGEON.arrival);
       const client = this.clients.getById(sessionId);
       if (client) this.reply(client, 'dungeon', true, `Đã vào Bí Cảnh${crowd > 1 ? ` cùng đội, ${crowd} người` : ''}: ${dungeonNote(level)}`);
@@ -601,6 +634,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.sessions.towerRuns.set(sessionId, { map, floor, before, timer });
     p.meditating = false;
     this.endDialogue(p);
+    this.endEffect(sessionId, p);
     p.map = map; Object.assign(p, DUNGEON.arrival);
     p.hp = p.maxHp; p.mp = p.maxMp; // every attempt starts the same
   }
@@ -610,6 +644,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const mob = this.state.monsters.get(`tower-${p.map.slice(-36)}`); if (mob) mob.alive = false; // its red zone may still be counting down
     this.leaveDungeon(sessionId, p.map);
     p.meditating = false;
+    this.endEffect(sessionId, p);
     Object.assign(p, back);
     if (run) { p.hp = Math.min(run.before.hp, p.maxHp); p.mp = Math.min(run.before.mp, p.maxMp); }
     this.toast(sessionId, text);
@@ -714,9 +749,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     return prey;
   }
-  private monsterHit(m: Monster, id: string, victim: Player, onHit?: () => void) {
-    void this.damage(id, victim, m.hit || meleeDamage(m.level), () => {
-      onHit?.();
+  private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void) {
+    void this.damage(id, victim, m.hit || meleeDamage(m.level), dealt => {
+      onHit?.(dealt);
       if (this.isDown(victim) && !m.hit) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
     }, m.hit ? m.map : undefined);
   }
@@ -725,7 +760,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const now = Date.now(), { map } = m;
     if ((this.bossShotReadyAt.get(m.id) || 0) > now) return;
     this.bossShotReadyAt.set(m.id, now + BOSS_SHOT.everyMs);
-    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
+    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: this.taken(victim, m.hit || meleeDamage(m.level), now + BOSS_SHOT.flightMs), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
     this.clock.setTimeout(() => {
       if (victim.map === map && !victim.retryingHit && !this.sessions.disconnectedAt.has(id)) this.monsterHit(m, id, victim);
     }, BOSS_SHOT.flightMs);
@@ -837,8 +872,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       };
       if (skill === 'e') {
         if (!payCost()) return;
-        const healed = this.heal(p, SKILL_STATS.e.healPct!);
-        this.reply(client, skill, true, `${skillName}: hồi ${healed} HP`);
+        const e = healSkill(p.weapon), healed = this.heal(p, e.healPct), mpBefore = p.mp;
+        if (e.mpPct) p.mp = Math.min(p.maxMp, p.mp + healAmount(p.maxMp, e.mpPct));
+        this.startEffect(client.sessionId, p, e);
+        this.reply(client, skill, true, `${skillName}: hồi ${healed} HP${e.mpPct ? `, ${p.mp - mpBefore} linh lực` : ''}`);
         this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
@@ -859,6 +896,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
       dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + Math.min(dmg, target.hp));
       target.hp -= dmg;
+      this.cutCooldowns(client, p, skill, now);
       this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) {
         target.alive = false;
@@ -922,8 +960,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         const prey = this.preyOf(m);
-        if (prey && prey.dist <= MELEE_RANGE) this.monsterHit(m, prey.id, prey.player, () => {
-          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, fromId: m.id, fromKind: 'monster', target: prey.player.name, targetId: prey.id, targetKind: 'player', dmg: m.hit || meleeDamage(m.level), x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
+        if (prey && prey.dist <= MELEE_RANGE) this.monsterHit(m, prey.id, prey.player, dealt => {
+          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, fromId: m.id, fromKind: 'monster', target: prey.player.name, targetId: prey.id, targetKind: 'player', dmg: dealt, x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
         });
       });
     }, TICK_MS);
@@ -950,7 +988,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.vfx(map, { ...area, skillName: '⚠ ' + m.name + ' sắp tung tuyệt kỹ, rời vùng đỏ!', skill: 'telegraph' });
         this.clock.setTimeout(() => {
           if (!m.alive || m.map !== map) return;
-          this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast });
+          const guarded: Record<string, number> = {}; // who takes less than everybody else in the zone
+          this.state.players.forEach((pl, id) => { const dmg = this.taken(pl, blast); if (pl.map === map && dmg !== blast) guarded[id] = dmg; });
+          this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast, guarded });
           this.state.players.forEach((pl, id) => {
             if (pl.map !== map || this.isDown(pl) || pl.retryingHit || this.sessions.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= BOSS_ULT.radius) return;
             void this.damage(id, pl, blast, undefined, m.hit ? map : undefined);
@@ -985,6 +1025,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const back = this.sessions.dungeonReturn.get(client.sessionId) ?? { map: 'village', ...VILLAGE_SPAWN };
         this.leaveDungeon(client.sessionId, p.map);
         p.meditating = false;
+        this.endEffect(client.sessionId, p);
         Object.assign(p, back);
         this.reply(client, 'dungeon', true, 'Đã rời bí cảnh');
       }
@@ -1398,6 +1439,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const p = this.state.players.get(client.sessionId); if (!p) return;
     p.meditating = false;
     this.endDialogue(p);
+    this.endEffect(client.sessionId, p);
     this.sessions.disconnectedAt.set(client.sessionId, Date.now());
     const played = this.sessions.play.get(client.sessionId);
     if (played) { countPlayed(played); played.since = 0; } // the grace period is not time played
@@ -1437,6 +1479,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.sessions.disconnectedAt.set(sessionId, Date.now());
     const leaving = this.state.players.get(sessionId);
     if (leaving) {
+      this.endEffect(sessionId, leaving);
       this.endDialogue(leaving);
       await leaving.hits;
     }

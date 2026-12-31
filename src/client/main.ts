@@ -1780,8 +1780,8 @@ class WorldScene extends Phaser.Scene {
     if (stops(blow)) this.holdHit(v);
     const radius = v.radius;
     if (!radius) this.damageText(v.tx, v.ty, v.dmg, ult);
-    else if (me) (this.room!.state as any).players.forEach((p: any) => { // chiêu vùng: số hiện trên người đứng trong vùng
-      if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius) this.damageText(p.x, p.y, v.dmg, true);
+    else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
+      if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius) this.damageText(p.x, p.y, v.guarded?.[id] ?? v.dmg, true);
     });
   }
   /** Ground ring growing to `radius`; flat 0.4 matches the ground's perspective, 1 matches a round danger zone. */
@@ -1852,6 +1852,8 @@ class WorldScene extends Phaser.Scene {
       if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
+    room.onMessage('effect', (m: { ms: number }) => this.hud.effect(m.ms));
+    room.onMessage('cooldownCut', (m: { skills: string[]; ms: number }) => { this.hud.cutCooldowns(m.skills, m.ms); this.autoFarm?.cut(m.skills, m.ms); });
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
@@ -1859,13 +1861,13 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
-    room.onDrop(() => { this.dropped = true; this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
+    room.onDrop(() => { this.dropped = true; this.hud.effect(0); this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
     room.onReconnect(() => { this.dropped = false; room.send('autoFarm', !!this.autoFarm); this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
       this.mapFade.reset(); this.syncFadeCurtain(0);
-      this.tribulation.stop(); this.refreshHud = undefined;
+      this.tribulation.stop(); this.refreshHud = undefined; this.hud.effect(0);
       this.stopAuto(); this.stopWalk(); this.hud.call(); this.closePerson();
       this.room = undefined; this.closeDialogue(); loading.close();
       window.dispatchEvent(new CustomEvent('cuutieu-lost', { detail: reason || 'Đã mất kết nối với máy chủ. Tiến trình đã lưu tới lần đồng bộ gần nhất.' }));
