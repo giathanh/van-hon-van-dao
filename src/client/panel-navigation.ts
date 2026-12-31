@@ -7,7 +7,7 @@ const SUBTABS = {
   'Nông trại': ['Nông trại', 'Động phủ'],
   'Chợ': ['Sạp hàng', 'Đấu giá', 'Giao dịch', 'Nông sản'],
   'Cộng đồng': ['Hộp thư', 'Bạn bè', 'Tông & bang', 'Xếp hạng'],
-  'Cài đặt': ['Treo máy', 'Phím tắt', 'Tài khoản'],
+  'Cài đặt': ['Treo máy', 'Âm thanh', 'Phím tắt', 'Tài khoản'],
 } as const;
 type Group = keyof typeof SUBTABS;
 export type PanelView = Exclude<Section, Group> | typeof SUBTABS[Group][number];

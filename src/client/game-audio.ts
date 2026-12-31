@@ -19,15 +19,16 @@ type Mix = {
   buffer?: AudioBuffer; loading?: Promise<void>; retryAt?: number;
 };
 const KEY = 'cuutieu-audio';
+const LAST = { music: 'lastMusic', effects: 'lastEffects' } as const;
 
 function preferences() {
-  const settings = { music: 0, effects: 65, lastMusic: 100 };
+  const settings = { music: 0, effects: 65, lastMusic: 100, lastEffects: 65 };
   if (typeof window === 'undefined') return settings;
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    for (const key of ['music', 'effects', 'lastMusic'] as const) {
+    for (const key of ['music', 'effects', 'lastMusic', 'lastEffects'] as const) {
       const value = saved?.[key];
-      if (Number.isInteger(value) && value >= (key === 'lastMusic' ? 1 : 0) && value <= 100) settings[key] = value;
+      if (Number.isInteger(value) && value >= (key.startsWith('last') ? 1 : 0) && value <= 100) settings[key] = value;
     }
   } catch { /* Storage can be blocked or corrupted. */ }
   return settings;
@@ -73,12 +74,13 @@ export class GameAudio {
 
   volume(channel: Channel) { return this.settings[channel]; }
 
-  setVolume(channel: Channel, value: number) {
+  setVolume(channel: Channel, value: number, previous = this.settings[channel]) {
     if (!Number.isFinite(value)) return;
     const volume = Math.max(0, Math.min(100, Math.round(value)));
     if (volume === this.settings[channel]) return;
+    // A drag to zero should restore the level before the drag, not its last intermediate step.
+    if (!volume && previous > 0 && previous <= 100) this.settings[LAST[channel]] = previous;
     this.settings[channel] = volume;
-    if (channel === 'music' && volume) this.settings.lastMusic = volume;
     try { localStorage.setItem(KEY, JSON.stringify(this.settings)); } catch { /* Keep the session setting. */ }
     if (this.mix) {
       // Drop effect tails on mute. The music stream keeps its bus and playback position.
@@ -92,9 +94,9 @@ export class GameAudio {
     window.dispatchEvent(new Event('cuutieu-volume'));
   }
 
-  toggleMusic() {
-    this.setVolume('music', this.settings.music ? 0 : this.settings.lastMusic);
-    return this.settings.music > 0;
+  toggle(channel: Channel): boolean {
+    this.setVolume(channel, this.settings[channel] ? 0 : this.settings[LAST[channel]]);
+    return this.settings[channel] > 0;
   }
 
   // Call synchronously on a tap or key press. Mobile browsers can interrupt audio again after switching apps.

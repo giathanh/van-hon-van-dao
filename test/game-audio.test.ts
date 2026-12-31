@@ -118,13 +118,55 @@ test('separate settings survive reload and M restores the previous music volume'
   assert.equal(audio.volume('effects'), 65);
   audio.setVolume('music', 48);
   audio.setVolume('effects', 0);
-  assert.equal(audio.toggleMusic(), false);
+  assert.equal(audio.toggle('music'), false);
   const next = new GameAudio();
   assert.equal(next.volume('music'), 0);
-  assert.equal(next.toggleMusic(), true);
+  assert.equal(next.toggle('music'), true);
   assert.equal(next.volume('music'), 48);
   assert.equal(next.volume('effects'), 0);
   assert.deepEqual(events, Array(4).fill('cuutieu-volume'));
+});
+
+test('effects remember the legacy volume and slider changes independently of music', t => {
+  const { events } = browser(t, '{"music":36,"effects":42,"lastMusic":36}');
+  const audio = new GameAudio();
+  assert.equal(audio.toggle('effects'), false);
+  assert.equal(audio.volume('music'), 36);
+  const next = new GameAudio();
+  assert.equal(next.volume('effects'), 0);
+  assert.equal(next.toggle('effects'), true);
+  assert.equal(next.volume('effects'), 42);
+  next.setVolume('effects', 17);
+  next.setVolume('effects', 0);
+  next.setVolume('music', 0);
+  const restored = new GameAudio();
+  assert.equal(restored.toggle('effects'), true);
+  assert.equal(restored.volume('effects'), 17);
+  assert.equal(restored.volume('music'), 0);
+  assert.equal(restored.toggle('music'), true);
+  assert.equal(restored.volume('music'), 36);
+  assert.equal(restored.volume('effects'), 17);
+  assert.deepEqual(events, Array(7).fill('cuutieu-volume'));
+});
+
+test('dragging to zero remembers the level before the drag across reloads', t => {
+  browser(t, '{"effects":42}');
+  const audio = new GameAudio();
+  const start = audio.volume('effects');
+  for (const level of [20, 2, 1, 0]) audio.setVolume('effects', level, start);
+  const restored = new GameAudio();
+  assert.equal(restored.volume('effects'), 0);
+  restored.toggle('effects');
+  assert.equal(restored.volume('effects'), 42);
+});
+
+test('invalid saved unmute levels fall back to audible defaults', t => {
+  browser(t, '{"music":0,"effects":0,"lastMusic":101,"lastEffects":0}');
+  const audio = new GameAudio();
+  assert.equal(audio.toggle('music'), true);
+  assert.equal(audio.volume('music'), 100);
+  assert.equal(audio.toggle('effects'), true);
+  assert.equal(audio.volume('effects'), 65);
 });
 
 test('blocked storage and unavailable Web Audio do not prevent play or volume changes', t => {
@@ -181,7 +223,7 @@ test('one music stream and two independent gain buses across gestures, interrupt
   }
   ctx.currentTime++;
   audio.setVolume('effects', 0);
-  audio.toggleMusic();
+  audio.toggle('music');
   const count = ctx.voices;
   audio.play('hit');
   assert.equal(ctx.voices, count);
@@ -217,7 +259,7 @@ test('music is lazy and a rejected play or failed stream can recover on the next
   audio.unlock(); audio.enter();
   assert.equal(tracks.length, 0);
   blockPlayback(true);
-  audio.toggleMusic();
+  audio.toggle('music');
   await settle();
   const track = tracks[0];
   assert.equal(track.paused, true);

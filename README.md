@@ -25,7 +25,7 @@ Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Nhân 
 
 Khi bán được hàng, thắng đấu giá hoặc bị vượt giá, bạn sẽ thấy thông báo trên màn hình và trong khung chat. Nếu đang ngoại tuyến, bạn sẽ nhận tin khi vào lại nhân vật. Máy chủ tự chốt phiên hết giờ theo đợt tối đa 20 phiên mỗi 2 giây.
 
-Mở **Cài đặt → Phím tắt** (trên điện thoại là **Hướng dẫn**) để chỉnh riêng nhạc nền và âm thanh hiệu ứng. Kéo về 0 để tắt. Phím **M** bật hoặc tắt nhạc nền. Trình duyệt lưu lựa chọn trên thiết bị. Nếu trình duyệt tạm dừng âm thanh, chạm vào màn hình để nghe tiếp.
+Mở **Cài đặt → Âm thanh** để bật, tắt và chỉnh âm lượng riêng cho **Nhạc nền** và **Âm thanh hiệu ứng**. Dùng công tắc hoặc kéo thanh âm lượng về 0 để tắt. Khi bật lại, mỗi mục sẽ trở về mức âm lượng gần nhất đã lưu trên thiết bị. Phím **M** bật hoặc tắt nhạc nền. Nếu trình duyệt tạm dừng âm thanh, chạm vào màn hình để nghe tiếp.
 
 Nhạc nền [Vân Lộ – Hoài Hương](src/client/van-lo.mp3) dài 2 phút 24 giây, được tạo riêng cho game bằng Sound. [Hồ sơ bản nhạc](docs/audio/van-lo.md) ghi lại mô tả sáng tác và cách xử lý bản thu. Nhạc mặc định tắt. Vào game rồi nhấn **M** để nghe. Trình duyệt chỉ tải nhạc khi bật và tự lặp khi hết bài. Tắt rồi bật lại trong cùng phiên sẽ nghe tiếp từ chỗ đã dừng.
 

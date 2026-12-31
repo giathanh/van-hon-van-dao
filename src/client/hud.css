@@ -364,10 +364,19 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .hang>span{font-weight:700}
 @container (max-width:300px){#sysrows>.nua{grid-column:1/-1}}
 #sale-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:var(--bo-the);background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
-.am-luong{margin-bottom:8px;padding:4px 10px;background:var(--men-sang);border-radius:var(--bo-the)}
-.am-luong label{display:grid;grid-template-columns:6em minmax(0,1fr) 3em;align-items:center;gap:6px}
-.am-luong input{min-width:0;margin:0;padding:0;height:38px;accent-color:var(--chu-ngoc)}
-.am-luong span{text-align:right;font-variant-numeric:tabular-nums}
+.am-luong{display:grid;gap:8px}
+.am-luong .tam{display:grid;grid-template-columns:1fr 1.2fr 3em auto}
+.am-luong input{min-width:0;margin:0;padding:0;height:38px;accent-color:var(--chu-ngoc);cursor:pointer}
+.am-luong span{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.am-luong button{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:38px;min-width:5em;font-weight:700}
+.am-luong button::after{content:"";width:40px;height:22px;border-radius:var(--bo-the);background:radial-gradient(circle at 11px center,var(--muc) 7px,transparent 8px),var(--men-toi);box-shadow:0 0 0 1px var(--ke) inset}
+.am-luong [aria-checked=true]::after{background:radial-gradient(circle at 29px center,#fff 7px,transparent 8px),var(--ngoc)}
+@container (max-width:440px){
+  .am-luong .tam{grid-template-columns:minmax(0,1fr) 3em auto;row-gap:0}
+  .am-luong .chu{grid-column:1/3}
+  .am-luong button{grid-column:3;grid-row:1}
+  .am-luong input{grid-column:1/3}
+}
 .phim{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px 12px;margin-top:10px}
 .phim>*{display:flex;gap:12px;align-items:baseline;padding:4px 6px 5px;border-radius:var(--bo-nut);text-align:left}
 .phim button:hover{background:var(--men-sang)}
@@ -797,6 +806,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #system header{gap:8px;padding-bottom:0}#system h2{font-size:var(--co-16);gap:6px}#system h2 img{width:18px;height:18px}
   :is(#system,.to) .dong{margin:-5px -8px -5px auto;font-size:var(--co-18)}
   #sysrows{gap:5px;padding-top:4px}
+  .am-luong{gap:4px}.am-luong .tam{padding-block:2px}
   #sysstatus{margin:6px 0 0!important;padding:2px 8px 3px;max-height:2.8em;line-height:1.3}
   #sysstatus.cho{height:0;margin:0!important;padding:0;border:0;overflow:hidden} /* nothing has been pressed yet */
   #system :is(.lam,.phu,.chip,.the button){padding-block:0;border:4px solid transparent;background-clip:padding-box}
@@ -820,6 +830,13 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   #more{width:264px;padding:7px}#more button{min-height:46px;padding:2px 0;font-size:var(--co-10)}#more img{width:25px;height:25px;margin-bottom:1px}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:339px){
+  @container (min-width:441px){
+    .the.muc-con:has(+ .am-luong){margin-bottom:0}
+    .am-luong{grid-template-columns:1fr 1fr}
+    .am-luong .tam{grid-template-columns:minmax(0,1fr) auto;row-gap:0;padding-block:2px 0}
+    .am-luong .chu p{display:none}
+    .am-luong span{grid-area:1/2}
+  }
   .minh.gon~.to{max-width:none}.minh.gon~.to dl{display:grid;grid-template-columns:1fr 1fr;gap:0 16px} /* all the facts: two to a line, to end above the edge */
 }
 

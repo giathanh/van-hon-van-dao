@@ -547,7 +547,7 @@ class WorldScene extends Phaser.Scene {
         break;
       case 'map': this.hud.toggleMap(); this.drawMinimap(); say('đã mở hoặc đóng bản đồ'); break;
       case 'cultivate': this.panel.toggle('Tu luyện'); say('đã mở'); break;
-      case 'music': say(gameAudio.toggleMusic() ? 'đã bật nhạc' : 'đã tắt nhạc'); break;
+      case 'music': say(gameAudio.toggle('music') ? 'đã bật nhạc' : 'đã tắt nhạc'); break;
       case 'effects': {
         const next = LEVELS[(LEVELS.findIndex(l => l.id === this.effects.level) + 1) % LEVELS.length];
         this.effects.level = next.id; localStorage.setItem(EFFECTS_KEY, next.id);
