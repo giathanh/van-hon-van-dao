@@ -100,6 +100,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/world-clock.ts`, `clock.ts`, `src/client/world-time.ts` | Đồng hồ thế giới theo giờ Việt Nam, chung cho mọi người chơi |
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |
 | `src/server/metrics.ts` | Số liệu vận hành và `GET /metrics` (cần `METRICS_TOKEN`, không chứa tên, email hay token). Linh Thạch sinh/tiêu đếm bằng trigger trong `db/schema.sql`: thêm chỗ mới giữ Linh Thạch thì thêm trigger và cộng vào `stonesTotal` |
+| `src/server/play-time.ts`, `player-stats.ts` | Người chơi đi tới đâu và có quay lại không, ở tab Tổng quan của `/admin` (chỉ số tổng, bỏ tài khoản quản trị và demo). Mốc đầu tiên do trigger trong `db/schema.sql` ghi vào `character_milestones` (`milestones_of`); thời gian chơi và phần treo máy cộng trong bộ nhớ, ghi vào `play_days` mỗi phút và khi rời (`test/player-stats.test.ts`) |
 | `scripts/backup.ts`, `backup.Dockerfile` | Sao lưu database mỗi ngày (compose profile `backup`, chỉ cho production). Khôi phục: `DEPLOY.md` |
 | `test-server/` | Server test không giới hạn chạy bằng Docker Compose (cổng 2568) để kiểm tra đồ hoạ. `patch.ts` gỡ giới hạn lúc build image; đổi dòng nó thay thì sửa theo (`test/test-server.test.ts`) |
 | `test/review-fixes.test.ts` | Test hồi quy cho các lỗi review đã sửa |

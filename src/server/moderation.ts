@@ -8,6 +8,7 @@ import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, wit
 import { pool } from './db.js';
 import { activeAnnouncement, removeAnnouncement, sendAnnouncement } from './announcement.js';
 import { donateOpen, setDonateOpen } from './donate.js';
+import { playerStats } from './player-stats.js';
 import { metricsReport } from './metrics.js';
 import { ANNOUNCEMENT_KINDS, BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, REPORT_REASONS, type Announcement } from './moderation-rules.js';
 
@@ -101,6 +102,7 @@ admin.get('/overview', async (_req, res) => {
   const { rows } = await pool.query<{ count: number }>('select count(*) as count from reports where resolved_at is null');
   res.json({ ...metrics, pendingReports: rows[0].count });
 });
+admin.get('/retention', async (_req, res) => { res.json(await playerStats()); });
 admin.get('/users', async (req, res) => { res.json(await listUsers(req.query)); });
 admin.get('/users/:id', async (req, res) => { res.json(await userDetails(req.params.id)); });
 
