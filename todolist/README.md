@@ -1,7 +1,7 @@
 Issue | Status
 --- | ---
 [#494 feat(spawn): cho Treo máy và mũi tên nhiệm vụ nhận biết bãi quái](https://github.com/giathanh/van-hon-van-dao/issues/494) | Đã đóng · [PR #499](https://github.com/giathanh/van-hon-van-dao/pull/499) · [Test #498](https://github.com/giathanh/van-hon-van-dao/issues/498)
-[#476 perf(map): đo độ mượt và lượng tải của sương sớm ở Sương Khẩu](https://github.com/giathanh/van-hon-van-dao/issues/476) | Mở · [PR #530](https://github.com/giathanh/van-hon-van-dao/pull/530) · [Test #529](https://github.com/giathanh/van-hon-van-dao/issues/529)
+[#476 perf(map): đo độ mượt và lượng tải của sương sớm ở Sương Khẩu](https://github.com/giathanh/van-hon-van-dao/issues/476) | Đã đóng · [PR #530](https://github.com/giathanh/van-hon-van-dao/pull/530) · [Test #529](https://github.com/giathanh/van-hon-van-dao/issues/529)
 [#438 feat(world): câu cá, hái thảo và kỳ ngộ diễn ra trên bản đồ](https://github.com/giathanh/van-hon-van-dao/issues/438) | Đã đóng · [PR #514](https://github.com/giathanh/van-hon-van-dao/pull/514) · [Test #513](https://github.com/giathanh/van-hon-van-dao/issues/513)
 [#437 feat(story): đưa cốt truyện mới vào game, thêm chương 7–10](https://github.com/giathanh/van-hon-van-dao/issues/437) | Đã đóng · [PR #512](https://github.com/giathanh/van-hon-van-dao/pull/512) · [Test #511](https://github.com/giathanh/van-hon-van-dao/issues/511)
 [#436 feat(guild): hoạt động chung của bang và chỗ tiêu chiến công](https://github.com/giathanh/van-hon-van-dao/issues/436) | Đã đóng · [PR #522](https://github.com/giathanh/van-hon-van-dao/pull/522) · [Test #519](https://github.com/giathanh/van-hon-van-dao/issues/519)
@@ -17,22 +17,22 @@ Issue | Status
 [#211 feat(balance): vũ khí, Ý Cảnh, Bản Nguyên và thú cưỡi có khác biệt thật](https://github.com/giathanh/van-hon-van-dao/issues/211) | Đã đóng · [PR #533](https://github.com/giathanh/van-hon-van-dao/pull/533) · [Test #532](https://github.com/giathanh/van-hon-van-dao/issues/532)
 [#141 feat(ui): icon nông sản trong Túi đồ cùng độ chi tiết với các icon khác](https://github.com/giathanh/van-hon-van-dao/issues/141) | Đã đóng · [PR #510](https://github.com/giathanh/van-hon-van-dao/pull/510) · [Test #509](https://github.com/giathanh/van-hon-van-dao/issues/509)
 [#46 [Graphics] Animation hurt/death/idle cho NPC/quái/boss + hành động đời sống](https://github.com/giathanh/van-hon-van-dao/issues/46) | Mở · [PR #526](https://github.com/giathanh/van-hon-van-dao/pull/526) · [Test #525](https://github.com/giathanh/van-hon-van-dao/issues/525)
-[#498 test(spawn): kiểm tra tìm bãi và vùng đất cho #494](https://github.com/giathanh/van-hon-van-dao/issues/498) | Mở
-[#529 test(perf): so sánh hai bản build sương sớm #476](https://github.com/giathanh/van-hon-van-dao/issues/529) | Mở
+[#498 test(spawn): kiểm tra tìm bãi và vùng đất cho #494](https://github.com/giathanh/van-hon-van-dao/issues/498) | Đã đóng
+[#529 test(perf): so sánh hai bản build sương sớm #476](https://github.com/giathanh/van-hon-van-dao/issues/529) | Đã đóng
 [#513 test(world): Kiểm tra hoạt động trên bản đồ #438](https://github.com/giathanh/van-hon-van-dao/issues/513) | Mở
 [#511 test(story): kiểm tra 10 chương, tiến độ cũ và chống nhận thưởng trùng (#437)](https://github.com/giathanh/van-hon-van-dao/issues/511) | Mở
 [#519 test(guild): Tụ Linh Trận và quầy chiến công #436](https://github.com/giathanh/van-hon-van-dao/issues/519) | Mở
-[#523 test(sect): kiểm tra chín tông, mô phỏng cân bằng và đổi môn #435](https://github.com/giathanh/van-hon-van-dao/issues/523) | Mở
+[#523 test(sect): kiểm tra chín tông, mô phỏng cân bằng và đổi môn #435](https://github.com/giathanh/van-hon-van-dao/issues/523) | Đã đóng
 [#517 test(combat): kiểm chứng Huyết Sa Chiến Trường (#434)](https://github.com/giathanh/van-hon-van-dao/issues/517) | Mở
 [#515 test(art): kiểm kê và đi thử hai bản đồ #430](https://github.com/giathanh/van-hon-van-dao/issues/515) | Mở
 [#504 test(combat): khống chế và hút máu theo chiêu (#411)](https://github.com/giathanh/van-hon-van-dao/issues/504) | Mở
 [#506 test(combat): kiểm tra Hưu Môn và Thiết Bích Trận theo đội (#409)](https://github.com/giathanh/van-hon-van-dao/issues/506) | Mở
-[#503 test(cluster): Kiểm chứng phương án nhiều cụm của #354](https://github.com/giathanh/van-hon-van-dao/issues/503) | Mở
+[#503 test(cluster): Kiểm chứng phương án nhiều cụm của #354](https://github.com/giathanh/van-hon-van-dao/issues/503) | Đã đóng
 [#520 test(mount): chuyển động và bóng của bốn thú #303](https://github.com/giathanh/van-hon-van-dao/issues/520) | Mở
 [#531 test(character): đánh và thi pháp V4 của hai nhân vật (#276)](https://github.com/giathanh/van-hon-van-dao/issues/531) | Mở
 [#527 test(character): kiểm tra chọn và đồng bộ diện mạo (#245)](https://github.com/giathanh/van-hon-van-dao/issues/527) | Mở
 [#532 test(balance): kiểm tra hiệu ứng lựa chọn và cân bằng #211](https://github.com/giathanh/van-hon-van-dao/issues/532) | Mở
-[#509 test(farm): kiểm tra tám icon nông sản #141](https://github.com/giathanh/van-hon-van-dao/issues/509) | Mở
+[#509 test(farm): kiểm tra tám icon nông sản #141](https://github.com/giathanh/van-hon-van-dao/issues/509) | Đã đóng
 [#525 test(animation): khung V4 và tan biến #46](https://github.com/giathanh/van-hon-van-dao/issues/525) | Mở
 [#500 ops(cluster): Tách cấu hình và dữ liệu S1, S2](https://github.com/giathanh/van-hon-van-dao/issues/500) | Mở · Triển khai sau #354
 [#501 server(cluster): Giới hạn một phòng world cho mỗi cụm](https://github.com/giathanh/van-hon-van-dao/issues/501) | Mở · Triển khai sau #354
