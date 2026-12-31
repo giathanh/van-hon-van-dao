@@ -71,6 +71,14 @@ test('the menu popup sits in the middle and phones swipe the tabs in one row', (
   assert.match(phone, /bottom:56px/);
 });
 
+test('every tab has one height, and a phone shows all tabs without swiping', () => {
+  const css = source('hud.css');
+  assert.match(css, /#system\.hoso\{[^}]*;height:min\(720px,calc\(100vh - 2\*var\(--le\)\)\)/);
+  assert.doesNotMatch(css, /#system\.hoso[^{]*\{[^}]*min-height:min\(/); // a height that follows the content moves the tabs under the pointer
+  const phone = css.slice(css.lastIndexOf('@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){'));
+  assert.match(phone, /#system\.hoso \.hoso-the button\{[^}]*min-width:0;flex:1 1 auto;flex-direction:column/);
+});
+
 test('closing the popup keeps its layout classes until reopened so it fades out in place', () => {
   const panel = source('panel.ts');
   const closeFn = panel.match(/const close = \(\) => \{([^}]+)\}/)?.[1] ?? '';

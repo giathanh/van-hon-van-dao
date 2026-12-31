@@ -362,7 +362,7 @@ class WorldScene extends Phaser.Scene {
     window.addEventListener('online', () => this.onboarding.retryPending());
     window.addEventListener('resize', () => this.fitCanvas());
     const zoomButton = document.getElementById('zoom') as HTMLButtonElement;
-    const paintZoom = () => { zoomButton.textContent = ZOOM_LEVELS[level].name; zoomButton.setAttribute('aria-label', `Tầm nhìn: ${ZOOM_LEVELS[level].name}. Bấm để đổi`); };
+    const paintZoom = () => { const text = `Tầm nhìn: ${ZOOM_LEVELS[level].name}. Bấm để đổi`; zoomButton.title = text; zoomButton.setAttribute('aria-label', text); };
     zoomButton.addEventListener('click', () => {
       level = (level + 1) % ZOOM_LEVELS.length; ZOOM = ZOOM_LEVELS[level].zoom;
       localStorage.setItem(ZOOM_KEY, ZOOM_LEVELS[level].name); paintZoom(); this.fitCanvas(true);

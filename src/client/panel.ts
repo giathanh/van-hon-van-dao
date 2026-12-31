@@ -147,6 +147,8 @@ const wingIcon = (name: string) => WING_ICONS[name];
 type Counter = 'Trang phục' | 'Trang bị' | 'Đồ rơi' | 'Vật phẩm' | 'Thú cưỡi';
 let counter: Counter = 'Trang phục'; // kept while the list reloads after a purchase
 let lookShelf: 'Đạo Ảnh' | 'Thời trang' = 'Đạo Ảnh'; // which half of Ngoại hình is showing
+/** The button of the menu bar follows every start and stop of the auto-farm. */
+const farming = () => document.getElementById('treo-nut')!.getAttribute('aria-pressed') === 'true';
 const toShop = (to: Counter): Action => ({ label: 'Mở Cửa hàng', quiet: true, run: (_press, open) => { counter = to; open('Cửa hàng'); } });
 const wardrobeOf = (c: any): Wardrobe => ({ owned: c.state.fashion?.owned ?? [], worn: c.state.fashion?.worn ?? {}, gender: c.gender, weapon: c.weapon });
 /** A button that is off, with the reason under the card, as soon as there is one. */
@@ -485,7 +487,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { title: 'Tự ra chiêu', text: 'Tới gần quái thì tự đánh thường, bạn tự đi và tự tung chiêu khác. Không tự mở đầu với boss thế giới: đánh trúng một đòn trước thì mới đánh tiếp.',
         chips: [pick('Bật', { strike: true }, s.strike), pick('Tắt', { strike: false }, !s.strike)] },
       { title: 'Treo máy đánh quái', icon: menuArt('Treo máy'), text: `Tự đánh quái khi đang mở game. Tự di chuyển thì tạm nhường, thả ra thì cày tiếp.${byDevice(' Phím tắt: T.', '')}`,
-        actions: [{ label: 'Bật hoặc tắt', run: press => press('farm') }] },
+        chips: [{ label: 'Bật', on: farming(), run: press => { if (!farming()) press('farm'); } }, { label: 'Tắt', on: !farming(), run: press => { if (farming()) press('farm'); } }] },
       { head: 'Cách đánh' },
       { title: 'Phạm vi', text: 'Quanh chỗ đứng: tính từ nơi bật, hết quái thì quay về.', chips: [pick('Quanh chỗ đứng', { scope: 'spot' }, s.scope === 'spot'), pick('Cả bản đồ', { scope: 'map' }, s.scope === 'map')] },
       { title: 'Boss', text: 'Từ Huyết Nham Hiệp trở đi, các bản đồ chỉ có boss.', chips: [pick('Bỏ qua boss', { boss: false }, !s.boss), pick('Đánh boss', { boss: true }, s.boss)] },
@@ -1121,6 +1123,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return view === 'Nhiệm vụ' || view === 'Hoạt động' || view === 'Tu luyện' || view === 'Tổng quan' || view === 'Trang bị';
   };
   setInterval(() => { if (stale()) void load(true, keepFocus(list), false, true); }, 10_000);
+  new MutationObserver(() => { if (!root.hidden && current.view === 'Treo máy') void load(true); }).observe(document.getElementById('treo-nut')!, { attributeFilter: ['aria-pressed'] });
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
   // Keep .hoso/.tui and the tab strip while hidden=true so the exit transition fades in place instead of snapping to the old corner box.
   const close = () => { root.hidden = true; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); };

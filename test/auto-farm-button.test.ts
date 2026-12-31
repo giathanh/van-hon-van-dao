@@ -17,6 +17,13 @@ test('the button follows the auto-farm strip, which every start and stop goes th
   assert.match(source('src/client/hud.css'), /\.muc button\[aria-pressed=false\]:hover\{/);
 });
 
+test('the settings show whether the auto-farm runs, and follow the same button', () => {
+  const panel = source('src/client/panel.ts');
+  assert.match(panel, /const farming = \(\) => document\.getElementById\('treo-nut'\)!\.getAttribute\('aria-pressed'\) === 'true'/);
+  assert.match(panel, /label: 'Bật', on: farming\(\)[^\n]*label: 'Tắt', on: !farming\(\)/);
+  assert.match(panel, /new MutationObserver\([^\n]*'Treo máy'[^\n]*attributeFilter: \['aria-pressed'\]/);
+});
+
 test('a refused start says why on screen, not only in the chat', () => {
   assert.match(source('src/client/main.ts'), /this\.showToast\('Treo máy: ' \+ text\)/);
 });
