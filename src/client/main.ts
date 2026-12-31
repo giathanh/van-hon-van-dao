@@ -21,7 +21,7 @@ import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from '
 import { spreadTags, type Memory, type Tag } from './labels';
 import { monsterScale, monsterTexKey } from './monster-tex';
 import { isTower } from '../server/tower-rules';
-import { artUrl } from './repo-art';
+import { artUrl, hasArtFile } from './repo-art';
 import { Atlases, COMMON } from './atlas';
 import { TextureStore } from './texture-store';
 import { REGIONS, atlasOfMap } from './region';
@@ -167,6 +167,7 @@ class WorldScene extends Phaser.Scene {
     },
     isShown: texKey => hasShownTexture(this.children.getAll(), texKey),
     urlOf: artUrl,
+    hasFile: hasArtFile,
   }, {
     proceduralOnly: PROCEDURAL_ONLY,
     failed: ['nen/cave'], // the cave's ground is V4 only
@@ -1999,7 +2000,7 @@ class WorldScene extends Phaser.Scene {
   rageMode() {
     if (!this.room || !this.selfBody.startRage(this.time.now)) return;
     for (let i = 0; i < 4; i++) this.ensureTexture(`rage-face-${i}`);
-    for (let i = 0; i < 8; i++) this.ensureTexture(`critfx-${i}`);
+    for (let i = 3; i < 7; i++) this.ensureTexture(`critfx-${i}`);
     this.ensureTexture('black-dragon'); this.ensureTexture('rage-shadow');
     // Chỉ chớp tối nhẹ trong thoáng chốc và hiện cut-in nhỏ ở góc trái để không che vùng đỏ của boss
     const dim = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, MAX_VIEW_W, VIEW_H, 0x0a0014, 1).setAlpha(0).setDepth(28).setScrollFactor(0);

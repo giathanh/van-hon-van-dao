@@ -22,7 +22,6 @@ RUN pnpm install --prod --frozen-lockfile
 # Only what the build reads: other files must not start it again. A new input also needs a line in Dockerfile.dockerignore.
 FROM deps AS build
 COPY index.html admin.html donate.html vite.config.ts tsconfig.json tsconfig.server.json ./
-COPY design/sprite-dung.ts design/
 COPY public public
 COPY src src
 COPY test-server/dev.ts test-server/patch.ts test-server/

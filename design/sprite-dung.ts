@@ -1,5 +1,6 @@
-// Which files of public/assets the game can ask for: in an atlas, named in the source, or matched by a name built in the source ('boss2-' + number).
-// Used by vite.config.ts to leave the rest out of dist, and by design/catalog.py for the catalog page.
+// Which sprites of public/assets the game shows: in an atlas or named in the source. For the status in the catalog only;
+// the files that dist keeps are listed in src/client/loose-art.ts.
+// Used by design/catalog.py.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,12 +15,11 @@ export function usedSprites() {
   const named = new Set([...source.matchAll(/['"`/]([a-z][\w-]*)(?=['"`.])/g)].map((m) => m[1]));
   const list = (dir: string) => fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => path.basename(f, '.webp')) : [];
   const icons = new Set([...list(path.join(client, 'icon')), ...list(path.join(root, 'public/assets/hud'))]); // drawn by the HUD and the panel
-  const built = [...new Set([...source.matchAll(/[`'"]([a-z][\w-]*-)\$\{/g)].map((m) => m[1]))];
   /** Shown in this version of the game. */
   const inGame = (key: string) => packed.has(key) || named.has(key) || icons.has(key);
-  return { inGame, /** Might still be asked for, so the file must be served. */ mayLoad: (key: string) => inGame(key) || built.some((p) => key.startsWith(p)), built };
+  return { inGame };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { inGame, mayLoad, built } = usedSprites(), keys = fs.readdirSync(path.join(root, 'public/assets')).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
-  console.log(JSON.stringify({ game: keys.filter(inGame), kept: keys.filter(mayLoad).length, all: keys.length, built }));
+  const { inGame } = usedSprites(), keys = fs.readdirSync(path.join(root, 'public/assets')).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
+  console.log(JSON.stringify({ game: keys.filter(inGame), all: keys.length }));
 }

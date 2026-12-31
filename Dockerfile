@@ -22,7 +22,6 @@ RUN pnpm install --prod --frozen-lockfile
 # Only what the build reads: other files must not start it again. A new input also needs a line in .dockerignore.
 FROM deps AS build
 COPY index.html admin.html donate.html vite.config.ts tsconfig.json tsconfig.server.json ./
-COPY design/sprite-dung.ts design/
 COPY public public
 COPY src src
 RUN --mount=type=bind,from=assets,source=/app/public/assets,target=/app/public/assets \
