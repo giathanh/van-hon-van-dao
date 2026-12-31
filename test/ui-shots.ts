@@ -75,7 +75,7 @@ const tour: Scene = async ({ run, shot, tap, problem }) => {
   for (const text of await run(covered('#ban-lon'))) problem(`map: ${text}`);
 };
 
-const chrome = await launchChrome(), { cdp, listeners } = chrome;
+const chrome = await launchChrome({ light: true });
 let failed = false;
 try {
   if (opt.pair) await pair(positionals); else await shoot(positionals.length ? positionals : Object.keys(SIZES));
@@ -93,46 +93,30 @@ async function shoot(sizes: string[]) {
     const { width, height, dpr, touch } = SIZES[size], problems: string[] = [], dir = path.join(out, size);
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
     const row: typeof rows[number] = { size, problems, notes: '' }; rows.push(row);
-    const { browserContextId } = await cdp('Target.createBrowserContext');
-    // A window smaller than this is refused; the size to test is emulated below.
-    const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', browserContextId, width: Math.max(width, 1000), height: Math.max(height, 700), newWindow: true });
-    const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
-    const page = (method: string, params?: object) => cdp(method, params, sessionId);
+    const context = await chrome.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, isMobile: touch, hasTouch: touch });
+    const tab = await context.newPage(), session = await context.newCDPSession(tab);
+    const page = (method: string, params?: object): Promise<any> => session.send(method as any, params as any);
     const run = async (expression: string) => {
       const { result, exceptionDetails } = await page('Runtime.evaluate', { expression, returnByValue: true, userGesture: true, awaitPromise: true });
       assert.ok(!exceptionDetails, `${expression.slice(0, 120)}: ${exceptionDetails?.exception?.description}`);
       return result.value;
     };
-    listeners.set(sessionId, (method, p) => {
-      if (method === 'Runtime.exceptionThrown') problems.push(`page error: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`);
-      if (method === 'Runtime.consoleAPICalled' && p.type === 'error') problems.push(`console: ${p.args.map((a: any) => a.value ?? a.description).join(' ')}`);
-    });
-    const shot = async (label: string) => {
-      const { data } = await page('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
-      fs.writeFileSync(path.join(dir, `${label}.jpg`), Buffer.from(data, 'base64'));
-    };
+    tab.on('pageerror', (e) => problems.push(`page error: ${e.stack ?? e.message}`));
+    tab.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
+    const shot = async (label: string) => { await tab.screenshot({ type: 'jpeg', quality: 85, path: path.join(dir, `${label}.jpg`) }); };
     const tap = async (selector: string) => {
       const at = await run(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`);
-      if (touch) { await page('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }); await sleep(50); await page('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
-      else for (const type of ['mousePressed', 'mouseReleased']) await page('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+      await (touch ? tab.touchscreen.tap(at.x, at.y) : tab.mouse.click(at.x, at.y));
       await sleep(900);
     };
-    const press = async (code: string, ms = 60) => {
-      const key = code.replace(/^Key|^Digit/, '').toLowerCase(), named = { space: [' ', 32], escape: ['Escape', 27] }[key];
-      const k = { code, key: named?.[0] ?? key, windowsVirtualKeyCode: named?.[1] ?? key.toUpperCase().charCodeAt(0) };
-      await page('Input.dispatchKeyEvent', { type: 'keyDown', ...k }); await sleep(ms); await page('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
-    };
+    const press = (code: string, ms = 60) => tab.keyboard.press(code, { delay: ms });
     try {
-      await page('Page.enable'); await page('Runtime.enable');
-      await page('Emulation.setFocusEmulationEnabled', { enabled: true }); // a window behind another one draws nothing
-      await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: touch });
-      if (touch) await page('Emulation.setTouchEmulationEnabled', { enabled: true });
       let name = `Shot ${size}`;
       if (loadout) {
         const hero = await game.player({ realm: 'Kết Đan', cultivation: 900, spirit_stones: 123456 }, { ...loadout, inventory: { 'Linh Thảo': 12, 'Ngưng Khí Đan': 3, 'Thú Cốt': 7, 'Hồi Xuân Đan': 20 } });
-        name = hero.name; await page('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('cuutieu-token', ${JSON.stringify(hero.token)})` });
+        name = hero.name; await tab.addInitScript(`localStorage.setItem('cuutieu-token', ${JSON.stringify(hero.token)})`);
       }
-      await page('Page.navigate', { url: `http://127.0.0.1:${game.port}/` });
+      await tab.goto(`http://127.0.0.1:${game.port}/`, { waitUntil: 'commit' });
       await waitFor(() => run(`document.body?.classList.contains('login-ready')`), 'the login screen', 60_000); await sleep(600);
       if (loadout) { await waitFor(() => run(`!document.getElementById('resume').hidden`), 'the button to go on playing'); await run(`document.getElementById('resume').click()`); }
       else {
@@ -151,9 +135,8 @@ async function shoot(sizes: string[]) {
       await scene({ size, touch, me, room, run, shot, tap, press, page, problem: (text) => problems.push(text) });
     } catch (e) { row.crash = (e as Error).message; await shot('stopped-here').catch(() => {}); }
     finally {
-      listeners.delete(sessionId);
       await run(`window.dispatchEvent(new Event('cuutieu-logout'))`).catch(() => {}); // the server keeps the place of a page that just closes, and saves it later
-      await sleep(500); await cdp('Target.disposeBrowserContext', { browserContextId });
+      await sleep(500); await context.close();
     }
   }
 
@@ -183,16 +166,15 @@ async function pair([before, after, ...wanted]: string[]) {
   });
   assert.ok(both.length, 'no picture is in both folders');
   fs.mkdirSync(out, { recursive: true });
-  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+  const tab = await chrome.newPage();
   for (const f of both) {
     const src = [before, after].map((dir) => `data:image/jpeg;base64,${fs.readFileSync(path.join(dir, `${f}.jpg`), 'base64')}`);
-    const { result } = await cdp('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: `(async () => {
+    const png = await tab.evaluate<string>(`(async () => {
       const pics = await Promise.all(${JSON.stringify(src)}.map(async s => { const i = new Image(); i.src = s; await i.decode(); return i }));
       const w = Math.min(1000, Math.max(...pics.map(p => p.width))), h = Math.max(...pics.map(p => p.height * w / p.width)), c = document.createElement('canvas'), x = c.getContext('2d');
       c.width = w * 2 + 12; c.height = h + 34; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000'; x.font = '22px sans-serif';
       pics.forEach((p, i) => { x.fillText(['Before', 'After'][i], i * (w + 12) + 4, 25); x.drawImage(p, i * (w + 12), 34, w, p.height * w / p.width) });
-      return c.toDataURL('image/png').split(',')[1] })()` }, sessionId);
-    const file = path.join(out, `${f.replace('/', '-')}.png`); fs.writeFileSync(file, Buffer.from(result.value, 'base64')); console.log(file);
+      return c.toDataURL('image/png').split(',')[1] })()`);
+    const file = path.join(out, `${f.replace('/', '-')}.png`); fs.writeFileSync(file, Buffer.from(png, 'base64')); console.log(file);
   }
 }

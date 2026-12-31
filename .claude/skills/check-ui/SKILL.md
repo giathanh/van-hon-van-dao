@@ -5,7 +5,7 @@ description: Mở bản game vừa build trong Chrome ở 9 cỡ màn hình (PC,
 
 # Kiểm tra giao diện bằng ảnh thật
 
-Dùng `test/ui-shots.ts`, đừng viết script điều khiển Chrome mới. Script tự tạo database tạm, tự chạy server và tự dọn. Cần PostgreSQL và Chrome, như `pnpm run measure`.
+Dùng `test/ui-shots.ts`, đừng viết script điều khiển Chrome mới. Script tự tạo database tạm, tự chạy server và tự dọn. Cần PostgreSQL và trình duyệt của Playwright, như `pnpm run measure`; máy chưa có thì chạy `pnpm exec playwright-core install chromium` một lần.
 
 ## 1. Chạy
 

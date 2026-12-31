@@ -4,15 +4,15 @@ Bảng số gốc để so trước và sau mỗi thay đổi đồ họa. Tài 
 
 ## Cách đo
 
-Cần PostgreSQL đang chạy (`docker compose up -d postgres`), Google Chrome và bộ hình trong `public/assets`.
+Cần PostgreSQL đang chạy (`docker compose up -d postgres`), trình duyệt của Playwright (`pnpm exec playwright-core install chromium`, chạy một lần) và bộ hình trong `public/assets`.
 
 ```bash
 pnpm run measure
 ```
 
-Lệnh build game, mở server đã build trên một cổng trống với database tạm, rồi điều khiển Chrome không cửa sổ. Mất khoảng 3 phút, xong thì in ra bảng như bên dưới và xóa database tạm. Đừng dùng máy vào việc nặng trong lúc đo. Chrome nằm chỗ khác thì đặt `CHROME_PATH`.
+Lệnh build game, mở server đã build trên một cổng trống với database tạm, rồi điều khiển Chrome không cửa sổ. Mất khoảng 3 phút, xong thì in ra bảng như bên dưới và xóa database tạm. Đừng dùng máy vào việc nặng trong lúc đo. Muốn dùng trình duyệt khác thì đặt `CHROME_PATH`.
 
-Muốn so sánh thì đo cả hai commit trên cùng một máy, rồi thay phần "Số gốc" nếu nhận mức mới.
+Muốn so sánh thì đo cả hai commit trên cùng một máy và cùng một trình duyệt, rồi thay phần "Số gốc" nếu nhận mức mới.
 
 ## Số gốc
 
