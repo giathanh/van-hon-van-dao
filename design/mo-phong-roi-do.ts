@@ -4,7 +4,8 @@ import { DROP_SOURCES, rollDrop } from '../dist-server/drops.js';
 import { DROP_GEAR, GEAR, GRADES, SHARDS_PER_PIECE } from '../dist-server/shop-rules.js';
 import { BOSS_RESPAWN_MS, MOB_RESPAWN_MS, MONSTERS } from '../dist-server/world.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
-import { COOLDOWN_MS, SKILL_STATS } from '../dist-server/rules.js';
+import { resolveDamage } from '../dist-server/damage-rules.js';
+import { COOLDOWN_MS } from '../dist-server/rules.js';
 
 /** Estimated seconds to walk between two monsters. */
 const WALK = 4;
@@ -24,7 +25,7 @@ function hunt(grade: string, map: string, random: () => number) {
   const gear = Object.values(DROP_GEAR).filter((x) => x.grade === grade), before = GRADES[GRADES.indexOf(grade) - 1];
   const worn = Object.values({ ...GEAR, ...DROP_GEAR }).filter((x) => x.grade === before);
   const stats = derivedStats(gear[0].realm, 1, { equipment: Object.fromEntries(worn.map((x) => [x.slot, { ...x, plus: 0 }])) });
-  const strike = SKILL_STATS.normal.damage + stats.power + stats.bonus;
+  const strike = resolveDamage({ weapon: 'Kiếm', skill: 'normal', power: stats.power, bonus: stats.bonus }).finalDamage;
   const mobs = MONSTERS.filter((m) => m.map === map).map((m) => ({ ...m, ready: 0 }));
   const owned = new Set<string>();
   let now = 0, first = 0, spare = 0;

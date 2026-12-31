@@ -2,6 +2,7 @@
 // First the real auto-farm (src/client/auto-farm.ts) hunts on the real maps, second by second, to find what an hour is worth
 // at every realm; then two players live through their days with the real needs, caps and odds. Checked by test/pace.test.ts.
 import { AutoFarm, DEFAULTS, type Settings } from '../src/client/auto-farm.ts';
+import { resolveDamage } from '../dist-server/damage-rules.js';
 import { BOSS_SHOT, COOLDOWN_MS, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS, SKILL_STATS, TOP_LAYER, bridgeNeed, canShoot, chaseSpeed, healAmount, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, pillDailyCap, activityDailyCap, tribulationReady } from '../dist-server/rules.js';
 import { seeded } from './mo-phong-roi-do.ts';
 import { DROP_GEAR, GEAR } from '../dist-server/shop-rules.js';
@@ -49,7 +50,7 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
       me.mp -= SKILL_STATS[step.action].mp; foughtAt = now;
-      near.hp -= SKILL_STATS[step.action].damage + stats.power + stats.bonus;
+      near.hp -= resolveDamage({ weapon: 'Kiếm', skill: step.action, power: stats.power, bonus: stats.bonus, hp: near.hp }).hpDamage;
       if (near.hp <= 0) {
         near.alive = false; near.backAt = now + (near.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS);
         kills++; gained += killCultivation(near.level) * levelPct(REALMS[realm], near.level) / 100;

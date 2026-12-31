@@ -29,6 +29,7 @@ import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
+import { resolveDamage } from './damage-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -936,7 +937,6 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
       const range = SKILL_STATS[skill].range;
-      const dmgBase = SKILL_STATS[skill].damage + p.power;
       // Only monsters: no strike ever lands on another player.
       let target: Monster | undefined; let best = 1e9;
       this.state.monsters.forEach(m => { if (m.alive && m.map === p.map) { const d = Math.hypot(m.x-p.x,m.y-p.y); if (d < best) { best = d; target = m; } } });
@@ -946,12 +946,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const dmg = dmgBase + p.bonus; // bonus server tự tính từ state DB, xem computeBonus
-      this.scheduledMonster(target.id)?.joinFight(target, client.sessionId);
+      this.scheduledMonster(target.id)?.joinFight(target, client.sessionId); // may add health, so before the damage
+      const { finalDamage: dmg, hpDamage } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, hp: target.hp });
       let dealt = this.monsterDamage.get(target.id);
       if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
-      dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + Math.min(dmg, target.hp));
-      target.hp -= dmg;
+      dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + hpDamage);
+      target.hp -= hpDamage;
       this.cutCooldowns(client, p, skill, now);
       this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) {
