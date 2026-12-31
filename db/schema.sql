@@ -344,3 +344,7 @@ create table if not exists market_prices (
   item_name text primary key,
   prices integer[] not null
 );
+
+-- Tụ Linh Trận reuses ordinary guild contributions. Reset on first contribution of a week.
+alter table guilds add column if not exists ritual_week text;
+alter table guilds add column if not exists ritual_count integer not null default 0;
