@@ -169,6 +169,13 @@ test('a tile of the ring that comes on screen while loading is hurried', () => {
   assert.equal(of('hunt/5-2')[0].fetchPriority, 'high');
 });
 
+test('a tile does not repeat, or its far side shows as a line along the seam', () => {
+  assert.equal(TILE_SIZE & (TILE_SIZE - 1), 0, 'Phaser repeats textures whose sides are powers of two');
+  const main = fs.readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
+  const show = main.slice(main.indexOf('new GroundTiles<'), main.indexOf('private syncTiles('));
+  assert.match(show, /setWrap\(Phaser\.Textures\.WrapMode\.CLAMP_TO_EDGE\)/);
+});
+
 const dir = new URL('../src/client/ground-tiles/village/', import.meta.url);
 test('the tiles of the village cover the whole map without a gap', () => {
   const all = tilesIn('village', groundWindow(VILLAGE, { ...VILLAGE, zoom: 1 }, { x: VILLAGE.width / 2, y: VILLAGE.height / 2 }));

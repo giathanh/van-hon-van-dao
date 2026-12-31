@@ -217,7 +217,9 @@ class WorldScene extends Phaser.Scene {
     },
     show: (tile, image) => {
       const key = `ground-tiles/${tile.key}`;
-      this.textures.addImage(key, image)?.setFilter(Phaser.Textures.FilterMode.LINEAR); // whole tiles would get mipmaps and the cut ones at the edges not: they must look alike
+      const texture = this.textures.addImage(key, image);
+      texture?.setFilter(Phaser.Textures.FilterMode.LINEAR); // whole tiles would get mipmaps and the cut ones at the edges not: they must look alike
+      texture?.setWrap(Phaser.Textures.WrapMode.CLAMP_TO_EDGE); // Phaser repeats sheets of this size: the far side of the tile would show as a line along the seam
       const sprite = this.add.image(tile.x, tile.y, key).setOrigin(0).setDepth(-3);
       return () => { sprite.destroy(); this.textures.remove(key); };
     },
