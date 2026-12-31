@@ -169,17 +169,28 @@ test('a tile of the ring that comes on screen while loading is hurried', () => {
   assert.equal(of('hunt/5-2')[0].fetchPriority, 'high');
 });
 
+test('a tile does not repeat, or its far side shows as a line along the seam', () => {
+  assert.equal(TILE_SIZE & (TILE_SIZE - 1), 0, 'Phaser repeats textures whose sides are powers of two');
+  const main = fs.readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
+  const show = main.slice(main.indexOf('new GroundTiles<'), main.indexOf('private syncTiles('));
+  assert.match(show, /setWrap\(Phaser\.Textures\.WrapMode\.CLAMP_TO_EDGE\)/);
+});
+
 const dir = new URL('../src/client/ground-tiles/village/', import.meta.url);
 test('the tiles of the village cover the whole map without a gap', () => {
   const all = tilesIn('village', groundWindow(VILLAGE, { ...VILLAGE, zoom: 1 }, { x: VILLAGE.width / 2, y: VILLAGE.height / 2 }));
   assert.deepEqual(fs.readdirSync(dir).filter(f => /^\d/.test(f)).sort(), all.map(t => t.key.replace('village/', '') + '.webp').sort());
   for (const { key, x, y } of all) {
     const file = fs.readFileSync(new URL(key.replace('village/', '') + '.webp', dir));
-    assert.equal(file.toString('latin1', 12, 16), 'VP8L', key); // lossless WebP: two sizes of 14 bits, less one, from byte 21
-    const bits = file.readUInt32LE(21);
-    assert.deepEqual([(bits & 0x3fff) + 1, (bits >>> 14 & 0x3fff) + 1], [Math.min(TILE_SIZE, VILLAGE.width - x), Math.min(TILE_SIZE, VILLAGE.height - y)], key);
+    assert.equal(file.toString('latin1', 12, 16), 'VP8 ', key); // lossy WebP: two sizes of 14 bits, from byte 26
+    assert.deepEqual([file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff], [Math.min(TILE_SIZE, VILLAGE.width - x), Math.min(TILE_SIZE, VILLAGE.height - y)], key);
   }
   assert.ok(fs.existsSync(new URL('overview.webp', dir)));
+});
+
+test('the ground of the village stays small: it is most of the first download', () => {
+  const total = fs.readdirSync(dir).reduce((sum, f) => sum + fs.statSync(new URL(f, dir)).size, 0);
+  assert.ok(total < 3_000_000, `${total} bytes: check TILE_QUALITY in design/ground-tiles.ts`);
 });
 
 test('the tiles were cut from the V4 ground of the pinned asset release', () => {
