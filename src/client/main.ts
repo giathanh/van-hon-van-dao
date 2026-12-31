@@ -1159,9 +1159,9 @@ class WorldScene extends Phaser.Scene {
     if (shown && v.lastAlive && !m.alive && me && m.map === me.map) {
       const hit = this.lastHitByMonster.get(m.id), mine = !!hit?.fromMe && this.time.now - hit.at < 3000;
       v.dyingAt = this.time.now; v.act = undefined; v.loot = mine; // update() plays the death, then hides the body
-      this.animator.motes(v.c.x, v.c.y, m.boss ? 60 : 22, { spread: v.img.displayHeight * 0.4, delay: 200 });
+      if (!this.reducedMotion.matches) this.animator.motes(v.c.x, v.c.y, m.boss ? 60 : 22, { spread: v.img.displayHeight * 0.4, delay: 200 });
     }
-    if (m.alive || m.map !== me?.map) v.dyingAt = 0;
+    if (m.alive || m.map !== me?.map) { v.dyingAt = 0; v.img.setAlpha(1); }
     const mobKey = monsterTexKey(m); // quái spawn động: name/boss gán sau khi push
     if (visible && mobKey !== v.mobKey) { v.mobKey = mobKey; this.applyTexture(v.img, mobKey, monsterScale(mobKey, m.boss)); }
     v.barW = m.boss ? 116 : 68; v.hpBg.width = v.barW; v.hpBar.x = -v.barW / 2 + 1;
@@ -1195,7 +1195,9 @@ class WorldScene extends Phaser.Scene {
       if (!v.dyingAt) v.float = FLOATS.has(v.mobKey) && !this.reducedMotion.matches ? Math.sin((now + v.from) / 420) * 5 - 5 : 0;
       v.img.setPosition(push.x, v.float + push.y);
       if (v.dyingAt) {
-        if (now - v.dyingAt < clipMs('death', slow)) { this.animator.play(v.img, v.mobKey, 'death', now - v.dyingAt, v.way, slow); continue; }
+        const progress = (now - v.dyingAt) / clipMs('death', slow);
+        v.img.setAlpha(this.reducedMotion.matches ? 1 : Phaser.Math.Clamp((1 - progress) * 2, 0, 1));
+        if (progress < 1) { this.animator.play(v.img, v.mobKey, 'death', now - v.dyingAt, v.way, slow); continue; }
         v.dyingAt = 0; v.c.setVisible(false);
         if (v.loot) this.collect(v.c.x, v.c.y);
         continue;
