@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, readSettings, stopReason, type Fighter, type Mob, type Settings, type View } from '../src/client/auto-farm.ts';
-import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, tribulationReady } from '../dist-server/rules.js';
+import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, staffHealTargets, tribulationReady } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
 const hero = (x = 0, more: Partial<Fighter> = {}): Fighter => ({ x, y: 0, map: 'village', hp: 100, maxHp: 100, mp: 80, ...more });
@@ -195,4 +195,32 @@ test('auto-strike holds fire inside an NPC safe zone or while auto-navigating to
   assert.equal(due([mob('a', 30)], { peaceful: true }), false);
   assert.equal(due([mob('boss', 30, { boss: true })], { peaceful: true }), false);
   assert.equal(due([mob('a', 30)], { peaceful: false }), true);
+});
+
+test('staff R only heals a reachable, eligible target below the configured threshold', () => {
+  const me = { ...hero(), weapon: 'Trượng', partyId: 'team', staffHealState: 'ready' };
+  const ally = { ...me, x: 260 };
+  const players = new Map([['me', me], ['ally', ally]]);
+  const action = (s = set(), mobs = [mob('rabbit', 50)]) => start(me).step(view(me, mobs, 0, {
+    staffTargets: () => staffHealTargets(me, players).targets,
+  }), s).action;
+  assert.equal(action(), 'q');
+  ally.hp = 50;
+  assert.equal(action(), 'q');
+  ally.hp = 49;
+  assert.equal(action(), 'r');
+  assert.equal(action(set(), []), 'r');
+  assert.equal(action(set({ skills: ['q'] })), 'q');
+  assert.equal(action(set({ healAt: 0 })), 'q');
+  for (const staffHealState of ['waiting', 'unavailable']) {
+    ally.staffHealState = staffHealState;
+    assert.equal(action(), 'q');
+  }
+  ally.staffHealState = 'ready';
+  ally.x++;
+  assert.equal(action(), 'q');
+  me.hp = 49;
+  assert.equal(action(), 'r');
+  me.staffHealState = 'waiting';
+  assert.equal(action(), 'e');
 });

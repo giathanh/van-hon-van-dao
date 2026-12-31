@@ -27,7 +27,7 @@ import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, type HealSkill } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -89,6 +89,7 @@ export class Player extends Schema implements PlayerFields {
   @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client shows who shares a party or guild
   @type('boolean') meditating = false; // everybody sees who sits
   @type('boolean') guest = false;
+  @type('string') staffHealState = 'ready'; // teammates need the marker, never the server timestamp
   // Không có @type nên chỉ tồn tại phía server
   huntDay = '';
   meditatedMs = 0; // towards the next payment
@@ -99,6 +100,7 @@ export class Player extends Schema implements PlayerFields {
   dialogue?: { npc: Npc; map: string; until: number };
   dialogueBlockedUntil = 0;
   npcSafeBlockedUntil = 0;
+  staffHealUntil = 0;
   portalSafeUntil = 0;
   portalSafeMap = '';
   pendingDialogue?: symbol;
@@ -213,7 +215,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.state.announcement = announcementState();
     let moved = false;
     const look = (e: Player | Monster) => { if (this.shownOn.get(e) !== e.map) { this.shownOn.set(e, e.map); moved = true; } };
-    this.state.players.forEach(look); this.state.monsters.forEach(look);
+    const now = Date.now();
+    this.state.players.forEach((p, id) => {
+      look(p);
+      const left = this.staffHealWait(p, id, now);
+      p.staffHealState = left === Infinity ? 'unavailable' : left > 0 ? 'waiting' : 'ready';
+    });
+    this.state.monsters.forEach(look);
     if (moved) for (const client of this.clients) this.showSameMap(client);
   }
   private showSameMap({ sessionId, view }: Client) {
@@ -411,6 +419,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const before = p.hp;
     p.hp = Math.min(p.maxHp, p.hp + healAmount(p.maxHp, pct));
     return p.hp - before;
+  }
+  private staffHealWait(p: Player, id: string, now: number) {
+    if (p.retryingHit || this.sessions.disconnectedAt.has(id)) return Infinity;
+    return p.staffHealUntil - now;
   }
   // Password revocation also needs the character lock. Let pending hits retry outside it.
   private async waitForCombat(p: Player) {
@@ -878,6 +890,23 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.startEffect(client.sessionId, p, e);
         this.reply(client, skill, true, `${skillName}: hồi ${healed} HP${e.mpPct ? `, ${p.mp - mpBefore} linh lực` : ''}`);
         this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
+        return;
+      }
+      if (skill === 'r' && p.weapon === 'Trượng') {
+        const { targets, wait } = staffHealTargets(p, this.state.players.entries(), (pl, id) => this.staffHealWait(pl, id, now));
+        if (!targets.length) {
+          this.reply(client, skill, false, skillName + (Number.isFinite(wait)
+            ? `: chờ thêm ${Math.ceil(wait / 1000)} giây để nhận hồi máu` : ': không ai trong tầm cần hồi máu'));
+          return;
+        }
+        if (!payCost()) return;
+        const heals = targets.map(pl => {
+          const amount = this.heal(pl, STAFF_HEAL.healPct);
+          if (amount * 100 >= pl.maxHp * STAFF_HEAL.lockPct) pl.staffHealUntil = now + cdMs;
+          return { x: pl.x, y: pl.y, amount };
+        });
+        this.reply(client, skill, true, `${skillName}: hồi máu cho ${heals.length} người`);
+        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', heals, x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
       const range = SKILL_STATS[skill].range;

@@ -20,6 +20,7 @@ export interface VfxMessage {
   targetId?: string;
   targetKind?: VfxActorKind;
   dmg?: number;
+  heals?: { x: number; y: number; amount: number }[];
   realm?: string;
   radius?: number;
   guarded?: Record<string, number>; // sessionId to damage, for those in the zone who take less than `dmg`
