@@ -2,6 +2,7 @@ import type { Character } from './character.js';
 import { baseMap } from './farm-rules.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { normalizeOnboardingStep } from './onboarding-rules.js';
+import type { Played } from './play-time.js';
 import { isTower } from './tower-rules.js';
 import { MAPS } from './world.js';
 
@@ -222,6 +223,7 @@ export function savePosition(live: Pick<PlayerFields, 'map' | 'x' | 'y'>, dungeo
  */
 export class SessionTables {
   cooldowns = new Map<string, Map<string, number>>(); // sessionId -> (action -> timestamp)
+  play = new Map<string, Played>(); // sessionId -> connected time not yet written
   monsterDamage = new Map<string, Map<string, number>>(); // monsterId -> (sessionId -> damage since full HP)
   chatTimes = new Map<string, number[]>(); // sessionId -> chat timestamps in rate-limit window
   syncTimes = new Map<string, number>(); // sessionId -> last syncState timestamp
@@ -255,6 +257,7 @@ export class SessionTables {
     move(this.towerRuns);
     move(this.cooldowns);
     move(this.savedBase);
+    move(this.play);
     if (this.dungeonClaimed.delete(oldSession)) this.dungeonClaimed.add(newSession);
     this.monsterDamage.forEach(dealt => {
       const dmg = dealt.get(oldSession);
@@ -290,5 +293,6 @@ export class SessionTables {
     this.towerRuns.get(sessionId)?.timer.clear();
     this.towerRuns.delete(sessionId);
     this.cooldowns.delete(sessionId);
+    this.play.delete(sessionId);
   }
 }

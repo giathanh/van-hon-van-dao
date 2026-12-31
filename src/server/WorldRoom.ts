@@ -34,6 +34,7 @@ import { ONBOARDING_DONE, normalizeOnboardingStep } from './onboarding-rules.js'
 import type { VfxMessage } from './vfx.js';
 import { SessionTables, loadPlayerFields, savePlayerFields, savePosition, snapshotPlayerFields, takeoverPlayerFields } from './player-data.js';
 import type { PlayerFields } from './player-data.js';
+import { countPlayed, newPlayed, writePlayTime, type Played } from './play-time.js';
 export { computeBonus };
 
 // --- Hằng số dùng chung cho chat / reconnect / NPC quest ---
@@ -267,6 +268,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.portalSafeUntil = Date.now() + PORTAL_SAFE_MS;
     p.visitedMaps.add(portal.to);
     this.reply(client, action, true, 'Đã tới ' + MAPS[portal.to as keyof typeof MAPS].name);
+  }
+  /** Writes the connected time of these sessions, all in one query. */
+  private writePlayed(sessionIds: Iterable<string>) {
+    return writePlayTime([...sessionIds].flatMap((sessionId): [string, Played][] => {
+      const characterId = this.characterIds.get(sessionId), played = this.sessions.play.get(sessionId);
+      return characterId && played ? [[characterId, played]] : [];
+    }));
   }
   private sendContacts(client: Client, p: Player) {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
@@ -757,6 +765,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       p.x = at.x; p.y = at.y;
     });
+    // Only for the play statistics: the server has no other way to tell the auto-farm from playing by hand.
+    this.onMessage('autoFarm', (client, on: unknown) => {
+      const played = this.sessions.play.get(client.sessionId); if (!played) return;
+      countPlayed(played);
+      played.auto = on === true;
+    });
+    this.clock.setInterval(() => void this.writePlayed(this.sessions.play.keys()), 60_000);
     this.onMessage('meditate', (client, on: unknown) => {
       const p = this.state.players.get(client.sessionId); if (!p) return;
       p.meditating = on === true && !p.retryingHit && !this.isDown(p) && !this.dialogueUntil(p);
@@ -1278,6 +1293,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.sessionByCharacter.set(characterId!, client.sessionId);
         this.sessions.savedBase.set(client.sessionId, dbBase);
         this.sessions.npcTalked.set(client.sessionId, talked);
+        // A takeover keeps the time not yet written; the new tab starts with the auto-farm off.
+        const played = this.sessions.play.get(client.sessionId) ?? newPlayed();
+        countPlayed(played);
+        Object.assign(played, { since: Date.now(), auto: false });
+        this.sessions.play.set(client.sessionId, played);
         this.state.players.set(client.sessionId, p);
         if (this.isDown(p)) this.defeat(client.sessionId, p); // hẹn giờ hồi sinh của phiên cũ không còn tác dụng
         const sessionId = client.sessionId;
@@ -1359,6 +1379,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.meditating = false;
     this.endDialogue(p);
     this.sessions.disconnectedAt.set(client.sessionId, Date.now());
+    const played = this.sessions.play.get(client.sessionId);
+    if (played) { countPlayed(played); played.since = 0; } // the grace period is not time played
     void this.savePlayer(client.sessionId);
     try {
       const reconnection = this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
@@ -1378,6 +1400,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       return;
     }
     if (id) openInbox(client, id);
+    const played = this.sessions.play.get(client.sessionId);
+    if (played) played.since = Date.now();
     this.openView(client, p);
     this.sendContacts(client, p);
     client.send('toast', 'Đã kết nối lại, nhân vật được giữ nguyên');
@@ -1396,7 +1420,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.endDialogue(leaving);
       await leaving.hits;
     }
+    const played = this.writePlayed([sessionId]); // takes the time now, before the saves below add to it
     await this.savePlayer(sessionId, true);
+    await played;
     const left = this.state.players.get(sessionId);
     if (left?.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, left.map);
     this.state.players.delete(sessionId);

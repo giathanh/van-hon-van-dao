@@ -150,8 +150,79 @@ function daily(days: Day[]) {
   return wrap;
 }
 
+type Count = { name: string; count: number };
+type Retention = {
+  funnel: { name: string; total: number; today: number; week: number }[];
+  days: { day: string; new: number; returned1: number | null; returned7: number | null; players: number; avgMs: number; autoMs: number; ms: number }[];
+  realms: Count[];
+  maps: Count[];
+};
+
+const share = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}%` : '—';
+
+/** Same look as the daily metrics: a table, and cards on small screens. The first cell of each row names it. */
+function listing(label: string, captions: string[], rows: string[][]) {
+  const wrap = el('div', '', 'daily listing'), table = el('table');
+  table.setAttribute('aria-label', label);
+  table.setAttribute('role', 'table');
+  const head = table.createTHead(), header = head.insertRow();
+  head.setAttribute('role', 'rowgroup');
+  header.setAttribute('role', 'row');
+  for (const caption of captions) {
+    const th = el('th', caption);
+    th.scope = 'col';
+    th.setAttribute('role', 'columnheader');
+    header.append(th);
+  }
+  const body = table.createTBody();
+  body.setAttribute('role', 'rowgroup');
+  for (const [name, ...values] of rows) {
+    const row = body.insertRow(), first = el('th', name);
+    row.setAttribute('role', 'row');
+    first.scope = 'row';
+    first.setAttribute('role', 'rowheader');
+    row.append(first);
+    values.forEach((value, i) => {
+      const cell = row.insertCell();
+      cell.setAttribute('role', 'cell');
+      cell.dataset.label = captions[i + 1];
+      cell.textContent = value;
+    });
+  }
+  wrap.append(table);
+  return wrap;
+}
+
+function retention({ funnel, days, realms, maps }: Retention) {
+  const root = el('div', '', 'retention');
+  const section = (title: string, note: string, view: HTMLElement) => {
+    const heading = el('div', '', 'overview-heading daily-heading');
+    heading.append(el('h2', title), el('p', note));
+    root.append(heading, view);
+  };
+  const created = funnel[0].total;
+  section('Người chơi đi tới đâu', 'Số nhân vật đã đạt từng mốc. Không tính tài khoản quản trị và demo.',
+    listing('Số nhân vật theo mốc', ['Mốc', 'Nhân vật', 'Tỷ lệ', 'Hôm nay', '7 ngày qua'],
+      funnel.map(row => [row.name, count(row.total), share(row.total, created), count(row.today), count(row.week)])));
+  const returned = (value: number | null, of: number) => value === null || !of ? '—' : `${count(value)} (${share(value, of)})`;
+  section('Quay lại và thời gian chơi', 'Quay lại tính theo ngày tạo nhân vật; ngày chưa đủ hạn ghi “—”.',
+    days.length ? listing('Người chơi theo ngày', ['Ngày', 'Nhân vật mới', 'Quay lại sau 1 ngày', 'Quay lại sau 7 ngày', 'Người chơi', 'Phút mỗi người', 'Phần treo máy'],
+      days.map(day => [date(day.day), count(day.new), returned(day.returned1, day.new), returned(day.returned7, day.new),
+        count(day.players), count(Math.round(day.avgMs / 60_000)), share(day.autoMs, day.ms)]))
+      : el('p', 'Chưa có thời gian chơi nào được ghi.', 'empty'));
+  const last = el('div', '', 'charts');
+  last.append(
+    listing('Cảnh giới lần cuối chơi', ['Cảnh giới', 'Nhân vật'], realms.map(row => [row.name, count(row.count)])),
+    listing('Bản đồ lần cuối chơi', ['Bản đồ', 'Nhân vật'], maps.map(row => [row.name, count(row.count)])),
+  );
+  section('Lần cuối chơi', 'Cảnh giới và bản đồ được lưu lần cuối của mỗi nhân vật.', last);
+  return root;
+}
+
 export async function overview(api: AdminApi) {
-  const { online, stonesTotal, pendingReports, days } = await api.get<Overview>('overview');
+  const [{ online, stonesTotal, pendingReports, days }, players] = await Promise.all([
+    api.get<Overview>('overview'), api.get<Retention>('retention'),
+  ]);
   const root = el('div', '', 'overview'), heading = el('div', '', 'overview-heading');
   const updated = el('time', 'Cập nhật lúc ' + at(Date.now()));
   updated.prepend(icon('clock'));
@@ -162,10 +233,10 @@ export async function overview(api: AdminApi) {
     summary('Tổng Linh Thạch', stonesTotal, 'gem', 'Trong túi, thư chưa nhận và đấu giá'),
     summary('Báo cáo đang chờ', pendingReports, 'flag', 'Chưa được xử lý'),
   );
-  root.append(heading, stats);
+  root.append(heading, stats, retention(players));
 
   const section = el('div', '', 'overview-heading daily-heading');
-  section.append(el('h2', 'Theo ngày'), el('p', 'Tối đa 30 ngày gần nhất, tính theo giờ Việt Nam.'));
+  section.append(el('h2', 'Máy chủ theo ngày'), el('p', 'Tối đa 30 ngày gần nhất, tính theo giờ Việt Nam.'));
   root.append(section);
   if (!days.length) {
     const empty = el('p', 'Chưa có số liệu theo ngày.', 'empty');
