@@ -74,8 +74,14 @@ try {
     await waitFor(() => run('__measure.playableAt'), 'the village', 90_000);
     const [{ roomId }] = await matchMaker.query({ name: 'world' }), room: any = matchMaker.getLocalRoomById(roomId);
     const me: any = await waitFor(() => [...room.state.players.values()][0], 'the player');
-    const from = me.x; await press('KeyD', 400);
-    await waitFor(() => me.x > from, 'the hero to obey the keyboard');
+    if (process.env.MEASURE_FOG) {
+      // Keep the camera at the same spawn point on both builds.
+      await waitFor(() => run("document.getElementById('loading')?.hidden"), 'village loading curtain', 30000);
+      await sleep(2000);
+    } else {
+      const from = me.x; await press('KeyD', 400);
+      await waitFor(() => me.x > from, 'the hero to obey the keyboard');
+    }
     await settled();
     const village = total(), firstLoad = [...files];
     const times = await run(`({ form: performance.getEntriesByName('first-contentful-paint')[0].startTime, backdrop: __measure.backdropAt, playable: __measure.playableAt - __measure.clickedAt })`);
