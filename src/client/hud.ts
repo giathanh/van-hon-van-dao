@@ -4,6 +4,7 @@ import { mountChat } from './chat';
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, healAmount, healSkill, healSkillText, realmProgress, tribulationText } from '../server/rules';
 import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
+import { resolveDamage } from '../server/damage-rules';
 import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
@@ -206,7 +207,7 @@ export function mountHud(run: (action: string) => void) {
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
     const heal = staff ? STAFF_HEAL : e;
-    const rows: [string, string][] = s ? [heal ? heals(heal.healPct) : ['Sát thương', `${s.damage + (now?.power ?? 0) + (now?.bonus ?? 0)} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
+    const rows: [string, string][] = s ? [heal ? heals(heal.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
       ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
