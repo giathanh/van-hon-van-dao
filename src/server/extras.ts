@@ -1,6 +1,7 @@
 import { ACTIVITY_SPOTS, HERB_REGROW_MS, encounterAt, inReach, type Activity } from './activity-spots.js';
 import { advanceDaily, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
+import { HONOR_PRICES, honorLeft } from './guild-rules.js';
 import { FASHION, notForSale } from './fashion-rules.js';
 import { DROP_GEAR, GEAR, SHARDS_PER_PIECE, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
 import { DROP_SOURCES } from './drops.js';
@@ -229,6 +230,18 @@ extrasRouter.post('/fashion/buy', async (req, res) => {
     c.state.fashion.owned.push(id);
     c.state.fashion.worn[item.slot] = id;
     return { bought: item.name, fashion: c.state.fashion };
+  }));
+});
+extrasRouter.post('/fashion/honor', async (req, res) => {
+  const id = req.body?.id, cost = pick(HONOR_PRICES, id, 'Quầy chiến công');
+  const item = pick(FASHION, id, 'Thời trang');
+  res.json(await withMyCharacter(req, c => {
+    if (c.state.fashion.owned.includes(id)) throw new GameError('Đã có ' + item.name);
+    if (honorLeft(c.state) < cost) throw new GameError('Không đủ chiến công');
+    // The leaderboard, titles and story continue to read lifetime honor.
+    c.state.honorSpent = (c.state.honorSpent ?? 0) + cost;
+    c.state.fashion.owned.push(id);
+    return { bought: item.name, left: honorLeft(c.state) };
   }));
 });
 extrasRouter.post('/fashion/wear', async (req, res) => {

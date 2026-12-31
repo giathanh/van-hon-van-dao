@@ -31,6 +31,14 @@ export function v4File(art: string, pose: Pose, elapsed: number, frame: number, 
   const set = setOf(art); if (!set) return undefined;
   if (!isPlayerSet(set)) { // an ordinary blow has no wind-up of its own: its first step, before the hit leaves, is one
     const files: Partial<Record<Pose, string>> = { walk: frame < 2 ? 'run' : 'idle', charge: 'windup', attack: frame ? 'attack' : 'windup', hurt: 'hurt', death: 'down' };
+    // A numbered V4 clip can coexist with the original single-pose artwork.
+    const clip = pose === 'walk' ? 'run' : pose === 'charge' ? 'windup' : pose === 'death' ? 'down' : pose;
+    const prefix = set + '/' + clip + '-';
+    if (has(prefix + '0')) {
+      let count = 1;
+      while (count < 4 && has(prefix + count)) count++;
+      return prefix + (pose === 'idle' || pose === 'walk' ? frame % count : Math.min(frame, count - 1));
+    }
     return [`${set}/${files[pose]}`, `${set}/idle`].find(has);
   }
   // Use the clip index shared by local and remote actors (including the weapon beat).
@@ -102,6 +110,9 @@ export class V4Preview {
     const known = this.asked.get(set); if (known) return known;
     const files = filesOf(set);
     if (isPlayerSet(set)) files.push(...FOUR.map(i => set + '/cast-' + i));
+    else for (const clip of MOB_FILES) {
+      for (let i = 0; i < 4; i++) files.push(set + '/' + clip + '-' + i);
+    }
     const done = Promise.all(files.map(file => this.fetch(file))).then(() => {
       const rows = files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
       if (rows.length && rows[0].bottom > rows[0].top) this.sizes.set(set, { stand: rows[0], lowest: Math.max(...rows.map(r => r.bottom)) });
