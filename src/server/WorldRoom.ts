@@ -30,7 +30,7 @@ import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
-import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
 import { resolveDamage } from './damage-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
@@ -1044,7 +1044,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const now = Date.now();
       if (now - this.sessions.cooldownAt(client.sessionId, 'artifact') < COOLDOWN_MS.artifact) { this.reply(client, 'artifact', false, 'Pháp bảo đang hồi chiêu'); return; }
       this.sessions.setCooldown(client.sessionId, 'artifact', now); p.meditating = false;
-      const healed = this.heal(p, artifactHealPct(p.artifact));
+      const healed = this.heal(p, artifactHealPct(p.artifact)), mpBefore = p.mp;
+      const mpPct = artifactMpPct(p.artifact);
+      if (mpPct) p.mp = Math.min(p.maxMp, p.mp + healAmount(p.maxMp, mpPct));
       if (p.artifact === 'Nghịch Mệnh Châu') {
         if (p.lastCombatAt > 0 && now - p.lastCombatAt <= ARTIFACT_COMBAT_MS) {
           const paid = this.earnHunt(client.sessionId, p, 10); this.levelUp(client.sessionId, p);
@@ -1052,7 +1054,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         } else {
           this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: hộ thể hồi ${healed} HP (cần vừa giao tranh để nhận tu vi)`);
         }
-      } else this.reply(client, 'artifact', true, `${p.artifact}: hộ thể hồi ${healed} HP`);
+      } else this.reply(client, 'artifact', true, `${p.artifact}: hộ thể hồi ${healed} HP${mpPct ? `, ${p.mp - mpBefore} linh lực` : ''}`);
       this.vfx(p.map, { skillName: p.artifact, skill: 'artifact', weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
     });
     this.onMessage('equipArtifact', (client, name: string) => {
