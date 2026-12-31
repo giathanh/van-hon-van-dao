@@ -36,6 +36,8 @@ export function readSettings(json: string | null): Settings {
 
 export type Point = { x: number; y: number };
 export type Mob = Point & { id: string; map: string; alive: boolean; boss: boolean };
+/** Where a monster lives, from the static data: the server sends only the monsters near the player. */
+export type Camp = Point & { id: string; map: string; boss: boolean };
 export type Fighter = Point & { map: string; hp: number; maxHp: number; mp: number; weapon?: string; staffHealState?: string };
 type SkillInfo = Record<string, { damage: number; mp: number; range: number }>;
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -73,6 +75,8 @@ export function stopReason(hp: number, tribulationReady: boolean, s: Settings): 
 }
 
 export type View = { me: Fighter; mobs: Mob[]; pills?: number; now: number; steering: boolean;
+  /** Every camp of the world. Without it the run knows only the monsters it is sent. */
+  camps?: readonly Camp[];
   /** Same selection as the room. Solo simulations only need the caster. */
   staffTargets?: () => { hp: number; maxHp: number }[];
   /** Where to head to get to a point, when water lies in between. Straight on without it. */
@@ -116,7 +120,12 @@ export class AutoFarm {
     const walk = (goal: Point) => { const to = v.headFor?.(goal) ?? goal, d = gap(to, me) || 1; return { dx: (to.x - me.x) / d, dy: (to.y - me.y) / d }; };
     const target = chooseTarget(me, v.mobs, this.anchor, s);
     if (!target) {
-      const here = v.mobs.filter(m => m.map === me.map);
+      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => m.id));
+      // A monster we are not sent may be alive: go and look. One we are sent is dead here, so its camp is no reason to walk.
+      const unseen = (v.camps ?? []).filter(c => c.map === me.map && !sent.has(c.id));
+      const camp = s.scope === 'map' ? nearest(unseen.filter(c => s.boss || !c.boss), me) : undefined;
+      if (camp) return { ...(gap(camp, me) > STAND_OFF ? walk(camp) : still), noPill, note: 'Đang tới bãi quái' };
+      const here = [...near, ...unseen];
       const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày' : !here.length ? 'Nơi này không có quái' : 'Đang chờ quái';
       const home = s.scope === 'spot' && gap(me, this.anchor) > 20;
       return { ...(home ? walk(this.anchor) : still), noPill, note };

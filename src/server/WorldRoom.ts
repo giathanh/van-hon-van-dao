@@ -27,6 +27,7 @@ import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
+import { NearGrid } from './view-range.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
@@ -136,7 +137,7 @@ export class Portal extends Schema {
   @type('string') realm = ''; // the one to have over there, see realmOfMap(): clients know the monsters of their own map only
 }
 export class WorldState extends Schema {
-  // @view(): a client receives only the entries added to its StateView, see WorldRoom.showSameMap()
+  // @view(): a client receives only the entries added to its StateView, see WorldRoom.showNearby()
   @view() @type({ map: Player }) players = new MapSchema<Player>();
   @type([Npc]) npcs = new ArraySchema<Npc>();
   // By id and not an array: filtered arrays lose track of entries when one is removed (@colyseus/schema 5.0.53).
@@ -187,7 +188,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private dungeonReadyAt = new Map<string, number>(); // characterId (hoặc sessionId của khách) -> mốc được vào lại
   /** Open calls into the secret realm by party id. Holds character ids, so a new login keeps its answer. */
   private dungeonCalls = new Map<string, { from: string; accepted: Set<string>; waiting: Set<string>; timer: { clear(): void } }>();
-  private shownOn = new WeakMap<Player | Monster, string>(); // the map each one was on at the last patch
+  private readonly near = new NearGrid<Player | Monster>();
+  private seen = new WeakMap<StateView, Set<Player | Monster>>(); // who each view holds besides its owner; goes with the view
   // Last save of characters that left while the database was failing, by character id. Static because
   // the room may be disposed before the write succeeds.
   // shortcut: memory only, lost if the server stops before the database is back; write it to disk if that ever happens.
@@ -209,35 +211,37 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // Colyseus wraps join failures with the client's token and connection details.
     console.error('[room]', method, method === 'onJoin' ? err.message : err);
   }
-  /** Every change of map, whoever makes it, reaches the views here, before anything of the new place is sent. */
+  /** Every step and change of map, whoever makes it, reaches the views here, before anything of the new place is sent. */
   onBeforePatch() {
     this.state.bossHere = !!this.worldBoss.current()?.alive;
     this.state.announcement = announcementState();
-    let moved = false;
-    const look = (e: Player | Monster) => { if (this.shownOn.get(e) !== e.map) { this.shownOn.set(e, e.map); moved = true; } };
     const now = Date.now();
     this.state.players.forEach((p, id) => {
-      look(p);
       const left = this.staffHealWait(p, id, now);
       p.staffHealState = left === Infinity ? 'unavailable' : left > 0 ? 'waiting' : 'ready';
     });
-    this.state.monsters.forEach(look);
-    if (moved) for (const client of this.clients) this.showSameMap(client);
+    this.near.sync(this.state.players, this.state.monsters);
+    for (const client of this.clients) {
+      const me = this.state.players.get(client.sessionId);
+      if (me && this.near.stirred(me.map)) this.showNearby(client);
+    }
+    this.near.settle();
   }
-  private showSameMap({ sessionId, view }: Client) {
+  /** Only from onBeforePatch(), or for a view just opened: nobody may leave a view and return to it within one patch.
+   *  Who returns is sent whole, so health and life are those of now. Always without a tag: private fields stay with their owner. */
+  private showNearby({ sessionId, view }: Client) {
     const me = this.state.players.get(sessionId); if (!me || !view) return;
-    const show = (e: Player | Monster) => {
-      const here = e.map === me.map;
-      if (here !== view.has(e)) { if (here) view.add(e); else view.remove(e); }
-    };
-    this.state.players.forEach(show); this.state.monsters.forEach(show);
+    let seen = this.seen.get(view);
+    if (!seen) this.seen.set(view, seen = new Set());
+    this.near.update(me, seen, this.state.monsters.get(WORLD_BOSS_ID), e => { view.add(e); }, e => { view.remove(e); });
   }
   /** Starts from an empty view, also after a reconnection: the client then gets the full state again. */
   private openView(client: Client, p: Player) {
     client.view?.dispose();
     client.view = new StateView();
     client.view.add(p, OWNER);
-    this.showSameMap(client);
+    this.near.sync(this.state.players, this.state.monsters); // without settle(): the others still have to hear of what moved
+    this.showNearby(client);
   }
   private addMonster(m: Monster) { markSpawn(m); this.state.monsters.set(m.id, m); }
   private vfx(map: string, payload: Omit<VfxMessage, 'map'>) {
