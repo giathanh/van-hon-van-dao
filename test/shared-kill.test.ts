@@ -8,6 +8,7 @@ import { boot, sleep, waitFor } from './helpers.ts';
 const { player, ws, close } = await boot();
 after(close);
 const { splitReward } = await import('../dist-server/rules.js');
+const { resolveDamage } = await import('../dist-server/damage-rules.js');
 
 type Hero = Awaited<ReturnType<typeof player>>;
 /** Layer 1 with starting gear: a normal strike deals 25. mob-0 is a Linh Thỏ, 55 HP, worth 8 stones and 35 cultivation. */
@@ -57,6 +58,36 @@ test('a stranger who dealt 50 of 55 damage is paid for it, and the kill counts f
   assert.deepEqual([fight.paid(0), fight.paid(1)], [[7, 32, 1], [1, 3, 1]]);
   await fight.leave();
   for (const h of [a, b]) assert.equal((await h.me()).state.stats.kills, 1, 'saved');
+});
+
+test('the killing blow shows 25 but is paid for the 5 health that were left', async () => {
+  const fight = await arena([await hero(), await hero()]);
+  const shown: number[] = [];
+  fight.rooms[1].onMessage('vfx', (v: any) => { if (v.fromKind === 'player') shown.push(v.dmg); });
+  await fight.strike(0); await fight.strike(0);
+  assert.equal(fight.mob.hp, 5);
+  await fight.strike(1);
+  await waitFor(() => shown.length === 3, 'every hit on screen');
+  assert.deepEqual(shown, [25, 25, 25]);
+  assert.deepEqual([fight.mob.alive, fight.mob.hp], [false, 0]);
+  assert.deepEqual(fight.paid(1), [1, 3, 1]);
+  assert.ok(Math.abs(fight.self(1).boneShare - 5 / 55) < 1e-9, 'a share of 5, not of 25');
+  await fight.leave();
+});
+
+test('the skill sheet, from what the client was sent, says the number shown on the monster', async () => {
+  const fight = await arena([await hero()]);
+  const room = fight.rooms[0], shown = new Map<string, number>();
+  room.onMessage('vfx', (v: any) => { if (v.fromId === room.sessionId) shown.set(v.skill, v.dmg); });
+  fight.mob.hp = fight.mob.maxHp = 10_000;
+  const me = room.state.players.get(room.sessionId);
+  for (const [skill, dmg] of [['normal', 25], ['q', 33], ['w', 29], ['r', 61]] as const) {
+    room.send('skill', skill);
+    await waitFor(() => shown.has(skill), skill);
+    assert.equal(shown.get(skill), dmg);
+    assert.equal(resolveDamage({ weapon: me.weapon, skill, power: me.power, bonus: me.bonus }).finalDamage, dmg, `${skill} on the sheet`);
+  }
+  await fight.leave();
 });
 
 test('shared kills never drop more than one Thú Cốt per three monsters, and the fraction survives a new session', async () => {
