@@ -246,7 +246,7 @@ Mỗi giai đoạn là một PR riêng, làm theo thứ tự, theo quy ước nh
 - Cho `scripts/fetch-assets.sh` tải từ bucket riêng tư bằng token chỉ đọc. `ASSET_BASE_URL` hiện chỉ đổi được địa chỉ, chưa gửi được thông tin đăng nhập. Script phải tiếp tục là POSIX `sh` và chạy trên Alpine.
 - Giữ GitHub làm nguồn dự phòng trong thời gian chuyển.
 - Thêm bí mật vào mọi nơi tải gói: `.github/workflows/ci.yml`, `Dockerfile`, `test-server/Dockerfile`, Render (kiểm tra cách Render truyền secret lúc build).
-- Cập nhật bước đăng gói trong skill `release-assets`, `README.md`, `DEPLOY.md`, `AGENTS.md`.
+- Cập nhật bước đăng gói trong skill `release-assets` và mục 8, `README.md`, `DEPLOY.md`, `AGENTS.md`.
 - Chép sheet gốc và nhạc gốc lên bucket nguồn làm bản sao thứ hai.
 - **Sau khi mọi thứ ở trên chạy được**, chủ tài khoản `ntrhieu98` mới chuyển repo catalog sang riêng tư.
 
@@ -300,7 +300,66 @@ Mỗi giai đoạn là một PR riêng, làm theo thứ tự, theo quy ước nh
 - **Hằng tháng:** xem dung lượng, lượt đọc, chi phí và ngày hết hạn token.
 - **Khi lộ token:** thu hồi, tạo mới, đối chiếu mã băm của file trên bucket với danh sách phát hành.
 
-## 8. Rủi ro và cách quay lui
+## 8. Cách cập nhật hình và âm thanh
+
+Mục này dành cho việc cập nhật hằng ngày. Quy trình chi tiết cho agent nằm ở `.claude/skills/release-assets/SKILL.md`. Nếu hai nơi khác nhau thì làm theo skill và sửa lại mục này.
+
+Chủ dự án chỉ cần **duyệt** và **bảo phát hành**, ví dụ: "Phát hành hình mới đã duyệt vào game". Người chơi chỉ thấy thay đổi sau khi PR được merge **và** game được triển khai lại.
+
+### 8.1 Thay đổi này đi đường nào
+
+| Loại | Nơi sửa | Cách làm |
+|---|---|---|
+| Hình V4 (nhân vật, quái, cảnh vật, nền) | Repo catalog, khai báo trong `design/v4-test.py` | 8.2 |
+| Icon HUD, sprite cũ, `src/client/assets-raw` | `public/assets` hoặc `src/client/assets-raw` trên máy, giữ nguyên tên file | 8.2 |
+| Hình trong `src/client/**` (nông trại, chân dung, hiệu ứng, atlas...) | Git của repo game | 8.3 |
+| Nhạc và hiệu ứng âm thanh | Git của repo game | 8.4 |
+
+### 8.2 Hình trong gói
+
+1. **Duyệt.** Mỗi hình có một dòng trong `handoff/duyet.md` của repo catalog, chỉ ghi khi chủ dự án đã duyệt. Hình chưa duyệt không được vào gói.
+2. **Lấy bản mới nhất của cả hai repo.** Bỏ qua bước này thì gói mới có thể làm mất hình của gói trước.
+3. **Đưa hình vào đúng chỗ.** Hình V4: sửa đường dẫn trong `design/v4-test.py` rồi chạy script, đọc các dòng `missing:`. Đổi sprite cũ thì chạy thêm `pnpm run art:write`.
+4. **Đóng gói** bằng `scripts/pack-assets.ts` với tag kế tiếp, chỉ ghi các đường dẫn muốn thay. Xem danh sách hình thêm, đổi, mất. Mất hình không giải thích được thì dừng.
+5. **Thử trước khi đăng.** Ghi tag và SHA-256 mới vào `scripts/assets.lock`, lấy gói từ máy, chạy typecheck, lint, build, test, rồi chụp game bằng skill `check-ui` và nhìn từng ảnh.
+6. **Đăng gói** khi chủ dự án đã bảo phát hành, rồi tải lại từ nơi đăng để so SHA-256.
+7. **Mở PR** với `scripts/assets.lock`, và `design/v4-test.py` nếu có đổi. Kèm ảnh trước và sau.
+8. **Merge, triển khai lại, rồi mở game thật để xem hình mới.**
+
+Bước nào không chạy được thì ghi rõ trong PR là chưa kiểm tra, không coi là đạt.
+
+### 8.3 Hình nằm trong git
+
+1. Hình do script sinh ra thì sửa nguồn rồi chạy lại script tương ứng trong `AGENTS.md`, không sửa tay file kết quả. Ví dụ hình nông trại sinh bằng `pixel-art/nong-trai/build.py`.
+2. Đổi sprite trên bản đồ thì đóng lại atlas và catalog theo `AGENTS.md`.
+3. Chạy test, chụp ảnh trước và sau, mở PR. Không cần gói mới.
+
+### 8.4 Âm thanh
+
+1. Cất bản gốc WAV ở bucket nguồn. Trước giai đoạn 2 thì chủ dự án tự giữ một bản ngoài git.
+2. Xuất bản phát trong game theo quy ước ở mục 4, thay file trong `src/client/`: nhạc là `van-lo.mp3`, hiệu ứng là `effects.wav`.
+3. Đổi `effects.wav` thì cập nhật bảng `EFFECTS` trong `src/client/game-audio.ts`, vì bảng này ghi vị trí và độ dài từng tiếng.
+4. Ghi nguồn gốc và SHA-256 vào hồ sơ trong `docs/audio/`.
+5. Chạy `test/game-audio.test.ts` và `test/combat-audio.test.ts`, rồi nghe thử trong game: chỗ nối vòng của nhạc, tiếng đánh, tiếng cảnh báo boss.
+6. Mở PR.
+
+### 8.5 Thay đổi theo từng giai đoạn
+
+| Việc | Hiện nay | Sau giai đoạn 1 | Sau giai đoạn 2 | Sau giai đoạn 4 |
+|---|---|---|---|---|
+| Đăng gói (8.2, bước 6) | GitHub Release của repo catalog | Không đổi | Bucket nguồn, riêng tư | Bucket nguồn, riêng tư |
+| Ai gửi hình cho người chơi | Server game | Server game | Server game | CDN. CI tự tải file còn thiếu lên trước khi triển khai server |
+| Người chơi cũ nhận hình mới | Trình duyệt hỏi lại server từng hình trong gói | Chỉ tải hình đã đổi | Chỉ tải hình đã đổi | Chỉ tải hình đã đổi, không cần xoá bộ nhớ đệm CDN |
+
+Không tải tay file lên bucket phát hành. Mọi file ở đó phải đến từ bước phát hành trong CI, để danh sách tra tên và file luôn khớp nhau.
+
+### 8.6 Khi cập nhật nhầm
+
+- **Hình sai đã vào game:** mở PR trả `scripts/assets.lock` (và `design/v4-test.py`) về bản trước rồi triển khai lại. Hình trong git và âm thanh thì hoàn tác commit.
+- **Gói đã đăng bị sai:** ra gói với số kế tiếp. Không thay file hay xoá tag đã đăng, vì nhánh và máy khác có thể đã ghim nó.
+- **Lỡ công khai hình chưa duyệt:** báo chủ dự án ngay. Gỡ xuống vẫn nên làm, nhưng bản đã bị tải thì không thu hồi được.
+
+## 9. Rủi ro và cách quay lui
 
 | Rủi ro | Dấu hiệu | Cách xử lý |
 |---|---|---|
@@ -310,14 +369,14 @@ Mỗi giai đoạn là một PR riêng, làm theo thứ tự, theo quy ước nh
 | Chi phí tăng bất thường | Cảnh báo ngân sách | Xem file nào bị gọi nhiều, thêm luật WAF |
 | Cloudflare đổi giá | Thông báo của Cloudflare | Chép sang kho S3 khác, đổi địa chỉ |
 
-## 9. Ngoài phạm vi
+## 10. Ngoài phạm vi
 
 - Vẽ lại, đổi kích thước hay nén lại hình.
 - Tải trước toàn bộ hình hoặc chơi khi mất mạng.
 - Chạy nhiều server game (issue `giathanh/van-hon-van-dao#354`).
 - Chuyển hình trong `src/client/**` ra khỏi git.
 
-## 10. Hướng dẫn cho agent triển khai
+## 11. Hướng dẫn cho agent triển khai
 
 1. Đọc lại `main`: tên file và số liệu ở đây đúng tại commit ghi đầu trang, có thể đã đổi.
 2. Hỏi chủ dự án các quyết định còn thiếu của giai đoạn đang làm. Không tự tạo tài khoản, mua tên miền, nhập thẻ, đổi chế độ công khai của repo hay xoá gói cũ.
@@ -325,7 +384,7 @@ Mỗi giai đoạn là một PR riêng, làm theo thứ tự, theo quy ước nh
 4. Trước khi xong: `pnpm run typecheck`, `pnpm run lint`, `pnpm run build`, `pnpm test`. Thay đổi cách tải hình thì chạy thêm `pnpm run measure` và skill `check-ui`.
 5. Cập nhật phần trạng thái đầu file này sau mỗi giai đoạn.
 
-## 11. Nguồn
+## 12. Nguồn
 
 - [Giá R2](https://developers.cloudflare.com/r2/pricing/), [giới hạn R2 và `r2.dev`](https://developers.cloudflare.com/r2/platform/limits/), [bucket công khai và tên miền](https://developers.cloudflare.com/r2/buckets/public-buckets/)
 - [CORS của R2](https://developers.cloudflare.com/r2/buckets/cors/), [token R2](https://developers.cloudflare.com/r2/api/tokens/), [khoá chống xoá](https://developers.cloudflare.com/r2/buckets/bucket-locks/)
