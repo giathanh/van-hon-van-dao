@@ -1007,3 +1007,10 @@ export const DUNGEON = {
     { name: 'Thạch Sư Thủ Môn', boss: true, x: 800, y: 300 },
   ],
 };
+
+/** New maps may opt into camps. Existing maps keep their fixed spawns and timers. */
+export type MonsterCamp = {
+  id: string; map: string; x: number; y: number; radius: number; count: 5 | 6 | 7;
+  species: readonly [{ name: string; level: number; maxHp: number }, ...{ name: string; level: number; maxHp: number }[]];
+};
+export const MONSTER_CAMPS: readonly MonsterCamp[] = [];
