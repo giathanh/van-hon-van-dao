@@ -89,6 +89,8 @@ export class Cooldown {
     return this;
   }
   get left() { return Math.max(0, this.end - this.o.now()); }
+  /** Brings the end closer and repaints at once. */
+  shorten(ms: number) { this.end -= ms; this.tick(); }
   tick() {
     if (this.done) return;
     if (!this.o.alive() || this.left <= 0) { this.cancel(); return; }

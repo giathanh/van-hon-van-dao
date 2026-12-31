@@ -146,6 +146,9 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .minh .ten,.viec b{padding-right:22px}
 .chieu .thu{position:relative;inset:auto;align-self:center;flex:none;width:24px;height:24px;color:var(--go-chu)}
 .chieu .thu:hover{background:var(--go-toi)}
+.chieu>.hieuluc{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:2px 10px;border-radius:var(--bo-the);background:var(--go);box-shadow:0 0 0 1px var(--kim);color:var(--go-chu);font-size:var(--co-14);font-weight:700;white-space:nowrap;pointer-events:none}
+.chieu>.hieuluc[hidden]{display:none}
+#hud:has(.hieuluc:not([hidden])) .goi{margin-bottom:30px} /* the chip stands where the prompt would on narrow windows */
 /* folded: the character keeps its portrait and two thin bars, the quest its name, the skills their stand */
 .minh.gon .vong{width:56px;height:56px}.minh.gon .vong img{inset:7px;width:42px;height:42px}
 .minh.gon .than{width:118px;margin-left:-10px;padding:5px 10px 7px 18px}
@@ -154,7 +157,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .minh.gon .thu{position:relative;inset:auto;margin-left:6px;background:var(--men);box-shadow:var(--vien)}
 .viec.gon b{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chieu.gon{padding:2px 8px 12px;min-width:120px;justify-content:center}
-.chieu.gon>:not(.thu){display:none}
+.chieu.gon>:not(.thu,.hieuluc){display:none}
 /* boss: the blood shows through the hole of the dragon frame */
 .boss{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:1;width:min(560px,42vw);text-align:center}
 .mau-boss{position:relative;aspect-ratio:1122/203;background:url(./giao-dien/boss.webp) 0/100% 100%}

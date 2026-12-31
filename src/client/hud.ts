@@ -1,7 +1,7 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress, tribulationText } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, healSkill, realmProgress, tribulationText } from '../server/rules';
 import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { isTower } from '../server/tower-rules';
@@ -184,12 +184,16 @@ export function mountHud(run: (action: string) => void) {
     }
   };
   calmQuery.addEventListener('change', () => { for (const cd of running.keys()) paintCover(cd); });
+  // The lasting part of `e`, over the skill bar. Redraws of the bar keep the same element.
+  const effectChip = make('span', '', 'hieuluc') as HTMLElement;
+  effectChip.hidden = true;
+  let effectCount: Cooldown | undefined;
   const drawSkills = () => {
     stopCooldowns();
     const names = SKILLS[weapon] ?? {};
     $('chieu').replaceChildren(
       tablet('normal', 'Space', names.normal), tablet('q', '1', names.q), tablet('w', '2', names.w),
-      tablet('e', '3', names.e), tablet('r', '4', names.r, true),
+      tablet('e', '3', names.e), tablet('r', '4', names.r, true), effectChip,
       make('span', '', 'cach'), tablet('artifact', 'G', 'Pháp bảo'), pill, chieuFold);
     if (lastOnboarding) applyHighlights(lastOnboarding.selectors);
   };
@@ -199,8 +203,10 @@ export function mountHud(run: (action: string) => void) {
     const s = SKILL_STATS[action], wait = COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
-    const rows: [string, string][] = s ? [s.healPct ? heals(s.healPct) : ['Sát thương', `${s.damage + (now?.power ?? 0) + (now?.bonus ?? 0)} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
+    const e = action === 'e' ? healSkill(weapon) : undefined;
+    const rows: [string, string][] = s ? [e ? heals(e.healPct) : ['Sát thương', `${s.damage + (now?.power ?? 0) + (now?.bonus ?? 0)} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
+    if (e?.text) rows.push(['Thêm', e.text]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
     if (s?.range) rows.push(['Tầm', String(s.range)]);
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm
@@ -329,7 +335,7 @@ export function mountHud(run: (action: string) => void) {
       renderOnboarding(null);
       this.choices([]);
       quest = undefined; news(false);
-      stopCooldowns();
+      stopCooldowns(); this.effect(0);
       weapon = ''; beads = -1; // the next update() redraws both, which also drops running cooldowns
       channels.reset();
       announcer.reset();
@@ -370,6 +376,26 @@ export function mountHud(run: (action: string) => void) {
         finish: () => { running.get(cd)?.spin?.cancel(); running.delete(cd); cover.remove(); },
       });
       running.set(cd, { cover }); cd.start();
+    },
+    /** The server shortened these cooldowns. */
+    cutCooldowns(skills: string[], ms: number) {
+      for (const skill of skills) {
+        const tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+        for (const [cd, run] of running) if (run.cover.parentElement === tab) cd.shorten(ms);
+      }
+    },
+    /** The lasting part of `e` has `ms` left; 0 takes it down. */
+    effect(ms: number) {
+      effectCount?.cancel();
+      if (!ms) return;
+      const name = SKILLS[weapon]?.e ?? '';
+      effectChip.hidden = false;
+      const count: Cooldown = new Cooldown(ms, {
+        now: () => performance.now(), alive: () => !hud.hidden,
+        paint: (_label, left) => put(effectChip, `${name} ${Math.ceil(left / 1000)} giây`),
+        finish: () => { if (effectCount === count) effectChip.hidden = true; },
+      });
+      effectCount = count; count.start();
     },
     pills(n: number) { put(pill.querySelector('em')!, String(n)); pill.classList.toggle('het', !n); },
     /** What the auto-farm is doing and has earned; nothing hides the strip. */
