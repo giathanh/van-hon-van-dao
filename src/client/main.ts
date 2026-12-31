@@ -1154,7 +1154,7 @@ class WorldScene extends Phaser.Scene {
     v.hpBar.width = Math.max(0, (v.barW - 2) * ratio);
     v.hpBar.fillColor = ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a;
     v.hpText.setText(`${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
-    v.label.setText(`${m.boss ? '👑 ' : ''}${m.name} Lv${m.level}`);
+    v.label.setText(`${m.boss ? '👑 ' : ''}${m.name} Lv${m.level}${m.status ? ' · ' + m.status : ''}`);
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
     if (m.x !== v.tx || m.y !== v.ty) v.speed = far / GLIDE_MS;
