@@ -15,6 +15,7 @@ export const EFFECTS = {
 type Cue = keyof typeof EFFECTS;
 type Mix = {
   ctx: AudioContext; music: GainNode; effects: GainNode;
+  track?: MediaElementAudioSourceNode; musicRetryAt?: number;
   buffer?: AudioBuffer; loading?: Promise<void>; retryAt?: number;
 };
 const KEY = 'cuutieu-audio';
@@ -52,21 +53,6 @@ function tone(output: GainNode, wave: OscillatorType, hz: number, peak: number, 
   osc.stop(start + seconds + 0.1);
 }
 
-// The game's existing pentatonic accompaniment.
-function accompaniment(output: GainNode) {
-  const scale = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3];
-  const notes = [0, 2, 4, 3, 5, 4, 2, 1, 0, 4, 5, 7, 5, 4, 2, 0];
-  let step = 0;
-  const pluck = () => {
-    if (output.context.state !== 'running') return;
-    tone(output, 'triangle', scale[notes[step % notes.length]], 0.14, 1.4);
-    if (step % 4 === 0) tone(output, 'sine', 130.8, 0.08, 2.2);
-    step++;
-  };
-  pluck();
-  return window.setInterval(pluck, 620);
-}
-
 function loadEffects(mix: Mix) {
   if (mix.buffer || mix.ctx.currentTime < (mix.retryAt ?? 0)) return;
   mix.loading ??= fetch(new URL('./effects.wav', import.meta.url))
@@ -82,7 +68,6 @@ export class GameAudio {
   private settings = preferences();
   private active = false;
   private mix?: Mix;
-  private timer?: number;
   private next: Partial<Record<Cue, number>> = {};
   private lastTake: Partial<Record<Cue, number>> = {};
 
@@ -96,13 +81,13 @@ export class GameAudio {
     if (channel === 'music' && volume) this.settings.lastMusic = volume;
     try { localStorage.setItem(KEY, JSON.stringify(this.settings)); } catch { /* Keep the session setting. */ }
     if (this.mix) {
-      // A quick unmute must not bring back the tails of muted sounds.
-      if (!volume) {
-        this.mix[channel].disconnect();
-        this.mix[channel] = bus(this.mix.ctx, 0);
+      // Drop effect tails on mute. The music stream keeps its bus and playback position.
+      if (!volume && channel === 'effects') {
+        this.mix.effects.disconnect();
+        this.mix.effects = bus(this.mix.ctx, 0);
       } else this.mix[channel].gain.value = (volume / 100) ** 2;
       if (channel === 'effects' && volume) loadEffects(this.mix);
-      this.syncMusic();
+      if (channel === 'music') this.syncMusic();
     }
     window.dispatchEvent(new Event('cuutieu-volume'));
   }
@@ -143,12 +128,40 @@ export class GameAudio {
   }
 
   private syncMusic() {
-    if (this.active && this.mix?.ctx.state === 'running' && this.settings.music) {
-      this.timer ??= accompaniment(this.mix.music);
-    } else if (this.timer !== undefined) {
-      window.clearInterval(this.timer);
-      this.timer = undefined;
+    const mix = this.mix;
+    if (!mix) return;
+    if (!this.active || mix.ctx.state === 'closed') {
+      if (mix.track) {
+        const song = mix.track.mediaElement;
+        song.pause();
+        mix.track.disconnect();
+        mix.track = undefined;
+        song.removeAttribute('src');
+        song.load();
+      }
+      return;
     }
+    if (!this.settings.music || mix.ctx.state !== 'running') {
+      mix.track?.mediaElement.pause();
+      return;
+    }
+    try {
+      if (!mix.track) {
+        const song = new Audio(new URL('./van-lo.mp3', import.meta.url).href);
+        song.loop = true;
+        mix.track = mix.ctx.createMediaElementSource(song);
+        mix.track.connect(mix.music);
+      }
+      const song = mix.track.mediaElement;
+      // Held keys also call unlock. Limit failed downloads without delaying autoplay recovery.
+      if (song.error) {
+        if (mix.ctx.currentTime < (mix.musicRetryAt ?? 0)) return;
+        mix.musicRetryAt = mix.ctx.currentTime + 10;
+        song.load();
+      }
+      // A blocked play leaves the element paused. The next gesture calls unlock synchronously.
+      if (song.paused) void song.play().catch(() => {});
+    } catch { /* Media playback is optional and must not interrupt effects. */ }
   }
 
   // Only the slider preview can wait for decoding. Combat sounds must never play late.
