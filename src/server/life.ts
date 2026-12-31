@@ -95,8 +95,9 @@ lifeRouter.post('/alchemy/use', async (req, res) => {
   let applyPill: () => boolean;
   let interrupted = false;
   const out = await withMyCharacter(req, (c) => {
+    const player = onlineCharacters.get(c.id);
+    if (player?.inBattlefield()) throw new GameError('Không dùng được đan dược trong Huyết Sa');
     if (healFull) {
-      const player = onlineCharacters.get(c.id);
       if (!player?.canHeal()) throw new GameError('Cần vào game và còn sống để dùng Hồi Xuân Đan');
       if (player.isFull()) throw new GameError('Khí huyết và linh lực đang đầy, chưa cần dùng đan');
       if (c.state.vitals?.pillId) throw new GameError('Đang đồng bộ lần dùng đan trước, hãy thử lại');

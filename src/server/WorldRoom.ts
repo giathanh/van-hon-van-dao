@@ -1703,6 +1703,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
               return true;
             };
           },
+          inBattlefield: () => p.map === FIELD,
           canHeal: () => p.map !== FIELD && !!this.clients.getById(sessionId) && !this.sessions.disconnectedAt.has(sessionId) && !this.isDown(p),
           heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
           remove: () => this.removeCharacter(sessionId),

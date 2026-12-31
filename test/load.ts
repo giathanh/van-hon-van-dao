@@ -4,6 +4,8 @@
 // không phải test đúng/sai gameplay — việc đó ở test/worldroom.test.ts.
 import assert from 'node:assert';
 import { Client } from '@colyseus/sdk';
+import { matchMaker } from '@colyseus/core';
+import { FIELD, POINT, SIDES } from '../dist-server/battlefield.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const N = Math.max(2, Number(process.env.LOAD_CLIENTS || 20));
@@ -14,6 +16,12 @@ const stats = (arr: any) => {
 };
 setTimeout(() => { console.error('TIMEOUT tổng 60s'); process.exit(2); }, 60000);
 
+// LOAD_FIELD=1 node test/load.ts adds a match after the usual movement and chat checks.
+const field = process.env.LOAD_FIELD === '1';
+if (field) {
+  assert.ok(N >= 10 && N <= 20, 'Huyết Sa needs 10–20 players');
+  process.env.WORLD_CLOCK = '2027-01-01T20:59';
+}
 const { pool, player, ws, close } = await boot();
 
 const tAll = Date.now();
@@ -41,6 +49,7 @@ try {
   assert.ok(rooms.every((r) => r.roomId === first.roomId), 'tất cả client phải vào cùng 1 phòng');
   let chatsReceived = 0;
   for (const r of rooms) {
+    r.onMessage('*', () => {});
     r.onMessage('toast', () => {});
     r.onMessage('result', () => {});
     r.onMessage('vfx', () => {});
@@ -76,6 +85,40 @@ try {
   const chatWall = Date.now() - t0;
   console.log(`chat: gửi ${N * CHAT_ROUNDS} tin trong ${chatWall}ms; client đầu nhận ${chatsReceived}/${N * CHAT_ROUNDS}`);
   assert.ok(chatsReceived >= N, `client đầu chỉ nhận ${chatsReceived} chat, kỳ vọng >=${N} (ít nhất 1 tin/người)`);
+
+  if (field) {
+    const { worldClock } = await import('../dist-server/clock.js');
+    const start = Date.parse('2027-01-01T21:00:00+07:00');
+    const world: any = matchMaker.getLocalRoomById(first.roomId);
+    const self = rooms.map(r => r.state.players.get(r.sessionId));
+    t0 = Date.now();
+    worldClock.now = () => start - 60_000;
+    world.tickField();
+    for (const r of rooms) r.send('battlefield', true);
+    await waitFor(() => world.signups.size === N, 'registration');
+    const begin = Date.now();
+    worldClock.now = () => start + Date.now() - begin;
+    world.tickField();
+    await waitFor(() => self.every(p => p.map === FIELD), 'field entry');
+    const sizes = SIDES.map(side => self.filter(p => p.banner === side).length);
+    assert.deepEqual([...sizes].sort((a, b) => a - b), [Math.floor(N / 2), Math.ceil(N / 2)]);
+    const entry = Date.now() - t0;
+    await waitFor(async () => {
+      if (self.every(p => Math.abs(p.x - POINT.x) < 20)) return true;
+      for (const r of rooms) r.send('move', POINT);
+      await sleep(75);
+      return false;
+    }, 'both teams reached point', 10000);
+    const attack = Date.now();
+    for (const r of rooms) r.send('skill', 'normal');
+    await waitFor(() => SIDES.every(side => self.some(p => p.banner === side && p.hp < p.maxHp)), 'hits on both sides');
+    const hits = Date.now() - attack;
+    worldClock.now = () => start + 900_000;
+    world.tickField();
+    await waitFor(() => self.every(p => p.map !== FIELD && !p.banner), 'field exit');
+    await waitFor(async () => (await pool.query("select count(*)::int n from characters where state ? 'battlefield'")).rows[0].n === N, 'match records');
+    console.log(`field: ${sizes.join('v')} entry=${entry}ms hits=${hits}ms saved=${N} total=${Date.now() - t0}ms`);
+  }
 
   // 5) Rời phòng song song (kích hoạt savePlayer cho từng nhân vật)
   t0 = Date.now();

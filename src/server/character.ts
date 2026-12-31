@@ -36,6 +36,7 @@ export const onlineCharacters = new Map<string, {
   waitForHits(): Promise<void>;
   withLockAndSave<T>(fn: () => Promise<T>): Promise<T>;
   preparePill(id: string): () => boolean;
+  inBattlefield(): boolean;
   canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
