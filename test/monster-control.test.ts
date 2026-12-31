@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MonsterControl, strikeEffect } from '../dist-server/rules.js';
+import { COOLDOWN_MS, MonsterControl, strikeEffect } from '../dist-server/rules.js';
 
 test('five weapon skills have distinct effects, normal attacks have none', () => {
   assert.equal(strikeEffect('Quyền', 'q'), 'slow');
@@ -37,3 +37,23 @@ test('resistant monsters ignore holds and take only half the slow', () => {
   assert.equal(c.label(1), 'Chậm');
   assert.equal(c.speed(true, 1), 0.85);
 });
+
+for (const attackers of [['Bút'], ['Quyền'], ['Bút', 'Quyền', 'Bút']]) {
+  test(attackers.join(' + ') + ' cannot hold a shared target for over 25% of 30 seconds', () => {
+    const target = new MonsterControl();
+    const casts = attackers.map((weapon, i) => {
+      const skill = weapon === 'Bút' ? 'q' : 'w';
+      return { effect: strikeEffect(weapon, skill), next: i * 300, cooldown: COOLDOWN_MS[skill] };
+    });
+    let heldMs = 0;
+    for (let now = 0; now < 30_000; now++) {
+      for (const cast of casts) {
+        if (now < cast.next) continue;
+        target.apply(cast.effect, false, now);
+        cast.next += cast.cooldown;
+      }
+      if (target.speed(false, now) === 0) heldMs++;
+    }
+    assert.ok(heldMs > 1500 && heldMs <= 7500, 'held for ' + heldMs + ' ms');
+  });
+}
