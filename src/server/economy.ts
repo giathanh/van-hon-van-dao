@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { PoolClient } from 'pg';
 import { auctionSold, auctionWon, withNotices } from './economy-notices.js';
 import { pool } from './db.js';
+import { marketCategory } from './market-rules.js';
 import { authMiddleware } from './auth.js';
 import { assertCanContact } from './moderation.js';
 import { RECEIVE_DAILY_STONE_CAP, assertCanTransfer, sendStones } from './transfer.js';
@@ -23,49 +24,71 @@ async function row(sql: string, id: string, missing: string, client: Pick<PoolCl
 
 // Market
 const LISTING = 'select * from market_listings where id=$1 and sold_at is null and cancelled_at is null';
-// Every list is cut to the newest offers of others, never to the player's own: those have to stay in reach to be taken back.
+const searchKey = (name: string) => name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
 economyRouter.get('/market', async (req, res) => {
-  const r = await pool.query(`select l.id, l.item_name, l.price, l.seller_character_id, c.name as seller_name
-    from market_listings l join characters c on c.id = l.seller_character_id
-    where l.sold_at is null and l.cancelled_at is null and (c.user_id = $1 or l.id in (
-      select id from market_listings where sold_at is null and cancelled_at is null order by created_at desc limit 100))
-    order by l.created_at desc`, [(req as any).userId]);
-  res.json({ listings: r.rows });
+  const search = searchKey(text(req.query.search ?? '', 'Tên vật phẩm', 80, 0));
+  const category = text(req.query.category ?? '', 'Loại vật phẩm', 40, 0);
+  const order = req.query.sort === 'asc' ? 'price asc,' : req.query.sort === 'desc' ? 'price desc,' : '';
+  let items: string[] | null = null;
+  if (search || category) {
+    // Fold Vietnamese accents on distinct item names only, without requiring a PostgreSQL extension.
+    const names = await pool.query<{ item_name: string }>('select distinct item_name from market_listings where sold_at is null and cancelled_at is null');
+    items = names.rows.map(r => r.item_name).filter(name => searchKey(name).includes(search) && (!category || marketCategory(name) === category));
+  }
+  // Apply filters and price order before the cutoff. The seller can always reach their own matching listings.
+  const r = await pool.query(`with offers as (
+      select id, item_name, price, quantity, seller_character_id, row_number() over (order by ${order} created_at desc, id) as position
+      from market_listings where sold_at is null and cancelled_at is null and ($2::text[] is null or item_name=any($2)))
+    select l.id, l.item_name, l.price, l.quantity, l.seller_character_id, c.name as seller_name
+    from offers l join characters c on c.id = l.seller_character_id
+    where c.user_id = $1 or l.position <= 100 order by l.position`, [(req as any).userId, items]);
+  const history = await pool.query('select item_name, prices from market_prices');
+  res.json({ listings: r.rows, prices: Object.fromEntries(history.rows.map(r => [r.item_name, r.prices])) });
 });
 economyRouter.post('/market/list', async (req, res) => {
   const price = amount(req.body?.price);
+  const quantity = amount(req.body?.quantity === undefined ? 1 : req.body.quantity);
+  if (price * quantity > 1_000_000_000) throw new GameError('Tổng giá trị tin rao không được vượt 1 tỷ Linh Thạch');
   const listing = await withMyCharacter(req, async (c, client) => {
     const open = (await client.query<{ n: number }>('select count(*)::int as n from market_listings where seller_character_id=$1 and sold_at is null and cancelled_at is null', [c.id])).rows[0].n;
     if (open >= MAX_OPEN_LISTINGS) throw new GameError(`Tối đa ${MAX_OPEN_LISTINGS} món đang bán cùng lúc`);
-    const item = takeItem(c, req.body?.item);
-    return (await client.query('insert into market_listings(seller_character_id,item_name,price) values($1,$2,$3) returning *', [c.id, item, price])).rows[0];
+    const item = takeItem(c, req.body?.item, quantity);
+    return (await client.query('insert into market_listings(seller_character_id,item_name,price,quantity) values($1,$2,$3,$4) returning *', [c.id, item, price, quantity])).rows[0];
   });
   res.status(201).json({ listing });
 });
 economyRouter.post('/market/buy', async (req, res) => {
   const id = uuid(req.body?.id);
+  const quantity = amount(req.body?.quantity === undefined ? 1 : req.body.quantity);
   const me = await myCharacterId((req as any).userId);
   const { seller_character_id: sellerId } = await row(LISTING, id, 'Món hàng không còn trên chợ');
   if (sellerId === me) throw new GameError('Không thể tự mua hàng của mình');
-  await withNotices([me, sellerId], async (chars, client, notify) => {
+  const bought = await withNotices([me, sellerId], async (chars, client, notify) => {
     const listing = await row(`${LISTING} for update`, id, 'Món hàng không còn trên chợ', client);
-    await assertCanTransfer(chars.get(me)!, client);
-    spendStones(chars.get(me)!, listing.price);
-    giveItem(chars.get(me)!, listing.item_name);
-    const seller = chars.get(sellerId)!;
-    const received = afterTax(listing.price);
+    if (quantity > listing.quantity) throw new GameError(`Chỉ còn ${listing.quantity} ${listing.item_name}`, 409);
+    const total = amount(listing.price * quantity);
+    const buyer = chars.get(me)!, seller = chars.get(sellerId)!;
+    await assertCanTransfer(buyer, client);
+    spendStones(buyer, total);
+    giveItem(buyer, listing.item_name, quantity);
+    const received = afterTax(total);
+    if (!Number.isSafeInteger(seller.spirit_stones + received)) throw new GameError('Người bán không thể nhận thêm Linh Thạch');
     seller.spirit_stones += received;
-    notify(seller, `Đã bán ${listing.item_name} ở chợ, nhận ${received} Linh Thạch sau thuế.`);
-    await client.query('update market_listings set sold_at=now() where id=$1', [id]);
+    notify(seller, `Đã bán ${quantity} ${listing.item_name} ở chợ, nhận ${received} Linh Thạch sau thuế.`);
+    await client.query(`update market_listings set quantity=quantity-$2,
+      sold_at=case when quantity=$2 then now() end where id=$1`, [id, quantity]);
+    await client.query(`insert into market_prices(item_name, prices) values ($1, array[$2::int])
+      on conflict (item_name) do update set prices=(excluded.prices || market_prices.prices)[1:5]`, [listing.item_name, listing.price]);
+    return `${quantity} ${listing.item_name} với ${total} Linh Thạch`;
   });
-  res.json({ ok: true });
+  res.json({ ok: true, bought });
 });
 economyRouter.post('/market/cancel', async (req, res) => {
   const id = uuid(req.body?.id);
   await withMyCharacter(req, async (c, client) => {
     const listing = await row(`${LISTING} for update`, id, 'Món hàng không còn trên chợ', client);
     if (listing.seller_character_id !== c.id) throw new GameError('Đây không phải hàng của bạn', 403);
-    giveItem(c, listing.item_name);
+    giveItem(c, listing.item_name, listing.quantity);
     await client.query('update market_listings set cancelled_at=now() where id=$1', [id]);
   });
   res.json({ ok: true });
