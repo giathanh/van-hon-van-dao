@@ -2,6 +2,7 @@
 // Also the pieces monsters drop (issue #217): which monster drops what is in drops.ts.
 // Fashion keeps its prices in fashion-rules.ts, mounts and wings in extras.ts.
 import { REALMS } from './stats.js';
+import { viNumber } from './vi-format.js';
 
 /** Worst to best. A slot holds one piece, so the shop, the forge and a dropped piece only ever replace it with a better grade. The shop sells up to Địa phẩm, the rest only drops. */
 export const GRADES = ['Phàm Khí', 'Linh Khí', 'Huyền phẩm', 'Địa phẩm', 'Thiên phẩm', 'Bảo Khí', 'Linh Bảo', 'Thánh Khí', 'Thần Khí', 'Đạo Khí'];
@@ -69,4 +70,4 @@ export function pieceOf(gear: DropGear, plus = 0): Piece {
 /** What was bought on `day`; withDefaults() starts a new one every day. */
 export type ShopDay = { day: string; bought: Record<string, number> };
 export const leftToday = (id: string, shop: ShopDay) => Math.max(0, SUPPLIES[id].daily - (shop.bought[id] ?? 0));
-export const stonesShort = (price: number, stones: number) => (stones < price ? `Còn thiếu ${(price - stones).toLocaleString('vi')} Linh Thạch` : '');
+export const stonesShort = (price: number, stones: number) => (stones < price ? `Còn thiếu ${viNumber(price - stones)} Linh Thạch` : '');

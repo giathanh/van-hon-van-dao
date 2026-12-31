@@ -29,7 +29,10 @@ COPY test-server/dev.ts test-server/patch.ts test-server/
 RUN --mount=type=bind,from=assets,source=/app/public/assets,target=/app/public/assets \
   cp test-server/dev.ts src/server/dev.ts && node test-server/patch.ts src/server && pnpm run build && mv dist/assets dist-assets
 
-FROM node:24-alpine
+# The Node that Alpine packages, half the size of node:24-alpine. Keep its major version (Alpine 3.23 has 24) the same as in the stages above.
+# It knows only English: Vietnamese numbers and times come from src/server/vi-format.ts.
+FROM alpine:3.23
+RUN apk add --no-cache nodejs && adduser -D -u 1000 node
 WORKDIR /app
 COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules

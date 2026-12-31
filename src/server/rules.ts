@@ -1,5 +1,6 @@
 // Pure game rules shared by the room and the client HUD: no imports besides other pure modules.
 import { REALMS } from './stats.js';
+import { viNumber as vi } from './vi-format.js';
 
 /** Weapon class (saved with the character) to skill names, taken from the fighting arts of a sect in docs/story/factions. Names only. */
 export const SKILLS: Record<string, Record<string,string>> = {
@@ -37,7 +38,7 @@ export const HEAL_SKILLS: Record<string, HealSkill> = {
 export const healSkill = (weapon: string): HealSkill => Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : { healPct: SKILL_STATS.e.healPct! };
 /** What the skill sheet says besides the heal, '' when there is nothing. */
 export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct }: HealSkill): string {
-  const seconds = (x: number) => `${(x / 1000).toLocaleString('vi')} giây`;
+  const seconds = (x: number) => `${vi(x / 1000)} giây`;
   return [
     cutMs && `Trong ${seconds(ms)}, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn ${seconds(cutMs)}`,
     guardPct && `Giảm ${guardPct}% sát thương phải chịu trong ${seconds(ms)}`,
@@ -96,7 +97,6 @@ export function huntPay(realm: string, used: number, gain: number): { paid: numb
   return { paid: full + Math.round((gain - full) * HUNT_OVER_PCT / 100), used: used + full };
 }
 
-const vi = (n: number) => n.toLocaleString('vi');
 /** Today's hunting allowance as the player reads it. */
 export function huntText(realm: string, used: number): string {
   const cap = huntDailyCap(realm), left = Math.max(0, cap - used);
@@ -106,7 +106,7 @@ export function huntText(realm: string, used: number): string {
 export function tribulationText(realm: string): string {
   const index = REALMS.indexOf(realm);
   if (index < 0 || index >= REALMS.length - 2) return '';
-  return `${index === 0 ? `tầng ${TOP_LAYER}, ` : ''}${tribulationNeed(index).toLocaleString('vi')} tu vi`;
+  return `${index === 0 ? `tầng ${TOP_LAYER}, ` : ''}${vi(tribulationNeed(index))} tu vi`;
 }
 /** Enough layers and cultivation to attempt the tribulation. The last two realms have none. */
 export function tribulationReady(realm: string, layer: number, cultivation: number): boolean {
@@ -160,7 +160,7 @@ export const bodyStoneCost = (star: number) => (star + 1) * 100;
 export function bodyLack(star: number, stones: number, bones: number): string {
   if (star >= BODY_STARS) return 'Cổ Thần cửu tinh là tối đa';
   const lacks = [[bodyStoneCost(star) - stones, 'Linh Thạch'], [BODY_BONES - bones, 'Thú Cốt']] as const;
-  const missing = lacks.filter(([n]) => n > 0).map(([n, unit]) => `${n.toLocaleString('vi')} ${unit}`);
+  const missing = lacks.filter(([n]) => n > 0).map(([n, unit]) => `${vi(n)} ${unit}`);
   return missing.length ? `Còn thiếu ${missing.join(' và ')}` : '';
 }
 
