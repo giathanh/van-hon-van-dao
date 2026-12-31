@@ -122,6 +122,8 @@ Nhân vật nằm trong volume `van-hon-van-dao_pgdata`. Đừng chạy `docker 
 
 ### Dọn ổ cứng
 
+Hướng dẫn từng bước, kèm cách chuyển từ Apple `container` sang Docker Desktop: [docs/disk-cleanup.md](docs/disk-cleanup.md).
+
 ```bash
 pnpm run cleanup                        # Chỉ liệt kê, chưa xóa gì
 pnpm run cleanup --yes                  # Xóa những gì vừa liệt kê
