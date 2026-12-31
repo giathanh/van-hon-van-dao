@@ -1683,13 +1683,13 @@ class WorldScene extends Phaser.Scene {
     }
     if (v.skill === 'shot') { this.bossShot(v, color); return; }
     if (v.heals) {
-      this.playCombatCue(v, 'release');
+      if (v.skill === 'r') this.playCombatCue(v, 'release');
       for (const { x, y, amount } of v.heals) {
         this.skillFx.heal({ x, y, tx: x, ty: y, main: color, pale, phantom: weaponIcons(v.weapon)[2] });
         this.shockwave(x, y + 18, color, 84);
-        this.damageText(x, y, -amount, false);
+        if (amount) this.damageText(x, y, -amount, false);
       }
-      return;
+      if (v.skill === 'r') return;
     }
     const plan = planFor(v.skill, v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
@@ -1924,7 +1924,7 @@ class WorldScene extends Phaser.Scene {
       if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
-    room.onMessage('effect', (m: { ms: number }) => this.hud.effect(m.ms));
+    room.onMessage('effect', (m: { ms: number; party?: boolean }) => this.hud.effect(m.ms, !!m.party));
     room.onMessage('cooldownCut', (m: { skills: string[]; ms: number }) => { this.hud.cutCooldowns(m.skills, m.ms); this.autoFarm?.cut(m.skills, m.ms); });
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
