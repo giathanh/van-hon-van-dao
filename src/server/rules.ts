@@ -21,23 +21,26 @@ export const COOLDOWN_MS: Record<string, number> = { normal: 450, q: 900, w: 160
 export const STAFF_HEAL = { healPct: 25, lockPct: 10, allies: 4, range: SKILL_STATS.r.range };
 type HealTarget = { staffHealState: string; partyId: string; map: string; x: number; y: number; hp: number; maxHp: number };
 
+export const PARTY_E = { range: 160, allies: 4, lockMs: 5000 };
+
 /** The caster has a separate slot. Skip unavailable allies before taking the nearest four. */
 export function staffHealTargets<T extends HealTarget>(caster: T, players: Iterable<[string, T]>,
-  waitMs: (p: T, id: string) => number = p => p.staffHealState === 'ready' ? 0 : Infinity) {
+  waitMs: (p: T, id: string) => number = p => p.staffHealState === 'ready' ? 0 : Infinity,
+  area = { range: STAFF_HEAL.range, allies: STAFF_HEAL.allies, shield: false }) {
   let wait = Infinity;
   const targets: T[] = [], allies: { player: T; distance: number }[] = [];
   for (const [id, player] of players) {
-    if (player.map !== caster.map || player.hp <= 0 || player.hp >= player.maxHp) continue;
+    if (player.map !== caster.map || player.hp <= 0 || (!area.shield && player.hp >= player.maxHp)) continue;
     if (player !== caster && (!caster.partyId || player.partyId !== caster.partyId)) continue;
     const distance = Math.hypot(player.x - caster.x, player.y - caster.y);
-    if (distance > STAFF_HEAL.range) continue;
+    if (distance > area.range) continue;
     const left = waitMs(player, id);
     if (left > 0) { wait = Math.min(wait, left); continue; }
     if (player === caster) targets.push(player);
     else allies.push({ player, distance });
   }
   allies.sort((a, b) => a.distance - b.distance);
-  for (const ally of allies.slice(0, STAFF_HEAL.allies)) targets.push(ally.player);
+  for (const ally of allies.slice(0, area.allies)) targets.push(ally.player);
   return { targets, wait };
 }
 // Recovery is a share of the maximum, so it keeps its worth at every realm. The percents give a new character
@@ -48,10 +51,13 @@ export type HealSkill = {
   cutMs?: number; // every hit brings Q, W and R closer by this, but not the skill that hit
   guardPct?: number; // less damage taken; several sources do not add up, the highest counts
   hastePct?: number; // faster walk; does not add up with a mount or wings, the faster counts
+  allyHealPct?: number; partyGuard?: boolean;
   mpPct?: number; // spirit power given back at once, percent of the maximum
 };
 /** By weapon; a weapon that is not here only heals. Provisional numbers. */
 export const HEAL_SKILLS: Record<string, HealSkill> = {
+  'Bút': { healPct: 18, allyHealPct: 8 },
+  'Thương': { healPct: 18, ms: 4000, guardPct: 15, partyGuard: true },
   'Kiếm': { healPct: 18, ms: 6000, cutMs: 300 },
   'Quyền': { healPct: 20, ms: 4000, guardPct: 20 },
   'Quạt': { healPct: 14, mpPct: 25 },
@@ -59,11 +65,13 @@ export const HEAL_SKILLS: Record<string, HealSkill> = {
 };
 export const healSkill = (weapon: string): HealSkill => Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : { healPct: SKILL_STATS.e.healPct! };
 /** What the skill sheet says besides the heal, '' when there is nothing. */
-export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct }: HealSkill): string {
+export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct, allyHealPct, partyGuard }: HealSkill): string {
   const seconds = (x: number) => `${vi(x / 1000)} giây`;
+  const allies = `tối đa ${PARTY_E.allies} đồng đội gần nhất trong tầm ${PARTY_E.range}`;
   return [
+    allyHealPct && `Hồi ${allyHealPct}% máu tối đa cho ${allies}, mỗi người nhận một lần trong ${seconds(PARTY_E.lockMs)}`,
     cutMs && `Trong ${seconds(ms)}, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn ${seconds(cutMs)}`,
-    guardPct && `Giảm ${guardPct}% sát thương phải chịu trong ${seconds(ms)}`,
+    guardPct && `Giảm ${guardPct}% sát thương phải chịu trong ${seconds(ms)}${partyGuard ? ` cho mình và ${allies}, không cộng dồn` : ""}`,
     hastePct && `Chạy nhanh hơn ${hastePct}% trong ${seconds(ms)}`,
     mpPct && `Hồi ${mpPct}% linh lực tối đa`,
   ].filter(Boolean).join('. ');

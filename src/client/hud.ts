@@ -188,7 +188,12 @@ export function mountHud(run: (action: string) => void) {
   // The lasting part of `e`, over the skill bar. Redraws of the bar keep the same element.
   const effectChip = make('span', '', 'hieuluc') as HTMLElement;
   effectChip.hidden = true;
-  let effectCount: Cooldown | undefined;
+  const effectCounts = new Map<boolean, Cooldown>();
+  const labels = new Map<boolean, string>();
+  function showEffects() {
+    effectChip.hidden = !labels.size;
+    put(effectChip, [...labels.values()].join(' · '));
+  }
   const drawSkills = () => {
     stopCooldowns();
     const names = SKILLS[weapon] ?? {};
@@ -390,17 +395,24 @@ export function mountHud(run: (action: string) => void) {
       }
     },
     /** The lasting part of `e` has `ms` left; 0 takes it down. */
-    effect(ms: number) {
-      effectCount?.cancel();
+    effect(ms: number, party?: boolean) {
+      if (party === undefined && !ms) {
+        for (const count of effectCounts.values()) count.cancel();
+        return;
+      }
+      const key = !!party;
+      effectCounts.get(key)?.cancel();
       if (!ms) return;
-      const name = SKILLS[weapon]?.e ?? '';
-      effectChip.hidden = false;
+      const name = party ? 'Khiên đội' : SKILLS[weapon]?.e ?? '';
       const count: Cooldown = new Cooldown(ms, {
         now: () => performance.now(), alive: () => !hud.hidden,
-        paint: (_label, left) => put(effectChip, `${name} ${Math.ceil(left / 1000)} giây`),
-        finish: () => { if (effectCount === count) effectChip.hidden = true; },
+        paint: (_label, left) => { labels.set(key, name + ' ' + Math.ceil(left / 1000) + ' giây'); showEffects(); },
+        finish: () => {
+          if (effectCounts.get(key) !== count) return;
+          effectCounts.delete(key); labels.delete(key); showEffects();
+        },
       });
-      effectCount = count; count.start();
+      effectCounts.set(key, count); count.start();
     },
     pills(n: number) { put(pill.querySelector('em')!, String(n)); pill.classList.toggle('het', !n); },
     /** What the auto-farm is doing and has earned; nothing hides the strip. */

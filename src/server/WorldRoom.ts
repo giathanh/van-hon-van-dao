@@ -29,7 +29,7 @@ import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
-import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
 import { resolveDamage } from './damage-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
@@ -104,6 +104,8 @@ export class Player extends Schema implements PlayerFields {
   dialogueBlockedUntil = 0;
   npcSafeBlockedUntil = 0;
   staffHealUntil = 0;
+  brushHealUntil = 0;
+  partyGuard?: { until: number; pct: number };
   portalSafeUntil = 0;
   portalSafeMap = '';
   pendingDialogue?: symbol;
@@ -306,13 +308,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private startEffect(sessionId: string, p: Player, { ms, cutMs, guardPct, hastePct }: HealSkill) {
     if (!ms) return;
     p.effect?.timer.clear();
-    const timer = this.clock.setTimeout(() => this.endEffect(sessionId, p), ms);
+    const timer = this.clock.setTimeout(() => this.endSelfEffect(sessionId, p), ms);
     p.effect = { until: Date.now() + ms, cutMs, guardPct, hastePct, timer };
     this.setSpeed(p);
     this.clients.getById(sessionId)?.send('effect', { ms });
   }
   /** Over: it ran out, or the player fell, changed map or lost the game. */
   private endEffect(sessionId: string, p: Player) {
+    this.endPartyGuard(sessionId, p);
+    this.endSelfEffect(sessionId, p);
+  }
+  private endPartyGuard(sessionId: string, p: Player) {
+    if (!p.partyGuard) return;
+    p.partyGuard = undefined;
+    this.clients.getById(sessionId)?.send('effect', { ms: 0, party: true });
+  }
+  private endSelfEffect(sessionId: string, p: Player) {
     if (!p.effect) return;
     p.effect.timer.clear(); p.effect = undefined;
     this.setSpeed(p);
@@ -320,7 +331,32 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private liveEffect(p: Player) { return p.effect && Date.now() < p.effect.until ? p.effect : undefined; }
   /** What a blow of this size takes from the player, now or when it lands. */
-  private taken(p: Player, amount: number, at = Date.now()) { return Math.round(amount * (100 - (p.effect && at < p.effect.until ? p.effect.guardPct ?? 0 : 0)) / 100); }
+  private taken(p: Player, amount: number, at = Date.now()) {
+    const own = p.effect && at < p.effect.until ? p.effect.guardPct ?? 0 : 0;
+    const party = p.partyGuard && at < p.partyGuard.until ? p.partyGuard.pct : 0;
+    return Math.round(amount * (100 - Math.max(own, party)) / 100);
+  }
+  private supportParty(p: Player, e: HealSkill, now: number) {
+    if (!p.partyId || (!e.allyHealPct && !e.partyGuard) || (p.map.startsWith('vankiemdai') || p.map.startsWith('bicanh:vankiemdai'))) return;
+    const ids = new Map<Player, string>();
+    const { targets } = staffHealTargets(p, this.state.players.entries(), (pl, id) => {
+      if (pl === p || pl.retryingHit || this.sessions.disconnectedAt.has(id)) return Infinity;
+      ids.set(pl, id);
+      return e.partyGuard ? 0 : pl.brushHealUntil - now;
+    }, { ...PARTY_E, shield: !!e.partyGuard });
+    if (!targets.length) return;
+    return targets.map(pl => {
+      let amount = 0;
+      if (e.allyHealPct) {
+        amount = this.heal(pl, e.allyHealPct);
+        pl.brushHealUntil = now + PARTY_E.lockMs;
+      } else if (e.partyGuard && e.guardPct && e.ms) {
+        pl.partyGuard = { until: now + e.ms, pct: e.guardPct };
+        this.clients.getById(ids.get(pl)!)?.send('effect', { ms: e.ms, party: true });
+      }
+      return { x: pl.x, y: pl.y, amount };
+    });
+  }
   /** A hit while Thanh Phong Bất Tuyệt lasts: the other attacks are ready sooner, never sooner than now. */
   private cutCooldowns(client: Client, p: Player, hit: string, now: number) {
     const ms = this.liveEffect(p)?.cutMs; if (!ms) return;
@@ -920,7 +956,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (e.mpPct) p.mp = Math.min(p.maxMp, p.mp + healAmount(p.maxMp, e.mpPct));
         this.startEffect(client.sessionId, p, e);
         this.reply(client, skill, true, `${skillName}: hồi ${healed} HP${e.mpPct ? `, ${p.mp - mpBefore} linh lực` : ''}`);
-        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, x: p.x, y: p.y, tx: p.x, ty: p.y });
+        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, heals: this.supportParty(p, e, now), x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
       if (skill === 'r' && p.weapon === 'Trượng') {
@@ -1248,7 +1284,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.sessions.savedBase.set(sessionId, { spiritStones: c.spirit_stones, cultivation: c.cultivation });
         this.adoptRealm(p, c);
         const state = withDefaults(c).state;
-        Object.assign(p, await this.loadSocial(characterId, state.guildId));
+        const social = await this.loadSocial(characterId, state.guildId);
+        if (p.partyId !== social.partyId) this.endPartyGuard(sessionId, p);
+        Object.assign(p, social);
         p.guildId = state.guildId ?? null;
         const client = this.clients.getById(sessionId);
         if (client) this.sendContacts(client, p);
