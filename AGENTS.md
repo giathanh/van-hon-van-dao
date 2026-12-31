@@ -46,6 +46,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/server/player-data.ts` | Một nơi khai báo dữ liệu nào của `Player` được nạp, lưu và mang sang phiên mới (`PLAYER_RULES`), cùng các bảng theo phiên của phòng (`SessionTables`); trường mới phải có luật ở đây mới biên dịch được (`test/player-data.test.ts`) |
 | `src/server/stats.ts` | Nguồn chân lý cho `REALMS`, `TITLE_BONUSES`, `beastBonus`, `gearBonus`, `computeBonus`, `derivedStats`, `guildBonusPct`, `partyBonusPct` |
 | `src/server/rules.ts` | Luật thuần dùng chung giữa server và client (`SKILLS`, `COOLDOWN_MS`, `TOP_LAYER`, `LAYER_CULTIVATION`, `tribulationNeed`, `realmProgress`) — không import module chỉ có ở server |
+| `src/server/vi-format.ts` | Số và giờ kiểu Việt Nam (dùng chung). Node trong image chỉ có dữ liệu tiếng Anh nên code server không gọi `toLocaleString` hay `Intl` (`test/vi-format.test.ts`) |
 | `src/server/sects.ts` | 9 tông môn và bảng đổi tên tông cũ (dùng chung). Lý do ghép: `docs/story/game-name-mapping.md` |
 | `src/server/world.ts` | Dữ liệu 12 bản đồ, cổng, NPC và quái (`bicanh:*` tạo động trong room, `nongtrai:<characterId>` là nông trại riêng) |
 | `src/server/farm.ts`, `farm-rules.ts` | Nông trại: API `/api/farm/*` và luật thuần dùng chung với client (giống cây, vật nuôi, giá, vị trí ô ruộng và chuồng, `baseMap`) |

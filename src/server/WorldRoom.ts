@@ -19,6 +19,7 @@ import { countSaveError } from './metrics.js';
 import { announcementState } from './announcement.js';
 import { friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
+import { viNumber } from './vi-format.js';
 import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
 import { recordFloor, towerBest } from './tower.js';
 import { BASE_SPEED, computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
@@ -322,7 +323,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.startHuntDay(p);
     const cap = huntDailyCap(p.realm), before = p.huntUsed, { paid, used } = huntPay(p.realm, before, gain);
     p.huntUsed = used; p.cultivation += paid;
-    if (before < cap && used >= cap) this.toast(sessionId, `Hôm nay đã săn đủ ${cap.toLocaleString('vi')} tu vi. Từ giờ tới nửa đêm, tu vi từ đánh quái chỉ còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên`);
+    if (before < cap && used >= cap) this.toast(sessionId, `Hôm nay đã săn đủ ${viNumber(cap)} tu vi. Từ giờ tới nửa đêm, tu vi từ đánh quái chỉ còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên`);
     return paid;
   }
   private startHuntDay(p: Player) {
@@ -393,7 +394,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.meditation = { day, gained: used + gain };
     p.cultivation += gain;
     this.levelUp(sessionId, p);
-    if (used + gain >= cap) this.toast(sessionId, `Hôm nay đã nhận đủ ${cap.toLocaleString('vi')} tu vi từ thiền định. Thiền tiếp vẫn hồi khí huyết và linh lực`);
+    if (used + gain >= cap) this.toast(sessionId, `Hôm nay đã nhận đủ ${viNumber(cap)} tu vi từ thiền định. Thiền tiếp vẫn hồi khí huyết và linh lực`);
   }
   private levelUp(sessionId: string, p: Player) {
     while (p.realm === 'Ngưng Khí' && p.layer < TOP_LAYER && p.cultivation >= layerNeed(p.layer)) {

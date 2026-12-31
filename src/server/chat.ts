@@ -1,13 +1,13 @@
 import type { Client } from '@colyseus/core';
 import { onlineCharacters } from './character.js';
 import { pool } from './db.js';
+import { viTime } from './vi-format.js';
 
 const acceptedFriends = `select c.id, c.name from friendships f
   join characters c on c.id = case when f.sender_id = $1 then f.receiver_id else f.sender_id end
   where f.accepted and (f.sender_id = $1 or f.receiver_id = $1)`;
 
-export const muteText = (until: number) => 'Bạn đang bị cấm chat đến ' +
-  new Date(until).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+export const muteText = (until: number) => 'Bạn đang bị cấm chat đến ' + viTime(until);
 
 // What each character said lately, kept only so that a report carries evidence the reporter cannot forge.
 // Unfiltered, because moderators have to see what was typed. Each conversation (world, one guild, one friend)

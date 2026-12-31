@@ -1,16 +1,17 @@
 # The stages down to prod-deps are the same, line for line, in ../Dockerfile: both images then share them in the build cache.
 
 # The art changes only with scripts/assets.lock, so a change of the code never downloads it again.
-FROM node:24-alpine AS assets
+FROM node:26-alpine AS assets
 WORKDIR /app
 RUN apk add --no-cache curl ca-certificates
 COPY scripts/assets.lock scripts/fetch-assets.sh scripts/
 RUN FETCH_ONLY=public/assets sh scripts/fetch-assets.sh
 
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 WORKDIR /app
-RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Node has no corepack since version 25: the pnpm that package.json names comes from npm.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 
 FROM base AS deps
 RUN pnpm install --frozen-lockfile
@@ -29,7 +30,10 @@ COPY test-server/dev.ts test-server/patch.ts test-server/
 RUN --mount=type=bind,from=assets,source=/app/public/assets,target=/app/public/assets \
   cp test-server/dev.ts src/server/dev.ts && node test-server/patch.ts src/server && pnpm run build && mv dist/assets dist-assets
 
-FROM node:24-alpine
+# The Node that Alpine packages, half the size of node:26-alpine. Keep its major version (Alpine 3.25 has 26) the same as in the stages above.
+# It knows only English: Vietnamese numbers and times come from src/server/vi-format.ts.
+FROM alpine:3.25
+RUN apk add --no-cache nodejs && adduser -D -u 1000 node
 WORKDIR /app
 COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
