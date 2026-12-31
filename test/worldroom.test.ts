@@ -157,7 +157,7 @@ const listenerToasts: any[] = [];
 listener.onMessage('chat', (m) => chats.push(m));
 listener.onMessage('toast', (t) => listenerToasts.push(String(t))); listener.onMessage('result', (m) => listenerToasts.push(m.text)); // answers to one's own requests
 listener.onMessage('vfx', () => {});
-await waitFor(() => listener.state?.players?.size >= 2, 'listener thấy 2 người chơi');
+await waitFor(() => listener.state?.players?.get(listener.sessionId), 'the listener is in the room'); // too far from the hunter to see them
 
 // --- không có mục tiêu: không trừ MP, không vào cooldown -------------------
 // Listener là khách ở spawn village (2200,986), quái village gần nhất cách >400px.

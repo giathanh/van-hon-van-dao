@@ -84,7 +84,7 @@ test('gate, dungeon, farm and reconnection show exactly the current map', async 
 });
 
 test('a farm shows its owner only, and the walk back shows the village again', async () => {
-  const [pa, pb] = [await player({ x: 2150, y: 200 }), await player()];
+  const [pa, pb] = [await player({ x: 2200, y: 800 }), await player({ x: 2200, y: 1480 })];
   const { PORTALS } = await import('../dist-server/world.js');
   const back = PORTALS.find((p: any) => p.to === 'village' && p.map === 'nongtrai')!;
   const farmer = await player({ map: 'nongtrai:x', x: back.x, y: back.y });
@@ -92,7 +92,7 @@ test('a farm shows its owner only, and the walk back shows the village again', a
   await waitFor(() => f.people().length === 1 && f.mobs().length === 0, 'alone on the farm');
   await a.sees('village', [pa.name, pb.name]);
   f.room.send('travel');
-  // The fields are at the south wall: near the square, where b stands, and too far from the north gate, where a stands.
+  // The fields are at the south wall: near b, and too far from a. b stands between the two and sees both.
   await f.sees('village', [pb.name, farmer.name]);
   await b.sees('village', [pa.name, pb.name, farmer.name]);
   await a.sees('village', [pa.name, pb.name]);

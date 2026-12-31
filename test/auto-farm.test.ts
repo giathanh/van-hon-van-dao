@@ -95,8 +95,8 @@ test('spot: ignores monsters outside and walks back when none are left', () => {
 });
 
 test('nobody in range: the hero walks to the nearest camp it is not sent, on this map only', () => {
-  const run = start(), camps = [mob('a', 5000), mob('b', -4000), mob('boss', 3600, { boss: true }), mob('gate', 100, { map: 'sect' })];
-  const step = (me: Fighter, mobs: Mob[], s = set()) => run.step(view(me, mobs, 0, { camps }), s);
+  const camps = [mob('a', 5000), mob('b', -4000), mob('boss', 3600, { boss: true }), mob('gate', 100, { map: 'sect' })];
+  const step = (me: Fighter, mobs: Mob[], s = set()) => start().step(view(me, mobs, 0, { camps }), s); // a new run each time
   assert.equal(step(hero(), []).dx, -1);
   assert.equal(step(hero(), [], set({ boss: true })).dx, 1, 'the camp of the boss, when bosses are wanted');
   assert.equal(step(hero(-2000), [mob('b', -4000, { alive: false })]).dx, 1, 'b is dead: on to the next');
@@ -105,6 +105,14 @@ test('nobody in range: the hero walks to the nearest camp it is not sent, on thi
   assert.equal(step(hero(0, { map: 'cave' }), []).note, 'Nơi này không có quái');
   const all = camps.map(c => ({ ...c, alive: false }));
   assert.deepEqual([step(hero(), all).dx, step(hero(), all).note], [0, 'Đang chờ quái']);
+});
+
+test('the hero does not turn back to the camp it cleared when that goes out of sight', () => {
+  const run = start(), west = mob('west', 0, { alive: false }), east = mob('east', 4000), camps = [west, east];
+  const step = (x: number, mobs: Mob[]) => run.step(view(hero(x), mobs, 0, { camps }), set());
+  assert.equal(step(0, [west]).dx, 1, 'the west is dead, so off to the east');
+  assert.equal(step(1700, []).dx, 1, 'the west is nearer and not sent any more, but it was left for the east');
+  assert.equal(step(1700, [{ ...east, alive: false }]).dx, -1, 'the east turns out dead as well: back to look at the west');
 });
 
 test('a gate taken by the player moves the spot to the new map', () => {

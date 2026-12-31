@@ -8,11 +8,13 @@ import { VIEW_H, ZOOM_LEVELS, viewWidth } from '../src/client/view.ts';
 
 const { player, ws, close } = await boot();
 after(close);
-const { HIDE_AT, NearGrid, SCREEN, SHOW_AT, inRange } = await import('../dist-server/view-range.js');
+const { HIDE_MARGIN, NearGrid, SCREEN, SHOW_MARGIN, inRange } = await import('../dist-server/view-range.js');
 const { Monster } = await import('../dist-server/WorldRoom.js');
 const { MONSTERS } = await import('../dist-server/world.js');
+const { mapSize } = await import('../dist-server/map-size.js');
 const PRIVATE = ['spiritStones', 'cultivation', 'huntUsed', 'artifact', 'honor', 'mp', 'maxMp', 'bonus', 'power', 'kills', 'sessionSeq', 'onboardingStep'];
-const SHOW_X = SCREEN.width * SHOW_AT, HIDE_X = SCREEN.width * HIDE_AT;
+// For somebody at the left edge of the village, where the window stops: from which x on others are not sent, or not any more.
+const SHOW_X = SCREEN.width + SHOW_MARGIN, HIDE_X = SCREEN.width + HIDE_MARGIN;
 
 type Thing = { id: string; map: string; x: number; y: number; partyId?: string };
 const thing = (id: string, x: number, y = 0, more: Partial<Thing> = {}): Thing => ({ id, map: 'm', x, y, ...more });
@@ -35,12 +37,36 @@ test('the screen of the server is the largest one the client can show', () => {
     widest = Math.max(widest, viewWidth(w, h, zoom, 1e6) / zoom); highest = Math.max(highest, VIEW_H / zoom);
   }
   assert.deepEqual(SCREEN, { width: Math.ceil(widest), height: Math.ceil(highest) });
-  assert.ok(SHOW_AT > 1, 'in a corner of the map the camera shows a whole screen to one side');
-  assert.ok(HIDE_AT > SHOW_AT);
+  assert.ok(HIDE_MARGIN > SHOW_MARGIN && SHOW_MARGIN > 0);
+});
+
+test('whatever a window can show is sent, with room to spare, wherever its player stands', () => {
+  const stop = (at: number, view: number, map: number) => map <= view ? map / 2 : Math.max(view / 2, Math.min(map - view / 2, at)); // the camera
+  const spare = SHOW_MARGIN - 1;
+  for (const map of ['village', 'cave']) {
+    const { width, height } = mapSize(map);
+    for (const { zoom } of ZOOM_LEVELS) for (const [w, h] of [[812, 375], [1024, 768], [1920, 1080], [7680, 1080]]) {
+      const vw = viewWidth(w, h, zoom, width) / zoom, vh = VIEW_H / zoom;
+      for (let x = 0; x <= width; x += 100) for (let y = 0; y <= height; y += 100) {
+        const cx = stop(x, vw, width), cy = stop(y, vh, height);
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+          const corner = { x: cx + sx * (Math.min(vw, width) / 2 + spare), y: cy + sy * (Math.min(vh, height) / 2 + spare) };
+          assert.ok(inRange({ map, x, y }, corner, false), `${map} ${w}x${h} at ${zoom}, player ${x},${y}`);
+        }
+      }
+    }
+  }
+});
+
+test('most of the village is not sent to somebody in the middle of it', () => {
+  const { width, height } = mapSize('village'), me = { map: 'village', x: width / 2, y: height / 2 };
+  let sent = 0, all = 0;
+  for (let x = 25; x < width; x += 50) for (let y = 25; y < height; y += 50) { all++; if (inRange(me, { x, y }, false)) sent++; }
+  assert.ok(sent / all < 0.45, `${Math.round(sent / all * 100)}% of the map`);
 });
 
 test('somebody walking to and fro at the edge appears once and goes once', () => {
-  const me = thing('me', 0), other = thing('other', SHOW_X + 1), { look } = viewer(me, [other]);
+  const map = 'village', me = thing('me', 0, 0, { map }), other = thing('other', SHOW_X + 1, 0, { map }), { look } = viewer(me, [other]);
   assert.deepEqual(look(), { shown: [], hidden: [] });
   other.x = SHOW_X - 1;
   assert.deepEqual(look(), { shown: ['other'], hidden: [] });
@@ -52,8 +78,8 @@ test('somebody walking to and fro at the edge appears once and goes once', () =>
 
 test('the grid finds exactly those a comparison of every pair finds', () => {
   let seed = 7; const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 * n;
-  const others = Array.from({ length: 300 }, (_, i) => thing(`t${i}`, random(8192), random(5120), { map: i % 5 ? 'm' : 'n' }));
-  const me = thing('me', 4000, 2500), { look, seen } = viewer(me, others), want = new Set<Thing>();
+  const others = Array.from({ length: 300 }, (_, i) => thing(`t${i}`, random(8192), random(5120), { map: i % 5 ? 'village' : 'n' }));
+  const me = thing('me', 4000, 2500, { map: 'village' }), { look, seen } = viewer(me, others), want = new Set<Thing>();
   for (let turn = 0; turn < 40; turn++) {
     for (const e of [me, ...others]) { e.x = Math.max(0, Math.min(8192, e.x + random(800) - 400)); e.y = Math.max(0, Math.min(5120, e.y + random(800) - 400)); }
     if (turn === 20) me.map = 'n';
@@ -115,35 +141,35 @@ const settle = () => sleep(250);
 test('a monster out of range is not sent, does not flicker at the edge and returns as it is now', async () => {
   const a = await enter((await player()).token), mob = a.world.state.monsters.get('mob-2');
   const put = (x: number) => Object.assign(mob, { x, y: 2300, spawnX: x, spawnY: 2300, returning: false });
-  a.at(200); put(200 + HIDE_X + 40);
+  a.at(200); put(HIDE_X + 40);
   await waitFor(() => !a.mob('mob-2'), 'out of range');
-  for (const m of a.world.state.monsters.values()) if (m.map === 'village' && !inRange({ x: 200, y: 2300 }, m, true)) assert.equal(a.mob(m.id), undefined, m.id);
+  for (const m of a.world.state.monsters.values()) if (m.map === 'village' && !inRange({ map: 'village', x: 200, y: 2300 }, m, true)) assert.equal(a.mob(m.id), undefined, m.id);
 
-  put(200 + SHOW_X - 40);
+  put(SHOW_X - 40);
   await waitFor(() => a.mob('mob-2'), 'in range');
   const flips = a.count('mob-2');
-  for (let i = 0; i < 8; i++) { put(200 + SHOW_X + (i % 2 ? -40 : 40)); await sleep(70); }
-  put(200 + HIDE_X - 40); await settle();
+  for (let i = 0; i < 8; i++) { put(SHOW_X + (i % 2 ? -40 : 40)); await sleep(70); }
+  put(HIDE_X - 40); await settle();
   assert.equal(flips(), 0, 'it stayed all the while');
-  assert.ok(Math.abs(a.mob('mob-2').x - (200 + HIDE_X - 40)) < 0.01, 'and its steps still arrive');
+  assert.ok(Math.abs(a.mob('mob-2').x - (HIDE_X - 40)) < 0.01, 'and its steps still arrive');
 
-  put(200 + HIDE_X + 40);
+  put(HIDE_X + 40);
   await waitFor(() => !a.mob('mob-2'), 'gone');
-  mob.hp = 7; put(200 + SHOW_X + 40); await settle();
+  mob.hp = 7; put(SHOW_X + 40); await settle();
   assert.equal(a.mob('mob-2'), undefined, 'not back before it is really near');
-  put(200 + SHOW_X - 40);
+  put(SHOW_X - 40);
   await waitFor(() => a.mob('mob-2'), 'back');
   assert.deepEqual([a.mob('mob-2').hp, a.mob('mob-2').alive, a.mob('mob-2').maxHp], [7, true, mob.maxHp]);
 
   // It dies out of sight, and rises out of sight. This time it is the player who walks away.
-  put(200 + SHOW_X - 40); mob.alive = false; mob.hp = 0;
+  put(SHOW_X - 40); mob.alive = false; mob.hp = 0;
   await waitFor(() => a.mob('mob-2')?.alive === false, 'seen dead');
-  a.at(200, 2300 - SCREEN.height * HIDE_AT - 40);
+  a.at(200, 600);
   await waitFor(() => !a.mob('mob-2'), 'the player went away');
   mob.hp = mob.maxHp; mob.alive = true; a.at(200);
   await waitFor(() => a.mob('mob-2'), 'the player is back');
   assert.deepEqual([a.mob('mob-2').hp, a.mob('mob-2').alive], [mob.maxHp, true]);
-  a.at(200, 2300 - SCREEN.height * HIDE_AT - 40);
+  a.at(200, 600);
   await waitFor(() => !a.mob('mob-2'), 'away again');
   mob.hp = 0; mob.alive = false; a.at(200);
   await waitFor(() => a.mob('mob-2'), 'back at a dead one');

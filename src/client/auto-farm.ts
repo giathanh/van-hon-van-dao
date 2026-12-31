@@ -87,6 +87,7 @@ export type Step = { dx: number; dy: number; action?: string; noPill?: boolean; 
 export class AutoFarm {
   kills = 0; stones = 0; cultivation = 0;
   private anchor: Point; private map: string; private readyAt = new Map<string, number>(); private nextAt = 0; private warned = false;
+  private heading?: string; // the far camp being walked to
   readonly startedAt: number; private info: SkillInfo; private cooldown: Record<string, number>; // spelled out: node runs this file as is, without parameter properties
   constructor(me: Fighter, startedAt: number, info: SkillInfo, cooldown: Record<string, number>) { this.startedAt = startedAt; this.info = info; this.cooldown = cooldown; this.anchor = { x: me.x, y: me.y }; this.map = me.map; }
 
@@ -123,13 +124,17 @@ export class AutoFarm {
       const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => m.id));
       // A monster we are not sent may be alive: go and look. One we are sent is dead here, so its camp is no reason to walk.
       const unseen = (v.camps ?? []).filter(c => c.map === me.map && !sent.has(c.id));
-      const camp = s.scope === 'map' ? nearest(unseen.filter(c => s.boss || !c.boss), me) : undefined;
+      const camps = s.scope === 'map' ? unseen.filter(c => s.boss || !c.boss) : [];
+      // Once chosen, a camp is walked to until it is sent: the cleared one left behind goes out of sight too and would call the hero back.
+      const camp = camps.find(c => c.id === this.heading) ?? nearest(camps, me);
+      this.heading = camp?.id;
       if (camp) return { ...(gap(camp, me) > STAND_OFF ? walk(camp) : still), noPill, note: 'Đang tới bãi quái' };
       const here = [...near, ...unseen];
       const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày' : !here.length ? 'Nơi này không có quái' : 'Đang chờ quái';
       const home = s.scope === 'spot' && gap(me, this.anchor) > 20;
       return { ...(home ? walk(this.anchor) : still), noPill, note };
     }
+    this.heading = undefined;
     // The server strikes whatever stands nearest, not what we picked. While that is a boss we must not touch, step closer to the target instead.
     const dist = gap(target, me), struck = nearest(v.mobs.filter(m => m.alive && m.map === me.map), me)!;
     const blocked = struck.boss && !s.boss;
