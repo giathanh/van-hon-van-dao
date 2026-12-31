@@ -16,25 +16,34 @@ const IDLE_MS = 400, WALK_MS = 80, ATTACK_ENDS = [90, 150, 200, 310]; // ms of k
 /** The canvas a figure is laid out in, and the rows drawn on it. Map scales (FIGURE_SCALE, monsterScale) are chosen for it. */
 const FIGURE = { top: 13, bottom: 248, height: 248 };
 
-/** The folder that dresses a figure: the male player, dressed or plain, or a monster. Nobody else has V4 pictures. */
-export const setOf = (art: string) => /(?:^|\|)char-(?:down|left|right|up)-\d$/.test(art) ? 'char' : /^(mob|boss)/.test(art) ? art : undefined;
-/** Every picture of a set, a standing one first: it gives the size. */
+/** Default figures keep their own set when dressed. Never use the other gender's frames. */
+export const setOf = (art: string) => /(?:^|\|)(charf?)-(?:down|left|right|up)-\d$/.exec(art)?.[1] ?? (/^(mob|boss)/.test(art) ? art : undefined);
+const isPlayerSet = (set: string) => set === 'char' || set === 'charf' || set.startsWith('appearance/');
+const FOUR = [0, 1, 2, 3];
+/** Standard pictures of a set. Optional four-frame casts are checked against the manifest on load. */
 export function filesOf(set: string): string[] {
-  if (set !== 'char') return MOB_FILES.map(file => `${set}/${file}`);
-  return Object.entries(CHAR).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => `char/${name}-${i}`));
+  if (!isPlayerSet(set)) return MOB_FILES.map(file => set + '/' + file);
+  return Object.entries(CHAR).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => set + '/' + name + '-' + i));
 }
 
 /** The V4 picture for a pose of the figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the clip. */
 export function v4File(art: string, pose: Pose, elapsed: number, frame: number, has: (file: string) => boolean): string | undefined {
   const set = setOf(art); if (!set) return undefined;
-  if (set !== 'char') { // an ordinary blow has no wind-up of its own: its first step, before the hit leaves, is one
+  if (!isPlayerSet(set)) { // an ordinary blow has no wind-up of its own: its first step, before the hit leaves, is one
     const files: Partial<Record<Pose, string>> = { walk: frame < 2 ? 'run' : 'idle', charge: 'windup', attack: frame ? 'attack' : 'windup', hurt: 'hurt', death: 'down' };
     return [`${set}/${files[pose]}`, `${set}/idle`].find(has);
+  }
+  // Use the clip index shared by local and remote actors (including the weapon beat).
+  // A partial cast must never flash an attack between two casting frames.
+  if (!has(set + '/idle-0')) return undefined;
+  if (pose === 'cast' && FOUR.every(i => has(set + '/cast-' + i))) return set + '/cast-' + frame;
+  if ((pose === 'attack' || pose === 'cast') && !has(set + '/attack-4')) {
+    return FOUR.every(i => has(set + '/attack-' + i)) ? set + '/attack-' + frame : set + '/idle-0';
   }
   const step = (ms: number, n: number) => Math.floor(elapsed / ms) % n, blow = ATTACK_ENDS.findIndex(end => elapsed < end);
   const name = pose === 'walk' ? `walk-${step(WALK_MS, CHAR.walk)}` : pose === 'attack' || pose === 'cast' ? `attack-${blow < 0 ? ATTACK_ENDS.length : blow}`
     : pose === 'hurt' || pose === 'death' ? 'hurt-0' : pose === 'sit' ? 'sit-0' : `idle-${step(IDLE_MS, CHAR.idle)}`;
-  return [`char/${name}`, 'char/idle-0'].find(has);
+  return [set + '/' + name, set + '/idle-0'].find(has);
 }
 
 /** The key under which a thing of the map is looked up. None: an effect, the interface or the farm, which keep their own art. Figures go through show(). */
@@ -92,6 +101,7 @@ export class V4Preview {
   load(set: string): Promise<unknown> {
     const known = this.asked.get(set); if (known) return known;
     const files = filesOf(set);
+    if (isPlayerSet(set)) files.push(...FOUR.map(i => set + '/cast-' + i));
     const done = Promise.all(files.map(file => this.fetch(file))).then(() => {
       const rows = files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
       if (rows.length && rows[0].bottom > rows[0].top) this.sizes.set(set, { stand: rows[0], lowest: Math.max(...rows.map(r => r.bottom)) });
@@ -105,7 +115,7 @@ export class V4Preview {
     if (set) void this.load(set);
     const file = set && v4File(art, pose, elapsed, frame, this.has), fit = file && this.fitOf(set);
     if (!file || !fit) {
-      if (set && filesOf(set).some(f => !this.ready || this.offers(f + '.webp'))) { if (!img.texture.key.startsWith('v4/')) img.setTexture('__clear'); }
+      if (set && (!this.ready || (isPlayerSet(set) ? this.offers(set + '/idle-0.webp') : filesOf(set).some(f => this.offers(f + '.webp'))))) { if (!img.texture.key.startsWith('v4/')) img.setTexture('__clear'); }
       else this.pend(scene, img, FIGURE.height, FIGURE.height, art);
       return true;
     }
