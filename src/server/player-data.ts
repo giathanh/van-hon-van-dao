@@ -24,6 +24,8 @@ export interface PlayerFields {
   honor: number;
   artifact: string;
   meditation: { day: string; gained: number };
+  huntDay: string;
+  huntUsed: number;
   onboardingStep: number;
   visitedMaps: Set<string>;
   hp: number;
@@ -109,6 +111,12 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     takeover: 'copy',
     load: (p, c) => { p.meditation = c.state.meditation; },
     save: (snap, c) => { if (snap.meditation.day === c.state.meditation.day) c.state.meditation = snap.meditation; },
+  },
+  huntDay: { takeover: 'copy', load: (p, c) => { p.huntDay = c.state.hunt.day; } },
+  huntUsed: {
+    takeover: 'copy',
+    load: (p, c) => { p.huntUsed = c.state.hunt.gained; },
+    save: (snap, c) => { if (snap.huntDay === c.state.hunt.day) c.state.hunt.gained = snap.huntUsed; },
   },
   onboardingStep: {
     takeover: 'max',

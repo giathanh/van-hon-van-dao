@@ -647,6 +647,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .viec b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;margin:0;font:700 var(--co-10)/1.2 "Alegreya Sans",sans-serif;overflow:hidden}.viec :is(span,em){display:none}
   .treo{left:50%;top:8px;transform:translateX(-50%);width:min(252px,calc(100vw - 424px));padding:2px 8px 3px;font-size:var(--co-12);line-height:1.2}.treo em{flex-basis:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.treo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .boss{left:50%;top:8px;width:min(260px,calc(100vw - 424px))}
+  .treo .san{display:none} /* no room for a fourth line above the boss bar; the Nhân vật sheet tells it */
   #hud:has(.treo:not([hidden])) .boss{top:56px}
   .phai{right:8px;top:8px;width:138px;pointer-events:none}.phai :is(button,.gio){pointer-events:auto}.ban-do{width:64px;height:64px;margin:6px 8px 0 auto;box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 14px #0b1f1c80}.gio em{display:none}.gio{width:max-content;max-width:100%;padding:0 6px 1px;margin:8px 4px 0 auto;font-size:var(--co-10);line-height:1.2;white-space:nowrap}
   /* a narrow tab like the menu's: on the right of the open chat, at the screen edge once folded. It looks 22px wide and takes a finger on 30px */

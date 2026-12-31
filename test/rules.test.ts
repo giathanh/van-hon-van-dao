@@ -5,12 +5,12 @@ import { SKILL_STATS, TOP_LAYER, artifactHealPct, bodyLack, cultivationShown, tr
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 
 test('realmProgress fills one bead per layer, then aims at the tribulation', () => {
-  assert.deepEqual(realmProgress('Ngưng Khí', 1, 0), { beads: 0, goal: '0/120 tu vi' });
-  assert.deepEqual(realmProgress('Ngưng Khí', 4, 420), { beads: 3.5, goal: '420/480 tu vi' });
+  assert.deepEqual(realmProgress('Ngưng Khí', 1, 0), { beads: 0, goal: '0/500 tu vi' });
+  assert.deepEqual(realmProgress('Ngưng Khí', 4, 4000), { beads: 3.5, goal: '4.000/5.000 tu vi' });
   assert.equal(realmProgress('Ngưng Khí', 4, 100).beads, 3, 'a failed tribulation can leave less than the layer needs');
-  assert.deepEqual(realmProgress('Ngưng Khí', 15, 1680), { beads: TOP_LAYER, goal: 'Đủ tu vi độ kiếp' });
-  assert.equal(realmProgress('Ngưng Khí', 15, 300).goal, '300/500 tu vi');
-  assert.deepEqual(realmProgress('Trúc Cơ', 1, 500), { beads: 7.5, goal: '500/1000 tu vi' });
+  assert.deepEqual(realmProgress('Ngưng Khí', 15, 60_000), { beads: TOP_LAYER, goal: 'Đủ tu vi độ kiếp' });
+  assert.equal(realmProgress('Ngưng Khí', 15, 300).goal, '300/60.000 tu vi');
+  assert.deepEqual(realmProgress('Trúc Cơ', 1, 47_500), { beads: 7.5, goal: '47.500/95.000 tu vi' });
   assert.equal(realmProgress(REALMS.at(-2)!, 1, 0).goal, 'Vượt đủ 9 cầu');
   assert.equal(realmProgress(REALMS.at(-1)!, 1, 0).goal, 'Đỉnh cảnh giới');
 });
@@ -30,8 +30,8 @@ test('healing and spirit power keep their worth from the first realm to the last
 });
 
 test('tribulationText tells what the server asks for', () => {
-  assert.equal(tribulationText('Ngưng Khí'), 'tầng 15, 500 tu vi');
-  assert.equal(tribulationText('Trúc Cơ'), '1.000 tu vi');
+  assert.equal(tribulationText('Ngưng Khí'), 'tầng 15, 60.000 tu vi');
+  assert.equal(tribulationText('Trúc Cơ'), '95.000 tu vi');
   for (const realm of [REALMS.at(-2)!, REALMS.at(-1)!]) assert.equal(tribulationText(realm), '');
 });
 
@@ -49,8 +49,8 @@ test('a new character sees only what is of use early, and what was already chose
 
 test('the tribulation and body training buttons say what is missing', () => {
   assert.equal(tribulationLack('Ngưng Khí', 1, 0), `Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện 1)`);
-  assert.equal(tribulationLack('Trúc Cơ', 1, 400), 'Cần 1000 tu vi (hiện 400)');
-  assert.equal(tribulationLack('Trúc Cơ', 1, 1000), '');
+  assert.equal(tribulationLack('Trúc Cơ', 1, 400), 'Cần 95.000 tu vi (hiện 400)');
+  assert.equal(tribulationLack('Trúc Cơ', 1, 95_000), '');
   assert.match(tribulationLack(REALMS.at(-2)!, 1, 0), /9 cầu/);
   assert.equal(bodyLack(0, 100, 2), '');
   assert.equal(bodyLack(1, 50, 0), 'Còn thiếu 150 Linh Thạch và 2 Thú Cốt');

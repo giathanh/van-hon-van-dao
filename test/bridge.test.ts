@@ -17,10 +17,10 @@ test('a low realm crosses no bridge and pays nothing', async () => {
 });
 
 test('Đại Thiên Tôn needs the cultivation, and the ninth bridge leads to Đạp Thiên', async () => {
-  const a = await player({ realm: 'Đại Thiên Tôn', cultivation: 16_999 }, { bridge: 7 });
+  const a = await player({ realm: 'Đại Thiên Tôn', cultivation: 339_999 }, { bridge: 7 });
   assert.equal((await cross(a)).data.bridge, 8, 'bridges crossed early are kept');
-  assert.match((await cross(a)).data.error, /Cần 9000 tu vi để vượt cầu 9 \(hiện 8999\)/);
-  const b = await player({ realm: 'Đại Thiên Tôn', cultivation: 9000 }, { bridge: 8 });
+  assert.match((await cross(a)).data.error, /Cần 180\.000 tu vi để vượt cầu 9 \(hiện 179\.999\)/);
+  const b = await player({ realm: 'Đại Thiên Tôn', cultivation: 180_000 }, { bridge: 8 });
   assert.equal((await cross(b)).data.realm, 'Đạp Thiên');
   assert.match((await cross(b)).data.error, /Đã vượt đủ 9 cầu/);
 });

@@ -373,12 +373,12 @@ export function mountHud(run: (action: string) => void) {
     },
     pills(n: number) { put(pill.querySelector('em')!, String(n)); pill.classList.toggle('het', !n); },
     /** What the auto-farm is doing and has earned; nothing hides the strip. */
-    auto(a?: { time: string; note: string; kills: number; cultivation: number; stones: number; perHour: number }) {
+    auto(a?: { time: string; note: string; kills: number; cultivation: number; stones: number; perHour: number; hunt: string }) {
       $('treo-nut').setAttribute('aria-pressed', String(!!a));
       $('treo').hidden = !a; if (!a) return;
-      const n = (x: number) => x.toLocaleString('vi'), [time, note, gained, rate] = $('treo').children;
+      const n = (x: number) => x.toLocaleString('vi'), [time, note, gained, rate, hunt] = $('treo').children;
       put(time, `Treo máy ${a.time}`); put(note, a.note);
-      put(gained, `Hạ ${n(a.kills)} quái · +${n(a.cultivation)} tu vi`); put(rate, `+${n(a.stones)} Linh Thạch · ${n(a.perHour)} tu vi/giờ`);
+      put(gained, `Hạ ${n(a.kills)} quái · +${n(a.cultivation)} tu vi`); put(rate, `+${n(a.stones)} Linh Thạch · ${n(a.perHour)} tu vi/giờ`); put(hunt, `Săn hôm nay: ${a.hunt}`);
     },
     /** `known` is false for the stand-in text shown before the story has loaded. */
     quest(title: string, objective: string, progress = '', known = true) {

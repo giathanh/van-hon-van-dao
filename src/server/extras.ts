@@ -10,7 +10,7 @@ import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
 import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
-import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack } from './rules.js';
+import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack, bridgeNeed } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
@@ -297,7 +297,7 @@ extrasRouter.post('/cultivation/bridge', async (req, res) => {
     const crossed = c.state.bridge || 0, next = crossed + 1;
     const lack = bridgeLack(c.realm, crossed, c.cultivation);
     if (lack) throw new GameError(lack);
-    c.cultivation -= next * 1000;
+    c.cultivation -= bridgeNeed(next);
     c.state.bridge = next;
     const reward = next * 100;
     c.spirit_stones += reward;
