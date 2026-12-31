@@ -61,7 +61,11 @@ export const PORTAL_SAFE_MS = 4_000; // brief grace window right after arriving 
 export const MONSTER_SIGHT = 340; // how far a monster spots a player
 export const chaseSpeed = (map: string, boss: boolean) => boss ? 160 : map === 'village' ? 60 : 120; // px per second
 export const HOMING = 1.5; // back to its ground a monster runs this much faster than it chases
-export const meleeDamage = (level: number) => 4 + level * 2;
+// All eight rabbits can converge before the first refill, now 15 kills away (#463).
+export function meleeDamage(mob: { map: string; name: string; level: number; boss: boolean }): number {
+  if (mob.map === 'village' && mob.name === 'Linh Thỏ' && mob.level === 1 && !mob.boss) return 1;
+  return 4 + mob.level * 2;
+}
 /** What a boss or high-level monster throws at somebody it cannot reach. It follows the target for `flightMs`, long enough to see where it came from.
  *  At 3 s a new character still beat a level 21 monster by running in circles (test/boss-kite.test.ts). */
 export const BOSS_SHOT = { everyMs: 2500, flightMs: 500, minLevel: 21 };
