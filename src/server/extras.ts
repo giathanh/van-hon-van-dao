@@ -10,7 +10,7 @@ import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
 import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
-import { bridgeLack } from './rules.js';
+import { ENCOUNTER_STONE_LIMIT, activityDailyCap, bridgeLack } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
@@ -77,13 +77,25 @@ extrasRouter.post('/equipment/exchange', async (req, res) => {
 });
 
 // Gathering
+/** Pays as much of `gain` as today's shared cap still allows and returns what was paid. */
+function payActivity(c: Character, gain: number): number {
+  const paid = Math.max(0, Math.min(gain, activityDailyCap(c.realm) - c.state.activities.gained));
+  c.state.activities.gained += paid;
+  c.cultivation += paid;
+  return paid;
+}
+extrasRouter.get('/activities', async (req, res) => {
+  res.json(await withMyCharacter(req, (c) => ({
+    used: c.state.activities.gained, cap: activityDailyCap(c.realm),
+    stoneLeft: Math.max(0, ENCOUNTER_STONE_LIMIT - c.state.activities.encounters), stoneLimit: ENCOUNTER_STONE_LIMIT,
+  })));
+});
 extrasRouter.post('/gather/fish', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     cooldown(c, 'fish', GATHER_COOLDOWN_MS);
     advanceDaily(c, 'fish');
     giveItem(c, 'Linh Ngư');
-    const weather = weatherAt('village', worldClock.now()), gain = Math.round((season() === 'Hạ' ? 30 : 10) * fishingBonus(weather)); // the pond is in Sơn Thôn
-    c.cultivation += gain;
+    const weather = weatherAt('village', worldClock.now()), gain = payActivity(c, Math.round((season() === 'Hạ' ? 30 : 10) * fishingBonus(weather))); // the pond is in Sơn Thôn
     return { caught: 'Linh Ngư', cultivationGain: gain, season: season(), weather: WEATHER_NAMES[weather] };
   }));
 });
@@ -92,8 +104,7 @@ extrasRouter.post('/gather/herb', async (req, res) => {
     cooldown(c, 'herb', GATHER_COOLDOWN_MS);
     giveItem(c, 'Linh Thảo');
     c.state.stats.herbs++;
-    const gain = season() === 'Thu' ? 24 : 12;
-    c.cultivation += gain;
+    const gain = payActivity(c, season() === 'Thu' ? 24 : 12);
     return { gathered: 'Linh Thảo', cultivationGain: gain, season: season() };
   }));
 });
@@ -270,9 +281,10 @@ extrasRouter.post('/cultivation/encounter', async (req, res) => {
   const { id, ...out } = await withMyCharacter(req, (c) => {
     cooldown(c, 'encounter', ENCOUNTER_COOLDOWN_MS);
     const e = ENCOUNTERS[Math.floor(Math.random() * ENCOUNTERS.length)];
-    c.spirit_stones += e.stones;
-    c.cultivation += e.cultivation;
-    return { ...e, id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
+    const stones = c.state.activities.encounters < ENCOUNTER_STONE_LIMIT ? e.stones : 0;
+    c.state.activities.encounters++;
+    c.spirit_stones += stones;
+    return { ...e, stones, cultivation: payActivity(c, e.cultivation), id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
   });
   if (out.heal) onlineCharacters.get(id)?.heal();
   res.json(out);

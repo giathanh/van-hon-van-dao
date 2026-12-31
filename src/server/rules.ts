@@ -67,6 +67,9 @@ export const MEDITATE_REGEN = { hp: 2, mp: 3 };
 export const MEDITATE_PAY_MS = 12_000;
 export const meditationGain = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 500;
 export const meditationDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
+/** Fishing, herb gathering and encounters share this much cultivation a day, apart from the meditation cap. */
+export const activityDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
+export const ENCOUNTER_STONE_LIMIT = 10; // encounters a day that still pay Linh Thạch
 export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
 /** Splits a whole reward by weight. The parts are whole and add up to exactly `total`: leftovers go to the largest remainders. */
 export function splitReward(total: number, weights: number[]): number[] {
