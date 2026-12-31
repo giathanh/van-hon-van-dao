@@ -48,7 +48,7 @@ import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
-import { MONSTERS } from '../server/world';
+import { MONSTERS, MONSTER_CAMPS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
@@ -69,7 +69,7 @@ import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, staffHealTargets, tribulationReady } from '../server/rules';
-import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
+import { AutoFarm, AutoStrike, atDynamicCamp, type Camp, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
@@ -81,6 +81,10 @@ import { isOwnVfx, vfxMonster, vfxPlayer } from './vfx-lookup';
 // The sign-in form keeps its donate link hidden until the server says the page is open.
 void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
 
+const HUNT_SITES: readonly Camp[] = [
+  ...MONSTERS,
+  ...MONSTER_CAMPS.map(c => ({ ...c, id: `camp:${c.id}`, boss: false })),
+];
 const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien', 'nongtrai']); // painted by design/dung-nen.py, the farm by pixel-art/nong-trai/build.py
 const MAP_NAMES: Record<string,string> = { village:'Sương Khẩu', sect:'Thiên Phong Sơn', battlefield:'Xích Sa Mạc', sea:'Huyết Nham Hiệp', chutuoc:'Thiên Công Thành', tuyetvuc:'Bắc Cương', thienvan:'Vạn Tượng Thành', lathien:'Diêu Quang Mộng Cảnh', dongphugioi:'Thái Hằng Di Chỉ', tiencuong:'Vạn Linh Cốc', dapthien:'Vực Khởi Nguyên', nongtrai:'Nông Trại' }; // same as MAPS in world.ts
 // 12 Đạo Ảnh: anim-<anim>-{down,left,right,up}-{0..3} khung đi, cast-<cast>-{attack,cast,meditate,life}-{0..3}
@@ -642,7 +646,7 @@ class WorldScene extends Phaser.Scene {
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
     const staffTargets = () => staffHealTargets(self, state.players.entries()).targets;
-    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], camps: MONSTERS, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], camps: HUNT_SITES, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -727,8 +731,8 @@ class WorldScene extends Phaser.Scene {
       const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
       if (d < bestDist) { bestDist = d; best = m; }
     });
-    if (!best) for (const m of MONSTERS) {
-      if (m.map !== me.map || st.monsters.has(m.id)) continue;
+    if (!best) for (const m of HUNT_SITES) {
+      if (m.map !== me.map || st.monsters.has(m.id) || atDynamicCamp(m, this.pos)) continue;
       const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
       if (d < bestDist) { bestDist = d; best = m; }
     }
@@ -1150,7 +1154,7 @@ class WorldScene extends Phaser.Scene {
     v.hpBar.width = Math.max(0, (v.barW - 2) * ratio);
     v.hpBar.fillColor = ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a;
     v.hpText.setText(`${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
-    v.label.setText(`${m.boss ? '👑 ' : ''}${m.name} Lv${m.level}`);
+    v.label.setText(`${m.boss ? '👑 ' : ''}${m.name} Lv${m.level}${m.status ? ' · ' + m.status : ''}`);
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
     if (m.x !== v.tx || m.y !== v.ty) v.speed = far / GLIDE_MS;

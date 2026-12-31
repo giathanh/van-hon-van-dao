@@ -18,6 +18,54 @@ export const SKILL_STATS: Record<string, { damage: number; mp: number; range: nu
   normal: { damage: 16, mp: 0, range: 190 }, q: { damage: 24, mp: 6, range: 190 }, w: { damage: 20, mp: 10, range: 190 }, e: { damage: 0, mp: 12, range: 0, healPct: 18 }, r: { damage: 52, mp: 24, range: 260 },
 };
 export const COOLDOWN_MS: Record<string, number> = { normal: 450, q: 900, w: 1600, e: 5000, r: 9000, artifact: 5000 };
+// Tạm tính cho đòn trúng quái. Trói và choáng dùng cùng một mốc miễn cho mọi người đánh.
+export const CONTROL = { slowMs: 2000, slowPct: 30, resistantPct: 15, resistantLevel: 21,
+  rootMs: 1500, stunMs: 1000, immuneMs: 6000, drainPct: 10 };
+
+export function strikeEffect(weapon: string, skill: string) {
+  if ((weapon === 'Quyền' && skill === 'q') || (weapon === 'Thương' && skill === 'w')) return 'slow';
+  if (weapon === 'Bút' && skill === 'q') return 'root';
+  if (weapon === 'Quyền' && skill === 'w') return 'stun';
+  if (weapon === 'Đao' && skill === 'r') return 'drain';
+}
+
+export function strikeText(weapon: string, skill: string) {
+  const c = CONTROL;
+  switch (strikeEffect(weapon, skill)) {
+    case 'slow': return `Chậm ${c.slowPct}% trong ${c.slowMs / 1000} giây (boss và Lv${c.resistantLevel}+ chỉ ${c.resistantPct}%)`;
+    case 'root': return `Trói ${String(c.rootMs / 1000).replace('.', ',')} giây, quái vẫn đánh được`;
+    case 'stun': return `Choáng ${c.stunMs / 1000} giây, quái đứng yên và ngừng đánh`;
+    case 'drain': return `Hồi ${c.drainPct}% máu quái thực mất`;
+  }
+}
+
+export class MonsterControl {
+  slowUntil = 0;
+  heldUntil = 0;
+  hold: 'root' | 'stun' = 'root';
+  immuneUntil = 0;
+  clear() {
+    this.slowUntil = this.heldUntil = this.immuneUntil = 0;
+  }
+  apply(effect: ReturnType<typeof strikeEffect>, resistant: boolean, now: number) {
+    if (effect === 'slow') this.slowUntil = now + CONTROL.slowMs;
+    if ((effect === 'root' || effect === 'stun') && !resistant && now >= this.immuneUntil) {
+      this.hold = effect;
+      this.heldUntil = now + (effect === 'root' ? CONTROL.rootMs : CONTROL.stunMs);
+      this.immuneUntil = this.heldUntil + CONTROL.immuneMs;
+    }
+  }
+  stunned(now: number) { return now < this.heldUntil && this.hold === 'stun'; }
+  label(now: number) {
+    const held = now < this.heldUntil ? this.hold === 'root' ? 'Trói' : 'Choáng' : '';
+    return now < this.slowUntil ? held ? held + ' · Chậm' : 'Chậm' : held;
+  }
+  speed(resistant: boolean, now: number) {
+    if (now < this.heldUntil) return 0;
+    return now < this.slowUntil ? 1 - (resistant ? CONTROL.resistantPct : CONTROL.slowPct) / 100 : 1;
+  }
+}
+
 export const STAFF_HEAL = { healPct: 25, lockPct: 10, allies: 4, range: SKILL_STATS.r.range };
 type HealTarget = { staffHealState: string; partyId: string; map: string; x: number; y: number; hp: number; maxHp: number };
 
