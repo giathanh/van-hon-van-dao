@@ -10,7 +10,7 @@ import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
 import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
-import { ENCOUNTER_STONE_LIMIT, activityDailyCap, bridgeLack } from './rules.js';
+import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
@@ -244,15 +244,16 @@ extrasRouter.post('/cultivation/origin', async (req, res) => {
     if (i >= 0) c.state.origins.splice(i, 1);
     else if (c.state.origins.length >= 3) throw new GameError('Tối đa 3 Bản Nguyên');
     else c.state.origins.push(req.body.name);
+    c.state.originsUsed = true; // keeps the section on the panel after the last one is dropped, see cultivationShown()
     return { origins: c.state.origins, skillDamageBonus: c.state.origins.length * 5 };
   }));
 });
 extrasRouter.post('/cultivation/body', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const star = c.state.bodyStar || 0;
-    if (star >= 9) throw new GameError('Cổ Thần cửu tinh là tối đa');
-    spendStones(c, (star + 1) * 100);
-    takeItem(c, 'Thú Cốt', 2);
+    if (star >= BODY_STARS) throw new GameError('Cổ Thần cửu tinh là tối đa');
+    spendStones(c, bodyStoneCost(star));
+    takeItem(c, 'Thú Cốt', BODY_BONES);
     c.state.bodyStar = star + 1;
     return { bodyStar: c.state.bodyStar, maxHpBonus: c.state.bodyStar * 50 };
   }));

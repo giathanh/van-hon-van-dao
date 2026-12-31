@@ -19,7 +19,7 @@ import { HERO, panelRoute, panelTabs, type PanelName, type PanelView } from './p
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
 import type { TribulationAsk } from './tribulation-fx';
-import { CAVE_SEED_COST, SKILLS, bridgeLack, pillRefusal, tribulationText } from '../server/rules';
+import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, SKILLS, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, tribulationLack, pillRefusal, tribulationText } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
@@ -258,20 +258,25 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
     const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
-    return [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation' }] },
+    const shown = cultivationShown(c.realm, c.state), noTribulation = tribulationLack(c.realm, c.layer, c.cultivation);
+    const star = c.state.bodyStar || 0, bones = c.state.inventory?.['Thú Cốt'] ?? 0, noBody = bodyLack(star, c.spirit_stones, bones);
+    const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
+    const bridgeRank = crossed && !REALMS.slice(-2).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : '';
+    const rows: (Row | false)[] = [
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
       { head: 'Rèn luyện' },
-      { title: 'Cổ Thần thể', icon: 'item4-6', text: 'Mỗi lần luyện cần 2 Thú Cốt.', meters: [['Sao', c.state.bodyStar || 0, 9]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body' }] },
-      { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: crossed && !REALMS.slice(-2).includes(c.realm) ? 'Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : undefined,
+      { title: 'Cổ Thần thể', icon: 'item4-6', text: `Mỗi sao tăng 50 khí huyết tối đa.${bodyCost}`, meters: [['Sao', star, BODY_STARS]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body', off: !!noBody, why: noBody }] },
+      shown.bridge && { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: `Vượt đủ 9 cầu để đạt Đạp Thiên, mỗi cầu thưởng Linh Thạch.${bridgeRank}`,
         meters: [['Cầu', crossed, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge', off: !!noBridge, why: noBridge }] },
       { head: 'Đạo pháp' },
-      { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', chips: ARTIFACTS.map(name => ({ label: name, act: ['equipArtifact', name], on: name === artifact })) },
-      { title: 'Ý Cảnh', text: c.state.yiJing ? undefined : 'Chưa chọn', chips: VALID_YI_JING.map(name => ({ label: name, path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
-      { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Chọn tối đa 3, bấm lại để bỏ.',
+      { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', text: 'Dùng trong trận để hồi khí huyết. Nghịch Mệnh Châu hồi ít hơn nhưng cho thêm tu vi.', chips: ARTIFACTS.map(name => ({ label: name, act: ['equipArtifact', name], on: name === artifact })) },
+      shown.yiJing && { title: 'Ý Cảnh', text: `Chọn một để chiêu đánh mạnh thêm.${c.state.yiJing ? '' : ' Chưa chọn.'}`, chips: VALID_YI_JING.map(name => ({ label: name, path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
+      shown.origins && { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Mỗi cái làm chiêu đánh mạnh thêm. Chọn tối đa 3, bấm lại để bỏ.',
         chips: VALID_ORIGINS.map(name => ({ label: name, path: '/extras/cultivation/origin', body: { name }, on: origins.includes(name) })) },
-      { title: 'Hóa phàm', text: 'Mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
+      { title: 'Hóa phàm', text: 'Nhận tu vi và tăng tỉ lệ độ kiếp, mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
         chips: HOA_PHAM.map(experience => ({ label: experience, path: '/extras/cultivation/hoapham', body: { experience }, on: done.includes(experience), off: done.includes(experience) })) },
     ];
+    return rows.filter((row): row is Row => !!row);
   },
   'Tổng quan': async () => {
     const c = await me();

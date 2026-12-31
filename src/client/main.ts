@@ -67,6 +67,7 @@ import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
+import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
@@ -783,7 +784,7 @@ class WorldScene extends Phaser.Scene {
     try {
       this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
       this.switchAtlas(map);
-      this.hud.place(placeName(map), this.realmFor(map));
+      this.hud.place(placeName(map), placeAdvice(baseMap(map), this.realmFor(map)));
       this.farm.leave(); this.life.leave(); this.bodies.clear();
       this.sky.enter(map, this.clock.now(), this.effects.level === 'lean'); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
       if (map === 'village') this.renderVillage();
@@ -903,9 +904,10 @@ class WorldScene extends Phaser.Scene {
   /** Nobody is stopped at a gate, so say it on arrival when the place is too strong. */
   warnRealm(me: any) {
     const need = this.realmFor(me.map); if (!need || !isBelow(me.realm, need)) return;
-    const text = `Vùng này quá sức: nên có ${need}, bạn đang ở ${me.realm}`;
-    this.showToast(text, 5000, 580, '#ff9a8a'); // low, clear of the boss bar and the red zone warnings
-    (window as any).__sysLog?.('⚠ ' + text);
+    const text = arrivalWarning(me.map, need, me.realm, this.storyInfo?.chapter);
+    const long = text.includes('\n'); // the three lines of chapter 2: higher, or a phone's portal prompt covers them, and longer to read
+    this.showToast(text, long ? 9000 : 5000, long ? 430 : 580, '#ff9a8a'); // low, clear of the boss bar and the red zone warnings
+    (window as any).__sysLog?.('⚠ ' + text.replaceAll('\n', ' '));
   }
   renderInhabitants(map: string) {
     const labelDepth = 8.5; // names stay above roofs and the light layer (8)
@@ -914,7 +916,7 @@ class WorldScene extends Phaser.Scene {
       this.worldObjects.push(this.lazyImg(p.x, p.y, 'portal').setDepth(-1).setScale(0.5).setData('light', true));
       this.worldObjects.push(this.add.text(p.x, p.y - 62, '→ ' + p.label, { ...TYPE, fontSize: '18px', color: '#bff3ff', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(labelDepth));
       const need = this.realmFor(p.to);
-      if (need) this.worldObjects.push(this.add.text(p.x, p.y - 42, `Nên có: ${need}`, { ...TYPE, fontSize: '15px', color: '#ffe9a8', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(labelDepth));
+      if (need) this.worldObjects.push(this.add.text(p.x, p.y - 42, gateAdvice(p.to, need), { ...TYPE, fontSize: '15px', color: '#ffe9a8', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(labelDepth));
     });
     st.npcs.forEach((n: any) => { if (n.map !== map) return;
       const art = npcArt(n), host = n.id === 'npc-laonong'; // the farm draws its own farmer
@@ -937,7 +939,7 @@ class WorldScene extends Phaser.Scene {
   // ---- Đạo Ảnh: phím V đổi tạo hình, cast khi đánh ----
   showToast(text: string, ms = 1500, y = 120, color = '#ffe9a8') {
     const view = fixedView(this.cameras.main), k = view.height / VIEW_H; // `y` is measured on a screen VIEW_H high
-    const t = this.add.text(this.scale.width / 2, view.y + y * k, text, { ...TYPE, fontSize: '22px', color, stroke: '#3a2a10', strokeThickness: 4 })
+    const t = this.add.text(this.scale.width / 2, view.y + y * k, text, { ...TYPE, fontSize: '22px', color, stroke: '#3a2a10', strokeThickness: 4, align: 'center' })
       .setOrigin(0.5).setScale(k).setDepth(31).setScrollFactor(0);
     this.tweens.add({ targets: t, alpha: 0, duration: ms, ease: ms > 1500 ? 'Quint.In' : undefined, onComplete: () => t.destroy() });
   }
@@ -1333,7 +1335,7 @@ class WorldScene extends Phaser.Scene {
       nightHerb: this.atNightHerb() ? NIGHT_HERB.name : undefined,
       nearNpc: this.nearestNpc(),
       portal: portal ? { ...portal, gated: hasGate(portal.portal) } : null,
-      portalRealm: portal ? this.realmFor(portal.portal.to) : '',
+      portalAdvice: portal ? placeAdvice(portal.portal.to, this.realmFor(portal.portal.to)) : '',
       farmSpot: this.farmSpot(),
     });
   }

@@ -16,8 +16,8 @@ export type InteractContext<N extends { name: string } = { name: string }> = {
   nightHerb?: string;
   nearNpc: NearbyNpc<N> | null;
   portal: NearbyPortal | null;
-  /** Recommended realm for `portal.portal`, or '' if none. */
-  portalRealm?: string;
+  /** What to say of the realm behind `portal.portal`, or '' if nothing. */
+  portalAdvice?: string;
   /** Farm plot or animal pen under the player's feet, when on the farm map. */
   farmSpot?: FarmSpot;
 };
@@ -54,7 +54,7 @@ export function decideInteract<N extends { name: string }>(ctx: InteractContext<
   }
 
   const leaveLabel = (p: NearbyPortal) =>
-    `${p.gated ? 'Qua cổng' : 'Đi'} tới ${p.portal.label}${ctx.portalRealm ? `, nên có ${ctx.portalRealm}` : ''}`;
+    `${p.gated ? 'Qua cổng' : 'Đi'} tới ${p.portal.label}${ctx.portalAdvice ? `, ${ctx.portalAdvice}` : ''}`;
 
   // F talks rather than travels when next to an NPC, unless a gated portal is closer.
   // A passage without a gate (e.g. village field -> farm) yields to the NPC and stays available as a choice button.

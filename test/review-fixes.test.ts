@@ -569,3 +569,13 @@ test('issue #420: tokenless room join, market/auction caps, idle artifact cultiv
     assert.equal(blocked.status, 429);
   });
 });
+
+test('dropping the last origin leaves a mark that keeps its section on the panel (issue #431)', async () => {
+  const hero = await player();
+  const origin = () => hero.post('/api/extras/cultivation/origin', { name: 'Kim' });
+  assert.equal((await origin()).status, 200);
+  assert.equal((await origin()).status, 200);
+  const { state } = await hero.me();
+  assert.deepEqual(state.origins, []);
+  assert.equal(state.originsUsed, true);
+});

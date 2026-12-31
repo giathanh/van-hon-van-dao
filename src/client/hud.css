@@ -884,7 +884,8 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .hd-bo{min-width:0;min-height:28px;padding:2px 8px;font-size:var(--co-10)}
   .hd-loi{margin-top:4px!important;font-size:var(--co-12);line-height:1.25}
   .hd-thanh{margin-top:5px;gap:3px}
-  body:has(#system:not([hidden])) .huong-dan{top:auto;bottom:6px;left:8px;transform:none;width:min(240px,calc(100vw - 170px))}
+  /* a panel leaves no free spot for it here; the ringed control still shows the way */
+  body:has(#system:not([hidden])) .huong-dan{display:none}
 }
 #hud:has(.boss:not([hidden])) .huong-dan{top:106px}
 #hud:has(.announce:not([hidden])) .huong-dan{top:68px}

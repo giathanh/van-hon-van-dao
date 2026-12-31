@@ -15,6 +15,7 @@ import type { Mood } from './story-lines';
 import { PARTS, loadFolded, questMoved, saveFolded, type Part, type Quest } from './hud-fold';
 import { CHAT_REST_MS, loadChatOpen, mayRest, placePicker, saveChatOpen } from './chat-state';
 import { keepFocus } from './keep-focus';
+import { mapAdvice } from './realm-advice';
 import { placeMenu } from './player-menu';
 import { Banner, clearTop, findSpot, floorUnder, type Spot } from './announcement';
 import type { OnboardingView } from './onboarding';
@@ -387,7 +388,7 @@ export function mountHud(run: (action: string) => void) {
       put(name, title); put(text, objective); put(step, progress);
     },
     /** `realm` is the one to have here, '' where nothing fights. */
-    place(name: string, realm: string) { put($('hudmap'), name); put($('banten'), realm ? `${name} · nên có ${realm}` : name); $('hudmap').title = realm && `Nên có: ${realm}`; },
+    place(name: string, advice: string) { put($('hudmap'), name); put($('banten'), advice ? `${name} · ${advice}` : name); $('hudmap').title = advice && advice[0].toUpperCase() + advice.slice(1); },
     time(text: string, weather: string, events: string) { put($('hudtime'), text); put($('hudtroi'), weather); put($('hudsk'), events); $('hudsk').hidden = !events; },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
@@ -497,7 +498,7 @@ export function mountHud(run: (action: string) => void) {
       if (open) { destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
     },
     destinations(maps: { id: string; name: string; realm: string }[]) {
-      destination.replaceChildren(...maps.map(({ id, name, realm }) => new Option(realm ? `${name} (${realm})` : name, id)));
+      destination.replaceChildren(...maps.map(({ id, name, realm }) => new Option(realm ? `${name} (${mapAdvice(id, realm)})` : name, id)));
       if (!maps.length) destination.add(new Option('Chưa có điểm đến', ''));
       teleport.disabled = destination.disabled = !maps.length;
     },
@@ -523,7 +524,7 @@ export function mountHud(run: (action: string) => void) {
         if (!wide) return;
         g.font = `700 ${15 * devicePixelRatio}px "Alegreya Sans"`; g.textAlign = 'center'; g.lineWidth = 4 * devicePixelRatio; g.lineJoin = 'round';
         for (const [kind, o] of all) {
-          const text = kind === 'gate' ? o.realm ? `${o.label} (${o.realm})` : o.label : kind === 'npc' || kind === 'boss' ? o.name : ''; if (!text) continue;
+          const text = kind === 'gate' ? o.realm ? `${o.label} (${mapAdvice(o.to, o.realm)})` : o.label : kind === 'npc' || kind === 'boss' ? o.name : ''; if (!text) continue;
           const half = g.measureText(text).width / 2 + 6, x = Math.max(half, Math.min(w - half, ox + o.x * k));
           const at = oy + o.y * k, above = (kind === 'gate' || at > h - 32 * devicePixelRatio) && at > 32 * devicePixelRatio;
           const y = at + (above ? -14 : 24) * devicePixelRatio;
