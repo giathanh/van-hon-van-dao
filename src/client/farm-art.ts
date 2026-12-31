@@ -5,3 +5,8 @@ export const FARM_ART: Record<string, string> = Object.fromEntries(Object.entrie
 export const ITEM_ART: Record<string, string> = {
   'Rau Cải': 'i-rau', 'Cà Rốt': 'i-carot', 'Lúa': 'i-lua', 'Bắp': 'i-bap', 'Trứng Gà': 'i-trung', 'Thịt Heo': 'thit-heo', 'Sữa Dê': 'sua-de', 'Sữa Bò': 'sua-bo',
 };
+
+// Approved catalog icons (52234f5) override only products, leaving farm scenery intact.
+const products = import.meta.glob<string>('./nong-san/*.png', { eager: true, query: '?url', import: 'default' });
+export const PRODUCT_ART = new Set(Object.values(ITEM_ART));
+for (const name of PRODUCT_ART) FARM_ART[name] = products[`./nong-san/${name}.png`];
