@@ -182,11 +182,15 @@ test('the tiles of the village cover the whole map without a gap', () => {
   assert.deepEqual(fs.readdirSync(dir).filter(f => /^\d/.test(f)).sort(), all.map(t => t.key.replace('village/', '') + '.webp').sort());
   for (const { key, x, y } of all) {
     const file = fs.readFileSync(new URL(key.replace('village/', '') + '.webp', dir));
-    assert.equal(file.toString('latin1', 12, 16), 'VP8L', key); // lossless WebP: two sizes of 14 bits, less one, from byte 21
-    const bits = file.readUInt32LE(21);
-    assert.deepEqual([(bits & 0x3fff) + 1, (bits >>> 14 & 0x3fff) + 1], [Math.min(TILE_SIZE, VILLAGE.width - x), Math.min(TILE_SIZE, VILLAGE.height - y)], key);
+    assert.equal(file.toString('latin1', 12, 16), 'VP8 ', key); // lossy WebP: two sizes of 14 bits, from byte 26
+    assert.deepEqual([file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff], [Math.min(TILE_SIZE, VILLAGE.width - x), Math.min(TILE_SIZE, VILLAGE.height - y)], key);
   }
   assert.ok(fs.existsSync(new URL('overview.webp', dir)));
+});
+
+test('the ground of the village stays small: it is most of the first download', () => {
+  const total = fs.readdirSync(dir).reduce((sum, f) => sum + fs.statSync(new URL(f, dir)).size, 0);
+  assert.ok(total < 3_000_000, `${total} bytes: check TILE_QUALITY in design/ground-tiles.ts`);
 });
 
 test('the tiles were cut from the V4 ground of the pinned asset release', () => {
