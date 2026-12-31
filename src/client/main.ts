@@ -12,6 +12,7 @@ import { GroundTiles } from './ground-tiles';
 import { groundColour, makeTextures, themeOf } from './sprites';
 import { call, logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
+import { figureSet } from './appearance';
 import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
 import { KEY_ACTIONS, byDevice, isTouch, onDevice } from './keys';
@@ -1207,6 +1208,12 @@ class WorldScene extends Phaser.Scene {
   /** One player: riding, death, hurt, attack, chores, sitting, walking or just breathing. */
   animatePlayer(c: any, player: any, isMe: boolean, now: number) {
     const body = c.figure as Phaser.GameObjects.Image, dir = (body as any).dir || 'down', dead = player.hp <= 0;
+    const identity = [player.gender, player.hair, player.face, player.robe].join('|');
+    if (identity !== c.identity) {
+      c.identity = identity;
+      const set = figureSet(player.gender, player);
+      body.setData('figureSet', set.startsWith('appearance/') ? set : null);
+    }
     const moving = !!c.movedAt, way = dir === 'left' ? -1 : 1;
     if (isMe) {
       if (dead && !this.selfBody.dead) {
@@ -2237,5 +2244,5 @@ class WorldScene extends Phaser.Scene {
 // The art is 2-4x larger than it is drawn: nearest-neighbour scaling turns it into noise, mipmaps do not.
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
-mountHeroPreview();
+mountHeroPreview(v4);
 void Promise.allSettled([v4.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, ...canvasSize(), scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));

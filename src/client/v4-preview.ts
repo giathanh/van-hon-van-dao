@@ -20,8 +20,8 @@ const FIGURE = { top: 13, bottom: 248, height: 248 };
 export const setOf = (art: string) => /(?:^|\|)char-(?:down|left|right|up)-\d$/.test(art) ? 'char' : /^(mob|boss)/.test(art) ? art : undefined;
 /** Every picture of a set, a standing one first: it gives the size. */
 export function filesOf(set: string): string[] {
-  if (set !== 'char') return MOB_FILES.map(file => `${set}/${file}`);
-  return Object.entries(CHAR).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => `char/${name}-${i}`));
+  if (set !== 'char' && set !== 'charf' && !set.startsWith('appearance/')) return MOB_FILES.map(file => `${set}/${file}`);
+  return Object.entries(CHAR).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => `${set}/${name}-${i}`));
 }
 
 /** The V4 picture for a pose of the figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the clip. */
@@ -83,6 +83,7 @@ export class V4Preview {
   /** Whether there is a picture, before it is loaded. Known once load() has answered. */
   offers(file: string) { return this.listed.has(file); }
 
+  whenListed() { return this.list; }
   private async fetch(file: string) {
     await this.list; if (!this.offers(file + '.webp')) return;
     const pic = new Image(); pic.src = `${FOLDER}${file}.webp`;
@@ -99,11 +100,21 @@ export class V4Preview {
     this.asked.set(set, done);
     return done;
   }
+  private figureFile(set: string, pose: Pose, elapsed: number, frame: number) {
+    const path = (file: string) => set + file.slice('char'.length);
+    const file = v4File('char-right-0', pose, elapsed, frame, f => this.has(path(f)));
+    return file && path(file);
+  }
   /** Shows the figure `art`: its V4 picture, nothing while that loads, or the pending mark if there is none. */
   show(scene: Host, img: Img, art: string, pose: Pose, elapsed: number, frame: number, way: 1 | -1): boolean {
-    const set = setOf(art);
+    // Use one complete skin for every action. Spirit forms and other figures keep their own art.
+    const variant: string | undefined = /(?:^|\|)charf?-(?:down|left|right|up)-\d$/.test(art) ? img.data?.get('figureSet') : undefined;
+    const set = variant ?? setOf(art);
     if (set) void this.load(set);
-    const file = set && v4File(art, pose, elapsed, frame, this.has), fit = file && this.fitOf(set);
+    const file = variant
+      ? this.figureFile(variant, pose, elapsed, frame)
+      : set && v4File(art, pose, elapsed, frame, this.has);
+    const fit = file && set && this.fitOf(set);
     if (!file || !fit) {
       if (set && filesOf(set).some(f => !this.ready || this.offers(f + '.webp'))) { if (!img.texture.key.startsWith('v4/')) img.setTexture('__clear'); }
       else this.pend(scene, img, FIGURE.height, FIGURE.height, art);
