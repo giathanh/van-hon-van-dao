@@ -522,6 +522,7 @@ class WorldScene extends Phaser.Scene {
         const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
         this.cancelNpcNav();
         this.autoFarm = new AutoFarm(me, performance.now(), SKILL_STATS, COOLDOWN_MS); this.nextAutoDraw = 0;
+        this.room.send('autoFarm', true);
         void this.countPills();
         if (ask) say('đã bật'); else (window as any).__sysLog?.(byDevice('Bật treo máy đánh quái (T)', 'Bật treo máy đánh quái'));
         break;
@@ -578,7 +579,7 @@ class WorldScene extends Phaser.Scene {
   autoStop(me: any): StopReason | undefined { return stopReason(me.hp, tribulationReady(me.realm, me.layer, me.cultivation), loadSettings()); }
   stopAuto(why?: StopReason) {
     const run = this.autoFarm; if (!run) return;
-    this.autoFarm = undefined; this.hud.auto(); this.lastMoveAt = this.time.now; // do not sit down to meditate at once
+    this.autoFarm = undefined; this.room?.send('autoFarm', false); this.hud.auto(); this.lastMoveAt = this.time.now; // do not sit down to meditate at once
     const n = (x: number) => x.toLocaleString('vi');
     (window as any).__sysLog?.(`Tắt treo máy${why ? ` vì ${STOP_TEXT[why]}` : ''}. Sau ${clockText(performance.now() - run.startedAt)}: hạ ${n(run.kills)} quái, +${n(run.cultivation)} tu vi, +${n(run.stones)} Linh Thạch`);
     if (why) this.showToast(`Tắt treo máy: ${STOP_TEXT[why]}`);
@@ -1859,7 +1860,7 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
     room.onDrop(() => { this.dropped = true; this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
-    room.onReconnect(() => { this.dropped = false; this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
+    room.onReconnect(() => { this.dropped = false; room.send('autoFarm', !!this.autoFarm); this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();

@@ -36,6 +36,7 @@
 .fault { display:inline-flex; align-items:center; gap:4px; color:var(--red); font-weight:650; white-space:nowrap }
 .fault svg { width:14px; height:14px; stroke-width:2.1 }
 
+.retention .charts { align-items:start }
 .chart-note { color:var(--muted); font-size:13px; margin:-6px 0 12px }
 .daily { overflow:auto }
 .daily table { width:100%; border-collapse:separate; border-spacing:0; font-size:13px }
