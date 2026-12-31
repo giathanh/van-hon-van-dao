@@ -587,7 +587,7 @@ const tabName = (tab: string) => (tab === 'Phím tắt' ? byDevice(tab, 'Hướn
 
 /** Turns a server answer into one readable line; fields without a label here are skipped. */
 const LABELS: Record<string, string> = {
-  bought: 'Đã mua', caught: 'Nhận', received: 'Nhận', equipped: 'Đã mặc', gathered: 'Nhận', crafted: 'Luyện được', used: 'Đã dùng', text: '', cultivationGain: 'tu vi +', gained: 'Linh Thảo +',
+  bought: 'Đã mua', caught: 'Nhận', received: 'Nhận', equipped: 'Đã mặc', gathered: 'Nhận', crafted: 'Luyện được', used: 'Đã dùng', text: '', cultivationGain: 'tu vi +', stones: 'Linh Thạch +', gained: 'Linh Thảo +',
   readyInSeconds: 'chín sau (giây)', streak: 'chuỗi ngày', claimed: 'Linh Thạch +', unlocked: 'mở Đạo Ảnh', completed: 'xong chương',
   bridge: 'cầu', bodyStar: 'sao', activeMount: 'thú cưỡi', activeWing: 'cánh', caveLevel: 'cấp động phủ', insight: 'ngộ', title: 'danh hiệu', message: '',
 };

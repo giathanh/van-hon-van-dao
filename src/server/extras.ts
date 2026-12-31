@@ -284,7 +284,8 @@ extrasRouter.post('/cultivation/encounter', async (req, res) => {
     const stones = c.state.activities.encounters < ENCOUNTER_STONE_LIMIT ? e.stones : 0;
     c.state.activities.encounters++;
     c.spirit_stones += stones;
-    return { ...e, stones, cultivation: payActivity(c, e.cultivation), id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
+    const { cultivation, ...found } = e; // the result line reads cultivationGain, as for the other two activities
+    return { ...found, stones, cultivationGain: payActivity(c, cultivation), id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
   });
   if (out.heal) onlineCharacters.get(id)?.heal();
   res.json(out);
