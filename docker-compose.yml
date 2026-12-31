@@ -1,6 +1,8 @@
 # Local stack: PostgreSQL + one server that also serves the client on http://localhost:2567
 # The server creates the tables itself on start.
 name: van-hon-van-dao
+# On many servers Docker keeps container logs for ever by default. This is at most 30 MB each.
+x-logging: &logging { driver: local, options: { max-size: 10m, max-file: "3" } }
 services:
   postgres:
     image: postgres:17-alpine
@@ -8,6 +10,7 @@ services:
     ports: ["127.0.0.1:5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cuutieu -d cuutieu"]
       interval: 2s
@@ -30,6 +33,7 @@ services:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     ports: ["127.0.0.1:2567:2567"]
     restart: unless-stopped
+    logging: *logging
     depends_on: { postgres: { condition: service_healthy } }
   # Production only: `docker compose --profile backup up -d`. A plain `up` does not start it. See DEPLOY.md.
   backup:
@@ -41,5 +45,6 @@ services:
       DATABASE_URL: postgres://cuutieu:cuutieu_dev@postgres:5432/cuutieu
     volumes: ["backups:/backups"]
     restart: unless-stopped
+    logging: *logging
     depends_on: { postgres: { condition: service_healthy } }
 volumes: { pgdata: {}, backups: {} }

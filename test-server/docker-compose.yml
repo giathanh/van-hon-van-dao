@@ -2,12 +2,15 @@
 #   docker compose -f test-server/docker-compose.yml up -d --build --wait
 # It has its own project name, database and volume, so it can run next to the main stack.
 name: van-hon-van-dao-test
+# On many servers Docker keeps container logs for ever by default. This is at most 30 MB each.
+x-logging: &logging { driver: local, options: { max-size: 10m, max-file: "3" } }
 services:
   postgres:
     image: postgres:17-alpine
     environment: { POSTGRES_DB: vhk_test, POSTGRES_USER: vhk_test, POSTGRES_PASSWORD: vhk_test } # reachable from this stack only: no published port
     volumes: ["pgdata:/var/lib/postgresql/data"]
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vhk_test -d vhk_test"]
       interval: 2s
@@ -27,5 +30,6 @@ services:
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     ports: ["${TEST_BIND:-127.0.0.1}:${TEST_PORT:-2568}:2567"]
     restart: unless-stopped
+    logging: *logging
     depends_on: { postgres: { condition: service_healthy } }
 volumes: { pgdata: {} }

@@ -22,7 +22,9 @@ test('CI and Docker fetch through the lock, and the CI cache key follows it', ()
   assert.match(ci, /hashFiles\('scripts\/assets\.lock'/);
   assert.match(ci, /fetch-assets\.sh --if-stale/);
   assert.match(ci, /scripts\/rebuild-art\.sh/);
-  assert.match(docker, /fetch-assets\.sh --if-stale/);
+  const own = text('test-server/Dockerfile'), shared = (s: string) => s.slice(s.indexOf('FROM '), s.indexOf('# Only what the build reads'));
+  assert.match(shared(docker), /COPY scripts\/assets\.lock scripts\/fetch-assets\.sh scripts\/\nRUN FETCH_ONLY=public\/assets sh scripts\/fetch-assets\.sh/);
+  assert.equal(shared(own), shared(docker), 'both images share these stages in the build cache only while they are the same');
   assert.match(text('scripts/fetch-assets.sh'), /tar -xzf "\$\{ARCHIVE\}" -T /, 'Alpine tar cannot extract a folder by name');
   for (const f of ['.github/workflows/ci.yml', 'Dockerfile', 'README.md', 'DEPLOY.md']) assert.doesNotMatch(text(f), /v0\.2\.1-assets\.tar|assets-v0\.2\.1/, `${f} still names a tag by hand`);
 });
