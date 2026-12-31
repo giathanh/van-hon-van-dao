@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { ANIMALS, CROPS, FERTILIZE_COST, PENS, PEN_SIZE, PLOTS, animalSellValue, beastStage, cropStage, expandCost } from '../server/farm-rules';
 import layout from './farm.json';
-import { FARM_ART, ITEM_ART } from './farm-art';
+import { FARM_ART, ITEM_ART, PRODUCT_ART } from './farm-art';
 import { BUBBLE_DEPTH, FOOT, depthAt } from './fx';
 import type { Ambient } from './motion';
 import { call } from './panel';
@@ -95,7 +95,7 @@ export class FarmView {
       try { await img.decode(); } catch { return; }
       if (!textures.exists(key)) textures.addImage(key, img);
       const texture = textures.get(key);
-      texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      texture.setFilter(PRODUCT_ART.has(name) ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
       if (name.endsWith('-khung')) for (let i = 0, w = img.width / FRAMES; i < FRAMES; i++) texture.add(i, 0, i * w, 0, w, img.height);
     }));
   }
@@ -191,7 +191,7 @@ export class FarmView {
     let bubble: Phaser.GameObjects.Container | undefined;
     if (wants) { // what it is hungry for, or what it has to give
       const has = wants === ANIMALS[name].product;
-      bubble = scene.add.container(0, 0, [scene.add.image(0, 0, has ? 'farm/bong-xong' : 'farm/bong-doi').setOrigin(0.5, 1), scene.add.image(0, -34, 'farm/' + ITEM_ART[wants])]);
+      bubble = scene.add.container(0, 0, [scene.add.image(0, 0, has ? 'farm/bong-xong' : 'farm/bong-doi').setOrigin(0.5, 1), scene.add.image(0, -34, 'farm/' + ITEM_ART[wants]).setDisplaySize(32, 32)]);
       objects.push(bubble);
     }
     const follow = () => {
