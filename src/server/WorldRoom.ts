@@ -1,3 +1,4 @@
+import { countStoryKill } from './story.js';
 import { advanceDaily } from './daily-quests.js';
 import { leaveParty } from './party.js';
 import { randomUUID } from 'node:crypto';
@@ -1295,6 +1296,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const c = (await lockCharacters(client, [characterId])).get(characterId)!;
       this.adoptRealm(p, c);
       for (const event of events) {
+        if (event.id === 'hunt') countStoryKill(c, event.map);
         if (event.stamp === c.state.quests.daily.stamp) advanceDaily(c, event.id, 1, event.map);
       }
       // A lost COMMIT acknowledgement leaves the outcome unknown until this locked read.

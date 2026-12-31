@@ -53,7 +53,7 @@ import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
-import { linesFor, sceneOf, SCENES, type Line } from './story-lines';
+import { linesFor, SCENES, type Line } from './story-lines';
 import { NpcNavigator, nextNpcFor, type NextNpcTarget } from './npc-nav';
 import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
@@ -92,15 +92,6 @@ const DAO_ANH_FORMS = [
   { name:'Thiên Cơ Tử', anim:'thienco', cast:'thienco' }, { name:'Ảnh Vô Tung', anim:'donthien2', cast:'donthien' },
   { name:'Kim Giáp Hầu', anim:'langhau', cast:'langhau' }, { name:'Tuyết Vũ Dao', anim:'tuyetvu', cast:'tuyetvu' },
   { name:'Bạch Kiếm Sinh', anim:'chudat2', cast:'chudat' }, { name:'Tử Mị Nhi', anim:'liumy', cast:'liumy' },
-];
-// mục tiêu chính tuyến khớp CHAPTERS phía server (progression.ts), chỉ để hiển thị tracker
-const CHAPTER_OBJECTIVES = [
-  '', // depends on the device, see objective()
-  'Bái nhập một tông môn (Cộng đồng > Tông & bang)',
-  'Hạ 5 quái vừa sức (ở Sương Khẩu hoặc bản đồ hiện tại)',
-  'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
-  'Hái 6 linh thảo (Nhiệm vụ > Hoạt động)',
-  'Đạt 100 chiến công (hạ boss)',
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
@@ -185,7 +176,7 @@ class WorldScene extends Phaser.Scene {
   monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   lastMoveAt = 0; pendingSyncState = false;
-  storyInfo?: { chapter: number; total: number; current: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
+  storyInfo?: { chapter: number; total: number; current: string; objective: string; realm?: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this, v4); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
@@ -1341,18 +1332,14 @@ class WorldScene extends Phaser.Scene {
     } catch { /* offline/guest chưa có nhân vật: tracker dùng nhiệm vụ thôn cục bộ */ }
   }
   updateQuestTracker() {
-    const own = this.self(), me: any = own && maskPlayer(own, this.tribulation.hold);
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
     const { chapter, total, current } = this.storyInfo;
-    const progress = chapter === 3 && me ? `Đã hạ ${Math.min(5, me.kills)}/5 quái`
-      : chapter === 4 && me ? `Đang ở ${me.realm} tầng ${me.layer}`
-      : chapter === 6 && me ? `Chiến công ${me.honor}/100` : '';
-    const scene = sceneOf(chapter), giver = scene && this.npcById(scene.giver);
-    this.hud.quest(`Chính tuyến ${Math.min(chapter, total)}/${total}: ${current}`, this.objective(), progress || (giver ? `Nghe chuyện: ${giver.name} ở ${scene.where}` : ''));
+    const hint = this.storyInfo.realm && !this.storyInfo.claimable ? 'Nên có ' + this.storyInfo.realm : '';
+    this.hud.quest(`Chính tuyến ${Math.min(chapter, total)}/${total}: ${current}`, this.objective(), hint);
   }
   objective() {
-    if (this.storyInfo?.chapter === 1) return `Gặp người trong thôn (đứng gần, ${byDevice('bấm F', 'chạm Nói chuyện')}), rồi mở Nhiệm vụ để nhận thưởng`;
-    return this.storyInfo ? CHAPTER_OBJECTIVES[this.storyInfo.chapter - 1] || 'Đã hoàn thành chính tuyến' : '';
+    if (this.storyInfo?.claimable) return 'Mở Nhiệm vụ để nhận thưởng chương';
+    return this.storyInfo?.objective || 'Đã hoàn thành chính tuyến';
   }
   // ---- NPC tương tác phím F ----
   nearestNpc(): { npc: any; dist: number } | null {

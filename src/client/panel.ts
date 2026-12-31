@@ -234,7 +234,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     };
     const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
     return [
-      { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. Mục tiêu: ${story.objective}.` : story.current, meters: [['Chương', story.chapter, story.total]],
+      { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. ${story.objective}. Nên có ${story.realm}.` : story.current, meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
         actions: [
           { label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack },
           ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
