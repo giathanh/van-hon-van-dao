@@ -19,7 +19,7 @@ import { HERO, panelRoute, panelTabs, type PanelName, type PanelView } from './p
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
 import type { TribulationAsk } from './tribulation-fx';
-import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, SKILLS, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, dungeonLevel, tribulationLack, pillRefusal, tribulationText } from '../server/rules';
+import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect } from '../server/sects';
 import { FARM_ART, ITEM_ART } from './farm-art';
@@ -259,11 +259,14 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const done: string[] = c.state.hoaPhamDone ?? [];
     const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
     const shown = cultivationShown(c.realm, c.state), noTribulation = tribulationLack(c.realm, c.layer, c.cultivation);
+    const hunted = c.state.hunt?.gained ?? 0;
     const star = c.state.bodyStar || 0, bones = c.state.inventory?.['Thú Cốt'] ?? 0, noBody = bodyLack(star, c.spirit_stones, bones);
     const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
     const bridgeRank = crossed && !REALMS.slice(-2).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : '';
     const rows: (Row | false)[] = [
       { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
+      { title: 'Săn quái hôm nay', icon: 'ui4-3', text: `Vượt hạn mức, tu vi từ đánh quái còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên. Tính lại lúc nửa đêm.`,
+        meters: [['Đã săn', Math.min(hunted, huntDailyCap(c.realm)), huntDailyCap(c.realm)]] },
       { head: 'Rèn luyện' },
       { title: 'Cổ Thần thể', icon: 'item4-6', text: `Mỗi sao tăng 50 khí huyết tối đa.${bodyCost}`, meters: [['Sao', star, BODY_STARS]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body', off: !!noBody, why: noBody }] },
       shown.bridge && { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: `Vượt đủ 9 cầu để đạt Đạp Thiên, mỗi cầu thưởng Linh Thạch.${bridgeRank}`,
@@ -795,7 +798,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       };
       fact('Binh khí', sheet.weapon); fact('Linh Thạch', stones().toLocaleString('vi'), 'stones');
       fact('Chiến công', Number(me?.honor ?? 0).toLocaleString('vi'), 'honor');
-      fact('Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')); fact('Tốc độ', String(Math.round(me.speed ?? 0)));
+      fact('Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')); fact('Săn hôm nay', huntText(sheet.realm, me.huntUsed ?? 0)); fact('Tốc độ', String(Math.round(me.speed ?? 0)));
       if (me.artifact) fact('Pháp bảo', me.artifact);
       const detail = el('div', '', 'ta'), words = el('div');
       words.append(el('p', item.name, 'ten'), el('p', item.text));
@@ -897,7 +900,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const renderMeter = ([label, have, need]: [string, number, number]) => {
     const bar = el('div', '', 'thanh'), shown = Math.min(have, need);
     bar.style.setProperty('--v', String(need ? shown / need : 0));
-    bar.append(el('span', label), el('b', `${shown}/${need}`));
+    bar.append(el('span', label), el('b', `${shown.toLocaleString('vi')}/${need.toLocaleString('vi')}`));
     return bar;
   };
   const renderCard = (card: Card) => {

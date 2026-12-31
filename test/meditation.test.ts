@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { boot, sleep, waitFor } from './helpers.ts';
-import { MEDITATE_PAY_MS, meditationDailyCap, meditationGain } from '../dist-server/rules.js';
+import { MEDITATE_PAY_MS, meditationDailyCap, meditationGain, tribulationNeed } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
 const { player, pool, ws, close } = await boot();
@@ -28,7 +28,7 @@ const hurt = (over = {}) => ({ vitals: { hp: 10, mp: 0, lastCombatAt: 0, ...over
 
 test('the rate is 1% of the next tribulation a minute and the cap 10% a day, in whole points at every realm', () => {
   for (const realm of REALMS) {
-    const need = (REALMS.indexOf(realm) + 1) * 500;
+    const need = tribulationNeed(REALMS.indexOf(realm));
     assert.equal(meditationGain(realm) * 60_000 / MEDITATE_PAY_MS, need / 100, realm);
     assert.equal(meditationDailyCap(realm), need / 10, realm);
     assert.ok(Number.isInteger(meditationGain(realm)));
@@ -88,13 +88,14 @@ test('cultivation stops at the daily cap, also after joining again, and the next
   const one = await enter(hero);
   await one.sit();
   const pay = (p: any, world: any, id: string) => { p.meditatedMs = MEDITATE_PAY_MS; world.meditate(id, p); };
-  for (let i = 0; i < cap - 1; i++) pay(one.self, one.world, one.room.sessionId);
-  assert.equal(one.self.cultivation, cap - 1);
-  one.self.meditatedMs = MEDITATE_PAY_MS - 1; // the last point comes from the room's own tick
+  const each = meditationGain('Ngưng Khí');
+  for (let i = 0; i < cap / each - 1; i++) pay(one.self, one.world, one.room.sessionId);
+  assert.equal(one.self.cultivation, cap - each);
+  one.self.meditatedMs = MEDITATE_PAY_MS - 1; // the last payment comes from the room's own tick
   await waitFor(() => one.self.cultivation === cap, 'the tick pays');
   for (let i = 0; i < 5; i++) pay(one.self, one.world, one.room.sessionId);
   assert.equal(one.self.cultivation, cap);
-  await waitFor(() => one.toasts.some(t => t.includes(`đủ ${cap} tu vi`)), 'the player is told');
+  await waitFor(() => one.toasts.some(t => t.includes(`đủ ${cap.toLocaleString('vi')} tu vi`)), 'the player is told');
   assert.equal(one.toasts.filter(t => t.includes('thiền định')).length, 1);
   await one.room.leave();
   await waitFor(async () => (await hero.me()).state.meditation?.gained === cap, 'saved');
@@ -114,6 +115,6 @@ test('cultivation stops at the daily cap, also after joining again, and the next
   await pool.query("update characters set state=jsonb_set(state, '{meditation,day}', '\"2000-01-01\"') where name=$1", [hero.name]);
   const four = await enter(hero);
   pay(four.self, four.world, four.room.sessionId);
-  assert.equal(four.self.cultivation, cap + 2);
+  assert.equal(four.self.cultivation, cap + 1 + each);
   await four.room.leave();
 });
