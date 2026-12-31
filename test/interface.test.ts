@@ -143,8 +143,8 @@ test('the login screen shows the live village backdrop without a fake player aur
 test('the login backdrop stands still with reduced motion and stays covered until its art has loaded', () => {
   const css = source('hud.css'), main = source('main.ts');
   assert.match(main, /if \(!calm \|\| !this\.loginAt\.ms\) this\.loginAt = \{ ms: this\.clock\.now\(\), now \};\s*this\.life\.update\(this\.loginAt\.ms, this\.loginAt\.now, dt, ''\);\s*this\.sky\.update\(now, calm \? 0 : dt\);/);
-  assert.match(main, /const VILLAGE_GROUND = \['village\/ground', 'village\/ground-east'\]/);
-  assert.match(main, /\[\.\.\.VILLAGE_GROUND, 'village\/building3-1'\]\.every\(key => this\.art\.has\(key\)\)\) document\.body\.classList\.add\('login-ready'\)/);
+  assert.match(main, /if \(streamed\(map\)\) \{[\s\S]*?this\.syncTiles\(centre\);/); // the backdrop asks for its ground on entering
+  assert.match(main, /this\.tiles\.ready && this\.art\.has\('village\/building3-1'\)\) document\.body\.classList\.add\('login-ready'\)/);
   assert.match(main, /enterLoginBg\(\) \{[^}]*\}[^}]*classList\.remove\('login-ready'\)/); // a logout on another map covers the scene again
   assert.match(css, /#login::before\{[^}]*position:fixed;inset:0;z-index:-1;[^}]*radial-gradient/);
   assert.match(css, /body\.login-ready #login::before\{opacity:0\}/);

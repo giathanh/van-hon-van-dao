@@ -24,6 +24,21 @@ test('the minimap stays on the player in the eastern forest', () => {
   assert.equal(oy + player.y * k, 86);
 });
 
+test('one small overview is stretched over the whole map', () => {
+  const calls: unknown[][] = [];
+  const pen = new Proxy<Record<string | symbol, unknown>>({
+    drawImage: (...args: unknown[]) => calls.push(args),
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }, { get: (target, key) => target[key] ?? (() => {}) });
+  const global = globalThis as { document?: unknown };
+  global.document = { createElement: () => ({ getContext: () => pen }) };
+  try {
+    const overview = { width: 880, height: 500 } as HTMLImageElement;
+    sketch(1200, 682, mapSize('village'), '#333333', [], [overview]);
+    assert.deepEqual(calls, [[overview, 0, 0, 4400, 2500]]);
+  } finally { delete global.document; }
+});
+
 test('the eastern ground stays in its half even when the west is still loading', () => {
   const calls: unknown[][] = [];
   const pen = new Proxy<Record<string | symbol, unknown>>({
