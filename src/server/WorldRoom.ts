@@ -1425,6 +1425,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const sessionId = client.sessionId;
         onlineCharacters.set(characterId!, {
           sessionId, contacts: p, chatClient: () => this.sessions.disconnectedAt.has(sessionId) ? undefined : this.clients.getById(sessionId),
+          activityPosition: () => this.sessions.disconnectedAt.has(sessionId) || this.isDown(p) || this.state.players.get(sessionId) !== p ? undefined : p,
           flush: () => this.savePlayer(sessionId), reload: () => this.reloadPlayer(sessionId),
           waitForHits: () => this.waitForCombat(p),
           withLockAndSave: fn => withCharacterLock(characterId!, async () => {
