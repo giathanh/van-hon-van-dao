@@ -1,3 +1,7 @@
+import { CAMPS, FIELD, POINT, RADIUS, SIDES } from '../server/battlefield';
+import { fieldHud } from './battlefield';
+import { ACTIVITY_SPOTS, ACTIVITY_REACH, encounterAt, inReach, type Activity, type ActivitySpot } from '../server/activity-spots';
+import type { FarmSpot } from './interact';
 import { gameAudio } from './game-audio';
 import { combatCue } from './combat-audio';
 import { donateOpen } from './donate/status';
@@ -51,9 +55,9 @@ import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
 import { MONSTERS, MONSTER_CAMPS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
-import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
+import { MOUNT_ART, MOUNT_MOTION, mountMotion, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
-import { linesFor, sceneOf, SCENES, type Line } from './story-lines';
+import { linesFor, SCENES, type Line } from './story-lines';
 import { NpcNavigator, nextNpcFor, type NextNpcTarget } from './npc-nav';
 import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
@@ -97,15 +101,6 @@ const DAO_ANH_FORMS = [
   { name:'Kim Giáp Hầu', anim:'langhau', cast:'langhau' }, { name:'Tuyết Vũ Dao', anim:'tuyetvu', cast:'tuyetvu' },
   { name:'Bạch Kiếm Sinh', anim:'chudat2', cast:'chudat' }, { name:'Tử Mị Nhi', anim:'liumy', cast:'liumy' },
 ];
-// mục tiêu chính tuyến khớp CHAPTERS phía server (progression.ts), chỉ để hiển thị tracker
-const CHAPTER_OBJECTIVES = [
-  '', // depends on the device, see objective()
-  'Bái nhập một tông môn (Cộng đồng > Tông & bang)',
-  'Hạ 5 quái vừa sức (ở Sương Khẩu hoặc bản đồ hiện tại)',
-  'Đạt Ngưng Khí tầng 3 hoặc đột phá Trúc Cơ',
-  'Hái 6 linh thảo (Nhiệm vụ > Hoạt động)',
-  'Đạt 100 chiến công (hạ boss)',
-];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
 const overview = (map: string) => `ground-tiles/${map}/overview`;
@@ -129,7 +124,7 @@ const EFFECTS_KEY = 'cuutieu-hieu-ung';
 const loading = mountLoading();
 let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has made it
 const ENTERING = 'Đang vào tiên cảnh…';
-const placeName = (map: string) => MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
+const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
 /** Covers the world from the sign-in until connect() knows where we are. */
 const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
 window.addEventListener('cuutieu-login', coverEntry);
@@ -189,7 +184,7 @@ class WorldScene extends Phaser.Scene {
   monsterViews = new Map<string, any>();
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   lastMoveAt = 0; pendingSyncState = false;
-  storyInfo?: { chapter: number; total: number; current: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
+  storyInfo?: { chapter: number; total: number; current: string; objective: string; realm?: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
   panel!: ReturnType<typeof mountPanel>;
   animator = new Animator(this, v4); idlers: { img: Phaser.GameObjects.Image; art: string; from: number }[] = []; nextBreath = 0;
   life = new VillageView(this); sky = new WeatherView(this); clock = new WorldTime(); bodies = new Map<string, Body>(); // bodies: people of the room by id
@@ -384,6 +379,7 @@ class WorldScene extends Phaser.Scene {
       if (path.includes('/farm/') && e.detail.data?.message) this.showToast(e.detail.data.message);
       void this.fetchStory(); void this.countPills(); // chính tuyến và túi đồ có thể vừa đổi
     });
+    window.addEventListener('cuutieu-activity', (e: any) => this.visitActivity(e.detail));
     window.addEventListener('cuutieu-goto-npc', (e: any) => {
       if (e.detail) this.startNpcNav(e.detail as NextNpcTarget);
     });
@@ -508,6 +504,7 @@ class WorldScene extends Phaser.Scene {
     await Promise.race([room.leave(true).catch(() => {}), new Promise(done => setTimeout(done, 3000))]); // offline: the server saves on its own
     clearTimeout(this.asked?.timer); this.asked = undefined;
     this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
+    this.activityMarkers.clear(); this.activityCooldowns = {};
     this.tribulation.forget(); this.refreshHud = undefined;
     this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
@@ -557,6 +554,10 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) { say('chưa kết nối máy chủ', false); return; }
     const me: any = (this.room.state as any).players.get(this.room.sessionId);
     if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
+    if (me?.map === FIELD && ['farm', 'artifact', 'pill', 'meditate'].includes(action)) {
+      say('Không dùng được trong Huyết Sa', false);
+      return;
+    }
     switch (action) {
       case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.selfBody.pressSkill('artifact', this.self()?.weapon ?? '', this.myDirWay(), this.time.now); break;
       case 'pill': void this.usePill(ask?.report); break;
@@ -664,7 +665,13 @@ class WorldScene extends Phaser.Scene {
     this.pillBusy = false;
   }
   async countPills() {
-    try { this.pills = Number((await loadMe()).state.inventory?.['Hồi Xuân Đan'] ?? 0); this.hud.pills(this.pills); this.refreshOnboarding(); } catch { /* the next successful action asks again */ }
+    try {
+      const room = this.room, { state } = await loadMe();
+      if (room !== this.room) return;
+      this.activityCooldowns = state.cooldowns ?? {};
+      this.pills = Number(state.inventory?.['Hồi Xuân Đan'] ?? 0);
+      this.hud.pills(this.pills); this.refreshOnboarding();
+    } catch { /* the next successful action asks again */ }
   }
   persistOnboarding(payload: OnboardingPayload): Promise<{ step?: number } | void> {
     if (!(window as any).__auth?.token) return Promise.resolve();
@@ -894,7 +901,7 @@ class WorldScene extends Phaser.Scene {
   }
   followShadows(me: Phaser.GameObjects.Container) {
     const actors = new Map<object, Actor>(), left = (since: number) => since ? Math.max(0, 1 - (this.time.now - since) / clipMs('death')) : 1; // a dying body turns into light
-    this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1) }); });
+    this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : c.mountHeight ?? 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1) }); });
     for (const v of this.monsterViews.values()) actors.set(v, { body: v.img, x: v.c.x, feet: v.c.y + v.img.displayHeight * (1 - v.img.originY), visible: v.c.visible, weight: left(v.dyingAt) });
     for (const o of this.worldObjects as Phaser.GameObjects.Image[]) if (o.getData?.('shadow')) actors.set(o, { body: o, x: o.x, feet: o.y + o.displayHeight * (1 - o.originY), visible: o.visible });
     this.life.addActors(actors);
@@ -933,6 +940,14 @@ class WorldScene extends Phaser.Scene {
       else this.addCover(key, x, y, scale);
     }
 
+    if (map === FIELD) {
+      [...CAMPS, POINT].forEach(({ x, y }, i) => {
+        const color = [0x6ec9ff, 0xff744e, 0xfade78][i];
+        const label = i === 2 ? 'Cứ điểm' : 'Trại ' + SIDES[i];
+        this.worldObjects.push(this.add.circle(x, y, RADIUS, color, 0.16).setStrokeStyle(3, color).setDepth(-1),
+          this.add.text(x, y - RADIUS, label, { font: 'bold 18px system-ui', color: '#fff', stroke: '#191722', strokeThickness: 4 }).setOrigin(0.5));
+      });
+    }
     let seed = map.length * 7919 + 13;
     const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     // Hiệu ứng hạt nhẹ đúng không khí từng bản đồ (không lạm dụng cánh hoa/cầu vồng ở mọi nơi).
@@ -1291,7 +1306,7 @@ class WorldScene extends Phaser.Scene {
       c.nextGlow = now + 900;
       this.animator.motes(c.x, c.y + FOOT - 8, 1, { spread: 22, colours: [c.worn.canh?.tint ?? c.worn.y?.hem ?? 0xffe9a8] });
     }
-    if (c.worn.dau && c.movedAt && c.visible && !dead && Math.hypot(c.x - (c.stepX ?? 0), c.y - (c.stepY ?? 0)) > 26) {
+    if (!c.mountArt && !c.sword.visible && c.worn.dau && c.movedAt && c.visible && !dead && Math.hypot(c.x - (c.stepX ?? 0), c.y - (c.stepY ?? 0)) > 26) {
       const dx = c.x - (c.stepX ?? c.x), dy = c.y - (c.stepY ?? c.y); c.stepX = c.x; c.stepY = c.y; c.stepSide = -(c.stepSide ?? 1);
       if (Math.hypot(dx, dy) < 90) {
         const a = Math.atan2(dy, dx), print = this.lazyImg(c.x - Math.sin(a) * 6 * c.stepSide, c.y + FOOT + Math.cos(a) * 4 * c.stepSide, 'trang-suc/dau-chan').setDepth(2.9).setScale(0.36).setRotation(a - 0.45).setTint(c.worn.dau.tint ?? 0xffffff);
@@ -1303,16 +1318,29 @@ class WorldScene extends Phaser.Scene {
   ride(c: any, player: any, moving: boolean, onFoot: boolean, now: number) {
     const art = !onFoot && Object.hasOwn(MOUNT_ART, player.mount) ? MOUNT_ART[player.mount] : '', fly = !art && !onFoot && !!player.wing && moving;
     if (art !== (c.mountArt ?? '')) { c.mountArt = art; c.mount.setVisible(!!art); if (art) this.applyTexture(c.mount, art, 0.3); }
+    c.mountHeight = 0;
     if (art) {
-      this.animator.play(c.mount, art, moving ? 'walk' : 'idle', now, c.figure.dir === 'left' ? -1 : 1);
-      c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY);
+      const m = MOUNT_MOTION[art], calm = this.reducedMotion.matches;
+      c.ridePhase = (c.ridePhase ?? 0) + Math.min(60, now - (c.rideAt ?? now)) * 2 * Math.PI / (m.period * (moving ? 1 : 2));
+      c.rideAt = now;
+      const motion = mountMotion(art, c.ridePhase, moving, calm);
+      c.mountHeight = motion.height;
+      c.lift = motion.lift;
+      if (c.figure.dir === 'left' || c.figure.dir === 'right') c.rideLeft = c.figure.dir === 'left';
+      const drawn = c.mount.texture.key.startsWith('v4/');
+      c.mount.setFlipX(drawn && !!c.rideLeft !== m.left).setAngle((c.rideLeft ? -1 : 1) * motion.tilt);
+      c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY) - motion.height;
+      if (moving && c.visible && !calm && now >= (c.nextTrail ?? 0)) {
+        c.nextTrail = now + 180;
+        this.animator.motes(c.x + (c.rideLeft ? 16 : -16), c.y + FOOT - motion.height, 1, { spread: 10, colours: [m.colour] });
+      }
     }
     c.sword.setVisible(fly);
     if (fly) {
       const hover = this.reducedMotion.matches ? 0 : Math.sin(now / 200) * 2;
       c.sword.setAngle(flightAngle('fx-sword', c.figure.dir === 'left' ? -1 : 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
     }
-    c.lift = art ? 28 : fly ? 18 : 0;
+    if (!art) c.lift = fly ? 18 : 0;
     c.figure.y = c.bob - c.lift;
   }
   /** Finds a free place for every tag on this map; update() then glides the tags there. */
@@ -1345,18 +1373,14 @@ class WorldScene extends Phaser.Scene {
     } catch { /* offline/guest chưa có nhân vật: tracker dùng nhiệm vụ thôn cục bộ */ }
   }
   updateQuestTracker() {
-    const own = this.self(), me: any = own && maskPlayer(own, this.tribulation.hold);
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
     const { chapter, total, current } = this.storyInfo;
-    const progress = chapter === 3 && me ? `Đã hạ ${Math.min(5, me.kills)}/5 quái`
-      : chapter === 4 && me ? `Đang ở ${me.realm} tầng ${me.layer}`
-      : chapter === 6 && me ? `Chiến công ${me.honor}/100` : '';
-    const scene = sceneOf(chapter), giver = scene && this.npcById(scene.giver);
-    this.hud.quest(`Chính tuyến ${Math.min(chapter, total)}/${total}: ${current}`, this.objective(), progress || (giver ? `Nghe chuyện: ${giver.name} ở ${scene.where}` : ''));
+    const hint = this.storyInfo.realm && !this.storyInfo.claimable ? 'Nên có ' + this.storyInfo.realm : '';
+    this.hud.quest(`Chính tuyến ${Math.min(chapter, total)}/${total}: ${current}`, this.objective(), hint);
   }
   objective() {
-    if (this.storyInfo?.chapter === 1) return `Gặp người trong thôn (đứng gần, ${byDevice('bấm F', 'chạm Nói chuyện')}), rồi mở Nhiệm vụ để nhận thưởng`;
-    return this.storyInfo ? CHAPTER_OBJECTIVES[this.storyInfo.chapter - 1] || 'Đã hoàn thành chính tuyến' : '';
+    if (this.storyInfo?.claimable) return 'Mở Nhiệm vụ để nhận thưởng chương';
+    return this.storyInfo?.objective || 'Đã hoàn thành chính tuyến';
   }
   // ---- NPC tương tác phím F ----
   nearestNpc(): { npc: any; dist: number } | null {
@@ -1391,7 +1415,7 @@ class WorldScene extends Phaser.Scene {
       nearNpc: this.nearestNpc(),
       portal: portal ? { ...portal, gated: hasGate(portal.portal) } : null,
       portalAdvice: portal ? placeAdvice(portal.portal.to, this.realmFor(portal.portal.to)) : '',
-      farmSpot: this.farmSpot(),
+      farmSpot: this.farmSpot() ?? this.activityHere(),
     });
   }
   interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; còn lại theo quyết định chung ở interact.ts
@@ -1425,6 +1449,48 @@ class WorldScene extends Phaser.Scene {
       this.add.text(x, y - 46, NIGHT_HERB.name, { ...TYPE, fontSize: '16px', color: '#bff3ff', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5).setDepth(8.5),
     ];
   }
+  activityCooldowns: Record<string, number> = {};
+  activityMarkers = new Map<string, Phaser.GameObjects.Container>();
+  availableSpot(s: ActivitySpot) {
+    if (s.kind === 'encounter') return encounterAt(this.clock.now()) === s.id && !(this.activityCooldowns.encounter > Date.now());
+    return s.kind === 'fish' || !(this.activityCooldowns[s.id] > Date.now());
+  }
+  visitActivity(kind: Activity) {
+    const dist = (s: ActivitySpot) => Math.hypot(s.x - this.pos.x, s.y - this.pos.y);
+    const spot = ACTIVITY_SPOTS.filter(s => s.kind === kind && this.availableSpot(s)).sort((a, b) => dist(a) - dist(b))[0];
+    if (!spot) {
+      this.panel.close();
+      this.showToast(kind === 'herb' ? 'Linh Thảo chưa mọc lại' : 'Chưa có kỳ ngộ, hãy quay lại sau một phút');
+      return;
+    }
+    this.startNpcNav({ npcId: spot.id, npcName: spot.name, map: spot.map, mapName: 'Sương Khẩu', chapter: 0, reach: ACTIVITY_REACH - 10 });
+  }
+  drawActivities() {
+    const map = this.self()?.map;
+    for (const s of ACTIVITY_SPOTS) {
+      const marker = this.activityMarkers.get(s.id);
+      if (map !== s.map || !this.availableSpot(s)) {
+        marker?.destroy(); this.activityMarkers.delete(s.id); continue;
+      }
+      if (marker?.active) continue;
+      const ring = this.add.ellipse(0, FOOT, 76, 36, 0x7be0c3, 0.35).setStrokeStyle(2, 0xffdf90);
+      const label = this.add.text(0, -32, s.name, { ...TYPE, fontSize: '16px', color: '#fff2bc', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5);
+      const group = this.add.container(s.x, s.y, [ring, label]).setDepth(-1.5);
+      if (s.kind === 'herb') group.add(this.lazyImg(0, 12, 'herbs').setScale(0.6));
+      this.activityMarkers.set(s.id, group);
+    }
+  }
+  activityHere(): FarmSpot | undefined {
+    const me = this.self();
+    const s = me && ACTIVITY_SPOTS.find(spot => this.availableSpot(spot) && inReach(spot, me));
+    if (!s) return;
+    if (s.kind === 'encounter') {
+      const labels = s.id === 'chess' ? ['Xin chỉ giáo', 'Mở túi dưới bàn'] : ['Uống nước suối', 'Vớt đá sao'];
+      return { text: s.name, choices: labels.map((label, choice) => ({ label, path: '/extras/cultivation/encounter', body: { choice } })) };
+    }
+    const label = s.kind === 'fish' ? 'Thả câu' : 'Hái Linh Thảo';
+    return { text: label, primary: { label, path: '/extras/gather/' + s.kind, body: {} }, choices: [] };
+  }
   farmSpot() {
     const me: any = this.room?.state.players.get(this.room.sessionId);
     return me && baseMap(me.map) === FARM_MAP ? this.farm.spot(this.pos.x, this.pos.y) : undefined;
@@ -1433,7 +1499,7 @@ class WorldScene extends Phaser.Scene {
     if (this.farmBusy) return; // a second press would act on what the first one is about to change
     this.farmBusy = true;
     this.farm.used(action);
-    if (!await runAction('Nông trại', action.path, action.body, report) && report === logReport) this.showToast('Chưa làm được, xem lý do trong khung chat');
+    if (!await runAction(action.path.startsWith('/extras/') ? action.label : 'Nông trại', action.path, action.body, report) && report === logReport) this.showToast('Chưa làm được, xem lý do trong khung chat');
     this.farmBusy = false;
   }
   openDialogue(npc: any) {
@@ -1537,7 +1603,8 @@ class WorldScene extends Phaser.Scene {
     if (this.dropped || !this.room?.connection.isOpen) return;
     if (self.hp <= 0 || this.autoFarm) { this.cancelNpcNav(); return; }
     const st: any = this.room!.state;
-    const npc = baseMap(self.map) === baseMap(active.map) ? this.npcById(active.npcId) : undefined;
+    const spot = ACTIVITY_SPOTS.find(s => s.id === active.npcId);
+    const npc = spot ?? (baseMap(self.map) === baseMap(active.map) ? this.npcById(active.npcId) : undefined);
     const npcs = npc ? [npc] : [];
     const portals = this.npcNav.needsPortals(self.map) ? [...st.portals] : [];
     const step = this.npcNav.step({ map: self.map, pos: this.pos, serverPos: self, now, npcs, portals, canTakePortal: canTake, hasWalkGoal: !!this.walk.goal });
@@ -1552,7 +1619,8 @@ class WorldScene extends Phaser.Scene {
     } else if (step.kind === 'arrive') {
       this.hud.nav();
       this.stopWalk();
-      this.openDialogue(step.npc);
+      if (spot) this.showToast(this.availableSpot(spot) ? 'Chạm nút tương tác hoặc nhấn F' : 'Địa điểm này hiện chưa có hoạt động');
+      else this.openDialogue(step.npc);
     } else if (step.kind === 'error') {
       this.hud.nav();
       this.stopWalk();
@@ -1916,6 +1984,7 @@ class WorldScene extends Phaser.Scene {
       pending = batch; // The server waits for the ACK before sending the next batch.
       deliver();
     });
+    room.onMessage('battlefield', fieldHud(signal, join => room.send('battlefield', join)));
     room.onMessage('vfx', (v: VfxMessage) => this.playVfx(v));
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
@@ -2123,11 +2192,12 @@ class WorldScene extends Phaser.Scene {
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); }
+    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); this.drawActivities(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
     const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
     if (steer) { this.press.drop(); this.cancelNpcNav(); this.walkTo(steer, true); }
     if (dx || dy) { this.cancelNpcNav(); this.stopWalk(); } // keys win over a clicked spot or auto-navigation
+    if (self.map === FIELD && this.autoFarm) this.stopAuto();
     if (self.map !== this.posMap) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     this.tickNpcNav(self, now);
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
@@ -2139,7 +2209,7 @@ class WorldScene extends Phaser.Scene {
       const step = this.runAuto(self, Math.hypot(dx, dy) > 0.05); // no walking of its own while the player steers
       dx += step.dx; dy += step.dy;
     }
-    if (!this.autoFarm) this.runStrike(self); // the auto-farm strikes for itself
+    if (!this.autoFarm && self.map !== FIELD) this.runStrike(self); // the auto-farm strikes for itself
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
@@ -2161,9 +2231,11 @@ class WorldScene extends Phaser.Scene {
       if (Math.hypot(target.x - c.x, target.y - c.y) > 200) c.setPosition(target.x, target.y);
       const player = players.get(id);
       const waiting = player?.staffHealState === 'waiting' && (c === me || (self.weapon === 'Trượng' && self.partyId && self.partyId === player.partyId));
-      if (player && c.waiting !== waiting) {
+      if (player && (c.waiting !== waiting || c.banner !== player.banner || c.medal !== player.medal)) {
         c.waiting = waiting;
-        c.label.setText(waiting ? `${player.name} ⏳` : player.name);
+        c.banner = player.banner;
+        c.medal = player.medal;
+        c.label.setText(c.banner ? `[${c.banner}] ${player.name}` : c.medal ? `✦ ${player.name}${waiting ? ' ⏳' : ''}` : waiting ? `${player.name} ⏳` : player.name);
       }
       c.setVisible(player?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
       c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
@@ -2184,7 +2256,7 @@ class WorldScene extends Phaser.Scene {
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
     if (this.selfBody.syncMeditation(self.meditating, now)) this.stopMeditate(true);
     if (movingInput) { this.lastMoveAt = now; if (this.selfBody.meditating) this.stopMeditate(false); }
-    else if (this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
+    else if (self.map !== FIELD && this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
       && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {

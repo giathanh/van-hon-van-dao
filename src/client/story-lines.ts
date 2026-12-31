@@ -59,39 +59,48 @@ export const TALKS: Record<string, { mood: Mood; more: Line[] }> = {
     { mood: 'ngodao', text: 'Có người từng tin ta trước khi ta làm được gì. Giờ tới lượt ta làm thế với người khác.' }] },
 };
 
-/** One scene per main chapter (progression.ts CHAPTERS), told by the person it happens around. */
+/** Each teller recalls one chapter of the shared history, in story.ts order. */
 export const SCENES: Scene[] = [
   { giver: 'npc-truong', where: 'Sương Khẩu', lines: [
-    { mood: 'buon', text: 'Đêm qua hồn thú tràn xuống. Nửa thôn còn đang vá mái, bọn trẻ thì chưa đứa nào dám ngủ.' },
-    { mood: 'gian', text: 'Miếu cổ yên lành bao nhiêu năm. Vậy mà kẻ nào đó đã cạy cửa đá!' },
-    { by: 'npc-ly', mood: 'ngacnhien', text: 'Trưởng thôn, chiếc Cổ Hoàn trong miếu… nó đang nằm trong tay người này.' },
-    { by: 'npc-vuong', mood: 'lanh', text: 'Hoàn chọn người, không phải người chọn hoàn.' },
-    { mood: 'vui', text: 'Vậy thì hỏi thăm bà con một vòng đi. Đường của ngươi bắt đầu từ thôn này.' }] },
+    { mood: 'buon', text: 'Đêm qua hồn thú tràn xuống. Bọn trẻ trốn dưới gầm giường, mỗi đứa nắm chặt một chiếc giày.' },
+    { mood: 'ngacnhien', text: 'Thế mà khi thấy Tần Mặc, con đầu đàn lại quỳ xuống. Mười năm nay ai cũng bảo thằng bé mang phế hồn kia mà!' },
+    { by: 'npc-vuong', mood: 'lanh', text: 'Con thú nhận ra một thứ trong người nó. Đẩy lui con quái còn sót bên đường, để bọn trẻ về nhà đã.' }] },
   { giver: 'npc-tudo', where: 'Thiên Phong Sơn', lines: [
-    { mood: 'vui', text: 'Từ Sương Khẩu lên đây? Leo hết 81 bậc mà còn thở được, khá!' },
-    { by: 'uyen-nhi', mood: 'vui', text: 'Đừng nghe huynh ấy khoe. Lần đầu lên núi, huynh ấy ngủ quên ngay trước cổng.' },
-    { mood: 'ngacnhien', text: 'Chuyện đó… ai kể cho muội?' },
-    { by: 'uyen-nhi', mood: 'ngodao', text: 'Tông môn không cho ngươi sức mạnh, chỉ cho ngươi chỗ để quay về. Chọn một nơi rồi hãy đi xa.' }] },
+    { mood: 'vui', text: 'Muốn bái nhập à? Đợi ta giấu cái tín vật này đi đã.' },
+    { by: 'uyen-nhi', mood: 'ngacnhien', text: 'Dấu Thái Hằng! Muội thấy nó ở phiên đấu giá. Người đeo mặt nạ trả bằng bạc quốc khố.' },
+    { mood: 'gian', text: 'Hắn còn cướp mất nửa kia rồi thả quái chặn đường về thôn. Dẹp hai con ở Sương Khẩu, ta đi tìm hắn.' }] },
   { giver: 'npc-liumi', where: 'Xích Sa Mạc', lines: [
-    { mood: 'lanh', text: 'Sa mạc không hỏi ngươi là đệ tử nhà ai. Nó chỉ hỏi ngươi còn đứng được không.' },
-    { by: 'npc-thanhthuy', mood: 'gian', text: 'Lại có thứ bò lên từ dưới cát! Ta vừa mới ngồi xuống uống trà!' },
-    { mood: 'buon', text: 'Dưới cát là cả một tòa thành. Người ở đó đi vội quá, chẳng ai kịp tiễn.' },
-    { by: 'npc-thanhthuy', mood: 'ngodao', text: 'Vậy dọn đường cho gọn. Năm con thôi, xem như năm nén hương.' }] },
+    { mood: 'lanh', text: 'Áp tai xuống cát đi. Nghe tiếng chuông chứ? Bên dưới là cổ thành Huyết Sa.' },
+    { by: 'npc-thanhthuy', mood: 'ngacnhien', text: 'Chữ trên tường thành trùng với tín vật! Thái Hằng Tông từng về đây gia cố phong ấn.' },
+    { mood: 'ngodao', text: 'Cuối tàn quyển còn có mấy nốt nhạc. Giúp ta dẹp năm con quái quanh thành để nghe cho rõ.' }] },
   { giver: 'npc-thienvan', where: 'Huyết Nham Hiệp', lines: [
-    { mood: 'ngodao', text: 'Đá ở đây đỏ vì lửa dưới lòng đất. Người Đao Môn mượn chính lửa ấy để luyện thân.' },
-    { by: 'npc-hualiquoc', mood: 'lanh', text: 'Chủ nhân, lò dưới kia đang gọi. Chưa đủ sức thì đừng trả lời nó.' },
-    { by: 'npc-thacsam', mood: 'vui', text: 'Sợ gì! Tu vi đủ thì xuống, không đủ thì luyện thêm. Ta đứng trên này giữ dây cho.' },
-    { mood: 'ngacnhien', text: 'Khoan đã. Ngọn lửa vừa cúi xuống khi ngươi bước tới. Ngươi đã tới đây bao giờ chưa?' }] },
+    { mood: 'lanh', text: 'Tin từ Chiêu Kinh viết bằng mực ẩn. Hơ trên lửa Huyết Nham mới đọc được.' },
+    { mood: 'ngacnhien', text: 'Tần Mặc mang một tia Nguyên Tâm! Thứ người đời gọi là Không Hồn chỉ là vết khuyết nó để lại.' },
+    { by: 'npc-thacsam', mood: 'gian', text: 'Có kẻ muốn đốt luôn lá thư. Chặn ba con quái trong hiệp, ta giữ lấy bếp lửa!' }] },
   { giver: 'npc-hongdiep', where: 'Thiên Phong Sơn', lines: [
-    { mood: 'buon', text: 'Dạo này kiếm của ta nhanh hơn, mà tay ta lại nặng. Ninh trưởng lão bảo ta nên nghỉ.' },
-    { by: 'uyen-nhi', mood: 'buon', text: 'Muội cũng vậy. Hôm qua có đứa trẻ hỏi muội thích gì, muội… không trả lời được ngay.' },
-    { by: 'uyen-nhi', mood: 'ngacnhien', text: 'Ngươi muốn xuống núi hái thuốc cùng bọn ta?' },
-    { mood: 'ngodao', text: 'Hái cỏ, phơi thuốc, ngủ một giấc không vận công. Sáu cây Linh Thảo thôi, rồi ngươi sẽ thấy tay mình nhẹ đi.' }] },
+    { mood: 'buon', text: 'Con thú này xông vào lửa ở Thiên Công Thành để cứu một đứa bé. Chân nó bỏng cả rồi.' },
+    { by: 'uyen-nhi', mood: 'ngacnhien', text: 'Muội vừa truyền hồn lực cho nó. Hai mạch đập cùng nhịp, hồn thú với người vốn cùng một nguồn!' },
+    { mood: 'ngodao', text: 'Giúp ta mở đường trong thành, rồi hái sáu cây Linh Thảo nhé. Ta đã hứa sẽ đưa nó về.' }] },
   { giver: 'npc-langthienhau', where: 'Thiên Công Thành', lines: [
-    { mood: 'lanh', text: 'Thần binh không chọn người đánh thắng nhiều nhất. Nó chọn người còn đứng khi hàng ngũ đã vỡ.' },
-    { by: 'npc-chudat', mood: 'lanh', text: 'Một trăm chiến công. Thiếu một trận cũng chưa đủ tư cách đứng cạnh lò.' },
-    { mood: 'gian', text: 'Trong thành cấm động binh, muốn chứng minh thì ra ngoài cổng! Đừng đứng nhìn!' },
-    { by: 'npc-chudat', mood: 'vui', text: 'Đi đi. Ta giữ rượu lại đây, đủ một trăm thì về uống.' }] },
+    { mood: 'lanh', text: 'Bản dập Bia Lưu Đày ở đây có một nét đục thừa. Kẻ nào đã sửa tên người ra lệnh ở Huyết Sa?' },
+    { by: 'npc-chudat', mood: 'gian', text: 'Lạc Kinh Vân. Hai nhà kiếm đao chém nhau từng ấy năm vì một lời vu oan!' },
+    { mood: 'buon', text: 'Ta muốn gửi bản dập tới Bắc Cương. Dọn bốn con quái ở đó đi. Muốn lĩnh ấn hộ tống, cần đủ trăm chiến công.' }] },
+  { giver: 'npc-tontai', where: 'Vạn Tượng Thành', lines: [
+    { mood: 'lanh', text: 'Từ khi Vô Danh Cốt thất lạc, mọi đường chỉ trong trận đều dẫn về một cái họ. Họ Mặc.' },
+    { by: 'npc-thanhthuy', mood: 'buon', text: 'Đó là họ thật của ta. Thiên Cơ Lâu là nhánh còn sống của Thái Hằng.' },
+    { by: 'npc-liumi', mood: 'ngacnhien', text: 'Đoạn chỉ đứt ghép vừa khuông nhạc! Dẹp năm con quái giữ tàn quyển trong thành rồi đem bản nhạc ra Bắc Cương.' }] },
+  { giver: 'npc-dieutichtuyet', where: 'Bắc Cương', lines: [
+    { mood: 'ngodao', text: 'Âm Quyển có mười hai bè. Mỗi người chỉ cần giữ nhịp của mình, cả trận sẽ cộng minh.' },
+    { mood: 'ngacnhien', text: 'Sao tiếng vọng lại chạy ngược? Có người đang đảo chiều nghi thức!' },
+    { by: 'npc-liumi', mood: 'gian', text: 'Vào Diêu Quang Mộng Cảnh, phá sáu nhịp ngược bằng cách hạ sáu con quái. Ta giữ bè đầu cho ngươi.' }] },
+  { giver: 'npc-thanhlam', where: 'Diêu Quang Mộng Cảnh', lines: [
+    { mood: 'lanh', text: 'Diêu Quang đã tự hóa thành phong ấn. Mỗi đêm ta nghe nàng điểm danh những người còn nhớ tên mình.' },
+    { by: 'npc-vuonglam-end', mood: 'buon', text: 'Nếu Hoàn Nguyên thành công, ta còn sống mà chẳng biết mình là ai. Khâu Bá phản Giáo để cứu ta khỏi điều ấy.' },
+    { by: 'npc-dieutichtuyet', mood: 'ngodao', text: 'Mười hai người có thể cùng gánh thay nàng. Hạ năm con quái ở Thái Hằng Di Chỉ để lấy lại trận đồ cũ.' }] },
+  { giver: 'npc-vuonglam-end', where: 'Vực Khởi Nguyên', lines: [
+    { mood: 'ngacnhien', text: 'Khi bè thứ mười hai cất lên, ta thấy mặt Vô Tướng. Hắn cũng từng sợ bị quên đi như ta.' },
+    { by: 'uyen-nhi', mood: 'ngodao', text: 'Mỗi dòng truyền thừa giữ một phần phong ấn. Sau này ai mỏi tay thì gọi người kế tiếp. Đó là Tân Ước.' },
+    { mood: 'vui', text: 'Cùng ta dẹp sáu tàn hồn cuối trong Vực để trận đứng vững. Rồi về Sương Khẩu nhé. Ta nhớ mùi cơm cháy quá.' }] },
 ];
 
 export const sceneOf = (chapter: number): Scene | undefined => SCENES[chapter - 1];
