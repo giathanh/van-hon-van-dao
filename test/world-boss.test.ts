@@ -95,6 +95,22 @@ test('every fighter after the first adds 10,000 HP once, even after leaving and 
   await Promise.all([one, two].map(p => p.room.leave()));
 });
 
+test('a newcomer cannot finish a boss with less health than one blow: joining raises its health first', async () => {
+  setClock('06T12:00');
+  const [a, b] = [await fighter(), await fighter()];
+  const one = await enter(a.token), two = await enter(b.token, one.room.roomId);
+  await waitFor(() => one.boss()?.alive, 'boss');
+  await one.strike();
+  const hit = 20_000 - one.boss().hp; // both fighters strike equally hard
+  assert.ok(hit > 5);
+  one.boss().hp = 5;
+  await two.strike();
+  assert.equal(one.boss().alive, true);
+  assert.deepEqual([one.boss().hp, one.boss().maxHp], [10_005 - hit, 30_000]);
+  assert.equal(one.world.monsterDamage.get('world-boss').get(two.room.sessionId), hit, 'credited with the full hit, not with the 5 that were left');
+  await Promise.all([one, two].map(p => p.room.leave()));
+});
+
 test('the reward is shared by damage as before, and neither a new room nor a restart brings the boss back', async () => {
   setClock('03T20:00');
   const [a, b] = [await fighter(), await fighter()];
