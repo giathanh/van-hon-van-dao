@@ -71,7 +71,7 @@ export class WeatherView {
     this.fogLayers = []; this.fog = this.fogGoal = 0;
   }
   private aimFog(ms: number, lean: boolean) {
-    if (lean || this.map !== 'village') this.clearFog(); // at once: the player asked for it, or the place is gone
+    if (import.meta.env.VITE_DISABLE_MORNING_FOG === '1' || lean || this.map !== 'village') this.clearFog(); // at once: the player asked for it, or the place is gone
     else this.fogGoal = morningFog(this.map, this.now, hourAt(ms));
   }
   /** Covers the view with each layer. The grid is anchored to the map, so walking passes through the fog instead of carrying it along. */
