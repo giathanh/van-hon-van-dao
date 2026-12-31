@@ -1,4 +1,4 @@
-// A client receives the players and monsters of its own map only, and nobody else's private numbers.
+// A client receives the players and monsters of its own map only, and nobody else's private numbers. How near they must be: view-range.test.ts.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
@@ -7,6 +7,7 @@ import { boot, sleep, waitFor } from './helpers.ts';
 const { player, ws, close } = await boot();
 after(close);
 const { MONSTERS } = await import('../dist-server/world.js');
+const { inRange } = await import('../dist-server/view-range.js');
 const PRIVATE = ['spiritStones', 'cultivation', 'huntUsed', 'artifact', 'honor', 'mp', 'maxMp', 'bonus', 'power', 'kills', 'sessionSeq', 'onboardingStep'];
 
 function watch(room: any) {
@@ -21,11 +22,13 @@ function watch(room: any) {
     for (const p of people()) if (p !== self()) for (const key of PRIVATE) if (p[key] !== undefined) strangers.push(`${key} of ${p.name}`);
   };
   room.onStateChange(check);
-  /** Everybody who should be here is here, and nothing else. */
+  /** Everybody who should be here is here, and nothing else. Monsters count when they are near enough to be sent. */
   const sees = async (map: string, names: string[]) => {
-    const want = [...names].sort().join(), count = MONSTERS.filter((m: any) => m.map === map).length;
-    await waitFor(() => self()?.map === map && people().map((p) => p.name).sort().join() === want && mobs().length === count, `${want} and ${count} monsters on ${map}`)
-      .catch((e) => { throw new Error(`${e.message}; got ${people().map((p) => p.name)} and ${mobs().length} monsters on ${self()?.map}`); });
+    const want = [...names].sort().join(), camps = MONSTERS.filter((m: any) => m.map === map);
+    let count = 0;
+    const counted = () => { count = camps.filter((m: any) => inRange(self(), m, false)).length; return mobs().length === count; };
+    await waitFor(() => self()?.map === map && people().map((p) => p.name).sort().join() === want && counted(), `${want} and the monsters near them on ${map}`)
+      .catch((e) => { throw new Error(`${e.message}; got ${people().map((p) => p.name)} and ${mobs().length} of ${count} monsters on ${self()?.map}`); });
     check();
     assert.deepEqual(strangers, []);
   };
@@ -89,8 +92,10 @@ test('a farm shows its owner only, and the walk back shows the village again', a
   await waitFor(() => f.people().length === 1 && f.mobs().length === 0, 'alone on the farm');
   await a.sees('village', [pa.name, pb.name]);
   f.room.send('travel');
-  await f.sees('village', [pa.name, pb.name, farmer.name]);
-  await a.sees('village', [pa.name, pb.name, farmer.name]);
+  // The fields are at the south wall: near the square, where b stands, and too far from the north gate, where a stands.
+  await f.sees('village', [pb.name, farmer.name]);
+  await b.sees('village', [pa.name, pb.name, farmer.name]);
+  await a.sees('village', [pa.name, pb.name]);
   f.room.send('teleport', 'nongtrai');
   await sleep(300);
   assert.deepEqual([...a.strangers, ...b.strangers, ...f.strangers], []);

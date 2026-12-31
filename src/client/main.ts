@@ -48,6 +48,7 @@ import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
+import { MONSTERS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
@@ -639,7 +640,7 @@ class WorldScene extends Phaser.Scene {
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
     const staffTargets = () => staffHealTargets(self, state.players.entries()).targets;
-    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], camps: MONSTERS, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -714,6 +715,7 @@ class WorldScene extends Phaser.Scene {
     this.lastOnboardingKey = key;
     this.hud.onboarding(view);
   }
+  /** The nearest living monster we are sent, otherwise the nearest camp that is too far away to be sent. */
   nearestAliveMonster(): { mob: any; dist: number } | null {
     if (!this.room) return null;
     const st: any = this.room.state, me: any = st.players.get(this.room.sessionId); if (!me) return null;
@@ -723,6 +725,11 @@ class WorldScene extends Phaser.Scene {
       const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
       if (d < bestDist) { bestDist = d; best = m; }
     });
+    if (!best) for (const m of MONSTERS) {
+      if (m.map !== me.map || st.monsters.has(m.id)) continue;
+      const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
+      if (d < bestDist) { bestDist = d; best = m; }
+    }
     return best ? { mob: best, dist: bestDist } : null;
   }
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
