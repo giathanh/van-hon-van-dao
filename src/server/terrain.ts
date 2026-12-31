@@ -145,10 +145,10 @@ function search(grid: Ground, goal: number) {
   return { grid, goal, far, next, buckets, distance: 0 };
 }
 let field: ReturnType<typeof search> | undefined;
-function route(grid: Ground, from: number, goal: number) {
+function route(grid: Ground, from: number, goal: number, limit: number) {
   if (field?.grid !== grid || field.goal !== goal) field = search(grid, goal);
   const { buckets, far, next } = field, { open, steps } = grid;
-  while (field.distance < far[from] && field.distance < buckets.length) {
+  while (field.distance < far[from] && field.distance < buckets.length && field.distance <= limit) {
     const d = field.distance++;
     for (const cell of buckets[d] ?? []) {
       if (far[cell] !== d) continue;
@@ -166,13 +166,14 @@ function route(grid: Ground, from: number, goal: number) {
   return next;
 }
 
-/** Where to head now to end up at `to`: the goal itself when the way is free, otherwise the next corner of the shortest way round. */
-export function headFor(map: string, from: Point, to: Point): Point {
+/** Where to head now to end up at `to`: the goal itself when the way is free, otherwise the next corner of the shortest way round.
+ *  A way round longer than `limit` px is not searched for: the answer is then the goal itself. */
+export function headFor(map: string, from: Point, to: Point, limit = Infinity): Point {
   const grid = groundOf(map); if (!grid) return to;
   const { cellOf, centreOf } = grid;
   const goal = nearestGround(map, to), at = nearestGround(map, from);
   if (isStraight(grid, at, goal)) return goal;
-  const start = cellOf(at), next = route(grid, start, cellOf(goal));
+  const start = cellOf(at), next = route(grid, start, cellOf(goal), limit / CELL * 5);
   let aim = goal;
   for (let cell = next[start]; cell; cell = next[cell]) {
     const p = centreOf(cell);
@@ -180,4 +181,28 @@ export function headFor(map: string, from: Point, to: Point): Point {
     aim = p;
   }
   return aim;
+}
+
+/** Whether the straight line from a standable point is free: checks every cell it crosses, including both sides of a diagonal corner.
+ *  A map without terrain has no obstacles, as in walk(). */
+export function clearStep(map: string, from: Point, to: Point): boolean {
+  const grid = groundOf(map);
+  if (!grid) return true;
+  if (!canStand(map, to)) return false;
+  const { cols, open, cellOf } = grid;
+  let cell = cellOf(from);
+  const end = cellOf(to);
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  let x = dx ? ((cell % cols + (dx > 0 ? 1 : 0)) * CELL - from.x) / dx : Infinity;
+  let y = dy ? ((Math.floor(cell / cols) + (dy > 0 ? 1 : 0)) * CELL - from.y - FEET) / dy : Infinity;
+  while (cell !== end) {
+    const horizontal = cell % cols !== end % cols;
+    const vertical = Math.floor(cell / cols) !== Math.floor(end / cols);
+    if (horizontal && vertical && x === y && (!open[cell + sx] || !open[cell + sy * cols])) return false;
+    if (!vertical || (horizontal && x <= y)) { cell += sx; x += CELL / Math.abs(dx); }
+    else { cell += sy * cols; y += CELL / Math.abs(dy); }
+    if (!open[cell]) return false;
+  }
+  return true;
 }

@@ -1,0 +1,143 @@
+// Standalone skill progression experiment (#399). Nothing in the live game imports it.
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, tribulationNeed } from './rules.js';
+import { REALMS } from './stats.js';
+
+export const STAGES = ['Khai Hồn', 'Ngưng Hồn', 'Luyện Phách', 'Thông Mạch', 'Hóa Linh', 'Quy Nguyên', 'Thiên Tượng', 'Động Hư', 'Chí Tôn'] as const;
+export type Stage = { realm: number; layer: number };
+export type Progression = Stage & { level: number; mutation?: string };
+type Evolution = { cooldownCutPct?: number; drainPct?: number; healPct?: number; range?: number; mpCutPct?: number };
+
+// Provisional tuning only. The extra domain bonus is a trial value on top of the R9 coefficient.
+const MAX_LAYER = 9, MAX_LEVEL = 9, LEVEL_PCT = 1, DOMAIN_PCT = 5;
+const MUTATION_LEVELS = [3, 6, 9];
+const TIERS = [
+  { through: 3, multiplier: 1 }, { through: 6, multiplier: 1.08 },
+  { through: 8, multiplier: 1.16 }, { through: 9, multiplier: 1.25 },
+];
+const EVOLUTIONS: Record<string, Record<string, Evolution>> = {
+  'Kiếm': { q: { cooldownCutPct: 10 } },
+  'Đao': { q: { drainPct: 5 }, r: { drainPct: 5 } },
+  'Trượng': { e: { healPct: 4 } },
+  'Quyền': { e: { cooldownCutPct: 15 } },
+  'Cung': { normal: { range: 20 }, q: { range: 20 } },
+  'Quạt': { w: { mpCutPct: 30 } },
+  'Thương': { r: { cooldownCutPct: 10 } },
+  'Bút': { w: { cooldownCutPct: 12 } },
+};
+
+// In REALMS order, [new realm, first layer, last layer]. Ngưng Khí and the two final realms have special counters.
+const BANDS = [
+  [1, 1, 9],
+  [2, 1, 4], [2, 5, 9], [3, 1, 4], [3, 5, 9], [4, 1, 4], [4, 5, 9],
+  [5, 1, 3], [5, 4, 6], [5, 7, 9], [6, 1, 3], [6, 4, 6], [6, 7, 9],
+  [7, 1, 3], [7, 4, 6], [7, 7, 9], [8, 1, 4], [8, 5, 9], [9, 1, 8], [9, 9, 9],
+] as const;
+
+export function stageOf(old: { realm: string; cultivation?: number; layer?: number; bridge?: number }): Stage {
+  const i = REALMS.indexOf(old.realm);
+  if (!BANDS[i]) throw new RangeError('Cảnh giới không hợp lệ');
+  const [realm, first, last] = BANDS[i];
+  const cultivation = Math.max(0, old.cultivation ?? 0);
+  let fraction = cultivation / tribulationNeed(i);
+  if (i === 0) {
+    let layer = old.layer ?? 1;
+    if (old.layer === undefined) while (layer < TOP_LAYER && cultivation >= layerNeed(layer)) layer++;
+    fraction = (layer - 1) / TOP_LAYER;
+  } else if (old.realm === 'Đại Thiên Tôn') {
+    return { realm, layer: Math.min(last, first + Math.max(0, Math.floor(old.bridge ?? 0))) };
+  }
+  return { realm, layer: Math.min(last, first + Math.floor(Math.max(0, fraction) * (last - first + 1))) };
+}
+
+function check(value: number, max: number, what: string) {
+  if (!Number.isInteger(value) || value < 1 || value > max) throw new RangeError(what);
+}
+
+export function breakthroughTier(realm: number) {
+  check(realm, STAGES.length, 'Đại cảnh không hợp lệ');
+  return TIERS.findIndex(t => realm <= t.through) + 1;
+}
+
+export function canAttemptBreakthrough(stage: Stage) {
+  check(stage.realm, STAGES.length, 'Đại cảnh không hợp lệ');
+  check(stage.layer, MAX_LAYER, 'Tầng không hợp lệ');
+  return stage.layer === MAX_LAYER && stage.realm < STAGES.length;
+}
+
+/** The caller supplies the challenge outcome. Carry any existing skill progress into the next realm. */
+export function attemptBreakthrough<T extends Stage>(stage: T, passed: boolean) {
+  const ok = canAttemptBreakthrough(stage) && passed;
+  return { ok, state: ok ? { ...stage, realm: stage.realm + 1, layer: 1 } : stage };
+}
+
+export type SkillDef = {
+  id: string; name: string; weapon: string; realmReq: number; layerReq: number;
+  element?: string; mechanism?: string; beastTrait?: string; ringTier?: number; ringQuality?: string;
+  castTime?: number; cooldown: number; range: number; area?: number; scaling?: number;
+  statusEffect?: string; vfxTier: number; animationState?: string; unlockQuest?: string; upgradeMaterial?: string;
+  damage: number; mp: number; healPct?: number;
+  mutationOptions: readonly [string, string]; realmEvolutions?: Evolution;
+};
+
+/** Derive all five slots from the current weapon tables. The two branch IDs carry no invented skill lore. */
+export function skillDef(weapon: string, slot: string): SkillDef {
+  if (!Object.hasOwn(SKILLS, weapon) || !Object.hasOwn(SKILLS[weapon], slot)) throw new RangeError('Chiêu không hợp lệ');
+  const stats = SKILL_STATS[slot], evolution = EVOLUTIONS[weapon]?.[slot];
+  const staff = weapon === 'Trượng' && slot === 'r';
+  return {
+    id: weapon + ':' + slot, name: SKILLS[weapon][slot], weapon, realmReq: 1, layerReq: 1,
+    damage: staff ? 0 : stats.damage, mp: stats.mp, cooldown: COOLDOWN_MS[slot], range: stats.range,
+    healPct: staff ? STAFF_HEAL.healPct : slot === 'e' ? healSkill(weapon).healPct : undefined,
+    vfxTier: 1, mutationOptions: ['A', 'B'], realmEvolutions: evolution && { ...evolution },
+  };
+}
+
+function levelCap(def: SkillDef, p: Progression) {
+  check(p.realm, STAGES.length, 'Đại cảnh không hợp lệ');
+  check(p.layer, MAX_LAYER, 'Tầng không hợp lệ');
+  check(p.level, MAX_LEVEL, 'Cấp chiêu không hợp lệ');
+  check(def.realmReq, STAGES.length, 'Đại cảnh mở chiêu không hợp lệ');
+  check(def.layerReq, MAX_LAYER, 'Tầng mở chiêu không hợp lệ');
+  if (p.realm < def.realmReq || (p.realm === def.realmReq && p.layer < def.layerReq)) return 0;
+  return p.realm > def.realmReq ? MAX_LEVEL : p.layer;
+}
+
+type Change = { ok: true; state: Progression } | { ok: false; state: Progression; reason: string };
+
+export function raiseSkill(def: SkillDef, p: Progression): Change {
+  const cap = levelCap(def, p);
+  if (p.level >= cap) return { ok: false, state: p, reason: cap ? 'Đã đạt trần cấp chiêu' : 'Chưa mở chiêu' };
+  return { ok: true, state: { ...p, level: p.level + 1 } };
+}
+
+export function chooseMutation(def: SkillDef, p: Progression, branch: string): Change {
+  if (p.level > levelCap(def, p) || p.level < MUTATION_LEVELS[0]) return { ok: false, state: p, reason: 'Chưa đủ cấp chọn nhánh' };
+  if (!def.mutationOptions.includes(branch)) return { ok: false, state: p, reason: 'Nhánh không hợp lệ' };
+  return { ok: true, state: { ...p, mutation: branch } };
+}
+
+export type SideEffect =
+  | { kind: 'drain'; pct: number; noProc: true }
+  | { kind: 'mutation'; branch: string; rank: number; noProc: true };
+
+export function resolveSkillAtState(def: SkillDef, p: Progression, context: { inDomain?: boolean; source?: SideEffect } = {}) {
+  if (p.level > levelCap(def, p)) throw new RangeError('Chưa mở chiêu hoặc vượt trần cấp chiêu');
+  const tier = breakthroughTier(p.realm);
+  const evolution = tier >= 2 ? def.realmEvolutions : undefined;
+  const domain = tier === 4 && context.inDomain;
+  const multiplier = TIERS[tier - 1].multiplier * (1 + (p.level - 1) * LEVEL_PCT / 100) * (domain ? 1 + DOMAIN_PCT / 100 : 1);
+  const effects: SideEffect[] = [];
+  const rank = MUTATION_LEVELS.filter(level => level <= p.level).length;
+  if (p.mutation !== undefined && (!rank || !def.mutationOptions.includes(p.mutation))) throw new RangeError('Nhánh không hợp lệ');
+  if (!context.source?.noProc) {
+    if (evolution?.drainPct) effects.push({ kind: 'drain', pct: evolution.drainPct, noProc: true });
+    if (p.mutation !== undefined) effects.push({ kind: 'mutation', branch: p.mutation, rank, noProc: true });
+  }
+  return {
+    multiplier, damage: def.damage * multiplier, healPct: (def.healPct ?? 0) + (evolution?.healPct ?? 0),
+    cooldown: Math.round(def.cooldown * (100 - (evolution?.cooldownCutPct ?? 0)) / 100),
+    mp: Math.round(def.mp * (100 - (evolution?.mpCutPct ?? 0)) / 100),
+    range: def.range + (evolution?.range ?? 0), area: { radius: def.area, expanded: tier >= 3 },
+    vfxTier: tier, effects, mutation: p.mutation,
+  };
+}

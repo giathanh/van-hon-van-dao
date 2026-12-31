@@ -4,6 +4,8 @@ import { gameAudio } from './game-audio';
 
 import { donateOpen } from './donate/status';
 import type { DailyQuest } from '../server/daily-quests';
+import { MARKET_CATEGORIES } from '../server/market-rules';
+import { viNumber } from '../server/vi-format';
 import { REPORT_REASONS } from '../server/moderation-rules';
 import { BEAST_MAX_LEVEL, REALMS, VALID_ORIGINS, VALID_YI_JING, beastBonus } from '../server/stats';
 import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-rules';
@@ -37,7 +39,7 @@ import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_
  *  `off` disables it and `why` tells the player what is missing. Set `off` only when the data at hand proves the server would refuse. */
 type Action = { label: string; body?: Record<string, unknown>; quiet?: boolean; on?: boolean; off?: boolean; why?: string; confirm?: string }
   & ({ path: string; act?: undefined; run?: undefined } | { path?: undefined; act: [string, string?]; run?: undefined } | { path?: undefined; act?: undefined; run: (press: (action: string) => void, open: (tab: PanelName) => void) => boolean | string | void });
-type Field = { name: string; label: string; type?: 'number' | 'email' | 'password'; options?: string[]; optional?: boolean };
+type Field = { name: string; label: string; type?: 'number' | 'email' | 'password'; options?: string[]; optional?: boolean; value?: string; max?: number };
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; actions?: Action[] };
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text. */
@@ -55,7 +57,7 @@ type Row =
   | { head: string; note?: string }
   | { rank: number; title: string; text: string; value: string; on?: boolean }
   | Card
-  | { form: string; path: string; fields: Field[]; submit: string };
+  | { form: string; path: string; fields: Field[]; submit: string; unitPrice?: number; stock?: Record<string, number>; prices?: Record<string, number[]> };
 
 const MENU_ART = import.meta.glob<string>('./menu/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/anh-hud.py
 const MENU_ICONS: Record<string, string> = {
@@ -204,6 +206,11 @@ const tradeItem = (c: { state: { inventory?: Record<string, number> } }): Field 
   name: 'item', label: 'Vật phẩm', options: Object.keys(c.state.inventory ?? {}).filter(name => Number(c.state.inventory?.[name]) > 0),
 });
 
+type Listing = { id: string; item_name: string; price: number; quantity: number; seller_character_id: string; seller_name: string };
+const newMarketFilters = () => ({ search: '', category: 'Tất cả', sort: 'Mới nhất' });
+let marketFilters = newMarketFilters();
+const recentPrices = (prices?: number[]) => prices?.length
+  ? `Đơn giá đã bán (mới nhất trước): ${prices.map(viNumber).join(' · ')} LT.` : 'Chưa có giá đã bán.';
 let mailPage = 0;
 let lastTribulation = ''; // told again on the tribulation card, as the scene takes the panel away
 const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi', (stones: () => number) => Promise<Row[]>> = {
@@ -404,14 +411,33 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     return [{ counters: COUNTERS, stones }, ...(await SHOP[counter](c, stones))];
   },
   'Sạp hàng': async () => {
-    const [m, c] = await Promise.all([get('/economy/market'), me()]);
-    const listings: Row[] = m.listings.map((l: any): Row => ({ title: l.item_name, icon: itemIcon(l.item_name), tag: `${l.price} LT`, text: `Người bán: ${l.seller_name}`, actions: [
-      l.seller_character_id === c.id ? { label: 'Gỡ', path: '/economy/market/cancel', body: { id: l.id }, quiet: true } : { label: 'Mua', path: '/economy/market/buy', body: { id: l.id } }] }));
-    return [
-      { head: 'Sạp hàng', note: 'thuế 5%' },
-      { form: 'Đăng bán', path: '/economy/market/list', submit: 'Đăng bán', fields: [tradeItem(c), { name: 'price', label: 'Giá', type: 'number' }] },
-      ...(listings.length ? listings : [{ title: 'Chưa ai đăng bán' }]),
-    ];
+    const { search, category, sort } = marketFilters;
+    const query = new URLSearchParams({ search, category: category === 'Tất cả' ? '' : category,
+      sort: sort === 'Giá tăng dần' ? 'asc' : sort === 'Giá giảm dần' ? 'desc' : '' });
+    const [market, c] = await Promise.all([get('/economy/market?' + query), me()]);
+    const { listings, prices }: { listings: Listing[]; prices: Record<string, number[]> } = market;
+    const quantity: Field = { name: 'quantity', label: 'Số lượng', type: 'number', value: '1' };
+    const item = tradeItem(c);
+    const rows: Row[] = [{ head: 'Sạp hàng', note: 'thuế 5% mỗi lần bán' }];
+    if (item.options?.length) rows.push({ form: 'Đăng bán', path: '/economy/market/list', submit: 'Đăng bán',
+      fields: [item, quantity, { name: 'price', label: 'Đơn giá (LT)', type: 'number' }], stock: c.state.inventory, prices });
+    rows.push({ form: '', path: '/economy/market', submit: 'Tìm', fields: [
+      { name: 'search', label: 'Tên vật phẩm', optional: true, value: search },
+      { name: 'category', label: 'Loại', options: ['Tất cả', ...MARKET_CATEGORIES], value: category },
+      { name: 'sort', label: 'Sắp xếp', options: ['Mới nhất', 'Giá tăng dần', 'Giá giảm dần'], value: sort },
+    ] });
+    if (!listings.length) rows.push({ title: 'Không có tin rao phù hợp' });
+    for (const l of listings) {
+      const mine = l.seller_character_id === c.id;
+      const card: Card = { title: `${l.item_name} × ${viNumber(l.quantity)}`, icon: itemIcon(l.item_name), tag: `${viNumber(l.price)} LT/món`,
+        text: `${mine ? 'Bạn đang bán' : 'Người bán: ' + l.seller_name}. ${recentPrices(prices[l.item_name])}` };
+      if (mine) card.actions = [{ label: 'Gỡ', path: '/economy/market/cancel', body: { id: l.id }, quiet: true }];
+      else if (l.quantity === 1) card.actions = [{ label: 'Mua', path: '/economy/market/buy', body: { id: l.id } }];
+      rows.push(card);
+      if (!mine && l.quantity > 1) rows.push({ form: '', path: '/economy/market/buy#' + l.id, submit: 'Mua',
+        unitPrice: l.price, fields: [{ ...quantity, label: `Số ${l.item_name} muốn mua`, max: l.quantity }] });
+    }
+    return rows;
   },
   'Đấu giá': async () => {
     const [a, c] = await Promise.all([get('/economy/auctions'), me()]);
@@ -481,7 +507,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     ];
   },
   'Treo máy': async () => {
-    const s = loadSettings(), names = SKILLS[(window as any).__auth?.weapon] ?? {};
+    const s = loadSettings(), weapon = (window as any).__auth?.weapon, names = SKILLS[weapon] ?? {};
     const pick = (label: string, change: Partial<Settings>, on: boolean): Action => ({ label, on, run: () => { saveSettings({ ...loadSettings(), ...change }); return true; } });
     const percent = (n: number) => (n ? `Dưới ${n}%` : 'Không dùng');
     return [
@@ -495,7 +521,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { title: 'Chiêu được dùng', text: 'Chiêu đang hồi hoặc thiếu linh lực thì đánh thường.',
         chips: AUTO_SKILLS.map(k => pick(names[k] ?? k, { skills: s.skills.includes(k) ? s.skills.filter(x => x !== k) : [...s.skills, k] }, s.skills.includes(k))) },
       { head: 'Giữ mạng' },
-      { title: `Hồi bằng ${names.e ?? 'chiêu 3'}`, text: 'Theo phần trăm khí huyết.', chips: HEAL_STEPS.map(n => pick(percent(n), { healAt: n }, s.healAt === n)) },
+      { title: `Hồi bằng ${names.e ?? 'chiêu 3'}`, text: weapon === 'Trượng' ? `Nếu bật ${names.r}, cũng dùng mức này cho bản thân và đồng đội trong tầm.` : 'Theo phần trăm khí huyết.', chips: HEAL_STEPS.map(n => pick(percent(n), { healAt: n }, s.healAt === n)) },
       { title: 'Dùng Hồi Xuân Đan', text: 'Theo phần trăm khí huyết. Hết đan thì báo, không tự mua.', chips: PILL_STEPS.map(n => pick(percent(n), { pillAt: n }, s.pillAt === n)) },
       { head: 'Điểm dừng' },
       { title: 'Khi đủ tu vi độ kiếp', text: 'Không bao giờ tự độ kiếp. Trọng thương thì luôn dừng.', chips: [pick('Cày tiếp', { stopWhenReady: false }, !s.stopWhenReady), pick('Tự dừng', { stopWhenReady: true }, s.stopWhenReady)] },
@@ -1067,18 +1093,43 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       const input = f.options ? el('select') : el('input');
       if (input instanceof HTMLInputElement) {
         input.type = f.type ?? 'text';
+        if (f.name === 'search') input.maxLength = 80;
         if (f.type === 'number') { input.min = f.optional ? '0' : '1'; input.step = '1'; }
       } else for (const o of f.options!) input.append(new Option(o, o));
+      if (f.value !== undefined) input.value = f.value;
+      if (f.max !== undefined && input instanceof HTMLInputElement) input.max = String(f.max);
       input.name = f.name; input.required = !f.optional;
       label.append(input); form.append(label);
     }
     const submit = el('button', row.submit, 'lam'); form.append(submit);
+    if (row.unitPrice) {
+      const quantity = form.querySelector<HTMLInputElement>('[name=quantity]')!, price = row.unitPrice;
+      const total = () => { submit.textContent = quantity.validity.valid ? `Mua · ${viNumber(quantity.valueAsNumber * price)} LT` : 'Mua'; };
+      quantity.oninput = total;
+      total();
+    }
+    if (row.stock) {
+      const stock = row.stock, item = form.querySelector<HTMLSelectElement>('[name=item]')!;
+      const quantity = form.querySelector<HTMLInputElement>('[name=quantity]')!, hint = el('small');
+      const choose = () => {
+        quantity.max = String(stock[item.value]);
+        hint.textContent = `Trong túi: ${viNumber(stock[item.value])}. ${recentPrices(row.prices?.[item.value])}`;
+      };
+      item.onchange = choose;
+      choose();
+      form.append(hint);
+    }
     form.onsubmit = (e) => {
       e.preventDefault();
       const values = new FormData(form), body: Record<string, unknown> = {};
       for (const f of row.fields) {
         const v = String(values.get(f.name) ?? '');
         if (v || !f.optional) body[f.name] = f.type === 'number' ? Number(v) : v;
+      }
+      if (row.path === '/economy/market') {
+        marketFilters = { search: String(body.search ?? ''), category: String(body.category), sort: String(body.sort) };
+        void load();
+        return;
       }
       const [path, id] = row.path.split('#'); // forms that act on one record carry its id after '#'
       void run(row.submit, path, id ? { ...body, id } : body, submit);
@@ -1109,6 +1160,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     const next = panelRoute(tab), changedSection = next.section !== current.section;
     viewId++;
     mailPage = 0;
+    marketFilters = newMarketFilters();
     forgetTrying();
     if (tab === 'Đạo Ảnh' || tab === 'Thời trang') lookShelf = tab;
     current = next;

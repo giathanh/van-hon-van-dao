@@ -334,3 +334,13 @@ create or replace trigger trg_character_milestones after update of realm, onboar
 insert into character_milestones(character_id, milestone, reached_at)
   select c.id, m, null from characters c, lateral milestones_of(c.realm, c.onboarding_step, c.state) m
   on conflict do nothing;
+
+-- Old listings are single items. An open listing always has units left.
+alter table market_listings add column if not exists quantity integer not null default 1
+  check (quantity > 0 or (quantity = 0 and sold_at is not null));
+
+-- Only the five most recent unit prices are needed. No player identifiers.
+create table if not exists market_prices (
+  item_name text primary key,
+  prices integer[] not null
+);

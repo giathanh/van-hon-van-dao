@@ -35,6 +35,7 @@ export interface PlayerFields {
   lastCombatAt: number;
   dialogueBlockedUntil: number;
   npcSafeBlockedUntil: number;
+  staffHealUntil: number;
   hitId?: string;
   // Kept across a session takeover: a tab reload within 4s of arriving through a portal keeps the remaining grace.
   portalSafeUntil: number;
@@ -58,7 +59,7 @@ export type TakeoverContext = {
 
 export type SaveContext = {
   /** Fields read after the row lock: a hit, a fight or a portal may change them while the save waits for it. */
-  live: Pick<PlayerFields, 'map' | 'hp' | 'mp' | 'lastCombatAt' | 'dialogueBlockedUntil' | 'npcSafeBlockedUntil' | 'visitedMaps'>;
+  live: Pick<PlayerFields, 'map' | 'hp' | 'mp' | 'lastCombatAt' | 'dialogueBlockedUntil' | 'npcSafeBlockedUntil' | 'staffHealUntil' | 'visitedMaps'>;
   towerBefore?: { hp: number; mp: number };
 };
 
@@ -147,6 +148,11 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     takeover: 'copy',
     load: (p, c) => { p.dialogueBlockedUntil = c.state.vitals?.dialogueBlockedUntil ?? 0; },
     save: (_snap, c, ctx) => { c.state.vitals.dialogueBlockedUntil = ctx.live.dialogueBlockedUntil; },
+  },
+  staffHealUntil: {
+    takeover: 'copy',
+    load: (p, c) => { p.staffHealUntil = c.state.vitals?.staffHealUntil ?? 0; },
+    save: (_snap, c, ctx) => { c.state.vitals.staffHealUntil = ctx.live.staffHealUntil; },
   },
   npcSafeBlockedUntil: {
     takeover: 'copy',

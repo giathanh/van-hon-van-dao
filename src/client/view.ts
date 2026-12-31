@@ -1,4 +1,5 @@
 // How much of the map the canvas shows, and with how many pixels. Pure numbers, no Phaser (test/view.test.ts).
+// The server sends only what is near, by the widest view possible here: change VIEW_H, MAX_VIEW_W or the zooms together with src/server/view-range.ts.
 // The game thinks in a view VIEW_H high. The canvas holds `sharpness` real pixels for each of those, and the camera zooms by the same factor.
 
 export const VIEW_H = 800;

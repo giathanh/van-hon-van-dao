@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, readSettings, stopReason, type Fighter, type Mob, type Settings, type View } from '../src/client/auto-farm.ts';
-import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, tribulationReady } from '../dist-server/rules.js';
+import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, staffHealTargets, tribulationReady } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
 const hero = (x = 0, more: Partial<Fighter> = {}): Fighter => ({ x, y: 0, map: 'village', hp: 100, maxHp: 100, mp: 80, ...more });
@@ -92,6 +92,27 @@ test('spot: ignores monsters outside and walks back when none are left', () => {
   const back = run.step(view(hero(300), [mob('out', 900)], 0), s);
   assert.deepEqual([back.dx, back.dy, back.action], [-1, 0, undefined]);
   assert.equal(run.step(view(hero(10), [mob('out', 900)], 10), s).dx, 0);
+});
+
+test('nobody in range: the hero walks to the nearest camp it is not sent, on this map only', () => {
+  const camps = [mob('a', 5000), mob('b', -4000), mob('boss', 3600, { boss: true }), mob('gate', 100, { map: 'sect' })];
+  const step = (me: Fighter, mobs: Mob[], s = set()) => start().step(view(me, mobs, 0, { camps }), s); // a new run each time
+  assert.equal(step(hero(), []).dx, -1);
+  assert.equal(step(hero(), [], set({ boss: true })).dx, 1, 'the camp of the boss, when bosses are wanted');
+  assert.equal(step(hero(-2000), [mob('b', -4000, { alive: false })]).dx, 1, 'b is dead: on to the next');
+  assert.equal(step(hero(), [mob('near', -900)]).dx, -1, 'a living monster comes first');
+  assert.deepEqual([step(hero(-3950), []).dx, step(hero(), [], set({ scope: 'spot' })).dx], [0, 0], 'there already, or told to stay');
+  assert.equal(step(hero(0, { map: 'cave' }), []).note, 'Nơi này không có quái');
+  const all = camps.map(c => ({ ...c, alive: false }));
+  assert.deepEqual([step(hero(), all).dx, step(hero(), all).note], [0, 'Đang chờ quái']);
+});
+
+test('the hero does not turn back to the camp it cleared when that goes out of sight', () => {
+  const run = start(), west = mob('west', 0, { alive: false }), east = mob('east', 4000), camps = [west, east];
+  const step = (x: number, mobs: Mob[]) => run.step(view(hero(x), mobs, 0, { camps }), set());
+  assert.equal(step(0, [west]).dx, 1, 'the west is dead, so off to the east');
+  assert.equal(step(1700, []).dx, 1, 'the west is nearer and not sent any more, but it was left for the east');
+  assert.equal(step(1700, [{ ...east, alive: false }]).dx, -1, 'the east turns out dead as well: back to look at the west');
 });
 
 test('a gate taken by the player moves the spot to the new map', () => {
@@ -195,4 +216,32 @@ test('auto-strike holds fire inside an NPC safe zone or while auto-navigating to
   assert.equal(due([mob('a', 30)], { peaceful: true }), false);
   assert.equal(due([mob('boss', 30, { boss: true })], { peaceful: true }), false);
   assert.equal(due([mob('a', 30)], { peaceful: false }), true);
+});
+
+test('staff R only heals a reachable, eligible target below the configured threshold', () => {
+  const me = { ...hero(), weapon: 'Trượng', partyId: 'team', staffHealState: 'ready' };
+  const ally = { ...me, x: 260 };
+  const players = new Map([['me', me], ['ally', ally]]);
+  const action = (s = set(), mobs = [mob('rabbit', 50)]) => start(me).step(view(me, mobs, 0, {
+    staffTargets: () => staffHealTargets(me, players).targets,
+  }), s).action;
+  assert.equal(action(), 'q');
+  ally.hp = 50;
+  assert.equal(action(), 'q');
+  ally.hp = 49;
+  assert.equal(action(), 'r');
+  assert.equal(action(set(), []), 'r');
+  assert.equal(action(set({ skills: ['q'] })), 'q');
+  assert.equal(action(set({ healAt: 0 })), 'q');
+  for (const staffHealState of ['waiting', 'unavailable']) {
+    ally.staffHealState = staffHealState;
+    assert.equal(action(), 'q');
+  }
+  ally.staffHealState = 'ready';
+  ally.x++;
+  assert.equal(action(), 'q');
+  me.hp = 49;
+  assert.equal(action(), 'r');
+  me.staffHealState = 'waiting';
+  assert.equal(action(), 'e');
 });

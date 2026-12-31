@@ -2,14 +2,14 @@
 // Pure on purpose (no Phaser, no DOM at load time): test/auto-farm.test.ts loads this file directly.
 // The server still decides every hit, cooldown and reward; this only presses the same buttons a player would.
 
-/** Attacks the player may allow. The plain attack is free and always allowed. */
+/** Skills the player may allow. The plain attack is free and always allowed. */
 export const AUTO_SKILLS = ['q', 'w', 'r'] as const;
 export type AutoSkill = typeof AUTO_SKILLS[number];
 export type Settings = {
   /** Auto-strike: the plain attack goes out by itself while the player walks (AutoStrike). Everything below is for the auto-farm. */
   strike: boolean;
   scope: 'spot' | 'map'; boss: boolean; skills: AutoSkill[];
-  /** Percent of health under which skill `e` or a pill is used, 0 for never. */
+  /** Percent of health under which a healing skill or a pill is used, 0 for never. */
   healAt: number; pillAt: number;
   /** Stop once there is enough cultivation for the tribulation. */
   stopWhenReady: boolean;
@@ -36,7 +36,9 @@ export function readSettings(json: string | null): Settings {
 
 export type Point = { x: number; y: number };
 export type Mob = Point & { id: string; map: string; alive: boolean; boss: boolean };
-export type Fighter = Point & { map: string; hp: number; maxHp: number; mp: number };
+/** Where a monster lives, from the static data: the server sends only the monsters near the player. */
+export type Camp = Point & { id: string; map: string; boss: boolean };
+export type Fighter = Point & { map: string; hp: number; maxHp: number; mp: number; weapon?: string; staffHealState?: string };
 type SkillInfo = Record<string, { damage: number; mp: number; range: number }>;
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const nearest = <T extends Point>(list: T[], to: Point): T | undefined => {
@@ -54,7 +56,7 @@ export function chooseTarget(me: Fighter, mobs: Mob[], anchor: Point, s: Setting
 export function chooseSkill(me: Fighter, dist: number, s: Settings, ready: (skill: string) => boolean, info: SkillInfo): string | undefined {
   const usable = (skill: string) => ready(skill) && dist <= info[skill].range;
   const spare = s.healAt ? me.mp - info.e.mp : me.mp; // the next heal must stay affordable
-  return [...s.skills].sort((a, b) => info[b].damage - info[a].damage).find(k => usable(k) && spare >= info[k].mp) ?? (usable('normal') ? 'normal' : undefined);
+  return [...s.skills].sort((a, b) => info[b].damage - info[a].damage).find(k => !(k === 'r' && me.weapon === 'Trượng') && usable(k) && spare >= info[k].mp) ?? (usable('normal') ? 'normal' : undefined);
 }
 
 /** A pill fills everything, so it is for emergencies and goes first; `e` covers the rest. */
@@ -73,6 +75,10 @@ export function stopReason(hp: number, tribulationReady: boolean, s: Settings): 
 }
 
 export type View = { me: Fighter; mobs: Mob[]; pills?: number; now: number; steering: boolean;
+  /** Every camp of the world. Without it the run knows only the monsters it is sent. */
+  camps?: readonly Camp[];
+  /** Same selection as the room. Solo simulations only need the caster. */
+  staffTargets?: () => { hp: number; maxHp: number }[];
   /** Where to head to get to a point, when water lies in between. Straight on without it. */
   headFor?: (to: Point) => Point };
 export type Step = { dx: number; dy: number; action?: string; noPill?: boolean; note: string };
@@ -81,11 +87,13 @@ export type Step = { dx: number; dy: number; action?: string; noPill?: boolean; 
 export class AutoFarm {
   kills = 0; stones = 0; cultivation = 0;
   private anchor: Point; private map: string; private readyAt = new Map<string, number>(); private nextAt = 0; private warned = false;
+  private heading?: string; // the far camp being walked to
   readonly startedAt: number; private info: SkillInfo; private cooldown: Record<string, number>; // spelled out: node runs this file as is, without parameter properties
   constructor(me: Fighter, startedAt: number, info: SkillInfo, cooldown: Record<string, number>) { this.startedAt = startedAt; this.info = info; this.cooldown = cooldown; this.anchor = { x: me.x, y: me.y }; this.map = me.map; }
 
   /** A skill was sent or confirmed by the server: leave it alone until its cooldown is over. */
   used(skill: string, now: number) { this.readyAt.set(skill, now + (this.cooldown[skill] ?? 5000) + 50); }
+  rejected(skill: string) { this.readyAt.delete(skill); }
   /** The server brought the end of these cooldowns closer. */
   cut(skills: string[], ms: number) { for (const k of skills) { const at = this.readyAt.get(k); if (at !== undefined) this.readyAt.set(k, at - ms); } }
   gain(m: { kill?: boolean; stones: number; cultivation: number }) { if (m.kill) this.kills++; this.stones += m.stones; this.cultivation += m.cultivation; }
@@ -101,17 +109,32 @@ export class AutoFarm {
     let noPill = false;
     if (now >= this.nextAt) {
       const heal = chooseHeal(me, v.pills, s, ready, this.info);
-      if (heal === 'pill' || heal === 'e') return { ...still, action: act(heal), note: 'Đang hồi khí huyết' };
+      if (heal === 'pill') return { ...still, action: act(heal), note: 'Đang hồi khí huyết' };
+      if (me.weapon === 'Trượng' && s.healAt && s.skills.includes('r') && ready('r') && me.mp >= this.info.r.mp) {
+        const targets = v.staffTargets?.() ?? (me.staffHealState && me.staffHealState !== 'ready' ? [] : [me]);
+        if (targets.some(p => p.hp > 0 && p.hp * 100 < s.healAt * p.maxHp))
+          return { ...still, action: act('r'), note: 'Đang hồi máu cho tổ đội' };
+      }
+      if (heal === 'e') return { ...still, action: act(heal), note: 'Đang hồi khí huyết' };
       if (heal === 'no-pill' && !this.warned) noPill = this.warned = true;
     }
     const walk = (goal: Point) => { const to = v.headFor?.(goal) ?? goal, d = gap(to, me) || 1; return { dx: (to.x - me.x) / d, dy: (to.y - me.y) / d }; };
     const target = chooseTarget(me, v.mobs, this.anchor, s);
     if (!target) {
-      const here = v.mobs.filter(m => m.map === me.map);
+      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => m.id));
+      // A monster we are not sent may be alive: go and look. One we are sent is dead here, so its camp is no reason to walk.
+      const unseen = (v.camps ?? []).filter(c => c.map === me.map && !sent.has(c.id));
+      const camps = s.scope === 'map' ? unseen.filter(c => s.boss || !c.boss) : [];
+      // Once chosen, a camp is walked to until it is sent: the cleared one left behind goes out of sight too and would call the hero back.
+      const camp = camps.find(c => c.id === this.heading) ?? nearest(camps, me);
+      this.heading = camp?.id;
+      if (camp) return { ...(gap(camp, me) > STAND_OFF ? walk(camp) : still), noPill, note: 'Đang tới bãi quái' };
+      const here = [...near, ...unseen];
       const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày' : !here.length ? 'Nơi này không có quái' : 'Đang chờ quái';
       const home = s.scope === 'spot' && gap(me, this.anchor) > 20;
       return { ...(home ? walk(this.anchor) : still), noPill, note };
     }
+    this.heading = undefined;
     // The server strikes whatever stands nearest, not what we picked. While that is a boss we must not touch, step closer to the target instead.
     const dist = gap(target, me), struck = nearest(v.mobs.filter(m => m.alive && m.map === me.map), me)!;
     const blocked = struck.boss && !s.boss;

@@ -1,6 +1,7 @@
 // How much damage Thanh Phong Bất Tuyệt adds. Run: pnpm run build:server && node design/mo-phong-kiem.ts
 // One target for ten minutes: every attack goes out as soon as it is ready and affordable, `e` whenever it is ready,
 // with and without the shorter waits. Checked by test/heal-skills.test.ts.
+import { resolveDamage } from '../dist-server/damage-rules.js';
 import { COOLDOWN_MS, CUT_SKILLS, HEAL_SKILLS, SKILL_STATS, mpRegen } from '../dist-server/rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 
@@ -17,7 +18,7 @@ export function damagePerSecond(realm: string, gap: number, cut: boolean): numbe
       if (now < next || now < ready[k] || mp < SKILL_STATS[k].mp) continue;
       mp -= SKILL_STATS[k].mp; ready[k] = now + COOLDOWN_MS[k]; next = now + gap;
       if (k === 'e') { if (cut) until = now + kiem.ms!; continue; }
-      dealt += SKILL_STATS[k].damage + power;
+      dealt += resolveDamage({ weapon: 'Kiếm', skill: k, power, bonus: 0 }).finalDamage;
       if (now < until) for (const other of CUT_SKILLS) if (other !== k && ready[other] > now) ready[other] -= kiem.cutMs!;
     }
   }

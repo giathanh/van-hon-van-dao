@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { Client, Room, Callbacks } from '@colyseus/sdk';
 import { mountLoading } from './loading-screen';
 import { FileShares, SHOW_DELAY_MS } from './loading-gate';
+import { GroundTiles } from './ground-tiles';
 import { groundColour, makeTextures, themeOf } from './sprites';
 import { call, logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
@@ -47,6 +48,7 @@ import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
+import { MONSTERS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
@@ -66,7 +68,7 @@ import { hitBy, poseTime, pushOf, stops } from './hit-stop';
 import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, staffHealTargets, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
@@ -102,7 +104,8 @@ const CHAPTER_OBJECTIVES = [
 ];
 // texture chỉ có bản procedural trong sprites.ts, không có file assets/<key>.png -> không lazy-load
 const PROCEDURAL_ONLY = new Set(['aura', 'artifact-orb', 'fx-fireball', 'fx-arrow', 'fx-spear', 'fx-ink', 'tree-autumn']);
-const VILLAGE_GROUND = ['village/ground', 'village/ground-east'];
+const overview = (map: string) => `ground-tiles/${map}/overview`;
+const streamed = (map: string) => hasArtFile(overview(map));
 const sharp = () => sharpness(window.innerWidth, window.innerHeight, window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches, screenView());
 const ZOOM_KEY = 'cuutieu-zoom';
 let level = zoomLevel(localStorage.getItem(ZOOM_KEY)), ZOOM: number = ZOOM_LEVELS[level].zoom, mapWidth = 1600;
@@ -171,7 +174,7 @@ class WorldScene extends Phaser.Scene {
   }, {
     proceduralOnly: PROCEDURAL_ONLY,
     failed: ['nen/cave'], // the cave's ground is V4 only
-    villageGround: VILLAGE_GROUND,
+    villageGround: [overview('village')],
     originY: figureOriginY,
     atlasOfMap,
     dressedOf: readDressed,
@@ -204,6 +207,31 @@ class WorldScene extends Phaser.Scene {
   panelOpen = false; panelView = ''; lastOnboardingKey = '';
   guideRing?: Phaser.GameObjects.Ellipse; guideArrow?: Phaser.GameObjects.Triangle;
   fileShares = new FileShares();
+  private tiledMap = '';
+  private tiles = new GroundTiles<HTMLImageElement>({
+    open: tile => {
+      const image = new Image();
+      image.fetchPriority = tile.visible ? 'high' : 'low';
+      image.src = artUrl(`ground-tiles/${tile.key}`);
+      return image;
+    },
+    show: (tile, image) => {
+      const key = `ground-tiles/${tile.key}`;
+      const texture = this.textures.addImage(key, image);
+      texture?.setFilter(Phaser.Textures.FilterMode.LINEAR); // whole tiles would get mipmaps and the cut ones at the edges not: they must look alike
+      texture?.setWrap(Phaser.Textures.WrapMode.CLAMP_TO_EDGE); // Phaser repeats sheets of this size: the far side of the tile would show as a line along the seam
+      const sprite = this.add.image(tile.x, tile.y, key).setOrigin(0).setDepth(-3);
+      return () => { sprite.destroy(); this.textures.remove(key); };
+    },
+  });
+  /** Map backgrounds cut by design/ground-tiles.ts. Only the tiles around the camera are kept. */
+  private syncTiles(centre: Point) {
+    if (this.tiledMap) this.tiles.follow(this.tiledMap, mapSize(this.tiledMap), this.cameras.main, centre);
+  }
+  private leaveTiles() {
+    this.tiledMap = '';
+    this.tiles.clear();
+  }
   private atlasParts(group: string): number[] {
     if (!this.atlases.has(group)) return [];
     return this.atlases.pages(group).map(([page]) => this.fileShares.of(page, this.art.isAtlasBroken(group) || this.textures.exists(page)));
@@ -212,14 +240,14 @@ class WorldScene extends Phaser.Scene {
   entryParts(): number[] { return [...this.atlasParts(COMMON), 0, 0, 0]; }
   /** Painted ground of a map; a cave is laid with tiles. */
   private groundsOf(map: string): string[] {
-    if (map === 'village') return VILLAGE_GROUND;
+    if (streamed(map)) return [overview(map)];
     const theme = themeOf(map);
     return [theme === 'cave' ? 'tile-wood' : `nen/${GROUNDS.has(theme) ? theme : 'lathien'}`];
   }
   /** What a map needs before it is worth looking at. */
   private mapParts(map: string): number[] {
     return [
-      ...this.atlasParts(COMMON), ...this.atlasParts(atlasOfMap(map)),
+      ...this.atlasParts(COMMON), ...this.atlasParts(atlasOfMap(map)), ...this.tiles.parts,
       ...this.groundsOf(map).map(key => this.fileShares.of(key, this.art.hasOrFailed(key))),
       ...baseMap(map) === FARM_MAP ? [this.farm.built ? 1 : 0] : [],
     ];
@@ -249,6 +277,16 @@ class WorldScene extends Phaser.Scene {
     const { width, height } = mapSize(map);
     this.cameras.main.setBounds(0, 0, width, height);
     mapWidth = width; this.fitCanvas(); // a narrow map limits how wide the view may be
+    if (streamed(map)) {
+      const centre = this.loginBg ? VILLAGE_SPAWN : this.self();
+      this.tiledMap = map;
+      this.cameras.main.setBackgroundColor(groundColour(map)).centerOn(centre.x, centre.y);
+      this.syncTiles(centre);
+      if (!this.tiles.ready) this.mapFade.watch(this.fadeRun, '__tiles__');
+    } else {
+      this.leaveTiles();
+      this.cameras.main.setBackgroundColor('#183826');
+    }
     if (atlasOfMap(map) === this.art.map) return;
     v4.leave(this);
     for (const v of this.monsterViews.values()) { v.img.setTexture('__clear'); v.mobKey = ''; } // syncMonster() dresses those who live here
@@ -471,6 +509,7 @@ class WorldScene extends Phaser.Scene {
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     this.mapFade.reset(); this.fadeCurtain = undefined;
+    this.leaveTiles(); // not before the wait above: the world is still on screen there
     for (const o of this.children.getAll()) o.destroy();
     this.worldObjects = []; this.idlers = []; this.dragonImg = undefined; this.rageHud = undefined; this.guideRing = undefined; this.guideArrow = undefined; this.resetCameraZoom();
     for (const store of [this.sprites, this.monsterViews, this.lastHitByMonster]) store.clear();
@@ -502,6 +541,7 @@ class WorldScene extends Phaser.Scene {
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
     if (m.action === 'teleport') this.showToast(m.text);
+    if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
     if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
     clearTimeout(asked.timer); this.asked = undefined;
@@ -601,7 +641,8 @@ class WorldScene extends Phaser.Scene {
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
-    const step = run.step({ me: self, mobs: [...state.monsters.values()], pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const staffTargets = () => staffHealTargets(self, state.players.entries()).targets;
+    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], camps: MONSTERS, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -676,6 +717,7 @@ class WorldScene extends Phaser.Scene {
     this.lastOnboardingKey = key;
     this.hud.onboarding(view);
   }
+  /** The nearest living monster we are sent, otherwise the nearest camp that is too far away to be sent. */
   nearestAliveMonster(): { mob: any; dist: number } | null {
     if (!this.room) return null;
     const st: any = this.room.state, me: any = st.players.get(this.room.sessionId); if (!me) return null;
@@ -685,6 +727,11 @@ class WorldScene extends Phaser.Scene {
       const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
       if (d < bestDist) { bestDist = d; best = m; }
     });
+    if (!best) for (const m of MONSTERS) {
+      if (m.map !== me.map || st.monsters.has(m.id)) continue;
+      const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
+      if (d < bestDist) { bestDist = d; best = m; }
+    }
     return best ? { mob: best, dist: bestDist } : null;
   }
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
@@ -731,7 +778,7 @@ class WorldScene extends Phaser.Scene {
     document.body.classList.add('login-bg');
     document.body.classList.remove('login-ready'); // after a logout elsewhere the art of the village is gone
     this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
-    this.switchAtlas('village');
+    this.resetCameraZoom(); this.switchAtlas('village');
     this.farm.leave(); this.life.leave(); this.bodies.clear();
     const now = this.clock.now();
     this.sky.enter('village', now, this.effects.level === 'lean'); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = housesAwake(now);
@@ -759,7 +806,7 @@ class WorldScene extends Phaser.Scene {
     }
     this.life.enter(this.bodies, village.pond as Pond, true);
     this.lighting.enter('village', now, village.pond as Pond);
-    this.resetCameraZoom(); this.cameras.main.centerOn(cx, cy);
+    this.cameras.main.centerOn(cx, cy);
     this.tickClock();
   }
   exitLoginBg() {
@@ -820,7 +867,7 @@ class WorldScene extends Phaser.Scene {
   // A fifth value of true mirrors the sprite.
   renderVillage() {
     const { width, height } = mapSize('village');
-    this.worldObjects.push(...VILLAGE_GROUND.map((key, i) => this.lazyImg(i * width / VILLAGE_GROUND.length, 0, key).setOrigin(0).setDepth(-3)), ...addAccents(this, 'village'));
+    this.worldObjects.push(...addAccents(this, 'village'));
     for (const [key, x, footY, scale, flip = false] of village.scenery as [string, number, number, number, boolean?][])
       this.addCover(`village/${key}`, x, footY, scale, flip);
     const season = seasonAt(this.clock.now()), snow = season === 'Đông';
@@ -854,7 +901,8 @@ class WorldScene extends Phaser.Scene {
     const isCosmic = ['thienvan', 'lathien', 'dapthien', 'dongphugioi'].includes(theme) || map.startsWith('bicanh:');
     // One painted ground per map (design/dung-nen.py), so shores, roads and snow meet without square steps.
     const tiled = theme === 'cave' && !v4.offers('map/nen/cave.webp'); // only V4 has a painted cave
-    if (!tiled) this.worldObjects.push(this.lazyImg(0, 0, `nen/${GROUNDS.has(theme) || theme === 'cave' ? theme : 'lathien'}`).setOrigin(0).setDepth(-3), ...addAccents(this, theme));
+    if (this.tiledMap) this.worldObjects.push(...addAccents(this, theme));
+    else if (!tiled) this.worldObjects.push(this.lazyImg(0, 0, `nen/${GROUNDS.has(theme) || theme === 'cave' ? theme : 'lathien'}`).setOrigin(0).setDepth(-3), ...addAccents(this, theme));
     else for (let x = 0; x < 1600; x += 64) for (let y = 0; y < 1100; y += 64)
       this.worldObjects.push(this.lazyImg(x + 32, y + 32, 'tile-wood').setDepth(-3).setDisplaySize(64, 64));
 
@@ -1002,7 +1050,8 @@ class WorldScene extends Phaser.Scene {
     if (this.hud.talking) this.closeDialogue();
     this.stopMeditate(false);
     const now = performance.now();
-    if (!auto && skill !== 'e') this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
+    const staffHeal = skill === 'r' && this.self()?.weapon === 'Trượng';
+    if (!auto && skill !== 'e' && !staffHeal) this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
     this.room?.send('skill', skill); this.autoStrike.used(now); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
@@ -1011,7 +1060,7 @@ class WorldScene extends Phaser.Scene {
     }
     // The server takes no ordinary blow sooner than this, so a held key must not start a swing that hits nothing.
     if (skill === 'normal' && !this.selfBody.canBlowNormal(this.time.now, COOLDOWN_MS.normal)) return;
-    this.selfBody.pressSkill(skill, this.self()?.weapon ?? '', this.myDirWay(), this.time.now);
+    this.selfBody.pressSkill(staffHeal ? 'e' : skill, this.self()?.weapon ?? '', this.myDirWay(), this.time.now);
   }
   /** Plays a pose once on a player or monster view; the same pose already running only turns around. */
   pose(who: { act?: Act; figure?: any; barW?: number }, pose: Pose, way?: 1 | -1, ms = clipMs(pose, (who.barW ?? 0) > 100 ? BOSS_SLOW : 1), still = false, beat?: Beat) {
@@ -1560,7 +1609,7 @@ class WorldScene extends Phaser.Scene {
     let boss: any, near = 760;
     st.monsters.forEach((m: any) => { const d = m.boss && m.alive && m.map === me.map ? Math.hypot(m.x - me.x, m.y - me.y) : near; if (d < near) { near = d; boss = m; } });
     this.hud.boss(boss);
-    const painted = me.map === 'village' ? VILLAGE_GROUND : [`nen/${themeOf(me.map)}`];
+    const painted = [streamed(me.map) ? overview(me.map) : `nen/${themeOf(me.map)}`];
     const images = painted.map(key => this.textures.exists(key) ? this.textures.get(key).getSourceImage() as HTMLImageElement : undefined);
     const things = (this.worldObjects as any[]).filter(o => o.getData?.('art')).map((o): Thing => ({ art: o.getData('art').replace(/^\w+\//, ''), x: o.x, y: o.y }));
     this.hud.minimap(me, st, `${me.map} ${things.length} ${images.map(Boolean)}`, (w, h) => sketch(w, h, mapSize(me.map), groundColour(me.map), things, images));
@@ -1600,12 +1649,12 @@ class WorldScene extends Phaser.Scene {
   }
   playVfx(v: VfxMessage) {
     const { main: color, pale } = ELEMENTS[elementOf(v.weapon)];
-    const ult = v.skill === 'r', mine = isOwnVfx(v, this.room?.sessionId);
+    const ult = v.skill === 'r' && !v.heals, mine = isOwnVfx(v, this.room?.sessionId);
     let wait: number | undefined;
     if (mine) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
       const me = this.sprites.get(this.room!.sessionId);
       const way: 1 | -1 | undefined = v.tx === v.x ? undefined : v.tx < (me?.x ?? v.x) ? -1 : 1;
-      wait = this.selfBody.confirmSkill(v.skill, v.weapon, way, this.myDirWay(), this.time.now);
+      wait = this.selfBody.confirmSkill(v.heals ? 'e' : v.skill, v.weapon, way, this.myDirWay(), this.time.now);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
       if (v.targetKind === 'monster' && v.targetId === WORLD_BOSS_ID) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
@@ -1629,6 +1678,15 @@ class WorldScene extends Phaser.Scene {
       this.tweens.add({ targets: banner, y: v.y - 112, alpha: 0, duration: 1100, onComplete: () => banner.destroy() });
     }
     if (v.skill === 'shot') { this.bossShot(v, color); return; }
+    if (v.heals) {
+      this.playCombatCue(v, 'release');
+      for (const { x, y, amount } of v.heals) {
+        this.skillFx.heal({ x, y, tx: x, ty: y, main: color, pale, phantom: weaponIcons(v.weapon)[2] });
+        this.shockwave(x, y + 18, color, 84);
+        this.damageText(x, y, -amount, false);
+      }
+      return;
+    }
     const plan = planFor(v.skill, v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
     this.skillFx.around(cast, plan);
@@ -1724,7 +1782,7 @@ class WorldScene extends Phaser.Scene {
     if (!c) return;
     const beat = v.skill === 'normal' ? beatOf(v.weapon) : undefined;
     if (beat && c.act?.beat && this.time.now - c.act.start >= beat[0] + beat[1]) c.act = undefined; // the network brought the next blow a little early
-    this.pose(c, ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
+    this.pose(c, !v.heals && ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
   }
   /** Our own ultimate has touched its target: we both hold still, and the image of the monster is thrown back. */
   holdHit(v: VfxMessage) {
@@ -2039,6 +2097,10 @@ class WorldScene extends Phaser.Scene {
     }
   }
   update(_time: number, deltaMs: number) {
+    if (this.tiledMap) {
+      this.syncTiles(this.cameras.main.midPoint);
+      if (this.tiles.ready) this.mapFade.done(this.fadeRun, '__tiles__', performance.now());
+    }
     if (this.mapFade.active) this.syncFadeCurtain(this.mapFade.update(performance.now(), this.reducedMotion.matches));
     const now = this.time.now, dt = Math.min(deltaMs, 100) / 1000;
     this.beat.update(now);
@@ -2048,7 +2110,7 @@ class WorldScene extends Phaser.Scene {
       if (!calm || !this.loginAt.ms) this.loginAt = { ms: this.clock.now(), now };
       this.life.update(this.loginAt.ms, this.loginAt.now, dt, '');
       this.sky.update(now, calm ? 0 : dt);
-      if (!document.body.classList.contains('login-ready') && [...VILLAGE_GROUND, 'village/building3-1'].every(key => this.art.has(key))) document.body.classList.add('login-ready'); // both ground tiles and the atlas are here: hud.css fades the plain colour out
+      if (!document.body.classList.contains('login-ready') && this.tiles.ready && this.art.has('village/building3-1')) document.body.classList.add('login-ready'); // the ground on screen and the atlas are here: hud.css fades the plain colour out
       const actors = new Map<object, Actor>();
       this.life.addActors(actors);
       this.lighting.follow(actors);
@@ -2093,10 +2155,16 @@ class WorldScene extends Phaser.Scene {
       const target = c === me ? this.pos : { x: c.tx ?? c.x, y: c.ty ?? c.y }, k = c === me ? 0.6 : ease;
       c.x += (target.x - c.x) * k; c.y += (target.y - c.y) * k;
       if (Math.hypot(target.x - c.x, target.y - c.y) > 200) c.setPosition(target.x, target.y);
-      c.setVisible(players.get(id)?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
+      const player = players.get(id);
+      const waiting = player?.staffHealState === 'waiting' && (c === me || (self.weapon === 'Trượng' && self.partyId && self.partyId === player.partyId));
+      if (player && c.waiting !== waiting) {
+        c.waiting = waiting;
+        c.label.setText(waiting ? `${player.name} ⏳` : player.name);
+      }
+      c.setVisible(player?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
       c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
       if (c.movedAt && now - c.movedAt > 150) c.animate(); // không còn patch vị trí: về khung đứng yên
-      this.animatePlayer(c, players.get(id) ?? self, c === me, now);
+      this.animatePlayer(c, player ?? self, c === me, now);
     });
     if (now > this.nextTagLayout) { this.nextTagLayout = now + 120; this.layoutTags(); }
     this.monsterViews.forEach(v => {

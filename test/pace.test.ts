@@ -1,11 +1,29 @@
 // The road to Đạp Thiên (issue #428): how long it takes, and that monsters far below pay less.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HUNT_OVER_PCT, TOP_LAYER, huntDailyCap, huntPay, layerNeed, levelPct, tribulationNeed } from '../dist-server/rules.js';
+import { HUNT_OVER_PCT, TOP_LAYER, huntDailyCap, huntPay, layerNeed, levelPct, meleeDamage, tribulationNeed } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
-import { huntingRates, simulatePace } from '../design/mo-phong-tu-vi.ts';
+import { DEFAULTS } from '../src/client/auto-farm.ts';
+import { hunt, huntingRates, simulatePace } from '../design/mo-phong-tu-vi.ts';
 
 const rates = huntingRates(), pace = simulatePace(rates);
+
+test('the first rabbit hunt lasts through the first refill without pills, even without an offensive R', () => {
+  // Same spot as test/hunt.ts. Hold layer 1 for the full minute, without its level-up refill.
+  for (const skills of [DEFAULTS.skills, DEFAULTS.skills.filter(k => k !== 'r')]) {
+    const run = hunt(0, 1, 'village', 1, { ...DEFAULTS, skills }, { x: 420, y: 1000 });
+    assert.equal(run.defeatsPerHour, 0, skills.join(','));
+    assert.ok(run.perHour / 60 >= layerNeed(1), 'enough cultivation to reach layer 2');
+  }
+});
+
+test('the gentler bite is confined to the first rabbit camp', () => {
+  const rabbit = { map: 'village', name: 'Linh Thỏ', level: 1, boss: false };
+  assert.equal(meleeDamage(rabbit), 1);
+  assert.equal(meleeDamage({ ...rabbit, map: 'bicanh:1' }), 6);
+  assert.equal(meleeDamage({ ...rabbit, name: 'Linh Hồ', level: 2 }), 8);
+  assert.equal(meleeDamage({ ...rabbit, boss: true }), 6);
+});
 
 test('an hour a day: Trúc Cơ in the first sitting, Đạp Thiên after 28 to 42 hours, failed tribulations included', () => {
   const casual = pace[0], first = casual.hours[1] * 60;
