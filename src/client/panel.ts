@@ -8,7 +8,7 @@ import type { DailyQuest } from '../server/daily-quests';
 import { MARKET_CATEGORIES } from '../server/market-rules';
 import { viNumber } from '../server/vi-format';
 import { REPORT_REASONS } from '../server/moderation-rules';
-import { BEAST_MAX_LEVEL, REALMS, VALID_ORIGINS, VALID_YI_JING, beastBonus } from '../server/stats';
+import { BEAST_MAX_LEVEL, REALMS, VALID_ORIGINS, VALID_YI_JING, MOUNT_SPEED_PCT, ORIGINS, YI_JING, type CultivationBonus, beastBonus } from '../server/stats';
 import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-rules';
 import { dungeonNote, type DropSource } from '../server/drops';
 import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
@@ -23,7 +23,7 @@ import { HERO, panelRoute, panelTabs, type PanelName, type PanelView } from './p
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
 import type { TribulationAsk } from './tribulation-fx';
-import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
+import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, artifactHealPct, artifactMpPct, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect, sectRank, schoolOf, SCHOOLS, SECT_TASKS_PER_DAY, SECT_TASK_REWARD, SECT_CREDIT } from '../server/sects';
 import { FARM_ART, ITEM_ART, PRODUCT_ART } from './farm-art';
@@ -108,6 +108,8 @@ const ICONS: Record<string, string> = { 'Linh Thảo': 'item4-2', 'Linh Ngư': '
 const SOURCES: Record<string, string> = { 'Linh Thảo': 'Dùng để luyện đan và rèn đồ. Hái ở Nhiệm vụ > Hoạt động hoặc mua ở Cửa hàng.', 'Linh Ngư': 'Dùng để luyện đan. Câu ở Nhiệm vụ > Hoạt động hoặc mua ở Cửa hàng.', 'Thú Cốt': 'Dùng để luyện Cổ Thần thể. Cứ hạ 3 quái được 1, đánh chung thì tính theo phần sát thương.' };
 const SUPPLY_USE: Record<string, string> = { 'Hồi Xuân Đan': 'Hồi đầy khí huyết và linh lực.', 'Linh Thảo': 'Dùng để luyện đan và rèn đồ.', 'Linh Ngư': 'Dùng để luyện đan.' };
 const HOA_PHAM = ['Làm thợ điêu khắc', 'Mở quán trà', 'Dạy học sơn thôn', 'Ngắm tuyết hóa phàm'];
+const cultivationLabel = (name: string, b: CultivationBonus) => [name, b.atk && '+' + b.atk + ' công', b.hp && '+' + b.hp + ' HP', b.mp && '+' + b.mp + ' MP'].filter(Boolean).join(' ');
+const artifactLabel = (name: string) => name + ' · ' + artifactHealPct(name) + '% HP' + (artifactMpPct(name) ? ' + ' + artifactMpPct(name) + '% MP' : '');
 const ARTIFACTS = ['Nghịch Mệnh Châu', 'Phá Hồn Tiên', 'Phong Tiên Ấn'];
 /** Gear looks better at +4 and again at +8. */
 const GEAR_ICONS: Record<string, string[]> = { armor: ['armor4-2', 'armor2-3', 'armor3-3'], boots: ['armor3-4', 'armor4-4', 'armor2-4'], ring: ['armor3-8', 'armor4-10', 'armor3-10'] };
@@ -199,7 +201,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
       const has = owned.includes(name); // the API puts away what is already owned, so those get no button here
       return { half: true, show: true, title: name, icon: icon(name), text: icon === mountIcon ? (MOUNT_MOTION[MOUNT_ART[name]]?.hover ? 'Bay' : 'Đi bộ') : undefined, on: has, tag: has ? 'Đã có' : `${price.toLocaleString('vi')} LT`, actions: has ? [] : [buy('Mua', '/extras/mounts/buy', { name }, stonesShort(price, stones))] };
     });
-    return [{ head: 'Thú cưỡi', note: 'tốc độ +50%' }, ...rows(m.mounts, c.state.mounts, mountIcon), { head: 'Cánh', note: 'tốc độ +15%' }, ...rows(m.wings, c.state.wings, wingIcon)];
+    return [{ head: 'Thú cưỡi', note: 'Cùng tăng ' + MOUNT_SPEED_PCT + '% tốc độ, chỉ khác ngoại hình' }, ...rows(m.mounts, c.state.mounts, mountIcon), { head: 'Cánh', note: 'tốc độ +15%' }, ...rows(m.wings, c.state.wings, wingIcon)];
   },
 };
 const COUNTERS = Object.keys(SHOP) as Counter[];
@@ -296,10 +298,10 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       shown.bridge && { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: `Vượt đủ 9 cầu để đạt Đạp Thiên, mỗi cầu thưởng Linh Thạch.${bridgeRank}`,
         meters: [['Cầu', crossed, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge', off: !!noBridge, why: noBridge }] },
       { head: 'Đạo pháp' },
-      { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', text: 'Dùng trong trận để hồi khí huyết. Nghịch Mệnh Châu hồi ít hơn nhưng cho thêm tu vi.', chips: ARTIFACTS.map(name => ({ label: name, act: ['equipArtifact', name], on: name === artifact })) },
-      shown.yiJing && { title: 'Ý Cảnh', text: `Chọn một để chiêu đánh mạnh thêm.${c.state.yiJing ? '' : ' Chưa chọn.'}`, chips: VALID_YI_JING.map(name => ({ label: name, path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
-      shown.origins && { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Mỗi cái làm chiêu đánh mạnh thêm. Chọn tối đa 3, bấm lại để bỏ.',
-        chips: VALID_ORIGINS.map(name => ({ label: name, path: '/extras/cultivation/origin', body: { name }, on: origins.includes(name) })) },
+      { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', text: 'Hồi theo mức tối đa. Nghịch Mệnh Châu còn cho tu vi khi vừa giao tranh, tính vào hạn mức săn.', chips: ARTIFACTS.map(name => ({ label: artifactLabel(name), act: ['equipArtifact', name], on: name === artifact })) },
+      shown.yiJing && { title: 'Ý Cảnh', text: `Chọn một. HP và MP là mức tối đa.${c.state.yiJing ? '' : ' Chưa chọn.'}`, chips: VALID_YI_JING.map(name => ({ label: cultivationLabel(name, YI_JING[name]), path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
+      shown.origins && { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Chọn tối đa 3, bấm lại để bỏ. HP và MP là mức tối đa.',
+        chips: VALID_ORIGINS.map(name => ({ label: cultivationLabel(name, ORIGINS[name]), path: '/extras/cultivation/origin', body: { name }, on: origins.includes(name) })) },
       { title: 'Hóa phàm', text: 'Nhận tu vi và tăng tỉ lệ độ kiếp, mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
         chips: HOA_PHAM.map(experience => ({ label: experience, path: '/extras/cultivation/hoapham', body: { experience }, on: done.includes(experience), off: done.includes(experience) })) },
     ];
@@ -412,7 +414,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
         actions: [{ label: using ? 'Cất' : 'Dùng', path: '/extras/mounts/buy', body: { name }, quiet: using }] };
     }) : [{ title: none }]);
     return [{ title: 'Muốn thêm thú cưỡi hoặc cánh?', actions: [toShop('Thú cưỡi')] },
-      { head: 'Thú cưỡi', note: 'tốc độ +50%' }, ...rows(c.state.mounts ?? [], c.state.activeMount, mountIcon, 'Chưa có thú cưỡi'),
+      { head: 'Thú cưỡi', note: 'Cùng tăng ' + MOUNT_SPEED_PCT + '% tốc độ, chỉ khác ngoại hình' }, ...rows(c.state.mounts ?? [], c.state.activeMount, mountIcon, 'Chưa có thú cưỡi'),
       { head: 'Cánh', note: 'tốc độ +15%' }, ...rows(c.state.wings ?? [], c.state.activeWing, wingIcon, 'Chưa có cánh')];
   },
   'Ngoại hình': async stones => [{ lookTabs: true }, ...await TABS[lookShelf](stones)],

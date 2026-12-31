@@ -126,7 +126,8 @@ export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct, allyHe
 }
 /** The skills whose wait a Kiếm hit shortens. */
 export const CUT_SKILLS = ['q', 'w', 'r'] as const;
-export const artifactHealPct = (artifact: string) => artifact === 'Nghịch Mệnh Châu' ? 22 : 32; // the first also gives cultivation
+export const artifactHealPct = (artifact: string) => artifact === 'Nghịch Mệnh Châu' ? 22 : artifact === 'Phong Tiên Ấn' ? 24 : 32;
+export const artifactMpPct = (artifact: string) => artifact === 'Phong Tiên Ấn' ? 12 : 0;
 export const healAmount = (maxHp: number, pct: number) => Math.round(maxHp * pct / 100);
 /** Spirit power regained on each tick of the room (1.1 s): from empty to full in about 44 seconds at any realm. */
 export const mpRegen = (maxMp: number) => Math.round(maxMp / 40);

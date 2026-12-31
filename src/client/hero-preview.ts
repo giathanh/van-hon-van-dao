@@ -4,6 +4,17 @@ import { figureSet } from './appearance';
 import { FOLDER, type V4Preview } from './v4-preview';
 import type { Dir } from './wardrobe';
 
+const weaponRoles: Record<string, string> = {
+  'Kiếm': 'E giúp đòn trúng rút ngắn hồi chiêu. Cần đánh liên tục.',
+  'Đao': 'R hút máu theo máu quái thực mất. Đánh dư không hồi thêm.',
+  'Thương': 'W làm chậm, E che cả đội. Tự vệ yếu hơn Quyền.',
+  'Trượng': 'R hồi máu cả đội thay cho đòn đánh.',
+  'Quyền': 'Q làm chậm, W gây choáng. E chỉ bảo vệ mình.',
+  'Cung': 'E chạy nhanh, hồi ít máu. Tốc độ không cộng với thú.',
+  'Quạt': 'E hồi linh lực, hồi ít máu nhất.',
+  'Bút': 'E hồi cho đồng đội. Q trói nhưng quái vẫn đánh được.',
+};
+
 const DIRS: Dir[] = ['down', 'right', 'up', 'left'];
 const DIR_LABELS: Record<Dir, string> = { down: 'Trước', left: 'Trái', up: 'Sau', right: 'Phải' };
 const LOGICAL_W = 200;
@@ -60,6 +71,8 @@ export function mountHeroPreview(v4: V4Preview): HeroPreview | undefined {
     const id = ++round;
     const gender = previewGender(genderEl.value);
     const weapon = selectedWeapon();
+    const role = document.getElementById("weapon-role");
+    if (role) role.textContent = weaponRoles[weapon] ?? "";
     const label = DIR_LABELS[dir];
     if (dirLabel) dirLabel.textContent = label;
     const weaponText = weapon === 'Quyền' ? 'tay không (Quyền)' : `cầm ${weapon}`;
