@@ -7,6 +7,7 @@ Frames are found by shape, not by a fixed 256 px grid: some sheets are spaced un
 All frames of a set share one canvas with the ground on the bottom edge and the body on the centre line,
 because the game draws them centred: a canvas that changes size makes the character jump."""
 import argparse, json, pathlib
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
@@ -97,8 +98,12 @@ def trim(name, out):
     Image.fromarray(px).save(out / f'{name}.png', optimize=True); print(f'{name}: {gone} px erased')
 
 SHEETS = {k: RAW / v for f in sorted(RAW.glob('manifest*.json')) for k, v in json.loads(f.read_text('utf8')).items()}
+def make(name, out): (trim if name in TRIM else cut)(name, out)
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('sets', nargs='*'); p.add_argument('--all', action='store_true'); p.add_argument('--out', type=pathlib.Path, default=ROOT / 'public/assets')
     args = p.parse_args(); args.out.mkdir(parents=True, exist_ok=True)
     if args.all: args.sets = [*(k for k in SHEETS if k.startswith(('anim-', 'cast-'))), *TRIM]
-    for name in args.sets or ['anim-tuyetvu', 'anim-liumy', *sorted(k for k in SHEETS if k.startswith('cast-')), *TRIM]: (trim if name in TRIM else cut)(name, args.out)
+    names = args.sets or ['anim-tuyetvu', 'anim-liumy', *sorted(k for k in SHEETS if k.startswith('cast-')), *TRIM]
+    # Every sheet writes files of its own, so the order does not matter. list() passes on the error of a sheet that cannot be cut.
+    with ProcessPoolExecutor() as pool: list(pool.map(make, names, [args.out] * len(names)))
