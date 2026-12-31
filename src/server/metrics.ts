@@ -2,7 +2,6 @@
 import crypto from 'node:crypto';
 import type { RequestHandler } from 'express';
 import { onlineCharacters } from './character.js';
-import { chatGuests } from './chat.js';
 import { pool } from './db.js';
 
 const SLOW_MS = 500;
@@ -10,7 +9,7 @@ const DAY = "(now() at time zone 'Asia/Ho_Chi_Minh')::date";
 const empty = () => ({ peak: 0, saveErrors: 0, requests: 0, errors: 0, ms: 0, max: 0, slow: 0 });
 let pending = empty(); // counted since the last flush
 
-const online = () => onlineCharacters.size + chatGuests.size;
+const online = () => onlineCharacters.size;
 export const sampleOnline = () => { pending.peak = Math.max(pending.peak, online()); };
 export const countSaveError = () => { pending.saveErrors++; };
 

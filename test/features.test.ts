@@ -11,7 +11,7 @@ after(close);
 const ok = async (promise: any) => { const r = await promise; assert.ok(r.status < 300, JSON.stringify(r)); return r.data; };
 const refused = async (promise: any, status = 400) => { const r = await promise; assert.equal(r.status, status, JSON.stringify(r)); assert.ok(r.data.error); };
 async function enter(token?: string) {
-  const room = await new Client(ws).joinOrCreate('world', token ? { token } : { name: 'Lữ khách' });
+  const room = await new Client(ws).joinOrCreate('world', { token: token ?? (await player()).token });
   const toasts: any[] = [];
   for (const type of ['vfx', 'chat', 'syncState']) room.onMessage(type, () => {});
   room.onMessage('toast', (m) => toasts.push(m)); room.onMessage('result', (m) => toasts.push(m.text)); // answers to one's own requests

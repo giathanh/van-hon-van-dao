@@ -33,7 +33,7 @@ try {
   }, 100);
   console.log('walkers | other map | same map (KB/s per client)');
   for (const n of CROWDS) {
-    while (walkers.length < n) walkers.push(await join({ name: 'W' + walkers.length }));
+    while (walkers.length < n) walkers.push(await join({ token: (await player()).token }));
     await sleep(1500);
     awayBytes(); nearBytes();
     await sleep(SECONDS * 1000);

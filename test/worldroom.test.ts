@@ -150,7 +150,8 @@ await check('move hợp lệ vẫn đi được: chờ 600ms rồi đi +30px', a
 });
 
 // --- chat: người nghe thứ hai ---------------------------------------------
-const listener = await new Client(ws).joinOrCreate('world', { name: 'Listener' });
+const listenerAccount = await player();
+const listener = await new Client(ws).joinOrCreate('world', { token: listenerAccount.token });
 const chats: any[] = [];
 const listenerToasts: any[] = [];
 listener.onMessage('chat', (m) => chats.push(m));

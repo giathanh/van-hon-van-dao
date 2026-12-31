@@ -121,4 +121,3 @@ export function readDressed(key: string): { code: string; frame: string } | unde
   const [mark, code, frame] = key.split('|');
   return mark === 'ao' && frame ? { code, frame } : undefined;
 }
-export const plainFrame = (key: string) => readDressed(key)?.frame ?? key;

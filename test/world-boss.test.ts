@@ -16,7 +16,7 @@ const setClock = (time: string) => { const start = at(time), boot = Date.now(); 
 const fighter = () => player({ realm: 'Đạp Thiên', map: 'sea', x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
 
 async function enter(token?: string, roomId?: string) {
-  const options = token ? { token } : { name: 'Khách thử' };
+  const options = { token: token ?? (await player()).token };
   const room: any = roomId ? await new Client(ws).joinById(roomId, options) : await new Client(ws).create('world', options);
   const toasts: string[] = [], gains: any[] = [];
   room.onMessage('*', () => {});
@@ -92,10 +92,7 @@ test('every fighter after the first adds 10,000 HP once, even after leaving and 
   two = await enter(b.token, one.room.roomId);
   await two.strike();
   assert.equal(one.boss().maxHp, 30_000);
-  const guests = [await enter(undefined, one.room.roomId), await enter(undefined, one.room.roomId)];
-  for (const g of guests) await g.strike();
-  assert.equal(one.boss().maxHp, 40_000, 'guests cannot be told apart, so they count as one');
-  await Promise.all([one, two, ...guests].map(p => p.room.leave()));
+  await Promise.all([one, two].map(p => p.room.leave()));
 });
 
 test('the reward is shared by damage as before, and neither a new room nor a restart brings the boss back', async () => {

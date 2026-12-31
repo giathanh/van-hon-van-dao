@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 import { Client } from '@colyseus/sdk';
 import { boot, waitFor } from './helpers.ts';
 import { BODY_SLOTS, FASHION, FASHION_SLOTS, bodyCode, figureCode, heldWeapon, itemsOf, lookCode, parseLook } from '../dist-server/fashion-rules.js';
-import { BODY_HIGH, FIST, HELD, LAYER, dress, dressedKey, fitDoll, plainFrame, rampAt, readDressed, treasureFor, wingsFor } from '../src/client/wardrobe.ts';
+import { BODY_HIGH, FIST, HELD, LAYER, dress, dressedKey, fitDoll, rampAt, readDressed, treasureFor, wingsFor } from '../src/client/wardrobe.ts';
 
 let app: any;
 before(async () => { app = await boot(); });
@@ -78,7 +78,6 @@ test('hair, robe, sash, shoes and skin each have their own layer in every frame,
 test('keys of dressed frames read back, and wings stay behind except from the back', () => {
   const key = dressedKey('y:y-hong', 'char-down-0');
   assert.deepEqual(readDressed(key), { code: 'y:y-hong', frame: 'char-down-0' });
-  assert.equal(plainFrame(key), 'char-down-0');
   assert.equal(dressedKey('', 'char-down-0'), 'char-down-0');
   assert.deepEqual((['down', 'left', 'right', 'up'] as const).map((d) => wingsFor(d).front), [false, false, false, true]);
 });

@@ -9,7 +9,7 @@ import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
-import { REALMS } from './stats.js';
+import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
 import { bridgeLack } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
@@ -219,17 +219,15 @@ extrasRouter.post('/fashion/wear', async (req, res) => {
 });
 
 // Cultivation
-const YI = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
-const ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
 extrasRouter.post('/cultivation/yijing', async (req, res) => {
-  if (!YI.includes(req.body?.name)) throw new GameError('Ý Cảnh: ' + YI.join(', '));
+  if (!VALID_YI_JING.includes(req.body?.name)) throw new GameError('Ý Cảnh: ' + VALID_YI_JING.join(', '));
   res.json(await withMyCharacter(req, (c) => {
     c.state.yiJing = req.body.name;
     return { yiJing: c.state.yiJing, skillDamageBonus: 8 };
   }));
 });
 extrasRouter.post('/cultivation/origin', async (req, res) => {
-  if (!ORIGINS.includes(req.body?.name)) throw new GameError('Bản Nguyên: ' + ORIGINS.join(', '));
+  if (!VALID_ORIGINS.includes(req.body?.name)) throw new GameError('Bản Nguyên: ' + VALID_ORIGINS.join(', '));
   res.json(await withMyCharacter(req, (c) => {
     const i = c.state.origins.indexOf(req.body.name);
     if (i >= 0) c.state.origins.splice(i, 1);

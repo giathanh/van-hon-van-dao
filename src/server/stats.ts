@@ -3,8 +3,9 @@ export const BONUS_CAP = 120; // attack from everything except gear
 export const PIECE_ATK_CAP = 120; // the best piece in shop-rules.ts; anything above it is bad data
 export const PIECE_HP_CAP = 900; // the same for armor
 const BASE_SPEED = 240; // px per second
-const VALID_YI_JING = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
-const VALID_ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
+export const VALID_YI_JING = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
+export const VALID_ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
+export const BEAST_MAX_LEVEL = 21;
 
 const clamp = (value: unknown, max: number) => Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
 
@@ -27,7 +28,7 @@ export function beastBonus(state: any): { atk: number; hp: number } {
   if (!Array.isArray(state?.beasts) || !state?.activeBeast) return { atk: 0, hp: 0 };
   const beast = state.beasts.find((b: any) => b?.name === state.activeBeast);
   if (!beast) return { atk: 0, hp: 0 };
-  const extraLv = Math.max(0, Math.min(20, Math.floor(Number(beast.level) || 1) - 1));
+  const extraLv = Math.max(0, Math.min(BEAST_MAX_LEVEL - 1, Math.floor(Number(beast.level) || 1) - 1));
   const stageBonus = beast.stage === 'Tiến hóa' ? 8 : beast.stage === 'Trưởng thành' ? 4 : 0;
   return { atk: extraLv * 2 + stageBonus, hp: extraLv * 15 + stageBonus * 5 };
 }

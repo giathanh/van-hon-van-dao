@@ -5,7 +5,6 @@ import test from 'node:test';
 import {
   ONBOARDING_DONE,
   ONBOARDING_STEPS,
-  isOnboardingDone,
   isOnboardingStep,
   nextOnboardingStep,
   normalizeOnboardingStep,
@@ -66,7 +65,6 @@ test('onboarding steps cover the six required actions in order', () => {
 test('missing, legacy, or out-of-range stored steps default safely to done', () => {
   for (const legacy of [undefined, null, '', 'bad', -1, 1.5, NaN, {}]) {
     assert.equal(normalizeOnboardingStep(legacy), ONBOARDING_DONE, String(legacy));
-    assert.equal(isOnboardingDone(normalizeOnboardingStep(legacy)), true);
   }
   for (let i = 0; i <= ONBOARDING_DONE; i++) {
     assert.equal(normalizeOnboardingStep(i), i);
