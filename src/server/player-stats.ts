@@ -24,7 +24,10 @@ async function funnel() {
       from unnest($1::text[]) with ordinality r(name, i)
       join character_milestones m on m.milestone like 'realm:%' and array_position($1::text[], substr(m.milestone, 7)) >= r.i
       group by r.name, m.character_id
-      union all select milestone, character_id, reached_at from character_milestones where milestone not like 'realm:%'
+      union all select milestone, character_id, reached_at from character_milestones m where milestone not like 'realm:%'
+        -- Steps written together with a skip were jumped over, not done.
+        and not (milestone like 'step:%' and exists (select 1 from character_milestones s
+          where s.character_id = m.character_id and s.milestone = 'tutorial:skipped' and s.reached_at = m.reached_at))
     )
     select milestone, count(*)::int as total,
       count(*) filter (where (reached_at ${VN})::date = ${TODAY})::int as today,

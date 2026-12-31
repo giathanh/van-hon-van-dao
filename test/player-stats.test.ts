@@ -45,10 +45,15 @@ test('each milestone is recorded once, however often it is reported or the playe
 
 test('a skipped tutorial is told apart from a finished one', async () => {
   const hero = await player(), id = (await hero.me()).id;
+  const steps = async () => [await reached('Hướng dẫn 1: Di chuyển'), await reached('Hướng dẫn 2: Trò chuyện'), await reached('Hướng dẫn 6: Xem cách lên tầng')];
+  const before = await steps();
+  await hero.post('/api/progression/onboarding', { step: 'move' });
   await hero.post('/api/progression/onboarding', { skip: true });
   await hero.post('/api/progression/onboarding', { skip: true });
   assert.equal((await names(id)).filter((name: string) => name === 'tutorial:skipped').length, 1);
   assert.equal(await reached('Bỏ qua hướng dẫn'), 1);
+  // Only the step done before the skip counts, not the ones jumped over.
+  assert.deepEqual(await steps(), [before[0] + 1, before[1], before[2]]);
 });
 
 test('admin and demo accounts are not counted', async () => {

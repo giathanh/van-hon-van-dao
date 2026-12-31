@@ -221,7 +221,8 @@ function retention({ funnel, days, realms, maps }: Retention) {
 
 export async function overview(api: AdminApi) {
   const [{ online, stonesTotal, pendingReports, days }, players] = await Promise.all([
-    api.get<Overview>('overview'), api.get<Retention>('retention'),
+    api.get<Overview>('overview'),
+    api.get<Retention>('retention').catch(() => null), // the server numbers below still show
   ]);
   const root = el('div', '', 'overview'), heading = el('div', '', 'overview-heading');
   const updated = el('time', 'Cập nhật lúc ' + at(Date.now()));
@@ -233,7 +234,7 @@ export async function overview(api: AdminApi) {
     summary('Tổng Linh Thạch', stonesTotal, 'gem', 'Trong túi, thư chưa nhận và đấu giá'),
     summary('Báo cáo đang chờ', pendingReports, 'flag', 'Chưa được xử lý'),
   );
-  root.append(heading, stats, retention(players));
+  root.append(heading, stats, players ? retention(players) : el('p', 'Chưa tải được số liệu người chơi. Hãy bấm Tải lại.', 'empty'));
 
   const section = el('div', '', 'overview-heading daily-heading');
   section.append(el('h2', 'Máy chủ theo ngày'), el('p', 'Tối đa 30 ngày gần nhất, tính theo giờ Việt Nam.'));
