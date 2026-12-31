@@ -32,7 +32,7 @@ function hunt(grade: string, map: string, random: () => number) {
     const mob = mobs.reduce((a, b) => (b.ready < a.ready ? b : a)); // whichever is back first
     now = Math.max(now, mob.ready) + WALK + Math.ceil(mob.maxHp / strike) * COOLDOWN_MS.normal / 1000;
     mob.ready = now + (mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS) / 1000;
-    const drop = rollDrop(mob.name, 1, random);
+    const drop = rollDrop(mob, 1, random);
     if (!drop) continue;
     first ||= now;
     if (owned.has(drop)) spare++; else owned.add(drop);

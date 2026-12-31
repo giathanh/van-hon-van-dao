@@ -22,11 +22,11 @@ import { pool } from './db.js';
 import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
 import { recordFloor, towerBest } from './tower.js';
 import { computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
-import { pickByWeight, rollDrop } from './drops.js';
+import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -299,7 +299,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // (times the people a secret realm was opened for, whose monsters have that many times the health).
     const stones = splitReward(target.level * 8 * target.crowd, damages), cultivation = splitReward((25 + target.level * 10) * target.crowd, damages);
     const worldBoss = target.id === WORLD_BOSS_ID;
-    const drop = rollDrop(target.name, target.crowd), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
+    const drop = rollDrop(target, target.crowd), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
     team.forEach(({ sid, p, damage }, i) => {
       const share = damage / total;
       p.kills += 1;
@@ -466,9 +466,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private enterDungeon(sessionIds: string[]) {
     // An id of its own: whoever opened a realm may leave it and open the next one while friends are still inside the first.
     const id = randomUUID(), map = 'bicanh:' + id, crowd = sessionIds.length;
+    const level = dungeonLevel(sessionIds.map(s => this.state.players.get(s)!.realm));
     DUNGEON.monsters.forEach((d, i) => {
-      const mob = new Monster(), hp = d.hp * crowd;
-      Object.assign(mob, { ...d, id: `dungeon-${id}-${i}`, map, hp, maxHp: hp, crowd, alive: true, boss: d.level >= 15 });
+      const mob = new Monster(), hp = dungeonHp(level, d.boss) * crowd;
+      Object.assign(mob, { ...d, id: `dungeon-${id}-${i}`, map, level, hp, maxHp: hp, crowd, alive: true });
       this.addMonster(mob);
     });
     for (const sessionId of sessionIds) {
@@ -480,7 +481,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.endDialogue(p);
       p.map = map; Object.assign(p, DUNGEON.arrival);
       const client = this.clients.getById(sessionId);
-      if (client) this.reply(client, 'dungeon', true, crowd > 1 ? `Đã vào Bí Cảnh cùng đội, ${crowd} người` : 'Đã vào Bí Cảnh');
+      if (client) this.reply(client, 'dungeon', true, `Đã vào Bí Cảnh${crowd > 1 ? ` cùng đội, ${crowd} người` : ''}: ${dungeonNote(level)}`);
     }
   }
   /** Asks the party members in this room to come along. Nobody is moved before they agree. */
@@ -493,13 +494,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (this.dungeonCalls.has(partyId)) return refuse('Đội đang có lời rủ vào bí cảnh');
     const now = Date.now();
     if (now - this.sessions.cooldownAt(client.sessionId, 'dungeonCall') < DUNGEON_CALL_MS) return refuse('Vừa rủ đội xong, chờ một lát rồi rủ lại');
-    const asked = new Map<string, Client>(), names: string[] = [], absent: string[] = [];
+    const asked = new Map<string, Client>(), names: string[] = [], absent: string[] = [], realms = [p.realm];
     this.state.players.forEach((other, id) => {
       if (id === client.sessionId || other.partyId !== partyId) return;
       const characterId = this.characterIds.get(id), to = this.clients.getById(id);
       const blocked = !characterId || p.blocked.has(characterId) || other.blocked.has(me);
       if (blocked || !to || this.sessions.disconnectedAt.has(id) || this.dungeonRefusal(id, other)) { absent.push(other.name); return; }
-      asked.set(characterId, to); names.push(other.name);
+      asked.set(characterId, to); names.push(other.name); realms.push(other.realm);
     });
     const missing = absent.length ? ` Chưa vào được lúc này: ${absent.join(', ')}.` : '';
     if (!asked.size) return refuse('Không có đồng đội nào vào được bí cảnh lúc này.' + missing);
@@ -508,8 +509,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       from: me, accepted: new Set([me]), waiting: new Set(asked.keys()),
       timer: this.clock.setTimeout(() => this.closeCall(partyId), DUNGEON_CALL_MS),
     });
-    for (const to of asked.values()) to.send('dungeonCall', { from: p.name, ms: DUNGEON_CALL_MS });
-    this.reply(client, 'dungeon', true, `Đã rủ ${names.join(', ')}, chờ trả lời trong ${DUNGEON_CALL_MS / 1000} giây.` + missing);
+    const level = dungeonLevel(realms); // if everybody comes; enterDungeon() counts those who really do
+    for (const to of asked.values()) to.send('dungeonCall', { from: p.name, ms: DUNGEON_CALL_MS, level });
+    this.reply(client, 'dungeon', true, `Đã rủ ${names.join(', ')}, chờ trả lời trong ${DUNGEON_CALL_MS / 1000} giây. Nếu đủ người: ${dungeonNote(level)}.` + missing);
   }
   private answerCall(client: Client, p: Player, yes: boolean) {
     const me = this.characterIds.get(client.sessionId), call = this.dungeonCalls.get(p.partyId);
@@ -953,13 +955,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       } else if (action === 'accept' || action === 'refuse') { this.answerCall(client, p, action === 'accept');
       } else if (action === 'chest') {
         if (!p.map.startsWith('bicanh:') || this.sessions.dungeonClaimed.has(client.sessionId)) { this.reply(client, 'dungeon', false, 'Rương đã mở hoặc chưa vào bí cảnh'); return; }
-        let alive = 0; this.state.monsters.forEach(m => { if (m.map === p.map && m.alive) alive++; });
+        let alive = 0, level = 1; this.state.monsters.forEach(m => { if (m.map === p.map) { level = m.level; if (m.alive) alive++; } });
         if (alive > 0) { this.reply(client, 'dungeon', false, 'Còn ' + alive + ' quái trong bí cảnh'); return; }
         this.sessions.dungeonClaimed.add(client.sessionId);
-        p.spiritStones += 300; p.cultivation += 300; this.levelUp(client.sessionId, p);
-        p.pendingItems['Ngưng Khí Đan'] = (p.pendingItems['Ngưng Khí Đan'] || 0) + 3;
+        const { stones, cultivation, pills } = dungeonChest(level);
+        p.spiritStones += stones; p.cultivation += cultivation; this.levelUp(client.sessionId, p);
+        p.pendingItems['Ngưng Khí Đan'] = (p.pendingItems['Ngưng Khí Đan'] || 0) + pills;
         void this.savePlayer(client.sessionId);
-        this.reply(client, 'dungeon', true, 'Mở rương bí cảnh: +300 Linh Thạch, +300 tu vi, +3 Ngưng Khí Đan');
+        this.reply(client, 'dungeon', true, `Mở rương bí cảnh: +${stones} Linh Thạch, +${cultivation} tu vi, +${pills} Ngưng Khí Đan`);
       } else if (action === 'leave') {
         if (!p.map.startsWith('bicanh:')) { this.reply(client, 'dungeon', false, 'Bạn không ở trong bí cảnh'); return; }
         const back = this.sessions.dungeonReturn.get(client.sessionId) ?? { map: 'village', ...VILLAGE_SPAWN };

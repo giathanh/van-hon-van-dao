@@ -37,6 +37,13 @@ export const meleeDamage = (level: number) => 4 + level * 2;
  *  At 3 s a new character still beat a level 21 monster by running in circles (test/boss-kite.test.ts). */
 export const BOSS_SHOT = { everyMs: 2500, flightMs: 500, minLevel: 21 };
 export const canShoot = (mob: { boss: boolean; level: number }) => mob.boss || mob.level >= BOSS_SHOT.minLevel;
+// The secret realm (issue #433). One level, one realm, as realmOfLevel() has it for every other monster.
+/** The level of its monsters: that of the visitor of the lowest realm, so everybody inside can fight them. */
+export const dungeonLevel = (realms: string[]) => Math.max(1, Math.min(...realms.map(r => REALMS.indexOf(r) + 1)));
+/** Health for one visitor. The curve stays close to the monsters of the maps (test/dungeon-level.test.ts), the guard has twice as much. */
+export const dungeonHp = (level: number, guard: boolean) => Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1);
+/** The cultivation is 5% of the tribulation of that realm. */
+export const dungeonChest = (level: number) => ({ stones: 25 * level, cultivation: 25 * level, pills: Math.min(3, 1 + Math.floor(level / 6)) });
 export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has them
 export const LAYER_CULTIVATION = 120; // total cultivation needed per layer
 export const tribulationNeed = (realmIndex: number) => (realmIndex + 1) * 500;

@@ -2,6 +2,7 @@ import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, realmProgress, tribulationText } from '../server/rules';
+import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
@@ -393,14 +394,14 @@ export function mountHud(run: (action: string) => void) {
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
     /** A friend's call into the secret realm, with the seconds left. Without `c` it goes away. */
-    call(c?: { from: string; ms: number }, answer: (yes: boolean) => void = () => {}) {
+    call(c?: { from: string; ms: number; level: number }, answer: (yes: boolean) => void = () => {}) {
       const box = $('ru'), until = performance.now() + (c?.ms ?? 0);
       clearInterval(callTimer); box.hidden = !c; if (!c) return;
       const tick = () => {
         const left = Math.ceil((until - performance.now()) / 1000);
         if (left > 0) put($('ruconlai'), String(left)); else this.call();
       };
-      $('ruloi').replaceChildren(`${c.from} rủ bạn vào bí cảnh cùng đội. Còn `, Object.assign(make('span'), { id: 'ruconlai' }), ' giây.');
+      $('ruloi').replaceChildren(`${c.from} rủ bạn vào bí cảnh cùng đội. Nếu đủ người: ${dungeonNote(c.level)}. Còn `, Object.assign(make('span'), { id: 'ruconlai' }), ' giây.');
       $('runhan').onclick = () => { this.call(); answer(true); };
       $('rutu').onclick = () => { this.call(); answer(false); };
       callTimer = window.setInterval(tick, 250); tick();

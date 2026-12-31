@@ -34,28 +34,28 @@ test('every slot gets better with every grade, and there is a new one at most th
 
 test('every dropped grade has a source, and every source is a monster of the game', () => {
   const names = [...MONSTERS.map(m => m.name), ...DUNGEON.monsters.map(m => m.name), WORLD_BOSS.name];
-  assert.equal(new Set(DROP_SOURCES.map(s => s.monster)).size, DROP_SOURCES.length, 'one row per monster');
+  assert.equal(new Set(DROP_SOURCES.map(s => s.monster + s.levels)).size, DROP_SOURCES.length, 'one row per monster, and per grade for the guard of the secret realm');
   for (const s of DROP_SOURCES) assert.ok(names.includes(s.monster) && s.chance > 0 && s.chance <= 100, s.monster);
   assert.deepEqual(new Set(DROP_SOURCES.map(s => s.grade)), new Set(Object.values(DROP_GEAR).map(x => x.grade)));
 });
 
 test('the rolls follow the chances shown to the players', () => {
-  const random = seeded(1), n = 100_000;
+  const random = seeded(1), n = 100_000, dead = (s: typeof DROP_SOURCES[number]) => ({ name: s.monster, level: s.levels?.[0] ?? 1 });
   for (const s of DROP_SOURCES) {
     const got: Record<string, number> = {};
     let hits = 0;
-    for (let i = 0; i < n; i++) { const d = rollDrop(s.monster, 1, random); if (d) { hits++; got[d] = (got[d] ?? 0) + 1; } }
+    for (let i = 0; i < n; i++) { const d = rollDrop(dead(s), 1, random); if (d) { hits++; got[d] = (got[d] ?? 0) + 1; } }
     const p = s.chance / 100;
     assert.ok(Math.abs(hits / n - p) <= 5 * Math.sqrt(p * (1 - p) / n), `${s.monster}: ${hits / n}`);
     assert.equal(Object.keys(got).length, 4);
     for (const name of Object.keys(got)) assert.equal(DROP_GEAR[name].grade, s.grade);
   }
-  assert.ok(rollDrop(WORLD_BOSS.name, 1, () => 1 - Number.EPSILON), 'the world boss always leaves a piece');
-  assert.equal(rollDrop('Linh Thỏ', 1, () => 0), undefined);
+  assert.ok(rollDrop({ name: WORLD_BOSS.name, level: 18 }, 1, () => 1 - Number.EPSILON), 'the world boss always leaves a piece');
+  assert.equal(rollDrop({ name: 'Linh Thỏ', level: 1 }, 1, () => 0), undefined);
   // Three people in a secret realm: three times the health, the reward and the chance.
-  const guard = DROP_SOURCES.find(s => s.place === 'Bí cảnh')!, at = () => (guard.chance * 2) / 100;
-  assert.equal(rollDrop(guard.monster, 1, at), undefined);
-  assert.ok(rollDrop(guard.monster, 3, at));
+  const guard = DROP_SOURCES.find(s => s.levels)!, at = () => (guard.chance * 2) / 100;
+  assert.equal(rollDrop(dead(guard), 1, at), undefined);
+  assert.ok(rollDrop(dead(guard), 3, at));
   let first = 0;
   for (let i = 0; i < n; i++) if (pickByWeight([90, 10], random) === 0) first++;
   assert.ok(Math.abs(first / n - .9) < .01);

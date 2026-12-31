@@ -1848,7 +1848,7 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
     });
-    room.onMessage('dungeonCall', (m: { from: string; ms: number } | null) => {
+    room.onMessage('dungeonCall', (m: { from: string; ms: number; level: number } | null) => {
       if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
