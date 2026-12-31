@@ -1,4 +1,6 @@
-node_modules
+**/node_modules
+# Agent worktrees live in .claude/worktrees: each is a full copy of the repo (about 340 MB)
+.claude
 public/v4-test
 dist
 dist-server
