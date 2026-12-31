@@ -1,5 +1,5 @@
 // Builds the dressed frames as canvases, for the map and for the preview in the panel.
-import { figureCode, heldWeapon, itemsOf, isRare, parseLook } from '../server/fashion-rules';
+import { figureCode, heldWeapon, itemsOf } from '../server/fashion-rules';
 import { FIGURE_SCALE, FOOT } from './fx';
 import { artUrl } from './repo-art';
 import { CROWN_SPOT, FIST, HELD, LAYER, WEAPON_SPOT, dress, dressedKey, fitDoll, readDressed, treasureFor, wingsFor, type Box, type Dir, type Fist, type Held, type Spot } from './wardrobe';
@@ -92,4 +92,3 @@ export async function drawDoll(canvas: HTMLCanvasElement, gender: string, weapon
   if (front) spread();
   if (treasure && charm) ctx.drawImage(treasure, charm.x, charm.y, charm.w, charm.h);
 }
-export const rareLook = (code: string) => isRare(parseLook(code));

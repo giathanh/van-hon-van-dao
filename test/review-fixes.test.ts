@@ -9,8 +9,8 @@ import { MONSTERS } from '../dist-server/world.js';
 const { pool, player, ws, close } = await boot();
 after(close);
 
-async function enter(token?: string) {
-  const room = await new Client(ws).joinOrCreate('world', token ? { token } : { name: 'Khách thử' });
+async function enter(token: string) {
+  const room = await new Client(ws).joinOrCreate('world', { token });
   const toasts: string[] = [], gains: any[] = [];
   for (const type of ['vfx', 'chat', 'syncState']) room.onMessage(type, () => {});
   room.onMessage('gain', (m) => gains.push(m));
@@ -501,4 +501,71 @@ test('a successful tribulation leaves no cultivation, so one full bar cannot pay
   assert.deepEqual([(await later.me()).realm, (await later.me()).cultivation], ['Kết Đan', 6300]);
   assert.equal((await attempt(later, 0)).data.cultivation, 0, 'the same in every realm');
   assert.equal((await later.me()).realm, 'Nguyên Anh');
+});
+
+test('issue #420: tokenless room join, market/auction caps, idle artifact cultivation, and /upgrade rate limit', async (t) => {
+  await t.test('1. joining the world room without a token is refused', async () => {
+    await assert.rejects(() => new Client(ws).joinOrCreate('world', {}), /đăng nhập/);
+    await assert.rejects(() => new Client(ws).joinOrCreate('world', { name: 'Khách vô danh' }), /đăng nhập/);
+  });
+
+  await t.test('2. each seller is capped at 20 open market listings and 20 open auctions', async () => {
+    const seller = await player({}, { inventory: { 'Linh Thảo': 50 } });
+    const listingIds: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const r = await seller.post('/api/economy/market/list', { item: 'Linh Thảo', price: 10 });
+      assert.equal(r.status, 201, `listing #${i + 1}`);
+      listingIds.push(r.data.listing.id);
+    }
+    const overListing = await seller.post('/api/economy/market/list', { item: 'Linh Thảo', price: 10 });
+    assert.equal(overListing.status, 400);
+    assert.match(overListing.data.error, /Tối đa 20 món/);
+    assert.equal((await seller.post('/api/economy/market/cancel', { id: listingIds[0] })).status, 200);
+    assert.equal((await seller.post('/api/economy/market/list', { item: 'Linh Thảo', price: 10 })).status, 201);
+
+    const auctionIds: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const r = await seller.post('/api/economy/auction/create', { item: 'Linh Thảo', startPrice: 50 });
+      assert.equal(r.status, 201, `auction #${i + 1}`);
+      auctionIds.push(r.data.auction.id);
+    }
+    const overAuction = await seller.post('/api/economy/auction/create', { item: 'Linh Thảo', startPrice: 50 });
+    assert.equal(overAuction.status, 400);
+    assert.match(overAuction.data.error, /Tối đa 20 phiên/);
+    assert.equal((await seller.post('/api/economy/auction/close', { id: auctionIds[0] })).status, 200);
+    assert.equal((await seller.post('/api/economy/auction/create', { item: 'Linh Thảo', startPrice: 50 })).status, 201);
+  });
+
+  await t.test('3. Nghịch Mệnh Châu gives no cultivation while idle, only after recent combat', async () => {
+    const mob = MONSTERS.find((m) => m.map === 'village')!;
+    const a = await player({ map: 'village', x: 2200, y: 986, cultivation: 0 });
+    const one = await enter(a.token);
+    one.room.send('artifact');
+    await waitFor(() => one.toasts.some((m) => m.includes('cần vừa giao tranh')), 'idle artifact message');
+    assert.equal(one.self().cultivation, 0);
+
+    // Move next to a monster, strike it, reset artifact cooldown, and use artifact again.
+    const world: any = matchMaker.getLocalRoomById(one.room.roomId);
+    const me = world.state.players.get(one.room.sessionId);
+    me.x = mob.x; me.y = mob.y;
+    one.room.send('skill', 'normal');
+    await waitFor(() => me.lastCombatAt > 0, 'in combat');
+    const before = me.cultivation;
+    world.cooldowns.get(one.room.sessionId)?.delete('artifact');
+    one.room.send('artifact');
+    await waitFor(() => one.self().cultivation === before + 10, 'artifact grants +10 cultivation after combat');
+    await one.room.leave();
+  });
+
+  await t.test('5. /api/auth/upgrade is rate-limited per account before password hashing', async () => {
+    const taken = await player();
+    assert.equal((await taken.post('/api/auth/upgrade', { email: 'taken-upgrade@example.test', password: 'password123' })).status, 200);
+    const spammer = await player();
+    for (let i = 0; i < 10; i++) {
+      const r = await spammer.post('/api/auth/upgrade', { email: 'taken-upgrade@example.test', password: 'password123' });
+      assert.equal(r.status, 409, `attempt #${i + 1}`);
+    }
+    const blocked = await spammer.post('/api/auth/upgrade', { email: 'taken-upgrade@example.test', password: 'password123' });
+    assert.equal(blocked.status, 429);
+  });
 });

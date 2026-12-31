@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
-import { boot, waitFor } from './helpers.ts';
+import { boot, sleep, waitFor } from './helpers.ts';
 
-const { ws, player, close } = await boot();
+const { ws, player, pool, close } = await boot();
 after(close);
 
 const { PLAYER_FIELDS } = await import('../dist-server/player-data.js');
 const { onlineCharacters, periodStamps } = await import('../dist-server/character.js');
 const { PORTALS, MAPS } = await import('../dist-server/world.js');
+
+/** The room regenerates hp and mp on its own tick, so they may have risen; a lost value comes back full. */
+function assertVital(p: any, key: string, expected: number, label: string) {
+  const max = p[key === 'hp' ? 'maxHp' : 'maxMp'];
+  assert.ok(p[key] >= expected && p[key] < max, `${key} is ${p[key]}, expected ${expected}..${max} ${label}`);
+}
 
 async function enter(token: string) {
   const room = await new Client(ws).joinOrCreate<any>('world', { token });
@@ -78,8 +84,6 @@ test('every declared Player field survives save + rejoin and session takeover', 
     p1[spec.key] = val instanceof Set ? new Set(val) : structuredClone(val);
   }
   await c1.room.leave();
-  await waitFor(() => !onlineCharacters.has((c1.world.characterIds.get(c1.room.sessionId) ?? '') || 'none'), 'left');
-  // Wait for onlineCharacters to clear for this hero.
   const { id: heroId } = await hero.me();
   await waitFor(() => !onlineCharacters.has(heroId), 'hero saved and removed from onlineCharacters');
 
@@ -89,6 +93,8 @@ test('every declared Player field survives save + rejoin and session takeover', 
     const expected = samples[spec.key];
     if (expected instanceof Set) {
       for (const item of expected) assert.ok(p2.visitedMaps.has(item), `visitedMaps missing ${item} after save+rejoin`);
+    } else if (spec.key === 'hp' || spec.key === 'mp') {
+      assertVital(p2, spec.key, expected as number, 'after save+rejoin');
     } else {
       assert.deepEqual(p2[spec.key], expected, `${spec.key} mismatch after save+rejoin`);
     }
@@ -119,6 +125,8 @@ test('every declared Player field survives save + rejoin and session takeover', 
     const expected = samples[key];
     if (expected instanceof Set) {
       for (const item of expected) assert.ok(p4.visitedMaps.has(item), `visitedMaps missing ${item} after takeover`);
+    } else if (key === 'hp' || key === 'mp') {
+      assertVital(p4, key, expected as number, 'after session takeover');
     } else {
       assert.deepEqual(p4[key], expected, `${key} mismatch after session takeover`);
     }
@@ -161,4 +169,32 @@ test('portalSafeUntil and portalSafeMap carry over to a new session on takeover'
   assert.equal(tab2.world.isProtected(tab2.self()), true, 'player stays protected during remaining grace');
 
   await tab2.room.leave();
+});
+
+test('a hit landing while a save waits for the row is saved with its own combat time', async () => {
+  const hero = await player({ map: 'forest' });
+  const tab = await enter(hero.token);
+  const p = tab.self();
+  const { id } = await hero.me();
+  await tab.world.savePlayer(tab.room.sessionId);
+  p.npcSafeBlockedUntil = Date.now() + 60_000; // otherwise the NPC safe zone may swallow the hit
+  p.portalSafeUntil = 0;
+  p.lastCombatAt = 1000;
+
+  const lock = await pool.connect();
+  try {
+    await lock.query('begin');
+    await lock.query('select 1 from characters where id=$1 for no key update', [id]);
+    const saving = tab.world.savePlayer(tab.room.sessionId);
+    await sleep(300);
+    await tab.world.damage(tab.room.sessionId, p, 10);
+    assert.ok(p.lastCombatAt > 1000, 'the hit landed while the save was waiting');
+    await lock.query('commit');
+    await saving;
+  } finally {
+    lock.release();
+  }
+
+  assert.equal((await hero.me()).state.vitals.lastCombatAt, p.lastCombatAt);
+  await tab.room.leave();
 });

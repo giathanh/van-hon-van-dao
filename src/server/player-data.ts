@@ -9,7 +9,7 @@ export type TowerRun = { map: string; floor: number; before: { hp: number; mp: n
 
 /**
  * Every Player property that is persisted by the room, carried across a session takeover, or both.
- * Adding a field here automatically wires it into join load, session takeover, and room save.
+ * A key added here does not compile until PLAYER_RULES says how it loads, transfers and saves.
  */
 export interface PlayerFields {
   map: string;
@@ -54,13 +54,12 @@ export type TakeoverContext = {
 };
 
 export type SaveContext = {
-  live: Pick<PlayerFields, 'map' | 'x' | 'y' | 'layer' | 'hp' | 'mp'>;
-  dungeonExit?: { map: string; x: number; y: number };
+  /** Fields read after the row lock: a hit, a fight or a portal may change them while the save waits for it. */
+  live: Pick<PlayerFields, 'map' | 'hp' | 'mp' | 'lastCombatAt' | 'dialogueBlockedUntil' | 'npcSafeBlockedUntil' | 'visitedMaps'>;
   towerBefore?: { hp: number; mp: number };
 };
 
-export type FieldSpec<K extends keyof PlayerFields = keyof PlayerFields> = {
-  key: K;
+export type FieldRule = {
   /** How the field transfers to a new session on takeover. */
   takeover: 'copy' | 'max' | ((p: PlayerFields, old: PlayerFields, ctx: TakeoverContext) => void);
   /** Read from DB Character on join. */
@@ -73,58 +72,48 @@ export type FieldSpec<K extends keyof PlayerFields = keyof PlayerFields> = {
   persistedColumn?: boolean;
 };
 
-function field<K extends keyof PlayerFields>(spec: FieldSpec<K>): FieldSpec<keyof PlayerFields> {
-  return spec as FieldSpec<keyof PlayerFields>;
-}
-
 /**
  * Single source of truth for Player fields that load from DB, transfer on session takeover, or save in WorldRoom.
+ * maxHp and maxMp are derived by applyStats. Order matters: visitedMaps reads the map loaded above it.
  * Note: `realm` is intentionally excluded from save (only API mutations change realm; the room uses adoptRealm).
  */
-export const PLAYER_FIELDS: readonly FieldSpec[] = [
-  field({ key: 'map', takeover: 'copy', persistedColumn: true, load: (p, c) => { p.map = c.map; } }),
-  field({ key: 'x', takeover: 'copy', persistedColumn: true, load: (p, c) => { p.x = c.x; } }),
-  field({ key: 'y', takeover: 'copy', persistedColumn: true, load: (p, c) => { p.y = c.y; } }),
-  field({ key: 'layer', takeover: 'copy', persistedColumn: true, load: (p, c) => { p.layer = c.layer; } }),
-  field({ key: 'cultivation', takeover: 'copy', persistedColumn: true, load: (p, c) => { p.cultivation = c.cultivation; } }),
-  field({ key: 'spiritStones', takeover: 'copy', persistedColumn: true, load: (p, c) => { p.spiritStones = c.spirit_stones; } }),
-  field({
-    key: 'kills',
+const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, FieldRule> = {
+  map: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.map = c.map; } },
+  x: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.x = c.x; } },
+  y: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.y = c.y; } },
+  layer: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.layer = c.layer; } },
+  cultivation: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.cultivation = c.cultivation; } },
+  spiritStones: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.spiritStones = c.spirit_stones; } },
+  kills: {
     takeover: 'copy',
     load: (p, c) => { p.kills = c.state.stats.kills; },
     save: (snap, c) => { c.state.stats.kills = Math.max(c.state.stats.kills, snap.kills); },
-  }),
-  field({
-    key: 'boneShare',
+  },
+  boneShare: {
     takeover: 'copy',
     load: (p, c) => { p.boneShare = c.state.stats.boneShare; },
     save: (snap, c) => { c.state.stats.boneShare = snap.boneShare; },
-  }),
-  field({
-    key: 'honor',
+  },
+  honor: {
     takeover: 'copy',
     load: (p, c) => { p.honor = c.state.honor || 0; },
     save: (snap, c) => { c.state.honor = Math.max(Number(c.state.honor) || 0, snap.honor); },
-  }),
-  field({
-    key: 'artifact',
+  },
+  artifact: {
     takeover: 'copy',
     load: (p, c) => { if (c.state.artifact) p.artifact = c.state.artifact; },
     save: (snap, c) => { c.state.artifact = snap.artifact; },
-  }),
-  field({
-    key: 'meditation',
+  },
+  meditation: {
     takeover: 'copy',
     load: (p, c) => { p.meditation = c.state.meditation; },
     save: (snap, c) => { if (snap.meditation.day === c.state.meditation.day) c.state.meditation = snap.meditation; },
-  }),
-  field({
-    key: 'onboardingStep',
+  },
+  onboardingStep: {
     takeover: 'max',
     load: (p, c) => { p.onboardingStep = normalizeOnboardingStep(c.onboarding_step); },
-  }),
-  field({
-    key: 'visitedMaps',
+  },
+  visitedMaps: {
     load: (p, c) => {
       if (Array.isArray(c.state.visitedMaps)) {
         for (const id of c.state.visitedMaps) if (typeof id === 'string' && Object.hasOwn(MAPS, id)) p.visitedMaps.add(id);
@@ -132,35 +121,30 @@ export const PLAYER_FIELDS: readonly FieldSpec[] = [
       p.visitedMaps.add(baseMap(p.map));
     },
     takeover: (p, old) => { for (const id of old.visitedMaps) p.visitedMaps.add(id); },
-    save: (snap, c) => { c.state.visitedMaps = [...snap.visitedMaps]; },
-  }),
-  field({
-    key: 'hitId',
+    save: (_snap, c, ctx) => { c.state.visitedMaps = [...ctx.live.visitedMaps]; },
+  },
+  hitId: {
     afterStats: true,
     takeover: 'copy',
     load: (p, _c, ctx) => { p.hitId = ctx.hit?.hit_id; },
-  }),
-  field({
-    key: 'lastCombatAt',
+  },
+  lastCombatAt: {
     afterStats: true,
     takeover: 'copy',
     load: (p, c, ctx) => { p.lastCombatAt = (ctx.hit ? ctx.hit.last_combat_at : c.state.vitals?.lastCombatAt) ?? 0; },
-    save: (snap, c) => { c.state.vitals.lastCombatAt = snap.lastCombatAt; },
-  }),
-  field({
-    key: 'dialogueBlockedUntil',
+    save: (_snap, c, ctx) => { c.state.vitals.lastCombatAt = ctx.live.lastCombatAt; },
+  },
+  dialogueBlockedUntil: {
     takeover: 'copy',
     load: (p, c) => { p.dialogueBlockedUntil = c.state.vitals?.dialogueBlockedUntil ?? 0; },
-    save: (snap, c) => { c.state.vitals.dialogueBlockedUntil = snap.dialogueBlockedUntil; },
-  }),
-  field({
-    key: 'npcSafeBlockedUntil',
+    save: (_snap, c, ctx) => { c.state.vitals.dialogueBlockedUntil = ctx.live.dialogueBlockedUntil; },
+  },
+  npcSafeBlockedUntil: {
     takeover: 'copy',
     load: (p, c) => { p.npcSafeBlockedUntil = c.state.vitals?.npcSafeBlockedUntil ?? 0; },
-    save: (snap, c) => { c.state.vitals.npcSafeBlockedUntil = snap.npcSafeBlockedUntil; },
-  }),
-  field({
-    key: 'hp',
+    save: (_snap, c, ctx) => { c.state.vitals.npcSafeBlockedUntil = ctx.live.npcSafeBlockedUntil; },
+  },
+  hp: {
     afterStats: true,
     load: (p, c, ctx) => {
       const vitals = ctx.hit ? ctx.hit : c.state.vitals;
@@ -171,9 +155,8 @@ export const PLAYER_FIELDS: readonly FieldSpec[] = [
       const vitals = (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
       c.state.vitals.hp = vitals.hp;
     },
-  }),
-  field({
-    key: 'mp',
+  },
+  mp: {
     afterStats: true,
     load: (p, c, ctx) => {
       const vitals = ctx.hit ? ctx.hit : c.state.vitals;
@@ -184,18 +167,20 @@ export const PLAYER_FIELDS: readonly FieldSpec[] = [
       const vitals = (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
       c.state.vitals.mp = vitals.mp;
     },
-  }),
+  },
   // Room-only fields that transfer across a session takeover without being saved on their own.
-  field({ key: 'portalSafeUntil', takeover: 'copy' }),
-  field({ key: 'portalSafeMap', takeover: 'copy' }),
-  field({ key: 'lastMove', takeover: 'copy' }),
-  field({ key: 'meditatedMs', takeover: 'copy' }),
-  field({ key: 'pendingDaily', takeover: 'copy' }),
-  field({ key: 'pendingItems', takeover: 'copy' }),
-  field({ key: 'appliedPill', takeover: 'copy' }),
-  field({ key: 'pendingPill', takeover: 'copy' }),
-  field({ key: 'defeats', takeover: 'copy' }),
-];
+  portalSafeUntil: { takeover: 'copy' },
+  portalSafeMap: { takeover: 'copy' },
+  lastMove: { takeover: 'copy' },
+  meditatedMs: { takeover: 'copy' },
+  pendingDaily: { takeover: 'copy' },
+  pendingItems: { takeover: 'copy' },
+  appliedPill: { takeover: 'copy' },
+  pendingPill: { takeover: 'copy' },
+  defeats: { takeover: 'copy' },
+};
+
+export const PLAYER_FIELDS = Object.entries(PLAYER_RULES).map(([key, rule]) => ({ key: key as keyof PlayerFields, ...rule }));
 
 export function loadPlayerFields(p: PlayerFields, c: Character, ctx: LoadContext, afterStats = false) {
   for (const spec of PLAYER_FIELDS) {

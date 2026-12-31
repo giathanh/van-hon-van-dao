@@ -1,9 +1,6 @@
 // One place that decides whether things may move, so every ambient effect obeys the OS "reduce motion" setting,
 // including when the player flips it while the game is running. Pure logic: no Phaser import, so tests can drive it.
 
-/** Motion is allowed unless the player asked for less of it. */
-export const motionAllowed = (calm: boolean) => !calm;
-
 // The tree sheets also contain flowers, lotus leaves, mushrooms, bonsai on solid bases and crystals.
 const STATIC_PLANTS = new Set(['tree2-11', 'tree2-12', 'tree2-13', 'tree2-14', 'tree3-10', 'tree3-11', 'tree3-12', 'tree3-15', 'tree4-7', 'tree4-8', 'tree4-15']);
 

@@ -8,8 +8,8 @@ after(close);
 type Player = Awaited<ReturnType<typeof player>>;
 const api = '/api/moderation';
 
-async function enter(token?: string) {
-  const room: Room = await new Client(ws).joinOrCreate('world', token ? { token } : {});
+async function enter(token: string) {
+  const room: Room = await new Client(ws).joinOrCreate('world', { token });
   const inbox: { text: string }[] = [], toasts: string[] = [];
   let left: number | undefined;
   room.onMessage('*', () => {});
@@ -262,25 +262,25 @@ test('player details mask credentials and keep sanctions tied to the selected ac
   assert.equal((await admin.get(directory + '/' + userId)).data.email, 'ab****@example.test');
 });
 
-test('a muted account cannot chat or send mail, and a connection without a character only listens', async () => {
+test('a muted account cannot chat or send mail, and connections without a character are refused', async () => {
   const a = await player(), b = await player(), admin = await makeAdmin();
-  const [alice, bob, nobody] = [await enter(a.token), await enter(b.token), await enter()];
+  const [alice, bob] = [await enter(a.token), await enter(b.token)];
+  const bareToken = (await post('/api/auth/guest')).data.token;
+  await assert.rejects(() => new Client(ws).joinOrCreate('world', {}), /đăng nhập/);
+  await assert.rejects(() => new Client(ws).joinOrCreate('world', { token: bareToken }), /nhân vật/);
   assert.equal((await admin.post(api + '/admin/mute', { name: a.name, minutes: 10, note: 'spam' })).status, 200);
   alice.room.send('chat', 'muted line');
   await alice.refused(/cấm chat/);
-  nobody.room.send('chat', 'anonymous line');
-  await nobody.refused(/chọn nhân vật/);
   assert.equal((await a.post('/api/extras/mail/send', { to: b.name, body: 'hi' })).status, 403);
   bob.room.send('chat', 'marker');
   await bob.heard('marker');
-  await nobody.heard('marker');
   assert.deepEqual(bob.texts(), ['marker']);
   assert.equal((await admin.post(api + '/admin/unmute', { name: a.name })).status, 200);
   alice.room.send('chat', 'free again');
   await bob.heard('free again');
   const log = (await admin.get(api + '/admin/log')).data.log.filter((l: any) => l.target_name === a.name);
   assert.deepEqual(log.map((l: any) => [l.action, l.note, l.admin_name]), [['unmute', '', admin.name], ['mute', 'spam', admin.name]]);
-  for (const p of [alice, bob, nobody]) await p.room.leave();
+  for (const p of [alice, bob]) await p.room.leave();
 });
 
 test('a banned account is put out and its old token no longer works', async () => {

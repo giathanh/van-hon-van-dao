@@ -41,6 +41,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 |---|---|
 | `src/server/WorldRoom.ts` | Phòng chơi Colyseus: di chuyển, chiêu thức, quái/boss, bí cảnh, reconnect, `savePlayer`/`reloadPlayer` |
 | `src/server/character.ts` | Đọc, khóa hàng và ghi nhân vật (`withMyCharacter`, `withCharacters`, `lockCharacters`, `withDefaults`) |
+| `src/server/player-data.ts` | Một nơi khai báo dữ liệu nào của `Player` được nạp, lưu và mang sang phiên mới (`PLAYER_RULES`), cùng các bảng theo phiên của phòng (`SessionTables`); trường mới phải có luật ở đây mới biên dịch được (`test/player-data.test.ts`) |
 | `src/server/stats.ts` | Nguồn chân lý cho `REALMS`, `TITLE_BONUSES`, `beastBonus`, `gearBonus`, `computeBonus`, `derivedStats`, `guildBonusPct`, `partyBonusPct` |
 | `src/server/rules.ts` | Luật thuần dùng chung giữa server và client (`SKILLS`, `COOLDOWN_MS`, `TOP_LAYER`, `LAYER_CULTIVATION`, `tribulationNeed`, `realmProgress`) — không import module chỉ có ở server |
 | `src/server/sects.ts` | 9 tông môn và bảng đổi tên tông cũ (dùng chung). Lý do ghép: `docs/story/game-name-mapping.md` |

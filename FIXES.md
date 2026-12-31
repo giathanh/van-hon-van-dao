@@ -58,10 +58,8 @@ Mới thay một số tên trùng với nguyên tác bằng tên tạm, danh sá
 
 - **Tên còn theo nguyên tác.** Linh thú Văn Thú và Lôi Oa, pháp bảo Phong Tiên Ấn, tên các cảnh giới. Cả ba loại đều cần xem dữ liệu đã lưu trước khi đổi. Tên tông và chiêu đã đổi theo `docs/story/game-name-mapping.md`.
 - **Mất kết nối chưa rõ nguyên nhân.** Một lần chạy trình duyệt bị ngắt lúc vào game, log server ghi `seat reservation expired`. Chạy lại nhiều lần, cả khi không có GPU, đều không lặp lại. Nếu gặp, người chơi bấm "Kết nối lại" là vào tiếp được.
-- **Token không thu hồi được.** Token sống 7 ngày. Muốn đăng xuất mọi người phải đổi `AUTH_SECRET`.
 - **Một phòng cho mọi bản đồ.** Tối đa 200 người và chỉ chạy được một tiến trình server.
 - **Migration.** `db/schema.sql` chạy lại mỗi lần khởi động, chưa có migration đánh số.
-- **Client không có va chạm.** Nhân vật đi xuyên nhà và cây.
 - **Sprite còn viền hồng, tím** do tách nền, trừ nhân vật mặc định, NPC và quái ở Sơn Thôn (đã sửa bằng `design/chuan-hoa-sprite.py`).
 - **Sự kiện cốt truyện chỉ xảy ra một lần.** Người bỏ lỡ có thể không đủ điểm cho kết cục nào.
 - **Gộp tài liệu cũ.** Các file ở thư mục gốc giữ nguyên.
@@ -70,5 +68,4 @@ Mới thay một số tên trùng với nguyên tác bằng tên tạm, danh sá
 - **Dung lượng.** `public/assets` nặng 132 MB. Ảnh tải dần theo nhu cầu nhưng chưa nén sang WebP.
 - **Tài liệu gốc lệch số liệu.** 1.307 và 1.691 ảnh, test 7/7 và 9/9, PostgreSQL 17 và 18, 7 và 8 binh khí.
 - **Hệ chưa có.** Công thành, raid, sư đồ, đạo lữ, sự kiện xoay vòng.
-- **CI.** `.github/workflows/ci.yml` đã viết nhưng chưa chạy lần nào.
 - **`.env.example`.** Chưa được kiểm tra, có thể còn biến cũ. Danh sách biến đúng nằm trong [DEPLOY.md](DEPLOY.md).

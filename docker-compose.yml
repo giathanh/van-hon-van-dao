@@ -7,6 +7,7 @@ services:
     environment: { POSTGRES_DB: cuutieu, POSTGRES_USER: cuutieu, POSTGRES_PASSWORD: cuutieu_dev }
     ports: ["127.0.0.1:5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cuutieu -d cuutieu"]
       interval: 2s
@@ -28,6 +29,7 @@ services:
       # GET /metrics is off unless this has at least 32 characters.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     ports: ["127.0.0.1:2567:2567"]
+    restart: unless-stopped
     depends_on: { postgres: { condition: service_healthy } }
   # Production only: `docker compose --profile backup up -d`. A plain `up` does not start it. See DEPLOY.md.
   backup:

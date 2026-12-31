@@ -19,7 +19,7 @@ const send = (body: object = {}) => admin.post(api, { text: 'Bảo trì lúc 22:
 const rest = () => pool.query(`update server_announcement set created_at = created_at - interval '1 minute'`);
 
 async function enter(token?: string, roomId?: string) {
-  const options = token ? { token } : { name: 'Khách thử' };
+  const options = { token: token ?? (await player()).token };
   const room: any = roomId ? await new Client(ws).joinById(roomId, options) : await new Client(ws).create('world', options);
   room.onMessage('*', () => {});
   const self = () => room.state?.players?.get(room.sessionId);

@@ -61,7 +61,7 @@ sub('WorldRoom.ts',
   ['  private defeat(sessionId: string, p: Player) {\n', '  private defeat(sessionId: string, p: Player) {\n    if ((p as any).god !== false) { p.hp = p.maxHp; return; }\n'],
   // No monster in reach: still play the effect, 150 px to the right.
   ["{ this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }",
-    '{ this.cooldowns.set(key, now); this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, x: p.x, y: p.y, tx: p.x + 150, ty: p.y }); return; }']);
+    '{ this.sessions.setCooldown(client.sessionId, skill, now); this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: "player", x: p.x, y: p.y, tx: p.x + 150, ty: p.y }); return; }']);
 sub('index.ts',
   ["import { farmRouter } from './farm.js';", "import { farmRouter } from './farm.js';\nimport { dev, gate } from './dev.js';"],
   ['const app = express();', 'const app = express();\napp.use(gate);'],
