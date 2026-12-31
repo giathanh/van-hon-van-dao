@@ -551,7 +551,7 @@ test('issue #420: tokenless room join, market/auction caps, idle artifact cultiv
     one.room.send('skill', 'normal');
     await waitFor(() => me.lastCombatAt > 0, 'in combat');
     const before = me.cultivation;
-    world.cooldowns.delete(one.room.sessionId + 'artifact');
+    world.cooldowns.get(one.room.sessionId)?.delete('artifact');
     one.room.send('artifact');
     await waitFor(() => one.self().cultivation === before + 10, 'artifact grants +10 cultivation after combat');
     await one.room.leave();

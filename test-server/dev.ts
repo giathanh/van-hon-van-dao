@@ -53,7 +53,7 @@ export async function dev(req: Request, res: Response) {
         const cultivation = realm === REALMS[0] ? (layer - 1) * 120 : 999_999;
         await pool.query('update characters set realm=$1,layer=$2,cultivation=$3 where id=$4', [realm, layer, cultivation, id]);
         p.realm = realm; p.layer = layer; p.cultivation = cultivation;
-        room.savedBase.set(sid, { spiritStones: p.spiritStones, cultivation });
+        room.sessions.savedBase.set(sid, { spiritStones: p.spiritStones, cultivation });
       }
       await pool.query('update characters set weapon=$1 where id=$2', [weapon, id]); p.weapon = weapon;
       await onlineCharacters.get(id)!.reload(); p.hp = p.maxHp; p.mp = p.maxMp;
