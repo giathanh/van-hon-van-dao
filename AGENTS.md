@@ -29,6 +29,7 @@ pnpm run measure        # build rồi đo lượng tải lần đầu và FPS b�
 
 # Khôi phục public/assets (bị gitignore, phân phối qua GitHub Release ghim trong scripts/assets.lock, có kiểm tra SHA-256)
 FETCH_ONLY=public/assets sh scripts/fetch-assets.sh
+pnpm run cleanup        # liệt kê rác chiếm ổ cứng (worktree đã merge, file tạm, bộ đệm build); thêm --yes để xóa
 pnpm run art            # tải ảnh nguồn, cắt lại ảnh chuyển động, chạy kiểm tra chuẩn hóa (Python 3.12+ và design/requirements.txt)
 pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-suc, atlas, icon, catalog
 ```
@@ -201,6 +202,15 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
   - Đưa ảnh và video vào mô tả: `gh pr edit <PR> --body-file body.md --attach ./demo.mp4`.
   - Lệnh `gh pr-artifact` cần extension `github/gh-pr-artifact` (public preview). Chưa có thì hỏi người dùng trước khi cài; không dùng được thì vẫn giữ mục trong mô tả và báo người dùng.
   - Không dùng đường dẫn trên máy cá nhân, không commit ảnh và video vào nhánh code. Không để lộ token, email hoặc dữ liệu người chơi thật.
+
+## Dọn dẹp sau khi xong việc
+
+Mỗi worktree chiếm khoảng 340 MB và mỗi lần build image để lại thêm bộ đệm, nên việc xong thì phải dọn:
+
+- **File tạm**: ảnh chụp, hồ sơ Chrome, log đặt chung trong một thư mục `vhvd-<việc>` ở thư mục tạm của máy và xóa khi xong. Tắt server, Chrome do mình mở.
+- **Worktree**: PR đã merge thì xóa worktree của mình bằng công cụ đã tạo ra nó (`ExitWorktree` với `remove`, `orca worktree rm`, hoặc `git worktree remove <đường dẫn>` chạy từ thư mục chính). Ứng dụng tự quản lý worktree theo phiên thì để ứng dụng dọn. PR còn mở thì giữ, vì còn phải sửa theo review.
+- **Không ép xóa**: không dùng `--force` hay `discard_changes`, không xóa worktree của phiên khác bằng tay. Git từ chối thì báo người dùng còn file gì.
+- **Rác cũ**: chạy `pnpm run cleanup` và báo người dùng dung lượng có thể lấy lại. Chỉ thêm `--yes` khi họ đồng ý.
 
 ## Quy trình sửa & kiểm tra
 

@@ -10,6 +10,7 @@ import test from 'node:test';
 const root = path.resolve(import.meta.dirname, '..');
 function project() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-')), repo = path.join(dir, 'repo');
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   const write = (file: string, text: string) => { const f = path.join(repo, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   write('public/assets/v4/a.webp', 'old a'); write('public/assets/v4/b.webp', 'b'); write('public/assets/icon.png', 'icon');
   const archive = path.join(dir, 'assets-v0.0.1-assets.tar.gz'); execFileSync('tar', ['-czf', archive, '-C', repo, 'public']);

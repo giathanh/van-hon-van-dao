@@ -6,7 +6,7 @@ Thư mục này là bản đã sửa của gói `cuu-tieu-tien-canh-production.z
 
 ## Chạy thử
 
-Cần Docker. Để chơi ngay bằng nhân vật Đạp Thiên có quyền quản trị, xem [cách đăng nhập tài khoản demo](#tài-khoản-demo-trên-server-hiện-tại).
+Cần Docker. Trên macOS, xem [cách cài Docker Desktop](#trên-macos-bằng-docker-desktop). Để chơi ngay bằng nhân vật Đạp Thiên có quyền quản trị, xem [cách đăng nhập tài khoản demo](#tài-khoản-demo-trên-server-hiện-tại).
 
 ```bash
 docker compose up -d --build
@@ -50,8 +50,7 @@ Trong môi trường phát triển, `DEMO_ENABLED=true` là mặc định. Khi c
 
 4. Mở <http://localhost:2567> trong cửa sổ riêng tư để tránh mất nhân vật khách chưa gắn email. Nhập `demo@test.local` và mật khẩu rồi bấm **Đăng nhập**. Game sẽ mở thẳng nhân vật **Demo Kiếm**.
 
-Khi chạy Node trực tiếp, xuất `DEMO_PASSWORD` trong shell hoặc đọc tệp `~/.vhvd-demo-<id>.password` theo đường dẫn trong log. Với Apple container, dùng `container logs cuutieu-server` rồi `container exec cuutieu-server cat <đường-dẫn>`.
-
+Khi chạy Node trực tiếp, xuất `DEMO_PASSWORD` trong shell hoặc đọc tệp `~/.vhvd-demo-<id>.password` theo đường dẫn trong log.
 #### Tắt demo hoặc lấy lại quyền truy cập
 
 - Khởi động lại giữ nguyên nhân vật và mật khẩu. Thay đổi `DEMO_PASSWORD` sau lần tạo đầu không đổi mật khẩu đã lưu. Nếu mất tệp mật khẩu hoặc không thấy đường dẫn trong log, dùng `grant` bên dưới.
@@ -75,43 +74,62 @@ Khi chạy trực tiếp, dùng `node dist-server/demo-cli.js grant` sau khi bui
 
 Để kiểm tra đồ hoạ và animation trên máy hoặc staging, chạy cạnh bản chính ở cổng 2568. Xem [test-server/README.md](test-server/README.md).
 
-### Trên macOS bằng Apple `container` (không cần Docker)
+### Trên macOS bằng Docker Desktop
 
-Dành cho macOS 26+ trên Apple Silicon (`arm64`):
+Cả team dùng [Docker Desktop](https://www.docker.com/products/docker-desktop/). App có sẵn lệnh `docker` và `docker compose`.
 
-```bash
-brew install container
-sh scripts/start-container.sh up
-```
+**Giấy phép:** miễn phí cho cá nhân, giáo dục, dự án mã nguồn mở phi thương mại và công ty nhỏ (dưới 250 nhân viên **và** doanh thu dưới 10 triệu USD mỗi năm). Trường hợp khác phải mua. Xem [điều khoản hiện tại](https://docs.docker.com/subscription/desktop-license/).
 
-Script tự bật dịch vụ Apple `container`, tạo volume PostgreSQL (`PGDATA=/var/lib/postgresql/data/pgdata`), build image từ `Dockerfile`, chạy cả database và server tại <http://localhost:2567>.
-
-Các lệnh dùng lại hằng ngày:
+#### Cài lần đầu
 
 ```bash
-sh scripts/start-container.sh up --no-build   # Lần sau bật nhanh, không build lại image
-sh scripts/start-container.sh up              # Build lại sau khi sửa code rồi chạy
-sh scripts/start-container.sh pg              # Chỉ bật PostgreSQL để dev với pnpm run dev:*
-sh scripts/start-container.sh status          # Xem trạng thái container và /health
-sh scripts/start-container.sh logs -f         # Xem log server (hoặc `logs pg -f`)
-sh scripts/start-container.sh stop            # Dừng tạm, giữ container và dữ liệu
-sh scripts/start-container.sh down            # Dừng và xóa container, giữ dữ liệu DB
-sh scripts/start-container.sh reset           # Xóa cả container lẫn dữ liệu DB
+brew install --cask docker-desktop
+open -a Docker           # Mở app, đồng ý điều khoản, chờ tới khi báo đang chạy
+docker compose version   # In ra số phiên bản là đã dùng được
 ```
+
+Docker Desktop hỗ trợ bản macOS hiện tại và hai bản lớn liền trước.
+
+Trước khi chạy game lần đầu, vào **Settings → Resources**, đặt **Disk usage limit** khoảng 40 GB để Docker không chiếm hết ổ cứng. Đừng giảm số này về sau: Docker sẽ xóa ổ đĩa cũ, mất hết container và nhân vật.
+
+#### Chạy hằng ngày
+
+Mở Docker Desktop trước, rồi chạy trong thư mục dự án:
+
+```bash
+docker compose up -d --build --wait   # Lần đầu, hoặc sau khi sửa code
+docker compose up -d --wait           # Bật lại, không build
+docker compose ps                     # Xem trạng thái
+docker compose logs -f server         # Xem log server
+docker compose up -d postgres         # Chỉ bật PostgreSQL để dev với pnpm run dev:*
+docker compose stop                   # Dừng tạm
+docker compose down                   # Dừng và xóa container, giữ dữ liệu
+```
+
+Mở <http://localhost:2567>. Thêm `-v` vào `down` là xóa luôn mọi nhân vật. Chạy từ worktree nào cũng dùng chung một bộ container và một database, nên lần `up --build` sau cùng quyết định code đang chạy.
+
+Lỗi `Cannot connect to the Docker daemon` nghĩa là Docker Desktop chưa mở: chạy `open -a Docker`.
 
 #### Dung lượng ổ cứng
 
-Hằng ngày dùng `up --no-build`, chỉ bỏ `--no-build` khi code đã đổi. Mỗi lần build, Apple `container` giữ cache trong một container riêng tên `buildkit`. `stop` và `down` không tắt cũng không xóa container này, nên cache có thể lớn dần.
-
 ```bash
-container system df                  # Xem image, container và volume đang chiếm bao nhiêu
-container builder delete --force     # Xóa cache build khi không có lần build nào đang chạy; lần build sau sẽ chậm hơn
-container image prune                # Xóa image cũ không còn tên
+docker system df          # Xem image, container, volume và bộ đệm build
+docker builder prune      # Xóa bộ đệm build; lần build sau sẽ chậm hơn
+docker image prune        # Xóa image cũ không còn tên
 ```
 
-Các lệnh trên không đụng tới dữ liệu game. Nhân vật nằm trong volume `cuutieu-pgdata`: đừng chạy `reset`, `container volume rm` hoặc `container volume prune` nếu muốn giữ. Mỗi file đĩa hiện khoảng 550GB trong Finder chỉ là dung lượng tối đa; xem dung lượng thật bằng `du -sh "$HOME/Library/Application Support/com.apple.container"`.
+Nhân vật nằm trong volume `van-hon-van-dao_pgdata`. Đừng chạy `docker volume prune -a`, `docker system prune --volumes`, hay **Clean / Purge data** trong app nếu muốn giữ.
 
-Có thể ghi đè biến môi trường khi cần, ví dụ `AUTH_SECRET="$(openssl rand -hex 32)" PORT=2567 sh scripts/start-container.sh up --no-build`.
+### Dọn ổ cứng
+
+```bash
+pnpm run cleanup                        # Chỉ liệt kê, chưa xóa gì
+pnpm run cleanup --yes                  # Xóa những gì vừa liệt kê
+pnpm run cleanup --yes --only cache     # Chỉ một loại: worktrees, temp hoặc cache
+pnpm run cleanup --hours 2              # Tính cả thứ đã để yên từ 2 giờ trước (mặc định 24)
+```
+
+Lệnh dọn worktree đã merge, file tạm của test và ảnh chụp, và bộ đệm build image. Worktree còn thay đổi chưa commit, chưa merge, có file riêng như `.env` hoặc đang có chương trình chạy thì được giữ, kèm lý do. Database, container đang chạy và image có tên không bị đụng tới. Bộ đệm build của Docker dùng chung cho mọi dự án trên máy, nên dự án khác cũng có thể build chậm hơn một lần.
 
 ## Phát triển
 
@@ -125,7 +143,7 @@ pnpm run dev:server   # :2567
 pnpm run dev:client   # :5173, chạy ở cửa sổ khác
 ```
 
-Dùng Apple `container` thì thay lệnh `docker compose` bằng `sh scripts/start-container.sh pg`. Nếu server trong container đang chạy ở cổng 2567, dừng nó trước bằng `container stop cuutieu-server`.
+Nếu server trong Docker đang chạy ở cổng 2567, dừng nó trước bằng `docker compose stop server`.
 
 PowerShell dùng `$env:DATABASE_URL = "..."` thay cho `export`.
 
