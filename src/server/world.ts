@@ -999,11 +999,11 @@ export const MONSTERS = [
  ...extraSpawns.map(([id, source, x, y]) => ({ ...spawnById.get(source)!, id, x, y })),
 ];
 
-/** The secret realm: where the visitor arrives and who waits there. */
+/** The secret realm: where the visitor arrives and who waits there. Their level and health follow the visitors, see dungeonLevel() in rules.ts. */
 export const DUNGEON = {
   arrival: { x: 800, y: 850 },
   monsters: [
-    { name: 'Bí Cảnh Hồn Thú', level: 12, hp: 700, x: 650, y: 500 }, { name: 'Bí Cảnh Khôi Lỗi', level: 13, hp: 850, x: 950, y: 500 },
-    { name: 'Thạch Sư Thủ Môn', level: 15, hp: 1600, x: 800, y: 300 },
+    { name: 'Bí Cảnh Hồn Thú', boss: false, x: 650, y: 500 }, { name: 'Bí Cảnh Khôi Lỗi', boss: false, x: 950, y: 500 },
+    { name: 'Thạch Sư Thủ Môn', boss: true, x: 800, y: 300 },
   ],
 };
