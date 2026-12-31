@@ -1,22 +1,33 @@
 // Who is near enough to be sent to a player. Pure on purpose: no Colyseus and no room, see test/view-range.test.ts.
 
+import { mapSize } from './map-size.js';
+
 /** Mirrors MAX_VIEW_W, VIEW_H and the smallest zoom of ZOOM_LEVELS in src/client/view.ts, which the server build cannot import.
  *  test/view-range.test.ts fails when the two drift apart. */
 const VIEW = { width: 1920, height: 800, minZoom: 0.85 };
 /** The most of the world any window can show, in map pixels. Fixed: a client never tells the server how far it sees. */
 export const SCREEN = { width: Math.ceil(VIEW.width / VIEW.minZoom), height: Math.ceil(VIEW.height / VIEW.minZoom) };
-/** Distances from the player in screens, on each axis. The camera stops at the edge of the map, so somebody in a corner sees a whole
- *  screen to one side: SHOW_AT must stay above 1. The gap up to HIDE_AT keeps whoever stands at the edge from flickering. */
-export const SHOW_AT = 1.5, HIDE_AT = 1.8;
+/** Map pixels sent beyond the edge of that window. They cover the lag of the camera behind a fast rider and the size of a boss.
+ *  The gap up to HIDE_MARGIN keeps whoever stands at the edge from flickering. */
+export const SHOW_MARGIN = 300, HIDE_MARGIN = 550;
 const CELL = 1024;
 
 export type Spot = { map: string; x: number; y: number; partyId?: string };
 
-/** Whether `e` is close enough to `me`. Who is `known` already stays until farther away. Maps are not compared. */
-export function inRange(me: { x: number; y: number }, e: { x: number; y: number }, known: boolean): boolean {
-  const screens = known ? HIDE_AT : SHOW_AT;
-  return Math.abs(e.x - me.x) < SCREEN.width * screens && Math.abs(e.y - me.y) < SCREEN.height * screens;
+type Area = { left: number; right: number; top: number; bottom: number };
+/** What the widest window shows around `me`, and `margin` more. The camera stops at the edge of the map, so the window does too:
+ *  every smaller window lies inside this one. */
+function areaAround(me: Spot, margin: number): Area {
+  const { width, height } = mapSize(me.map);
+  const middle = (at: number, screen: number, map: number) => map <= screen ? map / 2 : Math.max(screen / 2, Math.min(map - screen / 2, at));
+  const x = middle(me.x, SCREEN.width, width), y = middle(me.y, SCREEN.height, height);
+  const w = SCREEN.width / 2 + margin, h = SCREEN.height / 2 + margin;
+  return { left: x - w, right: x + w, top: y - h, bottom: y + h };
 }
+const inside = (a: Area, e: { x: number; y: number }) => e.x > a.left && e.x < a.right && e.y > a.top && e.y < a.bottom;
+
+/** Whether `e` is close enough to `me`. Who is `known` already stays until farther away. Maps are not compared. */
+export const inRange = (me: Spot, e: { x: number; y: number }, known: boolean) => inside(areaAround(me, known ? HIDE_MARGIN : SHOW_MARGIN), e);
 
 type Placed = { map: string; x: number; y: number; partyId: string; cell: number; turn: number };
 const column = (v: number) => Math.floor(v / CELL);
@@ -62,17 +73,17 @@ export class NearGrid<T extends Spot> {
    *  Party members and `landmark` are seen from anywhere on the map. */
   update(me: T, seen: Set<T>, landmark: T | undefined, show: (e: T) => void, hide: (e: T) => void) {
     const always = (e: T) => e === landmark || (!!me.partyId && e.partyId === me.partyId);
+    const keep = areaAround(me, HIDE_MARGIN), near = areaAround(me, SHOW_MARGIN);
     for (const e of seen) {
       if (!this.placed.has(e)) seen.delete(e); // deleted from the state, which already takes it away from every client
-      else if (e.map !== me.map || !(always(e) || inRange(me, e, true))) { seen.delete(e); hide(e); }
+      else if (e.map !== me.map || !(always(e) || inside(keep, e))) { seen.delete(e); hide(e); }
     }
     const add = (e: T) => { if (e !== me && e.map === me.map && !seen.has(e)) { seen.add(e); show(e); } };
     if (landmark && this.placed.has(landmark)) add(landmark);
     if (me.partyId) this.parties.get(me.partyId)?.forEach(add);
     const cells = this.maps.get(me.map); if (!cells) return;
-    const w = SCREEN.width * SHOW_AT, h = SCREEN.height * SHOW_AT;
-    for (let cx = column(me.x - w); cx <= column(me.x + w); cx++) for (let cy = column(me.y - h); cy <= column(me.y + h); cy++)
-      cells.get(cellKey(cx, cy))?.forEach(e => { if (inRange(me, e, false)) add(e); });
+    for (let cx = column(near.left); cx <= column(near.right); cx++) for (let cy = column(near.top); cy <= column(near.bottom); cy++)
+      cells.get(cellKey(cx, cy))?.forEach(e => { if (inside(near, e)) add(e); });
   }
 
   private drop(e: T, cell: number) {
