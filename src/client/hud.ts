@@ -1,7 +1,7 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, healSkill, realmProgress, tribulationText } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, healAmount, healSkill, healSkillText, realmProgress, tribulationText } from '../server/rules';
 import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { isTower } from '../server/tower-rules';
@@ -206,7 +206,7 @@ export function mountHud(run: (action: string) => void) {
     const e = action === 'e' ? healSkill(weapon) : undefined;
     const rows: [string, string][] = s ? [e ? heals(e.healPct) : ['Sát thương', `${s.damage + (now?.power ?? 0) + (now?.bonus ?? 0)} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
-    if (e?.text) rows.push(['Thêm', e.text]);
+    const extra = e && healSkillText(e); if (extra) rows.push(['Thêm', extra]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
     if (s?.range) rows.push(['Tầm', String(s.range)]);
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm
@@ -381,7 +381,7 @@ export function mountHud(run: (action: string) => void) {
     cutCooldowns(skills: string[], ms: number) {
       for (const skill of skills) {
         const tab = $('chieu').querySelector(`[data-do="${skill}"]`);
-        for (const [cd, run] of running) if (run.cover.parentElement === tab) cd.shorten(ms);
+        for (const [cd, run] of running) if (run.cover.parentElement === tab) { run.spin?.cancel(); run.spin = undefined; cd.shorten(ms); } // the sweep starts over with the time left now
       }
     },
     /** The lasting part of `e` has `ms` left; 0 takes it down. */

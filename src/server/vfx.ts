@@ -22,6 +22,7 @@ export interface VfxMessage {
   dmg?: number;
   realm?: string;
   radius?: number;
+  guarded?: Record<string, number>; // sessionId to damage, for those in the zone who take less than `dmg`
   warningMs?: number;
   flightMs?: number;
 }

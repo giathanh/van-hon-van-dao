@@ -303,8 +303,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clients.getById(sessionId)?.send('effect', { ms: 0 });
   }
   private liveEffect(p: Player) { return p.effect && Date.now() < p.effect.until ? p.effect : undefined; }
-  /** What a blow of this size takes from the player right now. */
-  private taken(p: Player, amount: number) { return Math.round(amount * (100 - (this.liveEffect(p)?.guardPct ?? 0)) / 100); }
+  /** What a blow of this size takes from the player, now or when it lands. */
+  private taken(p: Player, amount: number, at = Date.now()) { return Math.round(amount * (100 - (p.effect && at < p.effect.until ? p.effect.guardPct ?? 0 : 0)) / 100); }
   /** A hit while Thanh Phong Bất Tuyệt lasts: the other attacks are ready sooner, never sooner than now. */
   private cutCooldowns(client: Client, p: Player, hit: string, now: number) {
     const ms = this.liveEffect(p)?.cutMs; if (!ms) return;
@@ -423,7 +423,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     } finally { clearTimeout(timer); }
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
-  private damage(sessionId: string, p: Player, amount: number, onHit?: () => void, onlyOn?: string) {
+  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string) {
     if (this.isProtected(p)) return;
     amount = this.taken(p, amount); // as it lands, not when the write gets through
     const characterId = this.characterIds.get(sessionId);
@@ -468,7 +468,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       p.hp = Math.max(0, p.hp - amount);
       if (this.isDown(p)) this.defeat(sessionId, p);
-      onHit?.();
+      onHit?.(amount);
     };
     const pending = (p.hits ?? Promise.resolve()).then(apply).catch(error => {
       console.error('[room] damage checkpoint failed', characterId, error);
@@ -749,9 +749,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     return prey;
   }
-  private monsterHit(m: Monster, id: string, victim: Player, onHit?: () => void) {
-    void this.damage(id, victim, m.hit || meleeDamage(m.level), () => {
-      onHit?.();
+  private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void) {
+    void this.damage(id, victim, m.hit || meleeDamage(m.level), dealt => {
+      onHit?.(dealt);
       if (this.isDown(victim) && !m.hit) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
     }, m.hit ? m.map : undefined);
   }
@@ -760,7 +760,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const now = Date.now(), { map } = m;
     if ((this.bossShotReadyAt.get(m.id) || 0) > now) return;
     this.bossShotReadyAt.set(m.id, now + BOSS_SHOT.everyMs);
-    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: this.taken(victim, m.hit || meleeDamage(m.level)), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
+    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: this.taken(victim, m.hit || meleeDamage(m.level), now + BOSS_SHOT.flightMs), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
     this.clock.setTimeout(() => {
       if (victim.map === map && !victim.retryingHit && !this.sessions.disconnectedAt.has(id)) this.monsterHit(m, id, victim);
     }, BOSS_SHOT.flightMs);
@@ -960,8 +960,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         const prey = this.preyOf(m);
-        if (prey && prey.dist <= MELEE_RANGE) this.monsterHit(m, prey.id, prey.player, () => {
-          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, fromId: m.id, fromKind: 'monster', target: prey.player.name, targetId: prey.id, targetKind: 'player', dmg: this.taken(prey.player, m.hit || meleeDamage(m.level)), x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
+        if (prey && prey.dist <= MELEE_RANGE) this.monsterHit(m, prey.id, prey.player, dealt => {
+          this.vfx(m.map, { skillName: m.name + ' tấn công', skill: 'normal', weapon: 'Quyền', from: m.name, fromId: m.id, fromKind: 'monster', target: prey.player.name, targetId: prey.id, targetKind: 'player', dmg: dealt, x: m.x, y: m.y, tx: prey.player.x, ty: prey.player.y });
         });
       });
     }, TICK_MS);
@@ -988,7 +988,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.vfx(map, { ...area, skillName: '⚠ ' + m.name + ' sắp tung tuyệt kỹ, rời vùng đỏ!', skill: 'telegraph' });
         this.clock.setTimeout(() => {
           if (!m.alive || m.map !== map) return;
-          this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast });
+          const guarded: Record<string, number> = {}; // who takes less than everybody else in the zone
+          this.state.players.forEach((pl, id) => { const dmg = this.taken(pl, blast); if (pl.map === map && dmg !== blast) guarded[id] = dmg; });
+          this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast, guarded });
           this.state.players.forEach((pl, id) => {
             if (pl.map !== map || this.isDown(pl) || pl.retryingHit || this.sessions.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= BOSS_ULT.radius) return;
             void this.damage(id, pl, blast, undefined, m.hit ? map : undefined);

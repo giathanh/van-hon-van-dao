@@ -26,16 +26,25 @@ export type HealSkill = {
   guardPct?: number; // less damage taken; several sources do not add up, the highest counts
   hastePct?: number; // faster walk; does not add up with a mount or wings, the faster counts
   mpPct?: number; // spirit power given back at once, percent of the maximum
-  text?: string; // what the skill sheet says besides the heal
 };
 /** By weapon; a weapon that is not here only heals. Provisional numbers. */
 export const HEAL_SKILLS: Record<string, HealSkill> = {
-  'Kiếm': { healPct: 18, ms: 6000, cutMs: 300, text: 'Trong 6 giây, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn 0,3 giây' },
-  'Quyền': { healPct: 20, ms: 4000, guardPct: 20, text: 'Giảm 20% sát thương phải chịu trong 4 giây' },
-  'Quạt': { healPct: 14, mpPct: 25, text: 'Hồi 25% linh lực tối đa' },
-  'Cung': { healPct: 16, ms: 3000, hastePct: 20, text: 'Chạy nhanh hơn 20% trong 3 giây' },
+  'Kiếm': { healPct: 18, ms: 6000, cutMs: 300 },
+  'Quyền': { healPct: 20, ms: 4000, guardPct: 20 },
+  'Quạt': { healPct: 14, mpPct: 25 },
+  'Cung': { healPct: 16, ms: 3000, hastePct: 20 },
 };
 export const healSkill = (weapon: string): HealSkill => Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : { healPct: SKILL_STATS.e.healPct! };
+/** What the skill sheet says besides the heal, '' when there is nothing. */
+export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct }: HealSkill): string {
+  const seconds = (x: number) => `${(x / 1000).toLocaleString('vi')} giây`;
+  return [
+    cutMs && `Trong ${seconds(ms)}, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn ${seconds(cutMs)}`,
+    guardPct && `Giảm ${guardPct}% sát thương phải chịu trong ${seconds(ms)}`,
+    hastePct && `Chạy nhanh hơn ${hastePct}% trong ${seconds(ms)}`,
+    mpPct && `Hồi ${mpPct}% linh lực tối đa`,
+  ].filter(Boolean).join('. ');
+}
 /** The skills whose wait a Kiếm hit shortens. */
 export const CUT_SKILLS = ['q', 'w', 'r'] as const;
 export const artifactHealPct = (artifact: string) => artifact === 'Nghịch Mệnh Châu' ? 22 : 32; // the first also gives cultivation

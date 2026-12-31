@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
-import { COOLDOWN_MS, HEAL_SKILLS } from '../dist-server/rules.js';
+import { COOLDOWN_MS, HEAL_SKILLS, healSkill, healSkillText } from '../dist-server/rules.js';
 import { gains } from '../design/mo-phong-kiem.ts';
 import { boot, sleep, waitFor } from './helpers.ts';
 
@@ -72,6 +72,30 @@ test('Định Căn takes a fifth off every blow for four seconds', async () => {
   await h.room.leave();
 });
 
+test('the numbers over a guarded player are what the blows really take', async () => {
+  const h = await enter('Quyền'), p = h.self();
+  const boss: any = [...h.world.state.monsters.values()].find((m: any) => m.boss && m.map !== AT.map);
+  Object.assign(boss, { map: AT.map, x: p.x + 40, y: p.y, spawnX: p.x + 40, spawnY: p.y, hp: 1e6, maxHp: 1e6, alive: true });
+  h.world.startEffect(h.id, p, { ...HEAL_SKILLS['Quyền'], ms: 15_000 });
+  p.maxHp = p.hp = 1e6;
+  const own = () => h.vfx.filter((v) => v.fromId === boss.id);
+  const blow = await waitFor(() => own().find((v) => v.skill === 'normal'), 'a blow', 5000);
+  assert.equal(blow.dmg, Math.round((4 + boss.level * 2) * .8));
+  const blast = await waitFor(() => own().find((v) => v.skill === 'r'), 'the red zone', 10_000);
+  assert.equal(blast.guarded[h.id], Math.round(blast.dmg * .8));
+  await h.world.waitForCombat(p);
+  const lost = 1e6 - p.hp, blows = own().filter((v) => v.skill === 'normal').length;
+  assert.equal(lost, blows * blow.dmg + blast.guarded[h.id]);
+  boss.alive = false;
+  await h.room.leave();
+});
+
+test('the skill sheet says what the numbers are', () => {
+  assert.deepEqual(['Kiếm', 'Quyền', 'Quạt', 'Cung', 'Đao'].map((w) => healSkillText(healSkill(w))), [
+    'Trong 6 giây, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn 0,3 giây', 'Giảm 20% sát thương phải chịu trong 4 giây',
+    'Hồi 25% linh lực tối đa', 'Chạy nhanh hơn 20% trong 3 giây', '']);
+});
+
 test('Phong Hành Thuật makes the walk a fifth faster for three seconds, and not beyond a mount', async () => {
   const h = await enter('Cung'), p = h.self();
   const seen = () => (h.room.state as any).players.get(h.id).speed;
@@ -127,15 +151,26 @@ test('Thanh Phong Bất Tuyệt: every hit brings the other attacks closer, neve
   assert.equal(h.cuts.length, sent);
   assert.equal(at('q'), now - COOLDOWN_MS.q);
 
-  // 8.7 s after the cut it may be sent, a moment earlier it may not.
-  const answers = () => h.vfx.filter((v) => v.skill === 'r').length, casts = answers();
+  // A real cut: r has 1.5 s to go, the hit makes it 1.2. Refused at once, taken before the old time is up.
+  const casts = (k: string) => h.vfx.filter((v) => v.skill === k).length;
   p.mp = p.maxMp;
-  h.world.sessions.setCooldown(h.id, 'r', Date.now() - COOLDOWN_MS.r + 800);
+  const start = Date.now(), r = casts('r');
+  h.world.sessions.setCooldown(h.id, 'r', start - COOLDOWN_MS.r + 1500);
+  await h.cast('normal');
   h.room.send('skill', 'r'); await sleep(150);
-  assert.equal(answers(), casts, 'earlier than the new time is refused');
-  h.world.sessions.setCooldown(h.id, 'r', Date.now() - COOLDOWN_MS.r);
-  h.room.send('skill', 'r');
-  await waitFor(() => answers() === casts + 1, 'ready');
+  assert.equal(casts('r'), r, 'earlier than the new time is refused');
+  await sleep(start + 1350 - Date.now());
+  h.room.send('skill', 'r'); await sleep(100);
+  assert.equal(casts('r'), r + 1, 'ready 0.3 s sooner');
+
+  // Less than one cut to go: ready now, and the next wait is a whole one.
+  p.mp = p.maxMp;
+  const w = casts('w');
+  h.world.sessions.setCooldown(h.id, 'w', Date.now() - COOLDOWN_MS.w + 250);
+  h.room.send('skill', 'normal'); h.room.send('skill', 'w');
+  await waitFor(() => casts('w') === w + 1, 'w at once');
+  h.room.send('skill', 'w'); await sleep(150);
+  assert.equal(casts('w'), w + 1, 'nothing is left over for the next wait');
   await h.room.leave();
 });
 

@@ -1780,8 +1780,8 @@ class WorldScene extends Phaser.Scene {
     if (stops(blow)) this.holdHit(v);
     const radius = v.radius;
     if (!radius) this.damageText(v.tx, v.ty, v.dmg, ult);
-    else if (me) (this.room!.state as any).players.forEach((p: any) => { // chiêu vùng: số hiện trên người đứng trong vùng
-      if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius) this.damageText(p.x, p.y, v.dmg, true);
+    else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
+      if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius) this.damageText(p.x, p.y, v.guarded?.[id] ?? v.dmg, true);
     });
   }
   /** Ground ring growing to `radius`; flat 0.4 matches the ground's perspective, 1 matches a round danger zone. */
