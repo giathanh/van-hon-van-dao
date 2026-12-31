@@ -1,3 +1,5 @@
+import { CAMPS, FIELD, POINT, RADIUS, SIDES } from '../server/battlefield';
+import { fieldHud } from './battlefield';
 import { gameAudio } from './game-audio';
 import { combatCue } from './combat-audio';
 import { donateOpen } from './donate/status';
@@ -125,7 +127,7 @@ const EFFECTS_KEY = 'cuutieu-hieu-ung';
 const loading = mountLoading();
 let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has made it
 const ENTERING = 'Đang vào tiên cảnh…';
-const placeName = (map: string) => MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
+const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
 /** Covers the world from the sign-in until connect() knows where we are. */
 const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
 window.addEventListener('cuutieu-login', coverEntry);
@@ -553,6 +555,10 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) { say('chưa kết nối máy chủ', false); return; }
     const me: any = (this.room.state as any).players.get(this.room.sessionId);
     if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
+    if (me?.map === FIELD && ['farm', 'artifact', 'pill', 'meditate'].includes(action)) {
+      say('Không dùng được trong Huyết Sa', false);
+      return;
+    }
     switch (action) {
       case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.selfBody.pressSkill('artifact', this.self()?.weapon ?? '', this.myDirWay(), this.time.now); break;
       case 'pill': void this.usePill(ask?.report); break;
@@ -929,6 +935,14 @@ class WorldScene extends Phaser.Scene {
       else this.addCover(key, x, y, scale);
     }
 
+    if (map === FIELD) {
+      [...CAMPS, POINT].forEach(({ x, y }, i) => {
+        const color = [0x6ec9ff, 0xff744e, 0xfade78][i];
+        const label = i === 2 ? 'Cứ điểm' : 'Trại ' + SIDES[i];
+        this.worldObjects.push(this.add.circle(x, y, RADIUS, color, 0.16).setStrokeStyle(3, color).setDepth(-1),
+          this.add.text(x, y - RADIUS, label, { font: 'bold 18px system-ui', color: '#fff', stroke: '#191722', strokeThickness: 4 }).setOrigin(0.5));
+      });
+    }
     let seed = map.length * 7919 + 13;
     const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     // Hiệu ứng hạt nhẹ đúng không khí từng bản đồ (không lạm dụng cánh hoa/cầu vồng ở mọi nơi).
@@ -1912,6 +1926,7 @@ class WorldScene extends Phaser.Scene {
       pending = batch; // The server waits for the ACK before sending the next batch.
       deliver();
     });
+    room.onMessage('battlefield', fieldHud(signal, join => room.send('battlefield', join)));
     room.onMessage('vfx', (v: VfxMessage) => this.playVfx(v));
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
@@ -2124,6 +2139,7 @@ class WorldScene extends Phaser.Scene {
     const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
     if (steer) { this.press.drop(); this.cancelNpcNav(); this.walkTo(steer, true); }
     if (dx || dy) { this.cancelNpcNav(); this.stopWalk(); } // keys win over a clicked spot or auto-navigation
+    if (self.map === FIELD && this.autoFarm) this.stopAuto();
     if (self.map !== this.posMap) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     this.tickNpcNav(self, now);
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
@@ -2135,7 +2151,7 @@ class WorldScene extends Phaser.Scene {
       const step = this.runAuto(self, Math.hypot(dx, dy) > 0.05); // no walking of its own while the player steers
       dx += step.dx; dy += step.dy;
     }
-    if (!this.autoFarm) this.runStrike(self); // the auto-farm strikes for itself
+    if (!this.autoFarm && self.map !== FIELD) this.runStrike(self); // the auto-farm strikes for itself
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
@@ -2157,9 +2173,11 @@ class WorldScene extends Phaser.Scene {
       if (Math.hypot(target.x - c.x, target.y - c.y) > 200) c.setPosition(target.x, target.y);
       const player = players.get(id);
       const waiting = player?.staffHealState === 'waiting' && (c === me || (self.weapon === 'Trượng' && self.partyId && self.partyId === player.partyId));
-      if (player && c.waiting !== waiting) {
+      if (player && (c.waiting !== waiting || c.banner !== player.banner || c.medal !== player.medal)) {
         c.waiting = waiting;
-        c.label.setText(waiting ? `${player.name} ⏳` : player.name);
+        c.banner = player.banner;
+        c.medal = player.medal;
+        c.label.setText(c.banner ? `[${c.banner}] ${player.name}` : c.medal ? `✦ ${player.name}${waiting ? ' ⏳' : ''}` : waiting ? `${player.name} ⏳` : player.name);
       }
       c.setVisible(player?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
       c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
@@ -2180,7 +2198,7 @@ class WorldScene extends Phaser.Scene {
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
     if (this.selfBody.syncMeditation(self.meditating, now)) this.stopMeditate(true);
     if (movingInput) { this.lastMoveAt = now; if (this.selfBody.meditating) this.stopMeditate(false); }
-    else if (this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
+    else if (self.map !== FIELD && this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
       && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {
