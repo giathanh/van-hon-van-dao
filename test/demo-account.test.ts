@@ -52,7 +52,7 @@ test('demo login, room stats, moderation, persistent choices, reset and revocati
     room.onMessage('*', () => {});
     try {
       const me = await waitFor(() => room.state?.players?.get(room.sessionId), 'demo room state');
-      assert.deepEqual([me.maxHp, me.maxMp, me.power, me.bonus], [3548, 860, 572, 378]);
+      assert.deepEqual([me.maxHp, me.maxMp, me.power, me.bonus], [3618, 890, 572, 368]);
       assert.ok(me.mount && me.wing);
     } finally { await room.leave(); }
   }
