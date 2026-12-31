@@ -102,11 +102,11 @@ export function bodyLack(star: number, stones: number, bones: number): string {
 
 /** Which of the later cultivation sections to draw: each from the realm where it comes into use, or once it has been used.
  *  Only the panel hides them, the server takes these choices at any realm. */
-export function cultivationShown(realm: string, state: { yiJing?: string; origins?: string[]; bridge?: number }) {
+export function cultivationShown(realm: string, state: { yiJing?: string; origins?: string[]; originsUsed?: boolean; bridge?: number }) {
   const from = (first: string) => REALMS.indexOf(realm) >= REALMS.indexOf(first);
   return {
     yiJing: !!state.yiJing || from('Trúc Cơ'),
-    origins: !!state.origins?.length || from('Kết Đan'),
+    origins: !!state.originsUsed || !!state.origins?.length || from('Kết Đan'), // the flag outlives the last one dropped
     bridge: !!state.bridge || from('Thiên Tôn'), // one realm ahead of the first bridge
   };
 }

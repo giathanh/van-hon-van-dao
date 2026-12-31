@@ -233,6 +233,7 @@ extrasRouter.post('/cultivation/origin', async (req, res) => {
     if (i >= 0) c.state.origins.splice(i, 1);
     else if (c.state.origins.length >= 3) throw new GameError('Tối đa 3 Bản Nguyên');
     else c.state.origins.push(req.body.name);
+    c.state.originsUsed = true; // keeps the section on the panel after the last one is dropped, see cultivationShown()
     return { origins: c.state.origins, skillDamageBonus: c.state.origins.length * 5 };
   }));
 });

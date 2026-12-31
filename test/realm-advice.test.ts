@@ -1,8 +1,7 @@
 // Chapter 2 sends a new character among monsters far above them: the warnings have to say nothing there must be fought.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrivalWarning, gateAdvice, mapAdvice } from '../src/client/realm-advice.ts';
-import { decideInteract } from '../src/client/interact.ts';
+import { arrivalWarning, gateAdvice, mapAdvice, placeAdvice } from '../src/client/realm-advice.ts';
 
 test('Thiên Phong Sơn explains itself to somebody sent there by chapter 2', () => {
   for (const chapter of [1, 2]) assert.match(arrivalWarning('sect', 'Kết Đan', 'Ngưng Khí', chapter), /không cần đánh/);
@@ -19,8 +18,8 @@ test('every other warning stays as it was', () => {
   assert.equal(mapAdvice('sea', 'Kết Đan'), 'Kết Đan');
 });
 
-test('the prompt at the gate names the monsters of Thiên Phong Sơn, not a realm to have', () => {
-  const at = (to: string) => decideInteract({ nearNpc: null, portal: { portal: { label: 'X', to }, dist: 1, gated: true }, portalRealm: 'Kết Đan' }).prompt;
-  assert.equal(at('sect'), 'Qua cổng tới X, quái Kết Đan');
-  assert.equal(at('sea'), 'Qua cổng tới X, nên có Kết Đan');
+test('a map named in a sentence calls the realm of Thiên Phong Sơn that of its monsters', () => {
+  assert.equal(placeAdvice('sect', 'Kết Đan'), 'quái Kết Đan');
+  assert.equal(placeAdvice('sea', 'Kết Đan'), 'nên có Kết Đan');
+  assert.equal(placeAdvice('village', ''), '');
 });

@@ -31,7 +31,7 @@ test('only gated portal travels and includes recommended realm when set', () => 
   assert.equal(plain.info, false);
   assert.deepEqual(plain.choices, []);
 
-  const withRealm = decideInteract({ nearNpc: null, portal: nearPortal(gatePortal, 50), portalRealm: 'Luyện Khí' });
+  const withRealm = decideInteract({ nearNpc: null, portal: nearPortal(gatePortal, 50), portalAdvice: 'nên có Luyện Khí' });
   assert.deepEqual(withRealm.action, { kind: 'travel', portal: gatePortal });
   assert.equal(withRealm.prompt, 'Qua cổng tới Thanh Phong Lâm, nên có Luyện Khí');
 });
@@ -40,7 +40,7 @@ test('NPC closer than (or equidistant to) gated portal talks; gated portal close
   const npcCloser = decideInteract({
     nearNpc: { npc, dist: 40 },
     portal: nearPortal(gatePortal, 80),
-    portalRealm: 'Luyện Khí',
+    portalAdvice: 'nên có Luyện Khí',
   });
   assert.deepEqual(npcCloser.action, { kind: 'talk', npc });
   assert.equal(npcCloser.prompt, 'Nói chuyện với Trưởng Thôn');
@@ -49,7 +49,7 @@ test('NPC closer than (or equidistant to) gated portal talks; gated portal close
   const gateCloser = decideInteract({
     nearNpc: { npc, dist: 80 },
     portal: nearPortal(gatePortal, 40),
-    portalRealm: 'Luyện Khí',
+    portalAdvice: 'nên có Luyện Khí',
   });
   assert.deepEqual(gateCloser.action, { kind: 'travel', portal: gatePortal });
   assert.equal(gateCloser.prompt, 'Qua cổng tới Thanh Phong Lâm, nên có Luyện Khí');

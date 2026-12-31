@@ -67,7 +67,7 @@ import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
-import { arrivalWarning, gateAdvice } from './realm-advice';
+import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
@@ -783,7 +783,7 @@ class WorldScene extends Phaser.Scene {
     try {
       this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
       this.switchAtlas(map);
-      this.hud.place(placeName(map), this.realmFor(map));
+      this.hud.place(placeName(map), placeAdvice(baseMap(map), this.realmFor(map)));
       this.farm.leave(); this.life.leave(); this.bodies.clear();
       this.sky.enter(map, this.clock.now(), this.effects.level === 'lean'); this.lighting.tint = WEATHER_TINT[this.sky.now]; this.lighting.awake = map === 'village' ? housesAwake(this.clock.now()) : undefined;
       if (map === 'village') this.renderVillage();
@@ -1334,7 +1334,7 @@ class WorldScene extends Phaser.Scene {
       nightHerb: this.atNightHerb() ? NIGHT_HERB.name : undefined,
       nearNpc: this.nearestNpc(),
       portal: portal ? { ...portal, gated: hasGate(portal.portal) } : null,
-      portalRealm: portal ? this.realmFor(portal.portal.to) : '',
+      portalAdvice: portal ? placeAdvice(portal.portal.to, this.realmFor(portal.portal.to)) : '',
       farmSpot: this.farmSpot(),
     });
   }

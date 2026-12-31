@@ -388,7 +388,7 @@ export function mountHud(run: (action: string) => void) {
       put(name, title); put(text, objective); put(step, progress);
     },
     /** `realm` is the one to have here, '' where nothing fights. */
-    place(name: string, realm: string) { put($('hudmap'), name); put($('banten'), realm ? `${name} · nên có ${realm}` : name); $('hudmap').title = realm && `Nên có: ${realm}`; },
+    place(name: string, advice: string) { put($('hudmap'), name); put($('banten'), advice ? `${name} · ${advice}` : name); $('hudmap').title = advice && advice[0].toUpperCase() + advice.slice(1); },
     time(text: string, weather: string, events: string) { put($('hudtime'), text); put($('hudtroi'), weather); put($('hudsk'), events); $('hudsk').hidden = !events; },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
@@ -498,7 +498,7 @@ export function mountHud(run: (action: string) => void) {
       if (open) { destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
     },
     destinations(maps: { id: string; name: string; realm: string }[]) {
-      destination.replaceChildren(...maps.map(({ id, name, realm }) => new Option(realm ? `${name} (${realm})` : name, id)));
+      destination.replaceChildren(...maps.map(({ id, name, realm }) => new Option(realm ? `${name} (${mapAdvice(id, realm)})` : name, id)));
       if (!maps.length) destination.add(new Option('Chưa có điểm đến', ''));
       teleport.disabled = destination.disabled = !maps.length;
     },

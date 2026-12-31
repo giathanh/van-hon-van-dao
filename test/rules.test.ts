@@ -43,6 +43,7 @@ test('a new character sees only what is of use early, and what was already chose
   assert.deepEqual(cultivationShown('Kết Đan', {}), { ...hidden, yiJing: true, origins: true });
   assert.equal(cultivationShown('Không Kiếp', {}).bridge, false);
   assert.equal(cultivationShown('Thiên Tôn', {}).bridge, true);
+  assert.equal(cultivationShown('Ngưng Khí', { origins: [], originsUsed: true }).origins, true, 'dropping the last one keeps the section');
   assert.deepEqual(cultivationShown('Ngưng Khí', { yiJing: 'Sinh Tử', origins: ['Kim'], bridge: 1 }), { yiJing: true, origins: true, bridge: true });
 });
 
