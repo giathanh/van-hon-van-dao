@@ -5,12 +5,12 @@ import { Router, type Request } from 'express';
 import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
 import { GUILD_HEIR } from './account-deletion.js';
-import { GameError, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
-import { SECTS } from './sects.js';
+import { SECTS, sectRank, SECT_TASKS_PER_DAY, SECT_TASK_REWARD, SECT_CREDIT, schoolOf } from './sects.js';
+import { GameError, giveItem, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
+import { RITUAL_GOAL } from './guild-rules.js';
 
 export const socialRouter: Router = Router();
 socialRouter.use(authMiddleware);
-const SECT_TASKS_PER_DAY = 20;
 
 // Sect
 socialRouter.post('/sect/join', async (req, res) => {
@@ -26,11 +26,15 @@ socialRouter.post('/sect/task', async (req, res) => {
     const day = periodStamps().daily;
     const tasks = c.state.sectTasks?.day === day ? c.state.sectTasks : { day, count: 0 };
     if (tasks.count >= SECT_TASKS_PER_DAY) throw new GameError(`Mỗi ngày làm tối đa ${SECT_TASKS_PER_DAY} nhiệm vụ tông môn`);
-    takeItem(c, 'Linh Thảo', 2);
+    if (req.body?.school !== undefined) {
+      const school = schoolOf(c.state.sect);
+      if (!school || req.body.school !== c.state.sect) throw new GameError('Tông môn đã thay đổi, hãy xem lại nhiệm vụ');
+      takeItem(c, school.item, school.amount);
+    } else takeItem(c, 'Linh Thảo', 2);
     c.state.sectTasks = { day, count: tasks.count + 1 };
-    c.state.sectContribution = (c.state.sectContribution || 0) + 20;
-    c.spirit_stones += 25;
-    const rank = c.state.sectContribution >= 100 ? 'Chân truyền' : c.state.sectContribution >= 40 ? 'Nội môn' : 'Ngoại môn';
+    c.state.sectContribution = (c.state.sectContribution || 0) + SECT_CREDIT;
+    c.spirit_stones += SECT_TASK_REWARD;
+    const rank = sectRank(c.state.sectContribution);
     return { contribution: c.state.sectContribution, rank, spiritStones: c.spirit_stones };
   }));
 });
@@ -66,7 +70,7 @@ socialRouter.get('/guilds', async (req, res) => {
   const leader = mine.leader_character_id === me;
   const applications = leader ? (await pool.query(`select c.id,c.name from guild_applications a join characters c on c.id=a.applicant_id
     join guilds g on g.id=a.guild_id where g.id=$1 and g.leader_character_id=$2 order by c.name`, [mine.id, me])).rows.map(person) : [];
-  res.json({ mine, leader, limit: GUILD_LIMIT, applications,
+  res.json({ mine, leader, week: periodStamps().weekly, limit: GUILD_LIMIT, applications,
     members: members.rows.map(c => ({ ...person(c), leader: c.id === mine.leader_character_id })) });
 });
 socialRouter.post('/guild/create', async (req, res) => {
@@ -132,7 +136,11 @@ socialRouter.post('/guild/contribute', async (req, res) => {
   const guild = await withMyCharacter(req, async (c, client) => {
     if (!c.state.guildId) throw new GameError('Chưa vào bang');
     spendStones(c, 20);
-    const guild = (await client.query('update guilds set fund=fund+20, level=1+((fund+20)/200) where id=$1 returning *', [c.state.guildId])).rows[0];
+    const { weekly } = periodStamps();
+    const guild = (await client.query(`update guilds set fund=fund+20, level=1+((fund+20)/200),
+      ritual_week=$2, ritual_count=case when ritual_week=$2 then ritual_count+1 else 1 end
+      where id=$1 returning *`, [c.state.guildId, weekly])).rows[0];
+    c.state.ritualGift = { week: weekly, guild: c.state.guildId };
     if (!guild) throw new GameError('Không tìm thấy bang', 404);
     return guild;
   });
@@ -141,6 +149,19 @@ socialRouter.post('/guild/contribute', async (req, res) => {
     await Promise.all([...onlineCharacters.values()].filter(p => p.contacts.guildId === guild.id).map(p => p.reload()));
   }
   res.json({ guild });
+});
+socialRouter.post('/guild/ritual', async (req, res) => {
+  res.json(await withMyCharacter(req, async (c, client) => {
+    const { weekly } = periodStamps();
+    const { guildId, ritualGift, ritualClaim } = c.state;
+    if (ritualClaim === weekly) throw new GameError('Đã nhận thưởng tuần này');
+    if (!guildId || ritualGift?.week !== weekly || ritualGift.guild !== guildId) throw new GameError('Cần góp quỹ cho bang tuần này');
+    const done = await client.query('select id from guilds where id=$1 and ritual_week=$2 and ritual_count>=$3 for update', [guildId, weekly, RITUAL_GOAL]);
+    if (!done.rowCount) throw new GameError('Tụ Linh Trận chưa hoàn thành');
+    giveItem(c, 'Hồi Xuân Đan');
+    c.state.ritualClaim = weekly;
+    return { received: 'Hồi Xuân Đan' };
+  }));
 });
 socialRouter.post('/guild/leave', async (req, res) => {
   const me = await myCharacterId((req as any).userId);
