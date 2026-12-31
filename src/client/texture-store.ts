@@ -80,6 +80,8 @@ export interface TextureBackend {
   sew(key: string): Promise<void>;
   isShown(texKey: string): boolean;
   urlOf(key: string): string;
+  /** Whether urlOf(key) leads to a file. Left out: always. */
+  hasFile?(key: string): boolean;
 }
 
 export type StoreOptions = {
@@ -242,6 +244,10 @@ export class TextureStore {
         this.resolved.set(key, texKey);
         this.notify(key, texKey);
         continue;
+      }
+      if (this.backend.hasFile?.(key) === false) { // only an atlas holds it
+        if (group) { this.failed.add(key); this.notify(key, key); } // and that one is broken
+        continue; // else the atlas of another map: it waits until we are there
       }
       this.inflight.set(texKey, { key, group });
       this.backend.loadImage(texKey, this.backend.urlOf(key));

@@ -12,7 +12,6 @@
 !db
 !public
 !src
-!design/sprite-dung.ts
 !scripts/assets.lock
 !scripts/fetch-assets.sh
 # For scripts/backup.Dockerfile

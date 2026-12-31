@@ -14,4 +14,5 @@ script="$(curl -fsS "${URL}/" | grep -o '/build/[^"]*\.js' | head -n 1)"
 [ -n "${script}" ] || { echo "Error: the page names no script in /build" >&2; exit 1; }
 want "${script}" text/javascript
 want /assets/v4/files.json application/json
+want /assets/bg-village.png image/png
 want /logo.webp image/webp

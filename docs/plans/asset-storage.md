@@ -227,7 +227,7 @@ Mỗi giai đoạn là một PR riêng, làm theo thứ tự, theo quy ước nh
 - Giữ đường dẫn cũ thêm một bản phát hành cho người chưa tải lại trang.
 
 **Bẫy**
-- `design/sprite-dung.ts` quét chuỗi trong source để biết hình nào được dùng. Đổi cách viết tên có thể làm nó bỏ sót hình.
+- File lẻ nào của `public/assets` được đưa vào bản build là do `src/client/loose-art.ts` ghi. Thêm chỗ gọi hình mới thì phải thêm tên ở đó.
 - Hình V4 chưa có vẫn phải hiện khung mờ, không được thành lỗi tải.
 - CSP tính mã băm của script nội tuyến từ HTML đã build, nên phải sửa HTML trước khi server đọc.
 

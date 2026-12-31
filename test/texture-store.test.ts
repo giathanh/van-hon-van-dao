@@ -8,6 +8,7 @@ function createHarness(opts: {
   atlases?: Record<string, { isMap: boolean; pages: string[]; frames: string[] }>;
   procedural?: string[];
   villageGround?: string[];
+  noFile?: string[];
 } = {}) {
   const atlasMap = opts.atlases ?? {
     chung: { isMap: false, pages: ['atlas/chung-0'], frames: ['hero', 'fx-hit'] },
@@ -55,6 +56,7 @@ function createHarness(opts: {
     sew: key => new Promise<void>((resolve, reject) => { sewWaiters.set(key, { resolve, reject }); }),
     isShown: texKey => shown.has(texKey),
     urlOf: key => `assets/${key}.png`,
+    hasFile: key => !opts.noFile?.includes(key),
   };
 
   const store = new TextureStore(atlases, backend, {
@@ -156,6 +158,28 @@ test('load failure marks the key failed, notifies waiters, and broken atlas fall
   finish('building2-5', false);
   assert.equal(store.hasFailed('building2-5'), true);
   assert.deepEqual(got, ['building2-5']);
+});
+
+test('a sprite without a file of its own waits for the atlas of its map, and is never asked for as a file', () => {
+  const { store, queued, finish } = createHarness({ noFile: ['building2-5'] });
+  const got: string[] = [];
+  store.ensure('building2-5', k => got.push(k)); // asked for one map too early
+  assert.equal(queued.length, 0);
+  assert.equal(store.hasFailed('building2-5'), false);
+  store.switchMap('sect'); store.flush();
+  finish('atlas/sect-0');
+  assert.deepEqual(got, ['building2-5']);
+  assert.deepEqual(queued.map(q => q.texKey), ['atlas/sect-0']);
+});
+
+test('a sprite without a file of its own fails when its atlas is broken', () => {
+  const { store, queued, finish } = createHarness({ noFile: ['hero'] });
+  const got: string[] = [];
+  store.ensure('hero', k => got.push(k));
+  finish('atlas/chung-0', false);
+  assert.deepEqual(got, ['hero']);
+  assert.equal(store.hasFailed('hero'), true);
+  assert.deepEqual(queued.map(q => q.texKey), ['atlas/chung-0']);
 });
 
 test('a texture currently shown on screen is not released until it is no longer shown', () => {
