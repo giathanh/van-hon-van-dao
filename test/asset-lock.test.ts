@@ -29,7 +29,7 @@ test('CI and Docker fetch through the lock, and the CI cache key follows it', ()
 
 // Runs the real script in a scratch project against a local archive served over file://.
 function fetchIn() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assets-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assets-')); process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   const src = path.join(dir, 'src'); fs.mkdirSync(path.join(src, 'public/assets'), { recursive: true });
   fs.writeFileSync(path.join(src, 'public/assets/a.png'), 'pixels');
   const repo = path.join(dir, 'repo'); fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
@@ -68,6 +68,7 @@ test('fetch-assets.sh extracts a matching archive, stamps the release and skips 
 
 test('each folder has its own stamp, dropped files go away and local files stay', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assets-')), repo = path.join(dir, 'repo'), sha: Record<string, string> = {};
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
   for (const f of ['fetch-assets.sh', 'assets.lock']) fs.copyFileSync(at(`scripts/${f}`), path.join(repo, 'scripts', f));
   for (const v of ['v1', 'v2']) {
