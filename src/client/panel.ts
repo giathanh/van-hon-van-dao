@@ -23,7 +23,7 @@ import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type S
 import type { TribulationAsk } from './tribulation-fx';
 import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
-import { SECTS, currentSect } from '../server/sects';
+import { SECTS, currentSect, sectRank, schoolOf, SCHOOLS, SECT_TASKS_PER_DAY, SECT_TASK_REWARD, SECT_CREDIT } from '../server/sects';
 import { FARM_ART, ITEM_ART, PRODUCT_ART } from './farm-art';
 import { MOUNT_ART, WING_ICONS, daoAnhFace } from './looks';
 import { portraitUrl } from './portraits';
@@ -232,6 +232,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
         meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
         actions: x.claimed ? [] : [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
+    const school = schoolOf(c.state.sect);
     const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
     return [
       { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. Mục tiêu: ${story.objective}.` : story.current, meters: [['Chương', story.chapter, story.total]],
@@ -243,7 +244,12 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { title: 'Điểm danh', icon: 'ui4-7', text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] },
       { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
       { head: 'Tuần và tông môn' }, weekly(),
-      c.state.sect ? { title: 'Nhiệm vụ tông môn', icon: 'ui4-3', text: `Nộp 2 Linh Thảo cho ${currentSect(c.state.sect)}.`, actions: [{ label: 'Nộp', path: '/social/sect/task' }] }
+      school ? { title: currentSect(c.state.sect), icon: 'ui4-3', tag: sectRank(c.state.sectContribution),
+        text: `Mỗi lượt +${SECT_CREDIT} cống hiến, +${SECT_TASK_REWARD} LT. Hai nhiệm vụ chung ${SECT_TASKS_PER_DAY} lượt/ngày.`,
+        actions: [
+          { label: 'Nộp 2 Linh Thảo', path: '/social/sect/task' },
+          { label: `${school.task} · Nộp ${school.amount} ${school.item}`, path: '/social/sect/task', body: { school: c.state.sect } },
+        ] }
         : { title: 'Nhiệm vụ tông môn', icon: 'ui4-3', tag: 'Chưa mở', text: 'Bái nhập tông môn ở Cộng đồng > Tông & bang để mở.' },
     ];
   },
@@ -485,12 +491,21 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const [g, p, c] = await Promise.all([get('/social/guilds'), get('/social/parties'), me()]);
     return [
       { head: 'Tông môn' },
-      c.state.sect ? { title: currentSect(c.state.sect), icon: 'ui4-3', tag: 'Đã bái nhập', on: true }
-        : { title: 'Chưa có tông môn', text: 'Chọn một tông môn để bái nhập.', chips: SECTS.map(sect => ({ label: sect, path: '/social/sect/join', body: { sect } })) },
+      { title: c.state.sect ? currentSect(c.state.sect) : 'Chọn tông môn',
+        tag: c.state.sect ? `${sectRank(c.state.sectContribution)} · ${c.state.sectContribution ?? 0} cống hiến` : undefined,
+        text: 'Xem bảng So sánh tông môn cuối trang. Chỉ số áp dụng từ Nội môn (40 cống hiến), gấp đôi ở Chân truyền (100). Công chịu trần cộng thêm. Đổi tông mất hạng và toàn bộ cống hiến, giữ số lượt nhiệm vụ đã dùng.' },
       { head: 'Tổ đội', note: '+10% mỗi đồng đội cùng bản đồ · Rời game hẳn sẽ rời đội' },
       ...partyRows(p),
       { head: 'Bang hội', note: '+5% Linh Thạch, tu vi mỗi cấp trên cấp 1' },
       ...guildRows(g),
+      { head: 'So sánh tông môn', note: 'Mỗi tông có thêm một nhiệm vụ riêng bên cạnh nộp 2 Linh Thảo.' },
+      ...SECTS.map((sect): Card => {
+        const { atk, hp, mp, task, amount, item } = SCHOOLS[sect], joined = sect === currentSect(c.state.sect);
+        return { title: sect, half: true, on: joined, tag: joined ? 'Đã bái nhập' : undefined,
+          text: `+${atk} công · +${hp} máu · +${mp} linh lực. ${task} cần ${amount} ${item}.`,
+          actions: joined ? [] : [{ label: c.state.sect ? 'Đổi tông' : 'Bái nhập', path: '/social/sect/join', body: { sect },
+            confirm: c.state.sect ? `Gia nhập ${sect} sẽ mất ${c.state.sectContribution ?? 0} cống hiến và trở về Ngoại môn. Vẫn đổi tông?` : undefined }] };
+      }),
     ];
   },
   'Xếp hạng': async () => {

@@ -1,3 +1,5 @@
+import { schoolOf, sectTier } from './sects.js';
+
 export const REALMS = ['Ngưng Khí', 'Trúc Cơ', 'Kết Đan', 'Nguyên Anh', 'Hóa Thần', 'Anh Biến', 'Vấn Đỉnh', 'Âm Hư', 'Dương Thực', 'Khuy Niết', 'Tịnh Niết', 'Toái Niết', 'Không Niết', 'Không Linh', 'Không Huyền', 'Không Kiếp', 'Kim Tôn', 'Thiên Tôn', 'Đại Thiên Tôn', 'Đạp Thiên'];
 export const BONUS_CAP = 120; // attack from everything except gear
 export const PIECE_ATK_CAP = 120; // the best piece in shop-rules.ts; anything above it is bad data
@@ -56,6 +58,7 @@ export function computeBonus(state: any): number {
   if (Array.isArray(state?.origins)) bonus += [...new Set(state.origins.filter((o: any) => VALID_ORIGINS.includes(o)))].slice(0, 3).length * 5;
   bonus += clamp(state?.bodyStar, 9) * 4;
   bonus += titleBonus(state).atk;
+  bonus += (schoolOf(state?.sect)?.atk ?? 0) * sectTier(state?.sectContribution);
   bonus += beastBonus(state).atk;
   return gearBonus(state) + Math.min(BONUS_CAP, bonus);
 }
@@ -67,9 +70,10 @@ export function derivedStats(realm: string, layer: number, state: any) {
   const realmHp = r === 0 ? 120 + (layer - 1) * 12 : 288 + r * 80;
   const title = titleBonus(state);
   const beast = beastBonus(state);
+  const school = schoolOf(state?.sect), tier = sectTier(state?.sectContribution);
   return {
-    maxHp: realmHp + clamp(state?.equipment?.armor?.hp, PIECE_HP_CAP) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp,
-    maxMp: 80 + r * 40 + title.mp,
+    maxHp: realmHp + clamp(state?.equipment?.armor?.hp, PIECE_HP_CAP) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp + (school?.hp ?? 0) * tier,
+    maxMp: 80 + r * 40 + title.mp + (school?.mp ?? 0) * tier,
     power: r * 30 + layer * 2,
     bonus: computeBonus(state),
     speed: BASE_SPEED * (1 + (state?.activeMount ? 0.5 : 0) + (state?.activeWing ? 0.15 : 0)),

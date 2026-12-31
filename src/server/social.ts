@@ -6,11 +6,10 @@ import { pool } from './db.js';
 import { authMiddleware } from './auth.js';
 import { GUILD_HEIR } from './account-deletion.js';
 import { GameError, myCharacterId, onlineCharacters, periodStamps, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter } from './character.js';
-import { SECTS } from './sects.js';
+import { SECTS, sectRank, SECT_TASKS_PER_DAY, SECT_TASK_REWARD, SECT_CREDIT, schoolOf } from './sects.js';
 
 export const socialRouter: Router = Router();
 socialRouter.use(authMiddleware);
-const SECT_TASKS_PER_DAY = 20;
 
 // Sect
 socialRouter.post('/sect/join', async (req, res) => {
@@ -26,11 +25,15 @@ socialRouter.post('/sect/task', async (req, res) => {
     const day = periodStamps().daily;
     const tasks = c.state.sectTasks?.day === day ? c.state.sectTasks : { day, count: 0 };
     if (tasks.count >= SECT_TASKS_PER_DAY) throw new GameError(`Mỗi ngày làm tối đa ${SECT_TASKS_PER_DAY} nhiệm vụ tông môn`);
-    takeItem(c, 'Linh Thảo', 2);
+    if (req.body?.school !== undefined) {
+      const school = schoolOf(c.state.sect);
+      if (!school || req.body.school !== c.state.sect) throw new GameError('Tông môn đã thay đổi, hãy xem lại nhiệm vụ');
+      takeItem(c, school.item, school.amount);
+    } else takeItem(c, 'Linh Thảo', 2);
     c.state.sectTasks = { day, count: tasks.count + 1 };
-    c.state.sectContribution = (c.state.sectContribution || 0) + 20;
-    c.spirit_stones += 25;
-    const rank = c.state.sectContribution >= 100 ? 'Chân truyền' : c.state.sectContribution >= 40 ? 'Nội môn' : 'Ngoại môn';
+    c.state.sectContribution = (c.state.sectContribution || 0) + SECT_CREDIT;
+    c.spirit_stones += SECT_TASK_REWARD;
+    const rank = sectRank(c.state.sectContribution);
     return { contribution: c.state.sectContribution, rank, spiritStones: c.spirit_stones };
   }));
 });
