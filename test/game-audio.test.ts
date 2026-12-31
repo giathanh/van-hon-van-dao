@@ -5,9 +5,30 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { EFFECTS, GameAudio } from '../src/client/game-audio.ts';
 
 function browser(t: TestContext, saved: string | null = null) {
-  const events: string[] = [], timers = new Set<() => void>();
+  const events: string[] = [];
   const downloads: URL[] = [];
   const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const tracks: Track[] = [];
+  let blocked = false;
+  class Track {
+    src: string;
+    loop = false;
+    paused = true;
+    currentTime = 0;
+    error = false;
+    plays = 0;
+    loads = 0;
+    output?: { value: number };
+    constructor(src: string) { this.src = src; tracks.push(this); }
+    async play() {
+      this.plays++;
+      if (blocked) throw new Error('gesture required');
+      this.paused = false;
+    }
+    pause() { this.paused = true; }
+    removeAttribute(key: string) { if (key === 'src') this.src = ''; }
+    load() { this.loads++; this.error = false; this.paused = true; this.currentTime = 0; }
+  }
   class Context {
     state = 'suspended';
     currentTime = 0;
@@ -29,6 +50,13 @@ function browser(t: TestContext, saved: string | null = null) {
     createOscillator() {
       return { frequency: param(), connect: (node: object) => node, start: () => this.voices++, stop() {} };
     }
+    createMediaElementSource(mediaElement: Track) {
+      return {
+        mediaElement,
+        connect: (target: { gain: { value: number } }) => { mediaElement.output = target.gain; },
+        disconnect: () => { mediaElement.output = undefined; },
+      };
+    }
     async decodeAudioData() { return this; }
     createBufferSource() {
       const source = {
@@ -45,13 +73,10 @@ function browser(t: TestContext, saved: string | null = null) {
   const contexts: Context[] = [];
   const globals = {
     AudioContext: Context,
+    Audio: Track,
     fetch: async (url: URL) => { downloads.push(url); return new Response(new ArrayBuffer(1)); },
     localStorage: { getItem: () => saved, setItem: (_: string, value: string) => { saved = value; } },
-    window: {
-      dispatchEvent: (e: Event) => events.push(e.type),
-      setInterval: (fn: () => void) => { timers.add(fn); return fn; },
-      clearInterval: (fn: () => void) => timers.delete(fn),
-    },
+    window: { dispatchEvent: (e: Event) => events.push(e.type) },
   };
   for (const [key, value] of Object.entries(globals)) {
     const original = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -61,7 +86,7 @@ function browser(t: TestContext, saved: string | null = null) {
       else Reflect.deleteProperty(globalThis, key);
     });
   }
-  return { contexts, events, timers, downloads };
+  return { contexts, events, tracks, downloads, blockPlayback: (value: boolean) => { blocked = value; } };
 }
 
 test('every take is audible, fades to silence and fits the mono PCM bank exactly', () => {
@@ -114,23 +139,30 @@ test('blocked storage and unavailable Web Audio do not prevent play or volume ch
   audio.leave();
 });
 
-test('one music timer and two independent gain buses across gestures, interruptions and logout', async t => {
-  const { contexts, timers, downloads } = browser(t, '{"music":50}');
+test('one music stream and two independent gain buses across gestures, interruptions and logout', async t => {
+  const { contexts, tracks, downloads } = browser(t, '{"music":50,"lastMusic":50}');
   const audio = new GameAudio();
   audio.unlock();
   const ctx = contexts[0];
   assert.equal(ctx.state, 'running');
-  assert.equal(ctx.voices, 0);
+  assert.equal(tracks.length, 0);
   audio.enter(); audio.unlock();
   await settle();
   assert.equal(downloads.length, 1);
   assert.match(downloads[0].pathname, /effects\.wav$/);
   assert.equal(contexts.length, 1);
-  assert.equal(timers.size, 1);
+  assert.equal(tracks.length, 1);
+  const track = tracks[0];
+  assert.match(track.src, /\/van-lo\.mp3$/);
+  assert.equal(track.loop, true);
+  assert.equal(track.plays, 1);
+  assert.equal(track.output, ctx.buses[0]);
   assert.deepEqual(ctx.buses.map(b => b.value), [0.25, 0.65 ** 2]);
-  assert.equal(ctx.voices, 2);
+  assert.equal(ctx.voices, 0);
+  track.currentTime = 24;
   audio.setVolume('music', 0);
-  assert.equal(timers.size, 0);
+  assert.equal(track.paused, true);
+  assert.equal(ctx.buses[0].value, 0);
   for (const cue of Object.keys(EFFECTS) as (keyof typeof EFFECTS)[]) {
     const before: number = ctx.voices;
     audio.play(cue);
@@ -153,20 +185,68 @@ test('one music timer and two independent gain buses across gestures, interrupti
   const count = ctx.voices;
   audio.play('hit');
   assert.equal(ctx.voices, count);
-  assert.equal(timers.size, 1);
+  assert.equal(track.paused, false);
+  assert.equal(track.currentTime, 24);
+  assert.equal(track.output, ctx.buses[0]);
+  assert.equal(ctx.buses[0].value, 0.25);
   ctx.state = 'interrupted'; ctx.onstatechange?.();
-  assert.equal(timers.size, 0);
+  assert.equal(track.paused, true);
   audio.unlock();
   assert.equal(ctx.state, 'running');
-  assert.equal(timers.size, 1);
+  assert.equal(track.paused, false);
+  assert.equal(track.plays, 3);
+  assert.equal(track.currentTime, 24);
   audio.leave();
   assert.equal(ctx.state, 'closed');
-  assert.equal(timers.size, 0);
+  assert.equal(track.paused, true);
+  assert.equal(track.output, undefined);
+  assert.equal(track.src, '');
+  assert.equal(track.loads, 1);
   audio.enter();
-  assert.equal(timers.size, 0);
+  assert.equal(tracks.length, 1);
   audio.unlock();
   assert.equal(contexts.length, 2);
-  assert.equal(timers.size, 1);
+  assert.equal(tracks.length, 2);
+  assert.equal(tracks[1].output, contexts[1].buses[0]);
+  audio.leave();
+});
+
+test('music is lazy and a rejected play or failed stream can recover on the next gesture', async t => {
+  const { contexts, tracks, blockPlayback } = browser(t);
+  const audio = new GameAudio();
+  audio.unlock(); audio.enter();
+  assert.equal(tracks.length, 0);
+  blockPlayback(true);
+  audio.toggleMusic();
+  await settle();
+  const track = tracks[0];
+  assert.equal(track.paused, true);
+  assert.equal(track.plays, 1);
+  audio.play('impact');
+  assert.equal(contexts[0].samples.length, 1);
+  blockPlayback(false);
+  audio.unlock();
+  assert.equal(track.paused, false);
+  assert.equal(track.plays, 2);
+  track.error = true;
+  audio.unlock(); audio.unlock();
+  assert.equal(track.loads, 1);
+  assert.equal(track.plays, 3);
+  assert.equal(tracks.length, 1);
+  track.error = true;
+  for (let i = 0; i < 20; i++) audio.unlock();
+  assert.equal(track.loads, 1);
+  contexts[0].currentTime += 10;
+  audio.unlock();
+  assert.equal(track.loads, 2);
+  assert.equal(track.plays, 4);
+  contexts[0].state = 'closed';
+  contexts[0].onstatechange?.();
+  assert.equal(track.src, '');
+  assert.equal(track.paused, true);
+  audio.unlock();
+  assert.equal(tracks.length, 2);
+  assert.equal(tracks[1].plays, 1);
   audio.leave();
 });
 
