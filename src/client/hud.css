@@ -430,6 +430,7 @@ h1{margin:0;text-align:center;font-size:var(--co-28);line-height:1.15}
 .hero-turn span{min-width:38px;text-align:center}
 @media(pointer:coarse) and (min-height:561px){.hero-turn button{width:36px;height:32px;font-size:var(--co-18)}}
 .hero-title{margin:4px 0 2px;text-align:center;font-size:var(--co-22);line-height:1.15;color:var(--muc)}
+#appearance{gap:6px}#appearance>div:last-child{flex:1.4}#appearance select{font-size:var(--co-13);padding-left:6px;padding-right:23px;background-position:right 6px center,0 0}
 .hero-fields>div:first-child{flex:1.7}
 .name-row{display:flex;gap:6px;margin-top:3px}
 .name-row input{flex:1;min-width:0;height:40px;margin-top:0}

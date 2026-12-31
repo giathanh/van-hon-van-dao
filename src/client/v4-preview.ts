@@ -23,12 +23,12 @@ const FOUR = [0, 1, 2, 3];
 /** Standard pictures of a set. Optional four-frame casts are checked against the manifest on load. */
 export function filesOf(set: string): string[] {
   if (!isPlayerSet(set)) return MOB_FILES.map(file => set + '/' + file);
-  return Object.entries(CHAR).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => set + '/' + name + '-' + i));
+  return Object.entries(CHAR).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => `${set}/${name}-${i}`));
 }
 
 /** The V4 picture for a pose of the figure `art`. A pose that is not drawn yet shows the standing one. `frame` is the step of the clip. */
-export function v4File(art: string, pose: Pose, elapsed: number, frame: number, has: (file: string) => boolean): string | undefined {
-  const set = setOf(art); if (!set) return undefined;
+export function v4File(art: string, pose: Pose, elapsed: number, frame: number, has: (file: string) => boolean, set = setOf(art)): string | undefined {
+  if (!set) return undefined;
   if (!isPlayerSet(set)) { // an ordinary blow has no wind-up of its own: its first step, before the hit leaves, is one
     const files: Partial<Record<Pose, string>> = { walk: frame < 2 ? 'run' : 'idle', charge: 'windup', attack: frame ? 'attack' : 'windup', hurt: 'hurt', death: 'down' };
     // A numbered V4 clip can coexist with the original single-pose artwork.
@@ -100,6 +100,7 @@ export class V4Preview {
   /** Whether there is a picture, before it is loaded. Known once load() has answered. */
   offers(file: string) { return this.listed.has(file); }
 
+  whenListed() { return this.list; }
   private async fetch(file: string) {
     await this.list; if (!this.offers(file + '.webp')) return;
     const pic = new Image(); pic.src = `${FOLDER}${file}.webp`;
@@ -122,9 +123,12 @@ export class V4Preview {
   }
   /** Shows the figure `art`: its V4 picture, nothing while that loads, or the pending mark if there is none. */
   show(scene: Host, img: Img, art: string, pose: Pose, elapsed: number, frame: number, way: 1 | -1): boolean {
-    const set = setOf(art);
+    // Use one complete skin for every action. Spirit forms and other figures keep their own art.
+    const variant: string | undefined = /(?:^|\|)charf?-(?:down|left|right|up)-\d$/.test(art) ? img.data?.get('figureSet') : undefined;
+    const set = variant ?? setOf(art);
     if (set) void this.load(set);
-    const file = set && v4File(art, pose, elapsed, frame, this.has), fit = file && this.fitOf(set);
+    const file = v4File(art, pose, elapsed, frame, this.has, set);
+    const fit = file && set && this.fitOf(set);
     if (!file || !fit) {
       if (set && (!this.ready || (isPlayerSet(set) ? this.offers(set + '/idle-0.webp') : filesOf(set).some(f => this.offers(f + '.webp'))))) { if (!img.texture.key.startsWith('v4/')) img.setTexture('__clear'); }
       else this.pend(scene, img, FIGURE.height, FIGURE.height, art);
