@@ -751,7 +751,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     return prey;
   }
   private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void) {
-    void this.damage(id, victim, m.hit || meleeDamage(m.level), dealt => {
+    void this.damage(id, victim, m.hit || meleeDamage(m), dealt => {
       onHit?.(dealt);
       if (this.isDown(victim) && !m.hit) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
     }, m.hit ? m.map : undefined);
@@ -761,7 +761,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const now = Date.now(), { map } = m;
     if ((this.bossShotReadyAt.get(m.id) || 0) > now) return;
     this.bossShotReadyAt.set(m.id, now + BOSS_SHOT.everyMs);
-    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: this.taken(victim, m.hit || meleeDamage(m.level), now + BOSS_SHOT.flightMs), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
+    this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: this.taken(victim, m.hit || meleeDamage(m), now + BOSS_SHOT.flightMs), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
     this.clock.setTimeout(() => {
       if (victim.map === map && !victim.retryingHit && !this.sessions.disconnectedAt.has(id)) this.monsterHit(m, id, victim);
     }, BOSS_SHOT.flightMs);

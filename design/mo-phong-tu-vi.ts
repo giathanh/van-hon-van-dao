@@ -23,17 +23,17 @@ function gearAt(realm: number) {
 }
 
 /** Cultivation, kills and defeats of `minutes` of auto-farm by one player alone on a map. */
-export function hunt(realm: number, layer: number, map: string, minutes: number, settings: Settings = DEFAULTS) {
+export function hunt(realm: number, layer: number, map: string, minutes: number, settings: Settings = DEFAULTS, origin?: { x: number; y: number }) {
   const stats = derivedStats(REALMS[realm], layer, { equipment: gearAt(realm) });
   const mobs = MONSTERS.filter((m) => m.map === map).map((m) => ({ ...m, hp: m.maxHp, alive: true, home: { x: m.x, y: m.y }, returning: false, shotAt: 0, backAt: 0 }));
-  const start = nearestGround(map, { x: mobs[0].x + 150, y: mobs[0].y });
+  const start = nearestGround(map, origin ?? { x: mobs[0].x + 150, y: mobs[0].y });
   const me = { ...start, map, hp: stats.maxHp, maxHp: stats.maxHp, mp: stats.maxMp };
   const auto = new AutoFarm(me, 0, SKILL_STATS, COOLDOWN_MS);
   const shots: number[] = [];
   let gained = 0, kills = 0, defeats = 0, foughtAt = -REST, downUntil = 0;
-  const hurt = (level: number, now: number) => {
+  const hurt = (mob: typeof mobs[number], now: number) => {
     if (me.hp <= 0) return;
-    me.hp -= meleeDamage(level); foughtAt = now;
+    me.hp -= meleeDamage(mob); foughtAt = now;
     if (me.hp <= 0) { defeats++; downUntil = now + COMEBACK; }
   };
   for (let now = 0; now < minutes * 60_000; now += STEP) {
@@ -56,7 +56,7 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
       }
     }
     if (step.dx || step.dy) Object.assign(me, walk(map, me, { x: me.x + step.dx * 100, y: me.y + step.dy * 100 }, stats.speed * STEP / 1000));
-    while (shots.length && shots[0] <= now) { shots.shift(); hurt(mobs.find((m) => canShoot(m))!.level, now); }
+    while (shots.length && shots[0] <= now) { shots.shift(); hurt(mobs.find((m) => canShoot(m))!, now); }
     if (now % MONSTER_STEP_MS < STEP) for (const m of mobs) {
       if (!m.alive) continue;
       const by = chaseSpeed(map, m.boss) * MONSTER_STEP_MS / 1000, home = Math.hypot(m.home.x - m.x, m.home.y - m.y), dist = Math.hypot(me.x - m.x, me.y - m.y);
@@ -72,14 +72,14 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     if (now % TICK < STEP) {
       me.mp = Math.min(stats.maxMp, me.mp + mpRegen(stats.maxMp));
       if (now - foughtAt >= REST) me.hp = Math.min(me.maxHp, me.hp + Math.ceil(me.maxHp / 10));
-      for (const m of mobs) if (m.alive && !m.returning && Math.hypot(me.x - m.x, me.y - m.y) <= MELEE) hurt(m.level, now);
+      for (const m of mobs) if (m.alive && !m.returning && Math.hypot(me.x - m.x, me.y - m.y) <= MELEE) hurt(m, now);
     }
   }
   return { perHour: gained * 60 / minutes, killsPerHour: kills * 60 / minutes, defeatsPerHour: defeats * 60 / minutes };
 }
 
 type Rate = { layer: number; map: string; perHour: number };
-/** The best hour at every realm. In Ngưng Khí also by layer, since the first two are fought with starting strength and end in defeats. */
+/** The best hour at every realm. In Ngưng Khí also by layer, since the first two are fought with starting strength. */
 export function huntingRates(minutes = 6): Rate[][] {
   return REALMS.slice(0, -1).map((_, realm) => {
     if (!realm) return [1, 2, 3, 8, TOP_LAYER].map((layer) => ({ layer, map: 'village', perHour: hunt(0, layer, 'village', minutes * 2).perHour }));
