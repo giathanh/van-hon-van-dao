@@ -10,7 +10,7 @@ import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
 import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
-import { bridgeLack } from './rules.js';
+import { BODY_BONES, BODY_STARS, bodyStoneCost, bridgeLack } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
@@ -239,9 +239,9 @@ extrasRouter.post('/cultivation/origin', async (req, res) => {
 extrasRouter.post('/cultivation/body', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const star = c.state.bodyStar || 0;
-    if (star >= 9) throw new GameError('Cổ Thần cửu tinh là tối đa');
-    spendStones(c, (star + 1) * 100);
-    takeItem(c, 'Thú Cốt', 2);
+    if (star >= BODY_STARS) throw new GameError('Cổ Thần cửu tinh là tối đa');
+    spendStones(c, bodyStoneCost(star));
+    takeItem(c, 'Thú Cốt', BODY_BONES);
     c.state.bodyStar = star + 1;
     return { bodyStar: c.state.bodyStar, maxHpBonus: c.state.bodyStar * 50 };
   }));

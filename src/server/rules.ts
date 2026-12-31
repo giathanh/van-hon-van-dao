@@ -79,6 +79,38 @@ export function splitReward(total: number, weights: number[]): number[] {
   return parts;
 }
 
+/** What is still missing to attempt the tribulation, or ''. */
+export function tribulationLack(realm: string, layer: number, cultivation: number): string {
+  const index = REALMS.indexOf(realm);
+  if (index < 0 || index >= REALMS.length - 1) return 'Đã ở đỉnh cảnh giới';
+  if (index === REALMS.length - 2) return 'Muốn Đạp Thiên phải vượt đủ 9 cầu';
+  if (index === 0 && layer < TOP_LAYER) return `Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện ${layer})`;
+  const need = tribulationNeed(index);
+  return cultivation >= need ? '' : `Cần ${need} tu vi (hiện ${cultivation})`;
+}
+
+export const BODY_STARS = 9;
+export const BODY_BONES = 2; // Thú Cốt for each star
+export const bodyStoneCost = (star: number) => (star + 1) * 100;
+/** What is still missing to train the star after `star`, or ''. */
+export function bodyLack(star: number, stones: number, bones: number): string {
+  if (star >= BODY_STARS) return 'Cổ Thần cửu tinh là tối đa';
+  const lacks = [[bodyStoneCost(star) - stones, 'Linh Thạch'], [BODY_BONES - bones, 'Thú Cốt']] as const;
+  const missing = lacks.filter(([n]) => n > 0).map(([n, unit]) => `${n.toLocaleString('vi')} ${unit}`);
+  return missing.length ? `Còn thiếu ${missing.join(' và ')}` : '';
+}
+
+/** Which of the later cultivation sections to draw: each from the realm where it comes into use, or once it has been used.
+ *  Only the panel hides them, the server takes these choices at any realm. */
+export function cultivationShown(realm: string, state: { yiJing?: string; origins?: string[]; bridge?: number }) {
+  const from = (first: string) => REALMS.indexOf(realm) >= REALMS.indexOf(first);
+  return {
+    yiJing: !!state.yiJing || from('Trúc Cơ'),
+    origins: !!state.origins?.length || from('Kết Đan'),
+    bridge: !!state.bridge || from('Thiên Tôn'), // one realm ahead of the first bridge
+  };
+}
+
 /** What is still missing to cross the next of the nine bridges, or ''. They lead from Đại Thiên Tôn to Đạp Thiên. */
 export function bridgeLack(realm: string, crossed: number, cultivation: number): string {
   const top = REALMS[REALMS.length - 2], need = (crossed + 1) * 1000;

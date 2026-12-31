@@ -3,7 +3,7 @@ import { authMiddleware } from './auth.js';
 import { Character, GameError, pick, spendStones, withMyCharacter } from './character.js';
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
-import { TOP_LAYER, tribulationNeed } from './rules.js';
+import { tribulationLack } from './rules.js';
 import { nextOnboardingStep, onboardingProgress } from './onboarding-rules.js';
 import { NPCS } from './world.js';
 
@@ -100,11 +100,8 @@ progressionRouter.get('/tribulation', async (req, res) => {
 progressionRouter.post('/tribulation', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const idx = REALMS.indexOf(c.realm);
-    if (idx < 0 || idx >= REALMS.length - 1) throw new GameError('Đã ở đỉnh cảnh giới');
-    if (idx === REALMS.length - 2) throw new GameError('Muốn Đạp Thiên phải vượt đủ 9 cầu');
-    if (idx === 0 && c.layer < TOP_LAYER) throw new GameError(`Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện ${c.layer})`);
-    const need = tribulationNeed(idx);
-    if (c.cultivation < need) throw new GameError(`Cần ${need} tu vi (hiện ${c.cultivation})`);
+    const lack = tribulationLack(c.realm, c.layer, c.cultivation);
+    if (lack) throw new GameError(lack);
     const { chance, pill, loss } = tribulationOdds(c);
     if (pill) c.state.inventory['Ngưng Khí Đan']--;
     const roll = Math.random() * 100;
