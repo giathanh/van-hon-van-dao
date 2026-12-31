@@ -65,7 +65,7 @@ import { hitBy, poseTime, pushOf, stops } from './hit-stop';
 import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, seasonAt, tribulationReady } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, tribulationReady } from '../server/rules';
 import { AutoFarm, AutoStrike, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
@@ -604,7 +604,7 @@ class WorldScene extends Phaser.Scene {
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
       this.nextAutoDraw = now + 500;
-      this.hud.auto({ time: clockText(now - run.startedAt), note: step.note, kills: run.kills, cultivation: run.cultivation, stones: run.stones, perHour: run.perHour(now) });
+      this.hud.auto({ time: clockText(now - run.startedAt), note: step.note, kills: run.kills, cultivation: run.cultivation, stones: run.stones, perHour: run.perHour(now), hunt: huntText(self.realm, self.huntUsed ?? 0) });
     }
     return step;
   }

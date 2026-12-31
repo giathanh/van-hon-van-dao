@@ -35,7 +35,7 @@ test('review round 2', async (t) => {
     one.room.send('skill', 'normal');
     await waitFor(() => !one.mob('mob-8').alive, 'mob-8 killed');
     assert.equal(one.self().spiritStones, 8 * 8);
-    assert.equal(one.self().cultivation, 25 + 8 * 10);
+    assert.equal(one.self().cultivation, Math.round((25 + 8 * 10) * 0.1), 'a level 8 boss is far below Không Kiếp');
     assert.equal(one.self().honor, 10, 'area boss gives honor for solo chapter 6 progression');
     await one.room.leave();
   });
@@ -439,14 +439,14 @@ test('progress survives a save that fails while the player leaves', async (t) =>
     const c = await hero.me();
     return [c.spirit_stones, c.cultivation, c.state.stats.kills, c.state.inventory?.['Thú Cốt'] ?? 0];
   };
-  const earned = [58, 35, 3, 1];
+  const earned = [58, 4, 3, 1]; // 35 tu vi, a tenth of it for somebody who has long outgrown the monster
 
   await t.test('coming back waits for the unsaved part and counts it once', async () => {
     const hero = await leaveDuringOutage();
     await assert.rejects(new Client(ws).create('world', { token: hero.token }), /Chưa lưu xong tiến độ/);
     await recover();
     const back = await enter(hero.token);
-    assert.deepEqual([back.self().spiritStones, back.self().cultivation], [58, 35]);
+    assert.deepEqual([back.self().spiritStones, back.self().cultivation], [58, 4]);
     assert.deepEqual(await saved(hero), earned);
     await back.room.leave();
     await sleep(1000); // a background retry must find nothing left to write
@@ -487,18 +487,18 @@ test('a successful tribulation leaves no cultivation, so one full bar cannot pay
     Math.random = () => roll; // the server runs in this process
     return hero.post('/api/progression/tribulation').finally(() => { Math.random = random; });
   };
-  const hero = await player({ layer: 15, cultivation: 1680 }, { inventory: { 'Ngưng Khí Đan': 2 } });
+  const hero = await player({ layer: 15, cultivation: 60_500 }, { inventory: { 'Ngưng Khí Đan': 2 } });
   const up = await attempt(hero, 0);
   assert.deepEqual([up.data.success, up.data.realm, up.data.cultivation], [true, 'Trúc Cơ', 0]);
   const again = await attempt(hero, 0);
   assert.equal(again.status, 400);
-  assert.match(again.data.error, /Cần 1000 tu vi \(hiện 0\)/);
+  assert.match(again.data.error, /Cần 95\.000 tu vi \(hiện 0\)/);
   const c = await hero.me();
   assert.deepEqual([c.realm, c.layer, c.cultivation, c.state.inventory['Ngưng Khí Đan']], ['Trúc Cơ', 1, 0, 1]);
 
-  const later = await player({ realm: 'Kết Đan', cultivation: 9000 });
-  assert.equal((await attempt(later, 0.999)).data.cultivation, 6300, 'a failure still takes 30%');
-  assert.deepEqual([(await later.me()).realm, (await later.me()).cultivation], ['Kết Đan', 6300]);
+  const later = await player({ realm: 'Kết Đan', cultivation: 200_000 });
+  assert.equal((await attempt(later, 0.999)).data.cultivation, 140_000, 'a failure still takes 30%');
+  assert.deepEqual([(await later.me()).realm, (await later.me()).cultivation], ['Kết Đan', 140_000]);
   assert.equal((await attempt(later, 0)).data.cultivation, 0, 'the same in every realm');
   assert.equal((await later.me()).realm, 'Nguyên Anh');
 });

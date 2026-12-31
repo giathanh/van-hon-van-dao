@@ -1,0 +1,45 @@
+// The road to Đạp Thiên (issue #428): how long it takes, and that monsters far below pay less.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { HUNT_OVER_PCT, TOP_LAYER, huntDailyCap, huntPay, layerNeed, levelPct, tribulationNeed } from '../dist-server/rules.js';
+import { REALMS } from '../dist-server/stats.js';
+import { huntingRates, simulatePace } from '../design/mo-phong-tu-vi.ts';
+
+const rates = huntingRates(), pace = simulatePace(rates);
+
+test('an hour a day: Trúc Cơ in the first sitting, Đạp Thiên after 28 to 42 hours, failed tribulations included', () => {
+  const casual = pace[0], first = casual.hours[1] * 60;
+  assert.ok(first >= 30 && first <= 45, `Trúc Cơ after ${first} minutes`);
+  assert.ok(casual.hours.at(-1)! >= 28 && casual.slowest <= 42, `Đạp Thiên after ${casual.hours.at(-1)} h, the unlucky after ${casual.slowest} h`);
+});
+
+test('ten hours of auto-farm a day still take a week', () => {
+  assert.ok(pace[2].days >= 6, `${pace[2].days} days`);
+});
+
+test('the daily cap is worth about two hours of hunting at every realm', () => {
+  rates.forEach((at, realm) => {
+    const hours = huntDailyCap(REALMS[realm]) / at.at(-1)!.perHour;
+    assert.ok(hours > 1.6 && hours < 2.4, `${REALMS[realm]}: ${hours} h`);
+  });
+});
+
+test('every realm asks for more than the last one, and fifteen layers fit into the first tribulation', () => {
+  for (let i = 1; i < REALMS.length; i++) assert.ok(tribulationNeed(i) > tribulationNeed(i - 1));
+  for (let layer = 1; layer < TOP_LAYER; layer++) assert.ok(layerNeed(layer) > layerNeed(layer - 1));
+  assert.ok(layerNeed(TOP_LAYER - 1) <= tribulationNeed(0));
+});
+
+test('a monster pays in full up to three levels below, then less and less, never nothing', () => {
+  assert.deepEqual([25, 8, 6, 5, 4, 3, 2, 1].map((level) => levelPct(REALMS[8], level)), [100, 100, 100, 80, 60, 40, 20, 10]);
+  assert.equal(levelPct(REALMS[0], 1), 100);
+  assert.equal(levelPct(REALMS.at(-1)!, 1), 10);
+});
+
+test('past the cap a quarter is paid, also for the monster that crosses it', () => {
+  const cap = huntDailyCap(REALMS[0]);
+  assert.deepEqual(huntPay(REALMS[0], 0, 35), { paid: 35, used: 35 });
+  assert.deepEqual(huntPay(REALMS[0], cap - 20, 100), { paid: 20 + 80 * HUNT_OVER_PCT / 100, used: cap });
+  assert.deepEqual(huntPay(REALMS[0], cap, 100), { paid: HUNT_OVER_PCT, used: cap });
+  assert.deepEqual(huntPay(REALMS[1], cap, 100), { paid: 100, used: cap + 100 }, 'a new realm adds only the difference');
+});

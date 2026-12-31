@@ -26,7 +26,7 @@ import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { nearestGround, walk } from './terrain.js';
-import { BOSS_SHOT, COOLDOWN_MS, HOMING, LAYER_CULTIVATION, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, SKILLS, SKILL_STATS, TOP_LAYER, artifactHealPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward } from './rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -81,6 +81,7 @@ export class Player extends Schema implements PlayerFields {
   @type('string') daoAnh = ''; // Đạo Ảnh worn (save key), '' for the own body, see wornDaoAnh()
   @type('string') hair: string = APPEARANCE.hair[0]; @type('string') face: string = APPEARANCE.face[0]; @type('string') robe: string = APPEARANCE.robe[0]; // chosen when the character was made
   @view(OWNER) @type('number') bonus = 0; @view(OWNER) @type('number') power = 2; // the skill tooltip adds them to the base damage
+  @view(OWNER) @type('number') huntUsed = 0; // cultivation from fighting paid in full on huntDay, see huntPay()
   @view(OWNER) @type('number') kills = 0; // the quest tracker shows it
   @view(OWNER) @type('number') sessionSeq = 0; // monotonic join number so a reloading tab knows whether a newer session took over
   @view(OWNER) @type('number') onboardingStep: number = ONBOARDING_DONE; // private to the owner; 0..5 while active, 6 when done or skipped
@@ -88,6 +89,7 @@ export class Player extends Schema implements PlayerFields {
   @type('boolean') meditating = false; // everybody sees who sits
   @type('boolean') guest = false;
   // Không có @type nên chỉ tồn tại phía server
+  huntDay = '';
   meditatedMs = 0; // towards the next payment
   meditation = { day: '', gained: 0 }; // cultivation from meditation today; replaced, never changed in place, so a running save keeps its copy
   lastCombatAt = 0;
@@ -282,8 +284,20 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private applyStats(p: Player, state: any) { Object.assign(p, derivedStats(p.realm, p.layer, state)); p.hp = Math.min(p.hp, p.maxHp); p.mp = Math.min(p.mp, p.maxMp); p.mount = String(state?.activeMount || ''); p.wing = String(state?.activeWing || ''); p.look = lookCode(state?.fashion?.worn); p.daoAnh = wornDaoAnh(state); Object.assign(p, appearanceOf(state?.appearance)); }
   /** Pays for a fight and tells the player the exact amounts, so the auto-farm totals never have to guess. */
   private earn(sessionId: string, p: Player, stones: number, cultivation: number, kill: boolean) {
-    p.spiritStones += stones; p.cultivation += cultivation;
-    this.clients.getById(sessionId)?.send('gain', { stones, cultivation, kill });
+    p.spiritStones += stones;
+    this.clients.getById(sessionId)?.send('gain', { stones, cultivation: this.earnHunt(sessionId, p, cultivation), kill });
+  }
+  /** Pays cultivation won by fighting, less of it once today's allowance is used up. Returns what was paid. */
+  private earnHunt(sessionId: string, p: Player, gain: number): number {
+    this.startHuntDay(p);
+    const cap = huntDailyCap(p.realm), before = p.huntUsed, { paid, used } = huntPay(p.realm, before, gain);
+    p.huntUsed = used; p.cultivation += paid;
+    if (before < cap && used >= cap) this.toast(sessionId, `Hôm nay đã săn đủ ${cap.toLocaleString('vi')} tu vi. Từ giờ tới nửa đêm, tu vi từ đánh quái chỉ còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên`);
+    return paid;
+  }
+  private startHuntDay(p: Player) {
+    const day = periodStamps().daily;
+    if (p.huntDay !== day) { p.huntDay = day; p.huntUsed = 0; }
   }
   /** Shares the reward of a dead monster by damage. Every contributor gets the kill for their quests, in a party or not. */
   private payKill(target: Monster, finisherId: string, dealt?: Map<string, number>) {
@@ -297,7 +311,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const total = damages.reduce((a, b) => a + b, 0);
     // Split before the guild and party bonus, so the shares add up to exactly what one player alone would get
     // (times the people a secret realm was opened for, whose monsters have that many times the health).
-    const stones = splitReward(target.level * 8 * target.crowd, damages), cultivation = splitReward((25 + target.level * 10) * target.crowd, damages);
+    const stones = splitReward(target.level * 8 * target.crowd, damages), cultivation = splitReward(killCultivation(target.level) * target.crowd, damages);
     const worldBoss = target.id === WORLD_BOSS_ID;
     const drop = rollDrop(target, target.crowd), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
     team.forEach(({ sid, p, damage }, i) => {
@@ -313,7 +327,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const extraPct = guildBonusPct(p.guildLevel) + partyBonusPct(partySameMap);
       const mult = 1 + extraPct / 100;
       const stoneReward = Math.round(stones[i] * mult);
-      this.earn(sid, p, stoneReward, Math.round(cultivation[i] * mult), true);
+      // An event monster comes a few times a day, so nobody can farm it: it pays every realm in full.
+      const pct = this.scheduledMonster(target.id) ? 100 : levelPct(p.realm, target.level);
+      this.earn(sid, p, stoneReward, Math.round(cultivation[i] * mult * pct / 100), true);
       // The only source of Thú Cốt: one per 3 monsters, a shared monster counts as the fraction of damage dealt.
       p.boneShare += share;
       const bone = p.boneShare >= 3 - 1e-9; // thirds do not add up exactly
@@ -326,6 +342,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.honor += bossHonor;
       this.toast(sid, 'Hạ ' + target.name + ': +' + stoneReward + ' Linh Thạch'
         + (extraPct ? ` (+${extraPct}% bang/đội)` : '')
+        + (pct < 100 ? `, tu vi còn ${pct}% vì quái thấp hơn bạn nhiều cấp` : '')
         + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? ', +1 Thú Cốt' : '') + (drop && i === finder ? `, nhặt được ${drop}!` : ''));
       if (worldBoss) { // thưởng 600/300 chỉ dành riêng cho boss thế giới
         this.earn(sid, p, Math.round(600 * share), Math.round(300 * share), false);
@@ -346,10 +363,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.meditation = { day, gained: used + gain };
     p.cultivation += gain;
     this.levelUp(sessionId, p);
-    if (used + gain >= cap) this.toast(sessionId, `Hôm nay đã nhận đủ ${cap} tu vi từ thiền định. Thiền tiếp vẫn hồi khí huyết và linh lực`);
+    if (used + gain >= cap) this.toast(sessionId, `Hôm nay đã nhận đủ ${cap.toLocaleString('vi')} tu vi từ thiền định. Thiền tiếp vẫn hồi khí huyết và linh lực`);
   }
   private levelUp(sessionId: string, p: Player) {
-    while (p.realm === 'Ngưng Khí' && p.layer < TOP_LAYER && p.cultivation >= p.layer * LAYER_CULTIVATION) {
+    while (p.realm === 'Ngưng Khí' && p.layer < TOP_LAYER && p.cultivation >= layerNeed(p.layer)) {
       p.layer += 1; p.maxHp += 12; p.power += 2; this.refill(p);
       this.toast(sessionId, '🎉 Đột phá Ngưng Khí tầng ' + p.layer + '!');
     }
@@ -750,7 +767,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     void this.tickEvents();
     this.clock.setInterval(() => void this.tickEvents(), 1000);
     this.onMessage('pickHerb', client => void this.pickNightHerb(client));
-    this.clock.setInterval(() => { this.state.time = worldClock.now(); }, 10_000);
+    this.clock.setInterval(() => { this.state.time = worldClock.now(); this.state.players.forEach(p => this.startHuntDay(p)); }, 10_000);
     this.clock.setInterval(() => { this.state.players.forEach((_p, id) => void this.savePlayer(id)); }, 30000);
     this.onMessage('move', (client, data?: { x?: number; y?: number }) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
@@ -865,8 +882,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const healed = this.heal(p, artifactHealPct(p.artifact));
       if (p.artifact === 'Nghịch Mệnh Châu') {
         if (p.lastCombatAt > 0 && now - p.lastCombatAt <= ARTIFACT_COMBAT_MS) {
-          p.cultivation += 10; this.levelUp(client.sessionId, p);
-          this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: +10 tu vi, hồi ${healed} HP`);
+          const paid = this.earnHunt(client.sessionId, p, 10); this.levelUp(client.sessionId, p);
+          this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: +${paid} tu vi, hồi ${healed} HP`);
         } else {
           this.reply(client, 'artifact', true, `Nghịch Mệnh Châu: hộ thể hồi ${healed} HP (cần vừa giao tranh để nhận tu vi)`);
         }
