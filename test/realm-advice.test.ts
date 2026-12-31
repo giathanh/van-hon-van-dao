@@ -23,3 +23,18 @@ test('a map named in a sentence calls the realm of Thiên Phong Sơn that of its
   assert.equal(placeAdvice('sea', 'Kết Đan'), 'nên có Kết Đan');
   assert.equal(placeAdvice('village', ''), '');
 });
+
+test('all ten recommended realms can hunt on their designated maps', async () => {
+  const { CHAPTERS } = await import('../dist-server/story.js');
+  const { MONSTERS, NPCS } = await import('../dist-server/world.js');
+  const { REALMS, realmOfMap, isBelow } = await import('../dist-server/stats.js');
+  assert.deepEqual(CHAPTERS.map(c => c.realm), ['Ngưng Khí', 'Ngưng Khí', 'Anh Biến', 'Âm Hư', 'Khuy Niết',
+    'Tịnh Niết', 'Không Niết', 'Không Huyền', 'Đại Thiên Tôn', 'Đạp Thiên']);
+  for (const ch of CHAPTERS) {
+    const need = realmOfMap(ch.map, MONSTERS);
+    assert.ok(need && REALMS.includes(ch.realm) && !isBelow(ch.realm, need), ch.name);
+  }
+  const second = CHAPTERS[1], visit = NPCS.find(n => n.id === second.giver)!.map;
+  assert.equal(second.map, 'village');
+  assert.match(arrivalWarning(visit, realmOfMap(visit, MONSTERS), second.realm, 2), /không cần đánh/);
+});

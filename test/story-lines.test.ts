@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { MOODS, SCENES, TALKS, linesFor, sceneOf } from '../src/client/story-lines.ts';
 import { LOOKS, lookOfSpeaker } from '../src/client/looks.ts';
-import { DAO_ANH } from '../dist-server/progression.js';
+import { CHAPTERS, DAO_ANH } from '../dist-server/progression.js';
 import { DAO_ANH_NAMES, daoAnhName } from '../dist-server/dao-anh.js';
 import { MAPS, NPCS, PORTALS } from '../dist-server/world.js';
 
@@ -35,9 +35,12 @@ test('all 12 Đạo Ảnh and the village cast have six expressions', () => {
     for (const mood of MOODS) assert.ok(portrait(face, mood), `${face}-${mood}`);
 });
 
-test('each of the 6 chapters has a scene whose speakers exist and whose moods change', () => {
-  assert.equal(SCENES.length, 6);
-  for (const scene of SCENES) {
+test('each of the 10 chapters has a scene whose speakers exist and whose moods change', () => {
+  assert.equal(SCENES.length, 10);
+  assert.equal(CHAPTERS.length, SCENES.length);
+  for (const [i, scene] of SCENES.entries()) {
+    assert.equal(scene.giver, CHAPTERS[i].giver);
+    assert.deepEqual(linesFor(scene.giver, 'Chào', i + 1).slice(1), scene.lines);
     assert.ok(npc(scene.giver), scene.giver);
     assert.ok(new Set(scene.lines.map((l) => l.mood)).size >= 3, scene.where);
     for (const l of scene.lines) {

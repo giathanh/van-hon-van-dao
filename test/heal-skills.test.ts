@@ -1,4 +1,4 @@
-// Skill `e` of Kiếm, Quyền, Quạt and Cung: what it does besides healing, when that ends and what it may not do.
+// Self effects of E. Party effects are covered in party-e.test.ts.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
@@ -94,6 +94,10 @@ test('the skill sheet says what the numbers are', () => {
   assert.deepEqual(['Kiếm', 'Quyền', 'Quạt', 'Cung', 'Đao'].map((w) => healSkillText(healSkill(w))), [
     'Trong 6 giây, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn 0,3 giây', 'Giảm 20% sát thương phải chịu trong 4 giây',
     'Hồi 25% linh lực tối đa', 'Chạy nhanh hơn 20% trong 3 giây', '']);
+  assert.deepEqual(['Bút', 'Thương'].map(w => [healSkill(w).healPct, healSkillText(healSkill(w))]), [
+    [18, 'Hồi 8% máu tối đa cho tối đa 4 đồng đội gần nhất trong tầm 160, mỗi người nhận một lần trong 5 giây'],
+    [18, 'Giảm 15% sát thương phải chịu trong 4 giây cho mình và tối đa 4 đồng đội gần nhất trong tầm 160, không cộng dồn'],
+  ]);
 });
 
 test('Phong Hành Thuật makes the walk a fifth faster for three seconds, and not beyond a mount', async () => {

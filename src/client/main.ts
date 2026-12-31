@@ -34,7 +34,7 @@ import { REGIONS, atlasOfMap } from './region';
 import { SelfBody, type Outfit } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
 import { V4Preview } from './v4-preview';
-import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
+import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, skillMotion, type Beat, type Pose } from './poses';
 import { composeFrame } from './dressing';
 import { dressedKey, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
 import { figureCode, isRare, itemsOf, parseLook } from '../server/fashion-rules';
@@ -74,7 +74,7 @@ import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, staffHealTargets, tribulationReady } from '../server/rules';
-import { AutoFarm, AutoStrike, atDynamicCamp, type Camp, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
+import { AutoFarm, AutoStrike, huntSites, guideTarget, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
 import { mapPoint, sketch, type Thing } from './map-sketch';
@@ -86,10 +86,7 @@ import { isOwnVfx, vfxMonster, vfxPlayer } from './vfx-lookup';
 // The sign-in form keeps its donate link hidden until the server says the page is open.
 void donateOpen().then(open => { document.querySelector<HTMLElement>('.ung-ho')!.hidden = !open; });
 
-const HUNT_SITES: readonly Camp[] = [
-  ...MONSTERS,
-  ...MONSTER_CAMPS.map(c => ({ ...c, id: `camp:${c.id}`, boss: false })),
-];
+const HUNT_SITES = huntSites(MONSTERS, MONSTER_CAMPS);
 const GROUNDS = new Set(['sect', 'battlefield', 'sea', 'chutuoc', 'tuyetvuc', 'thienvan', 'lathien', 'dongphugioi', 'tiencuong', 'dapthien', 'nongtrai']); // painted by design/dung-nen.py, the farm by pixel-art/nong-trai/build.py
 const MAP_NAMES: Record<string,string> = { village:'Sương Khẩu', sect:'Thiên Phong Sơn', battlefield:'Xích Sa Mạc', sea:'Huyết Nham Hiệp', chutuoc:'Thiên Công Thành', tuyetvuc:'Bắc Cương', thienvan:'Vạn Tượng Thành', lathien:'Diêu Quang Mộng Cảnh', dongphugioi:'Thái Hằng Di Chỉ', tiencuong:'Vạn Linh Cốc', dapthien:'Vực Khởi Nguyên', nongtrai:'Nông Trại' }; // same as MAPS in world.ts
 // 12 Đạo Ảnh: anim-<anim>-{down,left,right,up}-{0..3} khung đi, cast-<cast>-{attack,cast,meditate,life}-{0..3}
@@ -733,18 +730,7 @@ class WorldScene extends Phaser.Scene {
   nearestAliveMonster(): { mob: any; dist: number } | null {
     if (!this.room) return null;
     const st: any = this.room.state, me: any = st.players.get(this.room.sessionId); if (!me) return null;
-    let best: any = null, bestDist = 1e9;
-    st.monsters.forEach((m: any) => {
-      if (!m.alive || m.map !== me.map) return;
-      const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
-      if (d < bestDist) { bestDist = d; best = m; }
-    });
-    if (!best) for (const m of HUNT_SITES) {
-      if (m.map !== me.map || st.monsters.has(m.id) || atDynamicCamp(m, this.pos)) continue;
-      const d = Math.hypot(m.x - this.pos.x, m.y - this.pos.y);
-      if (d < bestDist) { bestDist = d; best = m; }
-    }
-    return best ? { mob: best, dist: bestDist } : null;
+    return guideTarget(this.pos, me.map, st.monsters, HUNT_SITES);
   }
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
   drawOnboardingGuide(self: any, me: Phaser.GameObjects.Container, now: number) {
@@ -1861,9 +1847,9 @@ class WorldScene extends Phaser.Scene {
     }
     const c: any = vfxPlayer(this.sprites, v.fromKind, v.fromId);
     if (!c) return;
-    const beat = v.skill === 'normal' ? beatOf(v.weapon) : undefined;
+    const { pose, beat } = skillMotion(v.heals ? 'e' : v.skill, v.weapon);
     if (beat && c.act?.beat && this.time.now - c.act.start >= beat[0] + beat[1]) c.act = undefined; // the network brought the next blow a little early
-    this.pose(c, !v.heals && ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
+    this.pose(c, pose, v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
   }
   /** Our own ultimate has touched its target: we both hold still, and the image of the monster is thrown back. */
   holdHit(v: VfxMessage) {

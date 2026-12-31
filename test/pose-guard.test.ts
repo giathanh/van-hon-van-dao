@@ -11,6 +11,19 @@ const { RELEASE_MS } = await import('../src/client/fx.ts');
 
 const idleInput = (over = {}) => ({ dead: false, moving: false, mounted: false, dirWay: 1 as const, ...over });
 
+test('default figure keeps the pressed action and direction through confirmation, then returns to idle', () => {
+  for (const way of [-1, 1] as const) for (const skill of ['normal', 'q', 'w', 'r', 'e', 'artifact']) {
+    const body = new SelfBody(), input = idleInput({ dirWay: way });
+    const pose = skill === 'e' || skill === 'artifact' ? 'cast' : 'attack';
+    const duration = skill === 'normal' ? 420 : pose === 'cast' ? 380 : 360;
+    body.pressSkill(skill, 'Trượng', way, 1000);
+    assert.partialDeepStrictEqual(body.picture(1000, input), { kind: 'pose', pose, way });
+    body.confirmSkill(skill, 'Trượng', way, way, 1050);
+    assert.partialDeepStrictEqual(body.picture(1000 + duration - 1, input), { kind: 'pose', pose, way });
+    assert.partialDeepStrictEqual(body.picture(1000 + duration, input), { kind: 'pose', pose: 'idle' });
+  }
+});
+
 test('dying wins over rage, rage over a drawn cast frame', () => {
   assert.equal(bodyPlan({ dead: true, raging: true, casting: true }), 'death');
   assert.equal(bodyPlan({ dead: false, raging: true, casting: true }), 'shadow');

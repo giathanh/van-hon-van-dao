@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, readSettings, stopReason, type Fighter, type Mob, type Settings, type View } from '../src/client/auto-farm.ts';
+import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, guideTarget, huntSites, readSettings, stopReason, type Fighter, type Mob, type Settings, type View } from '../src/client/auto-farm.ts';
 import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, staffHealTargets, tribulationReady } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
@@ -105,6 +105,47 @@ test('nobody in range: the hero walks to the nearest camp it is not sent, on thi
   assert.equal(step(hero(0, { map: 'cave' }), []).note, 'Nơi này không có quái');
   const all = camps.map(c => ({ ...c, alive: false }));
   assert.deepEqual([step(hero(), all).dx, step(hero(), all).note], [0, 'Đang chờ quái']);
+});
+
+const sites = huntSites([], [
+  { id: 'away', map: 'sect', x: 200, y: 0, radius: 180 },
+  { id: 'west', map: 'village', x: -2000, y: 0, radius: 180 },
+  { id: 'east', map: 'village', x: 800, y: 0, radius: 180 },
+]);
+
+test('auto-farm and the quest arrow prefer a live monster, then the nearest local camp', () => {
+  const dead = mob('camp:east:0', 790, { alive: false }), away = mob('away', 20, { map: 'sect' });
+  const live = mob('camp:west:1', -1000);
+  const arrow = (x: number, mobs: Mob[]) => guideTarget(hero(x), 'village', new Map(mobs.map(m => [m.id, m])), sites);
+  const step = (mobs: Mob[]) => start().step(view(hero(), mobs, 0, { camps: sites }), set());
+  assert.equal(step([dead, away, live]).dx, -1);
+  assert.equal(arrow(0, [dead, away, live])?.mob.id, live.id);
+  assert.equal(step([dead, away]).dx, 1);
+  assert.equal(arrow(0, [dead, away])?.mob.id, 'camp:east');
+  assert.equal(arrow(800, [dead])?.mob.id, 'camp:west');
+  assert.equal(arrow(800, [dead, live])?.mob.id, live.id);
+});
+
+test('auto-farm checks empty camps once, waits for respawn, then searches again', () => {
+  const run = start();
+  const step = (x: number, now: number, mobs: Mob[] = []) => run.step(view(hero(x), mobs, now, { camps: sites }), set());
+  assert.equal(step(0, 0).dx, 1);
+  assert.equal(step(750, 3000, [mob('camp:east:0', 790, { alive: false })]).dx, -1);
+  assert.equal(step(400, 5000).dx, -1);
+  const arrival = 15000;
+  assert.equal(step(-2000, arrival).note, 'Đang chờ quái');
+  assert.equal(step(-2000, arrival + 19999).dx, 0);
+  assert.equal(step(-2000, arrival + 20000).dx, 1);
+  assert.ok(step(-2000, arrival + 20100, [mob('camp:west:0', -1990)]).action);
+});
+
+test('spot mode stays home and the quest arrow still distinguishes unseen and dead fixed spawns', () => {
+  const run = start(), spot = set({ scope: 'spot' });
+  assert.equal(run.step(view(hero(), [], 0, { camps: sites }), spot).dx, 0);
+  assert.equal(run.step(view(hero(300), [], 100, { camps: sites }), spot).dx, -1);
+  const fixed = mob('fixed', 80, { alive: false }), camps = huntSites([fixed], []);
+  assert.equal(guideTarget(hero(), 'village', new Map(), camps)?.mob.id, fixed.id);
+  assert.equal(guideTarget(hero(), 'village', new Map([[fixed.id, fixed]]), camps), null);
 });
 
 test('the hero does not turn back to the camp it cleared when that goes out of sight', () => {

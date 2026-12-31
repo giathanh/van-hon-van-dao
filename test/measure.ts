@@ -97,6 +97,11 @@ try {
       return fps(at.slice(1).map((t, i) => t - at[i]));
     };
     const idle = await record();
+    if (process.env.MEASURE_FOG) {
+      console.log(JSON.stringify({ fog: process.env.MEASURE_FOG, device: device.name, idle, village: game.village }));
+      await game.leave();
+      continue;
+    }
 
     Object.assign(me, { x: 450, y: 1000 }); // the rabbits outside the west gate; the client follows the server
     await sleep(1000); await game.settled(); await game.press('KeyT'); // auto-farm presses the same buttons as a player
@@ -118,6 +123,7 @@ try {
     await game.leave();
   }
 
+  if (!process.env.MEASURE_FOG) {
   const n = (x: number, digits = 1) => x.toLocaleString('vi', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const table = (head: string[], body: string[][]) => [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n');
   const each = (label: string, cell: (r: any) => string) => [label, ...rows.map(cell)];
@@ -152,6 +158,7 @@ Năm file nặng nhất trong lần tải đầu (tới khi vào Sương Khẩu)
 
 ${table(['File', 'Dung lượng'], [...rows[0].firstLoad].sort((a: Sent, b: Sent) => b.bytes - a.bytes).slice(0, 5).map((f: Sent) => [`\`${new URL(f.url).pathname}\``, `${n(f.bytes / 1e6, 2)} MB`]))}
 `);
+  }
 } catch (e) { failed = true; console.error(e); }
 finally {
   await chrome.close();

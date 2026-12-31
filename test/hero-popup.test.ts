@@ -47,7 +47,8 @@ test('gear, farm stock and activities render in their new views', () => {
   assert.match(view('Túi đồ'), /'Vật phẩm':[\s\S]*'Luyện đan':/);
   assert.doesNotMatch(view('Nông trại'), /Kho nông sản|\/farm\/sell/);
   assert.match(view('Nông sản'), /\/farm\/sell[\s\S]*Kho nông sản/);
-  assert.match(view('Hoạt động'), /\/extras\/gather\/fish/);
+  for (const kind of ['fish', 'herb', 'encounter']) assert.ok(view('Hoạt động').includes(`visitActivity('${kind}')`));
+  assert.doesNotMatch(view('Hoạt động'), /\/extras\/(gather|cultivation\/encounter)/);
   assert.match(view('Động phủ'), /Dược viên/);
 });
 
