@@ -7,6 +7,7 @@ import { viNumber } from '../server/vi-format';
 import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { resolveDamage } from '../server/damage-rules';
+import { OVER_TIME, overTimeText, splitOverTime, woundOf } from '../server/damage-over-time';
 import { FIELD, fieldReach } from '../server/battlefield';
 import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
@@ -222,7 +223,11 @@ export function mountHud(run: (action: string) => void) {
     if (action === 'artifact' && now && artifactMpPct(now.artifact)) rows.push(['Hồi linh lực', artifactMpPct(now.artifact) + '% tối đa']);
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
       ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
-    const extra = e ? healSkillText(e) : strikeText(weapon, action, s?.drainPct); if (extra) rows.push(['Thêm', extra]);
+    if (s && woundOf(weapon, action)) {
+      const { first, ticks } = splitOverTime(resolveDamage({ weapon, skill: action, multiplier: s.multiplier, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage);
+      rows.splice(1, 0, ['Lên quái', `${first} ngay, rồi ${ticks.reduce((a, b) => a + b, 0)} trong ${ticks.length * OVER_TIME.everyMs / 1000} giây`]);
+    }
+    const extra = e ? healSkillText(e) : [strikeText(weapon, action, s?.drainPct), overTimeText(weapon, action)].filter(Boolean).join('. '); if (extra) rows.push(['Thêm', extra]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
     if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
     rows.push(...(s?.notes ?? []));
