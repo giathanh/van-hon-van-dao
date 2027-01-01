@@ -1,4 +1,5 @@
 import { skillSheet, trainSkill } from './skill-training.js';
+import { claimHold, discardUnused, soulSheet } from './soul-rings.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { Character, GameError, pick, spendStones, withMyCharacter } from './character.js';
@@ -17,6 +18,15 @@ progressionRouter.get('/skills', async (req, res) => {
 });
 progressionRouter.post('/skills', async (req, res) => {
   res.json(await withMyCharacter(req, c => trainSkill(c, req.body)));
+});
+progressionRouter.get('/soul-rings', async (req, res) => {
+  res.json(await withMyCharacter(req, soulSheet));
+});
+progressionRouter.post('/soul-rings/discard', async (req, res) => {
+  res.json(await withMyCharacter(req, c => discardUnused(c, req.body?.id)));
+});
+progressionRouter.post('/soul-rings/claim', async (req, res) => {
+  res.json(await withMyCharacter(req, claimHold));
 });
 /** Keyed by save id; dao-anh.ts holds the names on screen. price null = unlocked by the story, never for sale. */
 export const DAO_ANH: Record<string, { daoThong: string; outfit: string; price: number | null }> = {
