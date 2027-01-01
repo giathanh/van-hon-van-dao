@@ -25,13 +25,14 @@ function hunt(grade: string, map: string, random: () => number) {
   const gear = Object.values(DROP_GEAR).filter((x) => x.grade === grade), before = GRADES[GRADES.indexOf(grade) - 1];
   const worn = Object.values({ ...GEAR, ...DROP_GEAR }).filter((x) => x.grade === before);
   const stats = derivedStats(gear[0].realm, 1, { equipment: Object.fromEntries(worn.map((x) => [x.slot, { ...x, plus: 0 }])) });
-  const strike = resolveDamage({ weapon: 'Kiếm', skill: 'normal', power: stats.power, bonus: stats.bonus }).finalDamage;
+  const strike = () => resolveDamage({ weapon: 'Kiếm', skill: 'normal', power: stats.power, bonus: stats.bonus, roll: random() }).finalDamage;
+  const blows = (hp: number) => { let n = 0; for (; hp > 0; n++) hp -= strike(); return n; };
   const mobs = MONSTERS.filter((m) => m.map === map).map((m) => ({ ...m, ready: 0 }));
   const owned = new Set<string>();
   let now = 0, first = 0, spare = 0;
   while (owned.size + Math.floor(spare / SHARDS_PER_PIECE) < 4) {
     const mob = mobs.reduce((a, b) => (b.ready < a.ready ? b : a)); // whichever is back first
-    now = Math.max(now, mob.ready) + WALK + Math.ceil(mob.maxHp / strike) * COOLDOWN_MS.normal / 1000;
+    now = Math.max(now, mob.ready) + WALK + blows(mob.maxHp) * COOLDOWN_MS.normal / 1000;
     mob.ready = now + (mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS) / 1000;
     const drop = rollDrop(mob, 1, random);
     if (!drop) continue;

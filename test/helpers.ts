@@ -55,6 +55,9 @@ export async function boot({ demoHome, sourceIp }: { demoHome?: string; sourceIp
     delete process.env.DEMO_ENABLED;
   } else process.env.DEMO_ENABLED = 'false';
   const { pool } = await import(pathToFileURL(path.join(DIST, 'db.js')).href);
+  // Every strike on a monster is an ordinary hit, so tests can name exact damage. For other tiers set `roll` on the room itself (see hitTier()).
+  const { WorldRoom } = await import(pathToFileURL(path.join(DIST, 'WorldRoom.js')).href);
+  WorldRoom.prototype.roll = () => 0;
   const { stopAuctionSweep } = await import(pathToFileURL(path.join(DIST, 'index.js')).href);
   /** Drops the database. Not a hook here because load.ts is a plain script without node:test. */
   const close = async () => { await stopAuctionSweep?.(); await admin.query(`drop database ${name} with (force)`); await admin.end(); };

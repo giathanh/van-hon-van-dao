@@ -30,7 +30,7 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
   const start = nearestGround(map, origin ?? { x: mobs[0].x + 150, y: mobs[0].y });
   const me = { ...start, map, hp: stats.maxHp, maxHp: stats.maxHp, mp: stats.maxMp, weapon, power: stats.power, bonus: stats.bonus };
   const auto = new AutoFarm(me, 0, autoSkills(weapon), COOLDOWN_MS);
-  const shots: number[] = [];
+  const shots: number[] = [], roll = seeded(375); // critical hits, the same ones in every run
   let stones = 0, gained = 0, kills = 0, defeats = 0, foughtAt = -REST, downUntil = 0;
   const hurt = (mob: typeof mobs[number], now: number) => {
     if (me.hp <= 0) return;
@@ -53,7 +53,7 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
       me.mp -= SKILL_STATS[step.action].mp; foughtAt = now;
-      const dealt = resolveDamage({ weapon, skill: step.action, power: stats.power, bonus: stats.bonus, hp: near.hp }).hpDamage;
+      const dealt = resolveDamage({ weapon, skill: step.action, power: stats.power, bonus: stats.bonus, hp: near.hp, roll: roll() }).hpDamage;
       near.hp -= dealt;
       if (effects && dealt) {
         const effect = strikeEffect(weapon, step.action);

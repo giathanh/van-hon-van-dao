@@ -1,4 +1,5 @@
 /** Shared `vfx` message contract between WorldRoom and the client. */
+import type { HitTier } from './damage-rules.js';
 
 export type VfxActorKind = 'player' | 'monster';
 
@@ -21,6 +22,7 @@ export interface VfxMessage {
   targetKind?: VfxActorKind;
   dmg?: number; // the whole hit, the number on screen
   hpDamage?: number; // what a player's strike really took from the monster, without the overkill
+  hitTier?: HitTier; // of a player's strike on a monster, nothing else has one
   heals?: { x: number; y: number; amount: number }[];
   realm?: string;
   radius?: number;

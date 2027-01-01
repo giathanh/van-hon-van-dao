@@ -504,6 +504,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const day = periodStamps().daily;
     if (p.huntDay !== day) { p.huntDay = day; p.huntUsed = 0; }
   }
+  /** The random number behind the tier of a player's strike on a monster, and nothing else: tests put a fixed one here. */
+  private roll(): number { return Math.random(); }
   /** Lands damage already worked out by resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
   private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>): Damage {
@@ -1334,10 +1336,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const { finalDamage: dmg } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus });
+      const { finalDamage: dmg, tier } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, roll: this.roll() });
       const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill));
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, hitTier: tier, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {
