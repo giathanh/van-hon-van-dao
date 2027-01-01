@@ -31,6 +31,21 @@ test('standalone worlds can still be created independently', async () => {
   await waitFor(async () => !(await worlds()).length, 'standalone worlds disposed');
 });
 
+test('standalone overflow returns 409 instead of quietly creating a second room', async t => {
+  const first = await join((await player()).token);
+  const world = matchMaker.getLocalRoomById(first.roomId)!;
+  await world.setMatchmaking({ maxClients: 2 });
+  const second = await join((await player()).token);
+  try {
+    t.mock.method(console, 'error', () => {});
+    await assert.rejects(join((await player()).token), { code: 409, message: /Máy chủ đã đầy/ });
+    assert.deepEqual((await worlds()).map(w => w.roomId), [first.roomId]);
+  } finally {
+    await Promise.all([first.leave(), second.leave()]);
+    await waitFor(async () => !(await worlds()).length, 'standalone room disposed');
+  }
+});
+
 test('one cluster seat survives concurrent joins, a lost connection and reconnection', async t => {
   process.env.CLUSTER_ID = 's1';
   await status('online');
