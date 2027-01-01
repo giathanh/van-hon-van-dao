@@ -251,8 +251,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   // Một message hỏng không được làm sập room của cả server.
   onUncaughtException(err: Error, method: string) {
-    // Colyseus wraps join failures with the client's token and connection details.
-    console.error('[room]', method, method === 'onJoin' ? err.message : err);
+    // Colyseus includes matchmaking options (including the token) in both errors.
+    console.error('[room]', method, method === 'onJoin' || method === 'onCreate' ? err.message : err);
   }
   /** Every step and change of map, whoever makes it, reaches the views here, before anything of the new place is sent. */
   onBeforePatch() {
