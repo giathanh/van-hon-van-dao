@@ -141,3 +141,54 @@ test('shield-only damage earns a share, thorns batch once and a terminal strike 
   chief.resetFight();
   assert.deepEqual([chief.shield, chief.spikes, chief.defenseClock.uses], [0, '', 0]);
 });
+
+test('a disconnected fighter loses only after the grace period and is saved at home', async t => {
+  const a = await enter(t), b = await enter(t, a.room.roomId), { world } = a;
+  const before = await b.hero.me();
+  await a.command('duel', { action: 'invite', to: b.id });
+  const id = await waitFor(() => b.calls.shift()?.id, 'invitation');
+  assert.equal((await b.command('duel', { action: 'accept', id })).ok, true);
+  const ticket = b.room.reconnectionToken;
+  b.room.reconnection.enabled = false;
+  await b.room.leave(false);
+  await waitFor(() => world.sessions.disconnectedAt.has(b.id), 'lost connection');
+  const match = world.duels.byCharacter.get(world.characterIds.get(a.id));
+  const absent = match.sides[1];
+  assert.ok(isDuelMap(a.p.map));
+  absent.awayMs = 10000;
+  world.duels.tick();
+  await waitFor(() => !world.duels.recording.size, 'result writes');
+  const saved = await b.hero.me();
+  assert.equal(saved.state.duel.losses, 1);
+  assert.equal((await a.hero.me()).state.duel.wins, 1);
+  assert.deepEqual([saved.map, saved.x, saved.y, saved.spirit_stones, saved.state.inventory],
+    [before.map, before.x, before.y, before.spirit_stones, before.state.inventory]);
+  const back = await new Client(ws).reconnect(ticket);
+  back.onMessage('*', () => {});
+  await waitFor(() => back.state?.players?.get(b.id)?.map === place.map, 'back outside arena');
+  await back.leave();
+});
+
+test('four seconds of thorns enqueue at most four damage checkpoints per attacker', async t => {
+  const { world, id, p } = await enter(t);
+  const chief = Object.assign(new Monster(), { ...place, id: 'spiny', tier: 'chieftain' as const, hp: 8000, maxHp: 10000 });
+  const timers: (() => void)[] = [];
+  const clock = t.mock.method(world.clock, 'setTimeout', (fn: () => void, delay: number) => {
+    assert.equal(delay, 1000);
+    timers.push(fn);
+  });
+  const damage = t.mock.method(world, 'damage', () => {});
+  chief.defenseClock.advance(chief, 0);
+  for (let second = 1; second <= 4; second++) {
+    for (let n = 0; n < 10; n++) world.hitMonster(id, p, chief, 10, second * 1000 + 100 * n);
+    assert.equal(timers.length, 1);
+    timers.shift()!();
+  }
+  clock.mock.restore();
+  assert.equal(damage.mock.calls.length, 4);
+  for (const call of damage.mock.calls) {
+    const args = call.arguments as unknown[];
+    assert.equal(args[2], Math.min(10, Math.floor(p.maxHp * 0.03)));
+    assert.equal(args[5], true);
+  }
+});
