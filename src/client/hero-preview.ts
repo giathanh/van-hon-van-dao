@@ -1,3 +1,4 @@
+import { weaponDamageText } from '../server/defense-rules';
 // Full-body character preview on the "Chọn nhân vật" screen. Outfits have no V4 picture yet, so the look code changes nothing here.
 import { weaponRule } from '../server/weapon-rules';
 import type { Dir } from './wardrobe';
@@ -43,7 +44,7 @@ export function mountHeroPreview(): HeroPreview | undefined {
     const gender = previewGender(genderEl.value);
     const weapon = selectedWeapon();
     const role = document.getElementById("weapon-role");
-    if (role) role.textContent = `Tầm ${weaponRule(weapon).reach}. ${weaponRule(weapon).role}`;
+    if (role) role.textContent = `${weaponDamageText(weapon)} · Tầm ${weaponRule(weapon).reach}. ${weaponRule(weapon).role}`;
     const label = DIR_LABELS[dir];
     if (dirLabel) dirLabel.textContent = label;
     const weaponText = weapon === 'Quyền' ? 'tay không (Quyền)' : `cầm ${weapon}`;

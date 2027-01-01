@@ -1,3 +1,4 @@
+import { defendedHp } from './defense-rules.js';
 // Pure game rules shared by the room and the client HUD: no imports besides other pure modules.
 import { sameChannel } from './map-channels.js';
 import { REALMS } from './stats.js';
@@ -178,7 +179,7 @@ export const canShoot = (mob: { boss: boolean; level: number }) => mob.boss || m
 /** The level of its monsters: that of the visitor of the lowest realm, so everybody inside can fight them. */
 export const dungeonLevel = (realms: string[]) => Math.max(1, Math.min(...realms.map(r => REALMS.indexOf(r) + 1)));
 /** Health for one visitor. The curve stays close to the monsters of the maps (test/dungeon-level.test.ts), the guard has twice as much. */
-export const dungeonHp = (level: number, guard: boolean) => Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1);
+export const dungeonHp = (level: number, guard: boolean) => defendedHp(Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1), { name: '', level, boss: guard });
 /** The chest is worth its stones and pills. Its cultivation stays small: it is outside huntDailyCap(), and a share of the tribulation every ten minutes would undo the pace. */
 export const dungeonChest = (level: number) => ({ stones: 25 * level, cultivation: 25 * level, pills: Math.min(3, 1 + Math.floor(level / 6)) });
 export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has them

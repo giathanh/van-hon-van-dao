@@ -1,3 +1,4 @@
+import { mitigation, type Defense } from './defense-rules.js';
 // What a player's strike does to a monster, shared by server and client: no imports besides other pure modules.
 import { SKILL_STATS, plainCast, weaponSkills, type Cast } from './rules.js';
 
@@ -27,6 +28,8 @@ export type Strike = {
   multiplier?: number; // of the whole strike, from castStats()
   shield?: number; hp?: number; // health the monster has left; without a monster (the skill sheet) nothing is cut off
   factor?: number; // times the whole hit, 1 without: from behind an armoured monster, see rearFactor()
+  defense?: Defense;
+  portionPct?: number; // direct part of a wound
   roll?: number; // random number for hitTier(); without one the hit is ordinary (the skill sheet, Huyết Sa)
 };
 export type Damage = {
@@ -47,13 +50,16 @@ export function landDamage(finalDamage: number, hp: number, shield = 0, weapon =
 }
 
 /** The tier comes before anything that lowers the damage (armour, #396), its multiplier after it, and only the end is rounded. */
-export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, shield = 0, hp = Infinity, factor = 1, roll = 0 }: Strike): Damage & { tier: HitTier } {
+export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, shield = 0, hp = Infinity, factor = 1, roll = 0, defense, portionPct = 100 }: Strike): Damage & { tier: HitTier; reduced?: boolean; trueShare?: number } {
   const { damage, scalePct } = weaponSkills(weapon)[skill];
   if (!scalePct) return { ...landDamage(0, hp), tier: 'normal' }; // strikes nobody
   const tier = hitTier(roll);
   // Hundredths and percent, not fractions, so that a half is exact and rounds the same everywhere.
   const hundredths = damage * 100 + (power + bonus) * scalePct;
-  return { ...landDamage(Math.round(hundredths * HIT_TIERS[tier].damagePct * factor * multiplier / 10_000), hp, shield, weapon), tier };
+  const adjusted = defense && mitigation(weapon, skill, power, tier === 'super', defense);
+  const ratio = adjusted?.factor ?? 1;
+  const total = Math.max(1, Math.round(hundredths * ratio * HIT_TIERS[tier].damagePct * factor * multiplier * portionPct / 1_000_000));
+  return { ...landDamage(total, hp, shield, weapon), tier, ...(ratio <= 0.85 && { reduced: true }), ...(adjusted?.trueShare && { trueShare: adjusted.trueShare }) };
 }
 
 /** The skills of a weapon as the auto-farm wants them: `strike` is the damage in the hands of this fighter, by the formula above. */
