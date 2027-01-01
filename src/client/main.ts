@@ -35,7 +35,7 @@ import { REGIONS, atlasOfMap } from './region';
 import { SelfBody, type Outfit } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
 import { V4Preview } from './v4-preview';
-import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, skillMotion, type Beat, type Pose } from './poses';
+import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, movementWay, skillMotion, strikeWay, type Beat, type Pose } from './poses';
 import { composeFrame } from './dressing';
 import { dressedKey, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
 import { figureCode, isRare, itemsOf, parseLook } from '../server/fashion-rules';
@@ -1004,7 +1004,7 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) return undefined;
     return (this.sprites.get(this.room.sessionId) as any)?.figure as Phaser.GameObjects.Image | undefined;
   }
-  private myDirWay(): 1 | -1 { return (this.myBody() as any)?.dir === 'left' ? -1 : 1; }
+  private myDirWay(): 1 | -1 { return this.myBody()?.getData('dirWay') ?? 1; }
   /** The only way to change outfit: frames of a cast drawn for the old one must not reach the screen any more. */
   wear(outfit: Outfit, daoCast = '') { this.stopMeditate(false); this.selfBody.wear(outfit, daoCast); }
   /** Returns the name of the new look. */
@@ -1073,13 +1073,13 @@ class WorldScene extends Phaser.Scene {
   pose(who: { act?: Act; figure?: any; barW?: number }, pose: Pose, way?: 1 | -1, ms = clipMs(pose, (who.barW ?? 0) > 100 ? BOSS_SLOW : 1), still = false, beat?: Beat) {
     const { now } = this.time, running = who.act && who.act.pose === pose && now < (who.act.beat && !beat ? who.act.start + ms : who.act.until); // a skill may cut the end of an ordinary blow, which lasts longer
     if (running) { if (way) who.act!.way = way; return; }
-    who.act = { pose, start: now, until: now + ms, way: way ?? (who.figure?.dir === 'left' ? -1 : 1), still, beat };
+    who.act = { pose, start: now, until: now + ms, way: way ?? who.figure?.getData('dirWay') ?? 1, still, beat };
   }
   /** Câu cá, trồng, hái, luyện đan thành công. Đạo Ảnh có khung vẽ sẵn: life-0..1 câu cá, life-2..3 vun trồng. */
   doChore(chore: Chore) {
     const c: any = this.room && this.sprites.get(this.room.sessionId); if (!c || this.selfBody.dead) return;
     this.stopMeditate(false); this.lastMoveAt = this.time.now;
-    const ms = CHORE_MS[chore], way: 1 | -1 = c.figure.dir === 'left' ? -1 : 1;
+    const ms = CHORE_MS[chore], way: 1 | -1 = c.figure.getData('dirWay') ?? 1;
     const drawn = this.selfBody.doChore(chore, ms, way, this.time.now);
     if (chore === 'pick') this.animator.motes(c.x + 30 * way, c.y + FOOT, 8, { colours: GOLD, spread: 12, delay: 350, to: () => c });
     else if (!drawn || chore === 'brew') this.animator.prop(chore, c.x, c.y, way, ms, depthAt(c.y) + 0.0005);
@@ -1217,7 +1217,7 @@ class WorldScene extends Phaser.Scene {
       const set = figureSet(player.gender, player);
       body.setData('figureSet', set.startsWith('appearance/') ? set : null);
     }
-    const moving = !!c.movedAt, way = dir === 'left' ? -1 : 1;
+    const moving = !!c.movedAt, way: 1 | -1 = body.getData('dirWay') ?? 1;
     if (isMe) {
       if (dead && !this.selfBody.dead) {
         this.selfBody.die(now); this.resetCameraZoom(); this.lastMoveAt = now;
@@ -1322,7 +1322,7 @@ class WorldScene extends Phaser.Scene {
       const motion = mountMotion(art, c.ridePhase, moving, calm);
       c.mountHeight = motion.height;
       c.lift = motion.lift;
-      if (c.figure.dir === 'left' || c.figure.dir === 'right') c.rideLeft = c.figure.dir === 'left';
+      c.rideLeft = c.figure.getData('dirWay') === -1;
       v4.ride(this, c.mount, art, m.hover > 0, !calm && (moving || m.hover) ? c.ridePhase : undefined);
       const drawn = c.mount.texture.key.startsWith('v4/');
       c.mount.setFlipX(drawn && !!c.rideLeft !== m.left).setAngle((c.rideLeft ? -1 : 1) * motion.tilt);
@@ -1335,7 +1335,7 @@ class WorldScene extends Phaser.Scene {
     c.sword.setVisible(fly);
     if (fly) {
       const hover = this.reducedMotion.matches ? 0 : Math.sin(now / 200) * 2;
-      c.sword.setAngle(flightAngle('fx-sword', c.figure.dir === 'left' ? -1 : 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
+      c.sword.setAngle(flightAngle('fx-sword', c.figure.getData('dirWay') ?? 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
     }
     if (!art) c.lift = fly ? 18 : 0;
     c.figure.y = c.bob - c.lift;
@@ -1721,8 +1721,7 @@ class WorldScene extends Phaser.Scene {
     const ult = v.skill === 'r' && !v.heals, mine = isOwnVfx(v, this.room?.sessionId);
     let wait: number | undefined;
     if (mine) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
-      const me = this.sprites.get(this.room!.sessionId);
-      const way: 1 | -1 | undefined = v.tx === v.x ? undefined : v.tx < (me?.x ?? v.x) ? -1 : 1;
+      const way = strikeWay(v.x, v.tx);
       wait = this.selfBody.confirmSkill(v.heals ? 'e' : v.skill, v.weapon, way, this.myDirWay(), this.time.now);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
@@ -1851,7 +1850,7 @@ class WorldScene extends Phaser.Scene {
     if (!c) return;
     const { pose, beat } = skillMotion(v.heals ? 'e' : v.skill, v.weapon);
     if (beat && c.act?.beat && this.time.now - c.act.start >= beat[0] + beat[1]) c.act = undefined; // the network brought the next blow a little early
-    this.pose(c, pose, v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
+    this.pose(c, pose, strikeWay(v.x, v.tx), beat && BLOW_MS, false, beat);
   }
   /** Our own ultimate has touched its target: we both hold still, and the image of the monster is thrown back. */
   holdHit(v: VfxMessage) {
@@ -2075,7 +2074,10 @@ class WorldScene extends Phaser.Scene {
         const moving = Math.abs(dx) + Math.abs(dy) > 0.5 && Math.hypot(dx, dy) < 200; // farther is a gate or a revival, not a step
         const diag = Math.abs(dx) > 0.5 && Math.abs(dy) > 0.5; // 8 hướng: 4 chính + 4 chéo
         const dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
-        if (moving) { (body as any).dir = dir; (body as any).diag = diag ? Math.sign(dx) : 0; }
+        if (moving) {
+          (body as any).dir = dir; (body as any).diag = diag ? Math.sign(dx) : 0;
+          body.setData('dirWay', movementWay(dx, body.getData('dirWay')));
+        }
         (c as any).bob = moving ? Math.sin(this.time.now / 90) * 2 : 0;
         body.rotation = moving ? Math.sin(this.time.now / 110) * 0.03 + ((body as any).diag || 0) * 0.05 : 0;
         (c as any).movedAt = moving ? this.time.now : 0; // animatePlayer() picks the frame
