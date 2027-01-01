@@ -70,6 +70,16 @@ export const BEATS: Record<string, Beat> = {
   'Cung': [170, 40, 210], 'Quạt': [85, 125, 210], 'Thương': [105, 85, 230], 'Bút': [110, 85, 225],
 };
 export const beatOf = (weapon: string): Beat => Object.hasOwn(BEATS, weapon) ? BEATS[weapon] : BEATS['Kiếm'];
+/** A side-on figure keeps its facing on vertical steps, even during a self-cast. */
+export function movementWay(dx: number, previous: 1 | -1 = 1): 1 | -1 {
+  return Math.abs(dx) <= 0.5 ? previous : dx < 0 ? -1 : 1;
+}
+
+/** Use the origin of the confirmed strike on both clients, even if the caster has moved. */
+export function strikeWay(x: number, tx: number): 1 | -1 | undefined {
+  return tx === x ? undefined : tx < x ? -1 : 1;
+}
+
 /** The same action for key presses and for player skills received from the room. */
 export function skillMotion(skill: string, weapon: string) {
   const pose: 'attack' | 'cast' = ['normal', 'q', 'w', 'r'].includes(skill) ? 'attack' : 'cast';

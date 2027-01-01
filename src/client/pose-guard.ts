@@ -123,9 +123,9 @@ export class SelfBody {
   /** Ms until the blow leaves the hand for our own player. */
   releaseIn(skill: string, weapon: string, now: number): number {
     const plain = skill === 'normal';
-    const drawn = this.outfit.kind === 'daoanh';
-    const activeCast = drawn && this.cast && now < this.castUntil && this.cast.pose !== 'life' ? this.cast : undefined;
-    const activeAct = !drawn && this.act && now < this.act.until && this.act.pose === 'attack' ? this.act : undefined;
+    const drawn = this.outfit.kind === 'daoanh', { pose } = skillMotion(skill, weapon);
+    const activeCast = drawn && this.cast && now < this.castUntil && this.cast.pose === pose ? this.cast : undefined;
+    const activeAct = !drawn && this.act && now < this.act.until && this.act.pose === pose ? this.act : undefined;
     const began = drawn ? (activeCast ? activeCast.start : now) : (activeAct ? activeAct.start : now);
     const beat = drawn ? (activeCast ? activeCast.beat : beatOf(weapon)) : (activeAct ? activeAct.beat : beatOf(weapon));
     return Math.max(0, (plain && beat ? beat[0] : RELEASE_MS) - (now - began));
