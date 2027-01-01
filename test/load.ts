@@ -1,10 +1,11 @@
 // Load test nhẹ: N client (mặc định 20) join cùng 1 WorldRoom, move + chat, đo thời gian.
-// Chạy: pnpm run build && node test/load.ts        (LOAD_CLIENTS=50 để tăng tải)
+// Chạy: pnpm run build && node test/load.ts        (LOAD_CLIENTS=50 để tăng tải, kể cả quá WORLD_CAPACITY để thử một giới hạn mới)
 // Đây là đo hiệu năng + assertion tối thiểu (đủ người, cùng phòng, move/chat tới nơi),
 // không phải test đúng/sai gameplay — việc đó ở test/worldroom.test.ts.
 import assert from 'node:assert';
 import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { FIELD, POINT, SIDES } from '../dist-server/battlefield.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
@@ -12,9 +13,10 @@ const N = Math.max(2, Number(process.env.LOAD_CLIENTS || 20));
 const stats = (arr: any) => {
   const s = [...arr].sort((a, b) => a - b);
   const avg = s.reduce((a, b) => a + b, 0) / s.length;
-  return `avg=${avg.toFixed(0)}ms p95=${s[Math.min(s.length - 1, Math.floor(s.length * 0.95))].toFixed(0)}ms max=${s.at(-1).toFixed(0)}ms`;
+  return `avg=${avg.toFixed(1)}ms p95=${s[Math.min(s.length - 1, Math.floor(s.length * 0.95))].toFixed(1)}ms max=${s.at(-1).toFixed(1)}ms`;
 };
-setTimeout(() => { console.error('TIMEOUT tổng 60s'); process.exit(2); }, 60000);
+const TOTAL_MS = Math.max(60_000, N * 500);
+setTimeout(() => { console.error(`TIMEOUT tổng ${TOTAL_MS / 1000}s`); process.exit(2); }, TOTAL_MS);
 
 // LOAD_FIELD=1 node test/load.ts adds a match after the usual movement and chat checks.
 const field = process.env.LOAD_FIELD === '1';
@@ -22,7 +24,11 @@ if (field) {
   assert.ok(N >= 10 && N <= 20, 'Huyết Sa needs 10–20 players');
   process.env.WORLD_CLOCK = '2027-01-01T20:59';
 }
-const { pool, player, ws, close } = await boot();
+// One address may open 100 guest accounts: let the clients come from several.
+process.env.TRUST_PROXY = '1';
+let requests = 0;
+const { pool, player, ws, close } = await boot({ sourceIp: () => { const n = Math.floor(requests++ / 50); return `10.0.${n >> 8}.${n & 255}`; } });
+const { CHANNEL_LIMIT, WORLD_CAPACITY, zoneOf } = await import('../dist-server/map-channels.js');
 
 const tAll = Date.now();
 try {
@@ -37,6 +43,14 @@ try {
   t0 = Date.now();
   const first = await new Client(ws).joinOrCreate('world', { token: tokens[0] });
   const firstMs = Date.now() - t0;
+  const local: any = matchMaker.getLocalRoomById(first.roomId); // the server runs in this process
+  if (N > WORLD_CAPACITY) {
+    console.log(`capacity: raised from ${WORLD_CAPACITY} to ${N} for this run`);
+    await local.setMatchmaking({ maxClients: N });
+  }
+  const patchMs: number[] = [], patch = local.broadcastPatch.bind(local);
+  local.broadcastPatch = () => { const s = performance.now(); try { return patch(); } finally { patchMs.push(performance.now() - s); } };
+  const delay = monitorEventLoopDelay({ resolution: 10 });
   const joinTimes: number[] = [];
   const rest = await Promise.all(tokens.slice(1).map(async (token) => {
     const s = Date.now();
@@ -55,12 +69,18 @@ try {
     r.onMessage('vfx', () => {});
     r.onMessage('chat', (m) => { if (r === first && String(m.text).startsWith('load-chat')) chatsReceived++; });
   }
-  await waitFor(() => first.state?.players?.size >= N, `${N} người chơi trong state`);
-  console.log(`join: client đầu ${firstMs}ms; ${N - 1} client song song wall=${joinWall}ms (${stats(joinTimes)}); players=${first.state?.players?.size}`);
-  assert.ok(joinWall < 15000, `join ${N} client quá chậm: ${joinWall}ms`);
+  // A client is sent its own surroundings only, so count in the room.
+  await waitFor(() => local.state.players.size >= N, `${N} người chơi trong phòng`);
+  console.log(`join: client đầu ${firstMs}ms; ${N - 1} client song song wall=${joinWall}ms (${stats(joinTimes)}); players=${local.state.players.size}`);
+  const channels = new Map<string, number>();
+  for (const p of local.state.players.values()) { const zone = zoneOf(p); channels.set(zone, (channels.get(zone) ?? 0) + 1); }
+  console.log(`channels: ${[...channels].map(([zone, n]) => `${zone}=${n}`).join(', ')}`);
+  assert.equal(channels.size, Math.ceil(N / CHANNEL_LIMIT), 'kênh chưa đủ người mà đã mở kênh mới');
+  assert.ok(joinWall < Math.max(15000, N * 100), `join ${N} client quá chậm: ${joinWall}ms`);
 
   // 3) Move: 10 vòng, mỗi vòng mọi client gửi 1 move (cách nhau 100ms, bước 10px < trần 24px/100ms)
-  const spawnX = new Map([...first.state.players.entries()].map(([id, p]) => [id, p.x]));
+  const spawnX = new Map<string, number>([...local.state.players.entries()].map(([id, p]: any) => [id, p.x]));
+  patchMs.length = 0; delay.enable();
   t0 = Date.now();
   const ROUNDS = 10;
   for (let round = 1; round <= ROUNDS; round++) {
@@ -69,9 +89,12 @@ try {
   }
   await sleep(400); // chờ state sync về client đầu
   const moveWall = Date.now() - t0;
-  const movedCount = [...first.state.players.entries()].filter(([id, p]) => Math.abs(p.x - spawnX.get(id)) >= 20).length;
+  const movedCount = [...local.state.players.entries()].filter(([id, p]: any) => Math.abs(p.x - spawnX.get(id)!) >= 20).length;
   console.log(`move: ${N * ROUNDS} move trong ${moveWall}ms (${(N * ROUNDS / (moveWall / 1000)).toFixed(0)} msg/giây gửi); ${movedCount}/${N} người đã dời >=20px trong state`);
   assert.ok(movedCount >= Math.ceil(N * 0.75), `chỉ ${movedCount}/${N} người dời vị trí, kỳ vọng >=75%`);
+
+  delay.disable();
+  console.log(`server: patch ${stats(patchMs)} (${patchMs.length} lượt gửi); trễ event loop p95=${(delay.percentile(95) / 1e6).toFixed(0)}ms max=${(delay.max / 1e6).toFixed(0)}ms, gồm cả ${N} client chạy chung tiến trình`);
 
   // 4) Chat: 3 vòng cách nhau 550ms, mỗi vòng mọi client gửi 1 tin
   t0 = Date.now();

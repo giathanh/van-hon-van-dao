@@ -26,6 +26,7 @@ export type Plan = {
   spirit: number; // height of the nascent-soul figure behind the caster, px
   domain: number; // half width of the ground the domain covers, px
   rocks: number; bolts: number; trail: boolean;
+  size?: number; // of the seal and the weapon shapes; only the casts of other players are smaller, see crowd-view.ts
 };
 /** Light skills never use the largest layers, or ordinary fighting would hide the monsters. */
 const HIGHEST: Record<string, Tier> = { normal: 1, q: 2, w: 3, e: 3, artifact: 2, r: 4 };
@@ -44,7 +45,7 @@ export function planFor(skill: string, realm: string | undefined, lean = false, 
     rocks: tier < 4 ? 0 : 12, bolts: tier < 4 ? 0 : 4, trail: true,
   };
   if (!lean) return plan;
-  // Reduced: what tells the realm stays on the player's own casts, everyone else keeps the ring only.
+  // Reduced: what tells the realm stays on the player's own casts. Other players go through crowd-view.ts instead.
   return { ...plan, trail: false, rocks: 0, bolts: 0, domain: mine ? plan.domain : 0, spirit: mine ? plan.spirit : 0,
     sigil: mine && plan.sigil, phantoms: mine ? Math.min(plan.phantoms, 3) : 0 };
 }
@@ -52,19 +53,24 @@ export function planFor(skill: string, realm: string | undefined, lean = false, 
 export type Level = 'auto' | 'full' | 'lean';
 export const LEVELS: { id: Level; name: string }[] = [{ id: 'auto', name: 'tự động' }, { id: 'full', name: 'đầy đủ' }, { id: 'lean', name: 'gọn' }];
 
-const CROWD = 8, SLOW_FPS = 40, HOLD_MS = 4000;
-/** Decides when "auto" turns effects down: many casts by others within a second, or a low frame rate. Holds for a while so it does not flicker. */
+const SLOW_FPS = 40, HOLD_MS = 4000;
+/** Decides when "auto" turns effects down: at a low frame rate. Holds for a while so it does not flicker. In a crowd other players pay for it (crowd-view.ts), never our own casts. */
 export class EffectBudget {
-  private casts: number[] = [];
-  private until = -1;
+  private until = -1; private crowdUntil = -1;
+  private weak = false; // slow with hardly anybody around: the machine itself
   level: Level;
   constructor(level: Level = 'auto') { this.level = level; }
-  /** Call once per cast. Returns true when that cast should be drawn reduced. */
-  lean(now: number, fps: number, mine: boolean): boolean {
-    this.casts = this.casts.filter(t => now - t < 1000);
-    if (!mine) this.casts.push(now);
-    if (this.casts.length > CROWD || fps < SLOW_FPS) this.until = now + HOLD_MS;
-    return this.level === 'lean' || (this.level === 'auto' && now < this.until);
+  /** For the casts of other players. May be asked every frame, so it keeps a time of its own: one slow frame between casts must not reduce ours. */
+  slow(now: number, fps: number): boolean {
+    if (fps < SLOW_FPS) this.crowdUntil = now + HOLD_MS;
+    return now < this.crowdUntil;
+  }
+  /** Call once per cast. Returns true when that cast, our own or a monster's, should be drawn reduced. `crowded`: many other players are on screen. */
+  lean(now: number, fps: number, mine: boolean, crowded = false): boolean {
+    if (fps < SLOW_FPS) this.until = now + HOLD_MS;
+    const slow = now < this.until;
+    if (!crowded) this.weak = slow; // a slow crowd says nothing about the machine, so our own casts stay as they were before it
+    return this.level === 'lean' || (this.level === 'auto' && (mine ? this.weak : slow || crowded));
   }
 }
 

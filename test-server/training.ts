@@ -78,7 +78,7 @@ function placeDummies(room: any, sessionId: string, p: any) {
   removeDummies(room, sessionId);
   for (const d of LAYOUT) {
     const mob = new Monster();
-    Object.assign(mob, { id: `${PREFIX}${keyOf(room, sessionId)}-${++placed}`, name: NAME, map: p.map, level: 1, hp: DUMMY_HP, maxHp: DUMMY_HP, x: at.x + d.x, y: at.y + d.y, alive: true });
+    Object.assign(mob, { id: `${PREFIX}${keyOf(room, sessionId)}-${++placed}`, name: NAME, map: p.map, channel: p.channel, level: 1, hp: DUMMY_HP, maxHp: DUMMY_HP, x: at.x + d.x, y: at.y + d.y, alive: true });
     room.addMonster(mob);
   }
   p.x = at.x; p.y = at.y; // the same distances every time

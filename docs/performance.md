@@ -70,6 +70,19 @@ FPS của 5% khung chậm nhất khi đánh quái vẫn chưa đạt 30 ở đa 
 
 Trong làng, khoảng 400–440 trên 547 vật không phải vẽ và khoảng 290 tween đung đưa, nhấp nháy được dừng (`src/client/offscreen.ts`).
 
+## Cảnh đông người
+
+`MEASURE_CROWD` bỏ các cảnh thường và chỉ đo một trận boss ngoài cổng Tây Sương Khẩu: 30 rồi 60 người cùng tung đủ mọi chiêu, một nửa vừa đi vừa đánh, boss báo vùng đỏ 6 giây một lần. Người, boss và chiêu do `test/crowd-stage.ts` đặt thẳng vào phòng chơi của tiến trình đo, trong game thật không có cách nào bật.
+
+```bash
+pnpm run build
+MEASURE_CROWD=30,60 node test/measure.ts                      # FPS trên PC và điện thoại giả lập
+MEASURE_CROWD=30,60 MEASURE_LEVEL=full node test/measure.ts   # mức hiệu ứng đầy đủ
+MEASURE_CROWD=30 MEASURE_VIDEO=/tmp/vhvd-crowd node test/measure.ts # quay clip, không lấy số FPS của lần này
+```
+
+Muốn có clip trước khi sửa thì build bản cũ ở một thư mục khác rồi thêm `TEST_DIST=<thư mục>/dist-server`. Mức cần đạt: 60 người giữ từ 30 FPS trên điện thoại tầm trung; điện thoại giả lập chỉ để so trước và sau, số chính thức phải đo trên máy thật và ghi rõ tên máy.
+
 ## Đọc số thế nào
 
 - **Điện thoại là giả lập trên máy tính**, không phải số đo trên máy thật. Chrome chỉ làm chậm CPU và mạng, không làm chậm card đồ họa, nên điện thoại thật có thể chậm hơn. Đạt ở đây chưa chắc đạt trên máy thật.
@@ -79,7 +92,7 @@ Trong làng, khoảng 400–440 trên 547 vật không phải vẽ và khoảng 
 - **Hiện form đăng nhập** là lần vẽ đầu tiên của trang. Nền làng phía sau hiện muộn hơn nên có dòng riêng.
 - **Điều khiển được** là khung hình đầu tiên sau khi thế giới thay màn đăng nhập. Script bấm phím đi ngay sau đó và kiểm tra trên server là nhân vật có di chuyển.
 - **Đánh quái** dùng chế độ treo máy ở bãi Linh Thỏ ngoài cổng Tây. Script đặt nhân vật thẳng tới bãi quái và cổng thay vì đi bộ. Trong cảnh đứng yên, sau 12 giây nhân vật tự ngồi thiền như khi chơi thật.
-- Chỉ đo lúc 13:21 trời quang và một người chơi. Chưa đo ban đêm, mưa bão, boss hay chỗ đông người.
+- Chỉ đo lúc 13:21 trời quang và một người chơi. Chưa đo ban đêm hay mưa bão; boss và chỗ đông người đo riêng bằng `MEASURE_CROWD`.
 
 ## Chỗ nặng, nên tách thành issue riêng
 
