@@ -41,12 +41,12 @@ export function overTimeText(weapon: string, skill: string): string {
   return burst ? `Các nhịp ${WOUND_KINDS[burst].toLowerCase()} còn lại do chính mình gây ra nổ ngay với ${burstPct}% sát thương` : '';
 }
 
-/** Ticks that land together, sent as one `ticks` message. The client finds the monster by its id. */
-export type TickHit = { targetId: string; fromId: string; kind: WoundKind; absorbedByShield?: number; dmg: number; hpDamage: number };
+/** Ticks that land together, sent as one `ticks` message. The client finds the monster by its id. `side`: the wound was left by a splash. */
+export type TickHit = { side?: boolean; targetId: string; fromId: string; kind: WoundKind; absorbedByShield?: number; dmg: number; hpDamage: number };
 export type TicksMessage = { map: string; hits: TickHit[] };
 
-type Wound = { kind: WoundKind; ticks: number[]; nextAt: number };
-export type DueTick<M> = { mob: M; attacker: string; kind: WoundKind; damage: number };
+type Wound = { side?: boolean; kind: WoundKind; ticks: number[]; nextAt: number };
+export type DueTick<M> = { side?: boolean; mob: M; attacker: string; kind: WoundKind; damage: number };
 type Mob = Body & { wounds: string };
 
 /** Who is wounding which monster. Each attacker has one wound on a monster; striking again starts it over.
@@ -54,10 +54,10 @@ type Mob = Body & { wounds: string };
 export class Wounds<M extends Mob> {
   private byMob = new Map<M, Map<string, Wound>>();
 
-  start(mob: M, attacker: string, kind: WoundKind, ticks: readonly number[], now: number) {
+  start(mob: M, attacker: string, kind: WoundKind, ticks: readonly number[], now: number, side = false) {
     let here = this.byMob.get(mob);
     if (!here) this.byMob.set(mob, here = new Map());
-    here.set(attacker, { kind, ticks: [...ticks], nextAt: now + OVER_TIME.everyMs });
+    here.set(attacker, { side: side || undefined, kind, ticks: [...ticks], nextAt: now + OVER_TIME.everyMs });
     this.mark(mob, here);
   }
   /** Takes the attacker's own wound of this kind out of the monster and returns the damage of its remaining ticks, 0 without one. */
@@ -75,7 +75,7 @@ export class Wounds<M extends Mob> {
       for (const [attacker, wound] of here) {
         if (!lives(mob, attacker)) { here.delete(attacker); continue; }
         while (wound.ticks.length && wound.nextAt <= now) {
-          out.push({ mob, attacker, kind: wound.kind, damage: tickDamage(wound.ticks.shift()!, mob) });
+          out.push({ mob, attacker, side: wound.side, kind: wound.kind, damage: tickDamage(wound.ticks.shift()!, mob) });
           wound.nextAt += OVER_TIME.everyMs;
         }
         if (!wound.ticks.length) here.delete(attacker);

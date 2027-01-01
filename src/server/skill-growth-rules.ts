@@ -15,8 +15,8 @@ const MAX_LAYER = 9, MAX_LEVEL = 9, LEVEL_PCT = 1, DOMAIN_PCT = 5;
 export const MUTATION_LEVELS = [3, 6, 9];
 const BRANCH_PCT = 2; // per rank. The fastest normal attack still fits the 420 ms animation.
 // Mutations stay on effects the live game already has: branch A raises damage or heal, branch B shortens the wait.
-// Poison, armour pierce, splash and shield-break wait until #395, #396, #397 and #398 are all finished; #396 and #398
-// are on this branch, but #395 and #397 are not, so those extras stay out of #401.
+// Poison, armour pierce, splash radius and shield-break extras wait: #395, #396, #397 and #398 are now in, but #401
+// already shipped with the two live branches, so those extras stay in one table change later rather than mid-batch.
 const STONES_PER_STEP = 20, HERBS_PER_STEP = 1;
 const TIERS = [
   { through: 3, multiplier: 1 }, { through: 6, multiplier: 1.08 },

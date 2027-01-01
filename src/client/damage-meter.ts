@@ -5,7 +5,7 @@ import type { VfxMessage } from '../server/vfx';
 
 /** Fields of the `vfx` message the meter reads, and when it came. A new breakdown that needs one more (damage type…)
  *  adds it to the Pick: the panel already hands over the whole message. Everything but the skill is optional there. */
-export type MeterHit = { at: number; overTime?: boolean } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'absorbedByShield' | 'burst' | 'hitTier' | 'trueShare'> & { weapon?: string };
+export type MeterHit = { at: number; overTime?: boolean; side?: boolean } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'absorbedByShield' | 'burst' | 'hitTier' | 'trueShare'> & { weapon?: string };
 
 /** One way to split the damage. `part` names the row a hit belongs to, undefined leaves the hit out of this breakdown. */
 type Breakdown = { id: string; rows: readonly string[]; part: (hit: MeterHit) => string | undefined };
@@ -17,6 +17,7 @@ export const BREAKDOWNS: readonly Breakdown[] = [
   { id: 'type', rows: ['Vật lý', 'Hồn lực', 'Chân thương'], part: hit => hit.weapon && weaponDamage(hit.weapon).type },
   { id: 'time', rows: ['Trực tiếp', 'Theo thời gian'], part: hit => hit.overTime ? 'Theo thời gian' : 'Trực tiếp' },
   { id: 'tier', rows: Object.values(TIER_ROWS), part: hit => hit.hitTier && TIER_ROWS[hit.hitTier] },
+  { id: 'splash', rows: ['Mục tiêu chính', 'Các con khác'], part: hit => hit.side ? 'Các con khác' : 'Mục tiêu chính' },
 ];
 
 export const PAUSE_MS = 3000; // a longer rest is not part of the fight
@@ -47,7 +48,7 @@ export function addHit(meter: Meter, hit: MeterHit) {
     meter.parts[id].set(row, sum);
   }
   // The ticks a strike set off count for that strike, and as damage over time.
-  if (hit.burst) addHit(meter, { at: hit.at, weapon: hit.weapon, skill: hit.skill, absorbedByShield: hit.burst.absorbedByShield, hpDamage: hit.burst.hpDamage, overTime: true });
+  if (hit.burst) addHit(meter, { at: hit.at, weapon: hit.weapon, skill: hit.skill, absorbedByShield: hit.burst.absorbedByShield, hpDamage: hit.burst.hpDamage, overTime: true, side: hit.side });
 }
 
 export type Report = {

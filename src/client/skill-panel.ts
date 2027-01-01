@@ -1,5 +1,6 @@
 import { resolveDamage } from '../server/damage-rules';
 import { SKILLS, healAmount, type Cast } from '../server/rules';
+import { areaText } from '../server/skill-area';
 import { branchName, breakthroughTier, grownCast, levelCap, MUTATION_LEVELS, skillChanges, skillDef, STAGES, type Learned, type Stage } from '../server/skill-growth-rules';
 import type { skillSheet } from '../server/skill-training';
 import { viNumber as vi } from '../server/vi-format';
@@ -21,7 +22,8 @@ export function skillRows(sheet: Sheet) {
     const branch = (x: Learned) => branchName(!!def.healPct, x.mutation);
     const name = slot === 'normal' ? 'Đánh thường' : slot.toUpperCase();
     const title = `${name} · ${def.name}`;
-    const text = `${stats(current)} · ${current.mp} linh lực · ${own.level < MUTATION_LEVELS[0] ? 'Mở nhánh ở cấp ' + MUTATION_LEVELS[0] : branch(own)}`;
+    const extra = areaText(weapon, slot);
+    const text = `${stats(current)} · ${current.mp} linh lực · ${own.level < MUTATION_LEVELS[0] ? 'Mở nhánh ở cấp ' + MUTATION_LEVELS[0] : branch(own)}${extra ? ' · ' + extra : ''}`;
     const header = { title, text, tag: `Cấp ${own.level}/${cap}` };
     const changes = skillChanges(def, stage, own).map(({ action, branch: choice, next, stones: cost, herbs: need }) => {
       const label = action === 'raise' ? 'Nâng cấp' : own.mutation ? 'Đổi nhánh' : 'Chọn nhánh';

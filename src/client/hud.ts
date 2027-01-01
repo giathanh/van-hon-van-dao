@@ -10,6 +10,7 @@ import { resolveDamage } from '../server/damage-rules';
 import { FIELD, arenaHealPct, fieldReach } from '../server/battlefield';
 import { duelDamage, duelHealPct, duelRecordText, inDuel } from '../server/duel-rules';
 import { OVER_TIME, overTimeText, splitOverTime, woundOf } from '../server/damage-over-time';
+import { areaText } from '../server/skill-area';
 import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
@@ -253,7 +254,7 @@ export function mountHud(run: (action: string) => void) {
       const { first, ticks } = splitOverTime(resolveDamage({ weapon, skill: action, multiplier: s.multiplier, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage);
       rows.splice(1, 0, ['Lên quái', `${first} ngay, rồi ${ticks.reduce((a, b) => a + b, 0)} trong ${ticks.length * OVER_TIME.everyMs / 1000} giây`]);
     }
-    const extra = e ? healSkillText(e) : [strikeText(weapon, action, s?.drainPct), overTimeText(weapon, action)].filter(Boolean).join('. '); if (extra) rows.push(['Thêm', extra]);
+    const extra = e ? healSkillText(e) : [strikeText(weapon, action, s?.drainPct), overTimeText(weapon, action), areaText(weapon, action)].filter(Boolean).join('. '); if (extra) rows.push(['Thêm', extra]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
     if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
     rows.push(...(s?.notes ?? []));
