@@ -22,8 +22,8 @@ function sub(file: string, ...pairs: [old: string, now: string][]) {
 sub('rules.ts',
   ['q: 900, w: 1600, e: 5000, r: 9000, artifact: 5000 }', 'q: 450, w: 450, e: 450, r: 450, artifact: 450 }'],
   ['tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10; // for pills', '1e9; // for pills'],
-  ['damage: 24, mp: 6,', 'damage: 24, mp: 0,'], ['damage: 20, mp: 10,', 'damage: 20, mp: 0,'],
-  ['damage: 0, mp: 12,', 'damage: 0, mp: 0,'], ['damage: 52, mp: 24,', 'damage: 52, mp: 0,']);
+  ['damage: 24, mp: 6 }', 'damage: 24, mp: 0 }'], ['damage: 20, mp: 10 }', 'damage: 20, mp: 0 }'],
+  ['damage: 0, mp: 12 }', 'damage: 0, mp: 0 }'], ['damage: 52, mp: 24 }', 'damage: 52, mp: 0 }']);
 sub('auth.ts', ['if (++entry.count > max) throw', 'if (++entry.count > Infinity) throw']);
 // Stones and items never run out, nothing has to wait.
 sub('character.ts',

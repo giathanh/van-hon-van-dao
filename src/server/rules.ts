@@ -1,6 +1,7 @@
 // Pure game rules shared by the room and the client HUD: no imports besides other pure modules.
 import { REALMS } from './stats.js';
 import { viNumber as vi } from './vi-format.js';
+import { ULT_REACH, WEAPON_RULES, weaponRule } from './weapon-rules.js';
 
 /** Weapon class (saved with the character) to skill names, taken from the fighting arts of a sect in docs/story/factions. Names only. */
 export const SKILLS: Record<string, Record<string,string>> = {
@@ -13,10 +14,17 @@ export const SKILLS: Record<string, Record<string,string>> = {
   'Thương':{normal:'Phá Giáp Thứ',q:'Hồi Mã Thương',w:'Tuyết Lạc Liên Thứ',e:'Thiết Bích Trận',r:'Phá Quân Nhất Kích'}, // Phá Quân Thương Tông
   'Bút':{normal:'Tinh La',q:'Thiên La Võng',w:'Tử Môn',e:'Hưu Môn',r:'Bát Môn Kim Tỏa'} // Thiên Cơ Lâu
 };
-/** Base damage, spirit power spent and reach of each skill. `e` heals `healPct` percent of max health instead, see healSkill() for the weapons that differ. Level and gear are added on the server. */
-export const SKILL_STATS: Record<string, { damage: number; mp: number; range: number; healPct?: number }> = {
-  normal: { damage: 16, mp: 0, range: 190 }, q: { damage: 24, mp: 6, range: 190 }, w: { damage: 20, mp: 10, range: 190 }, e: { damage: 0, mp: 12, range: 0, healPct: 18 }, r: { damage: 52, mp: 24, range: 260 },
+/** Base damage and spirit power spent, the same for every weapon. What differs is in weapon-rules.ts; weaponSkills() has both. */
+export const SKILL_STATS: Record<string, { damage: number; mp: number }> = {
+  normal: { damage: 16, mp: 0 }, q: { damage: 24, mp: 6 }, w: { damage: 20, mp: 10 }, e: { damage: 0, mp: 12 }, r: { damage: 52, mp: 24 },
 };
+/** `scalePct`: percent of power and bonus added to `damage`, 0 for a skill that strikes nobody. `range`: 0 for one cast on oneself. */
+export type SkillStat = { damage: number; mp: number; range: number; scalePct: number };
+const ALL_SKILLS: Record<string, Record<string, SkillStat>> = Object.fromEntries(Object.entries(WEAPON_RULES).map(([weapon, { reach, scalePct }]) =>
+  [weapon, Object.fromEntries(Object.entries(SKILL_STATS).map(([skill, s]) => [skill, { ...s,
+    range: skill === 'e' ? 0 : skill === 'r' ? ULT_REACH : reach, scalePct: skill === 'e' ? 0 : scalePct[skill as keyof typeof scalePct] }]))]));
+/** The five skills of a weapon. An unknown weapon gets those of the sword, as weaponRule() does. */
+export const weaponSkills = (weapon: string): Record<string, SkillStat> => Object.hasOwn(ALL_SKILLS, weapon) ? ALL_SKILLS[weapon] : ALL_SKILLS['Kiếm'];
 export const COOLDOWN_MS: Record<string, number> = { normal: 450, q: 900, w: 1600, e: 5000, r: 9000, artifact: 5000 };
 // Tạm tính cho đòn trúng quái. Trói và choáng dùng cùng một mốc miễn cho mọi người đánh.
 export const CONTROL = { slowMs: 2000, slowPct: 30, resistantPct: 15, resistantLevel: 21,
@@ -66,7 +74,7 @@ export class MonsterControl {
   }
 }
 
-export const STAFF_HEAL = { healPct: 25, lockPct: 10, allies: 4, range: SKILL_STATS.r.range };
+export const STAFF_HEAL = { healPct: 25, lockPct: 10, allies: 4, range: ULT_REACH };
 type HealTarget = { staffHealState: string; partyId: string; map: string; x: number; y: number; hp: number; maxHp: number };
 
 export const PARTY_E = { range: 160, allies: 4, lockMs: 5000 };
@@ -102,16 +110,16 @@ export type HealSkill = {
   allyHealPct?: number; partyGuard?: boolean;
   mpPct?: number; // spirit power given back at once, percent of the maximum
 };
-/** By weapon; a weapon that is not here only heals. Provisional numbers. */
-export const HEAL_SKILLS: Record<string, HealSkill> = {
-  'Bút': { healPct: 18, allyHealPct: 8 },
-  'Thương': { healPct: 18, ms: 4000, guardPct: 15, partyGuard: true },
-  'Kiếm': { healPct: 18, ms: 6000, cutMs: 300 },
-  'Quyền': { healPct: 20, ms: 4000, guardPct: 20 },
-  'Quạt': { healPct: 14, mpPct: 25 },
-  'Cung': { healPct: 16, ms: 3000, hastePct: 20 },
+/** By weapon; a weapon that is not here only heals. How much `e` heals is in weapon-rules.ts. Provisional numbers. */
+export const HEAL_SKILLS: Record<string, Omit<HealSkill, 'healPct'>> = {
+  'Bút': { allyHealPct: 8 },
+  'Thương': { ms: 4000, guardPct: 15, partyGuard: true },
+  'Kiếm': { ms: 6000, cutMs: 300 },
+  'Quyền': { ms: 4000, guardPct: 20 },
+  'Quạt': { mpPct: 25 },
+  'Cung': { ms: 3000, hastePct: 20 },
 };
-export const healSkill = (weapon: string): HealSkill => Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : { healPct: SKILL_STATS.e.healPct! };
+export const healSkill = (weapon: string): HealSkill => ({ healPct: weaponRule(weapon).healPct, ...(Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : {}) });
 /** What the skill sheet says besides the heal, '' when there is nothing. */
 export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct, allyHealPct, partyGuard }: HealSkill): string {
   const seconds = (x: number) => `${vi(x / 1000)} giây`;

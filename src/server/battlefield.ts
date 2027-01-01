@@ -1,4 +1,5 @@
 import { midnightOf } from './world-clock.js';
+import { weaponSkills } from './rules.js';
 
 export const FIELD = 'bicanh:huyet-sa';
 export const SIDES = ['Kiếm Các', 'Đao Môn'] as const;
@@ -6,6 +7,9 @@ export const CAMPS = [{ x: 220, y: 550 }, { x: 1380, y: 550 }];
 export const POINT = { x: 800, y: 550 };
 export const RADIUS = 115;
 export const arenaStats = { maxHp: 8000, maxMp: 400, power: 100, bonus: 0 };
+/** Strikes use the coefficients of weapon-rules.ts with the power above, but everybody reaches as far as the sword: all run at the same speed
+ *  and nothing slows anybody here, so a longer reach would be free hits on whoever has to come close. */
+export const fieldReach = (skill: string) => weaponSkills('Kiếm')[skill].range;
 export const distance = (a: typeof POINT, b: typeof POINT) => Math.hypot(a.x - b.x, a.y - b.y);
 export function fieldTime(now: number) {
   const start = Math.round(midnightOf(now)) + 21 * 3600000;
