@@ -2220,7 +2220,7 @@ class WorldScene extends Phaser.Scene {
     this.finishOnboardingStep(this.onboarding.recordMove(this.pos.x, this.pos.y, self.map));
     this.drawOnboardingGuide(self, me, now);
     this.animateMonsters(now, dt);
-    for (const { img, art, from } of this.idlers) if (img.active) this.animator.play(img, art, 'idle', now + from);
+    for (const { img, art, from } of this.idlers) if (img.active) this.animator.npc(img, art, 'idle', now + from);
     const ease = 1 - Math.pow(0.65, dt * 60); // cùng độ mượt ở mọi tần số quét
     this.sprites.forEach((c: any, id) => {
       const target = c === me ? this.pos : { x: c.tx ?? c.x, y: c.ty ?? c.y }, k = c === me ? 0.6 : ease;
