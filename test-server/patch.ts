@@ -26,7 +26,7 @@ fs.copyFileSync(path.join(import.meta.dirname, 'training.ts'), path.join(root, '
 append('rules.ts', `
 export const testLimits = { real: false };
 for (const [key, ms] of Object.entries(COOLDOWN_MS)) Object.defineProperty(COOLDOWN_MS, key, { enumerable: true, get: () => testLimits.real ? ms : Math.min(ms, 450) });
-for (const stats of Object.values(SKILL_STATS)) { const { mp } = stats; Object.defineProperty(stats, 'mp', { enumerable: true, get: () => testLimits.real ? mp : 0 }); }
+for (const stats of [SKILL_STATS, ...Object.values(ALL_SKILLS)].flatMap(skills => Object.values(skills))) { const { mp } = stats; Object.defineProperty(stats, 'mp', { enumerable: true, get: () => testLimits.real ? mp : 0 }); }
 `);
 // The page asks the server which limits its character has, and hears when /dev changes them.
 sub('../client/main.ts',
