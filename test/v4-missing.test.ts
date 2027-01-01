@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { requiredFrames } from '../design/v4-frames.ts';
 
 // v0.1.8-assets (#430). Remove delivered paths from v4-pending.md when updating
 // the asset pin. Never replace the list automatically during a test run.
@@ -30,4 +31,24 @@ test('the first two maps and default characters have no new missing V4 pictures'
     const added = files.filter(f => !known[group].includes(f));
     assert.deepEqual(added, [], group + ' — thiếu hình V4 mới: ' + added.join(', '));
   }
+});
+
+test('a monster needs the single pose until its own numbered clip is listed', () => {
+  const pose = 'mob-rabbit/idle';
+  const listed = new Set([pose + '.webp', 'mob-rabbit/run-2.webp']);
+  assert.deepEqual(requiredFrames(pose, listed, 0), [pose]);
+  listed.add(pose + '-0.webp');
+  listed.add(pose + '-2.webp');
+  assert.deepEqual(requiredFrames(pose, listed, 0), [pose + '-0', pose + '-1', pose + '-2']);
+});
+
+test('a mount needs two movement frames even with a still, and every slot through the last listed frame', () => {
+  const pose = 'map/mount-crane-fly';
+  const listed = new Set(['map/mount-crane.webp']);
+  const first = [pose + '-0', pose + '-1'];
+  assert.deepEqual(requiredFrames(pose, listed, 2), first);
+  listed.add(pose + '-0.webp');
+  assert.deepEqual(requiredFrames(pose, listed, 2), first);
+  listed.add(pose + '-3.webp');
+  assert.deepEqual(requiredFrames(pose, listed, 2), [...first, pose + '-2', pose + '-3']);
 });
