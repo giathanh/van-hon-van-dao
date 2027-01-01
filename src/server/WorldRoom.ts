@@ -909,7 +909,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private fieldScore = [0, 0];
   private nextPoint = 0;
   private fighters = new Map<string, {
-    offline?: { x: number; y: number; hp: number; mp: number };
+    offline?: { x: number; y: number; hp: number; mp: number; cooldowns?: Map<string, number> };
     side: number; revive: number; moved: boolean; active: boolean;
     before: { map: string; x: number; y: number; hp: number; mp: number; maxHp: number; maxMp: number; speed: number; power: number; bonus: number };
   }>();
@@ -1561,6 +1561,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const snap = snapshotPlayerFields(p);
     const talked = [...(this.sessions.npcTalked.get(sessionId) || [])];
     const dungeonExit = this.sessions.dungeonReturn.get(sessionId);
+    // A failed departure can retry after endField clears the fighters and the player has left the room.
+    const departedField = leaving && p.map === FIELD ? this.fighters.get(characterId)?.before : undefined;
     let savedHit: string | undefined;
     const write = () => tx(async (client) => {
       const c = (await lockCharacters(client, [characterId])).get(characterId)!;
@@ -1575,7 +1577,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (p.pendingPill.defeats !== p.defeats) giveItem(c, 'Hồi Xuân Đan');
         else { p.appliedPill = p.pendingPill.id; this.refill(p); p.pendingPill = undefined; }
       }
-      const beforeField = p.map === FIELD ? this.fighters.get(characterId)?.before : undefined;
+      const beforeField = departedField ?? (p.map === FIELD ? this.fighters.get(characterId)?.before : undefined);
       const position = savePosition(beforeField ?? p, dungeonExit);
       savedHit = p.hitId;
       // In the tower what is saved is what the player walked in with, like the position.
@@ -1688,7 +1690,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (fighter?.offline && this.fieldEnd > worldClock.now()) {
           const { map, x, y } = fighter.before;
           this.sessions.dungeonReturn.set(client.sessionId, { map, x, y });
-          Object.assign(p, arenaStats, fighter.offline, { map: FIELD, speed: BASE_SPEED, banner: SIDES[fighter.side] });
+          const { cooldowns, ...position } = fighter.offline;
+          if (cooldowns) this.sessions.cooldowns.set(client.sessionId, cooldowns);
+          Object.assign(p, arenaStats, position, { map: FIELD, speed: BASE_SPEED, banner: SIDES[fighter.side] });
           fighter.offline = undefined;
         }
         Object.assign(p, nearestGround(p.map, p)); // saved in a lake or a house, before those stopped anybody or before the house stood there
@@ -1834,7 +1838,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (left?.map === FIELD && characterId) {
       const fighter = this.fighters.get(characterId);
       const { x, y, hp, mp } = left;
-      if (fighter) fighter.offline = { x, y, hp, mp };
+      if (fighter) fighter.offline = { x, y, hp, mp, cooldowns: this.sessions.cooldowns.get(sessionId) };
     }
     if (left?.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, left.map);
     this.state.players.delete(sessionId);
