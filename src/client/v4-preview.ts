@@ -12,6 +12,7 @@ export const FOLDER = 'assets/v4/';
 const MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'];
 /** Pictures of the player, drawn facing right. One outfit and one sword for now. */
 const CHAR = { idle: 3, walk: 6, attack: 5, hurt: 1, sit: 1 };
+const ORDINARY = 0.37; // map scale of the largest figure without a tier
 const IDLE_MS = 400, WALK_MS = 80, ATTACK_ENDS = [90, 150, 200, 310]; // ms of khung.csv in the catalog: 420 in all
 /** The canvas a figure is laid out in, and the rows drawn on it. Map scales (FIGURE_SCALE, monsterScale) are chosen for it. */
 const FIGURE = { top: 13, bottom: 248, height: 248 };
@@ -109,7 +110,8 @@ export class V4Preview {
       else this.pend(scene, img, FIGURE.height, FIGURE.height, art);
       return true;
     }
-    const key = `v4/${file}`, pic = this.pics.get(file)!;
+    // A tier draws the same monster larger than its kin: painted for its own size, or it would borrow the few pixels of the small one.
+    const large = Math.abs(img.scaleX) > ORDINARY ? `@${Math.abs(img.scaleX).toFixed(2)}` : '', key = `v4/${file}${large}`, pic = this.pics.get(file)!;
     if (!scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX) * scene.cameras.main.zoom); // the camera's zoom holds the sharpness of the canvas
     if (img.texture.key !== key) img.setTexture(key).setOrigin(0.5, fit.originY);
     img.setFlipX(way < 0); // all are drawn facing right
