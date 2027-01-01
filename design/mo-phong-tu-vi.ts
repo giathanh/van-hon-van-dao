@@ -2,7 +2,7 @@
 // First the real auto-farm (src/client/auto-farm.ts) hunts on the real maps, second by second, to find what an hour is worth
 // at every realm; then two players live through their days with the real needs, caps and odds. Checked by test/pace.test.ts.
 import { AutoFarm, DEFAULTS, type Settings } from '../src/client/auto-farm.ts';
-import { autoSkills, resolveDamage } from '../dist-server/damage-rules.js';
+import { autoSkills, resolveDamage, HIT_TIERS, hitTier } from '../dist-server/damage-rules.js';
 import { Wounds, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
 import { CONTROL, MonsterControl, strikeEffect, BOSS_SHOT, COOLDOWN_MS, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS, SKILL_STATS, TOP_LAYER, bridgeNeed, canShoot, chaseSpeed, healAmount, healSkill, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, pillDailyCap, STAFF_HEAL, activityDailyCap, tribulationReady } from '../dist-server/rules.js';
 import { seeded } from './mo-phong-roi-do.ts';
@@ -32,6 +32,7 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
   const me = { ...start, map, hp: stats.maxHp, maxHp: stats.maxHp, mp: stats.maxMp, weapon, power: stats.power, bonus: stats.bonus };
   const auto = new AutoFarm(me, 0, autoSkills(weapon), COOLDOWN_MS);
   const shots: number[] = [], wounds = new Wounds<typeof mobs[number]>();
+  const roll = seeded(375); // critical hits, the same ones in every run
   let stones = 0, gained = 0, kills = 0, defeats = 0, foughtAt = -REST, downUntil = 0;
   const fell = (mob: typeof mobs[number], now: number) => {
     wounds.clear(mob);
@@ -60,9 +61,10 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
       me.mp -= SKILL_STATS[step.action].mp; foughtAt = now;
-      const whole = resolveDamage({ weapon, skill: step.action, power: stats.power, bonus: stats.bonus }).finalDamage;
+      const strike = { weapon, skill: step.action, power: stats.power, bonus: stats.bonus };
+      const whole = resolveDamage(strike).finalDamage;
       const wound = woundOf(weapon, step.action), burst = burstOf(weapon, step.action), parts = wound && splitOverTime(whole);
-      const dealt = Math.min(parts ? parts.first : whole, near.hp);
+      const dealt = Math.min(parts ? Math.round(parts.first * HIT_TIERS[hitTier(roll())].damagePct / 100) : resolveDamage({ ...strike, roll: roll() }).finalDamage, near.hp);
       near.hp -= dealt;
       if (near.hp > 0 && !near.returning) {
         if (wound && parts) wounds.start(near, 'me', wound, parts.ticks, now);

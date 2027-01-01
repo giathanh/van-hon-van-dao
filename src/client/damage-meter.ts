@@ -1,17 +1,20 @@
 // What the damage meter (?dps=1) counts. Pure numbers, drawn by damage-meter-panel.ts.
+import type { HitTier } from '../server/damage-rules';
 import type { VfxMessage } from '../server/vfx';
 
-/** Fields of the `vfx` message the meter reads, and when it came. A new breakdown that needs one more (critical hit, damage type…)
+/** Fields of the `vfx` message the meter reads, and when it came. A new breakdown that needs one more (damage type…)
  *  adds it to the Pick: the panel already hands over the whole message. Everything but the skill is optional there. */
-export type MeterHit = { at: number; overTime?: boolean } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'burst'>;
+export type MeterHit = { at: number; overTime?: boolean } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'burst' | 'hitTier'>;
 
 /** One way to split the damage. `part` names the row a hit belongs to, undefined leaves the hit out of this breakdown. */
 type Breakdown = { id: string; rows: readonly string[]; part: (hit: MeterHit) => string | undefined };
 const SKILL_ROWS: Record<string, string> = { normal: 'Thường', q: 'Q', w: 'W', r: 'R' };
+const TIER_ROWS: Record<HitTier, string> = { normal: 'Bậc thường', crit: 'Chí mạng', super: 'Cực chí mạng' };
 /** `rows` are shown even at zero, others appear with their first hit. One more entry is one more block on the panel. */
 export const BREAKDOWNS: readonly Breakdown[] = [
   { id: 'skill', rows: Object.values(SKILL_ROWS), part: hit => SKILL_ROWS[hit.skill] ?? hit.skill },
   { id: 'time', rows: ['Trực tiếp', 'Theo thời gian'], part: hit => hit.overTime ? 'Theo thời gian' : 'Trực tiếp' },
+  { id: 'tier', rows: Object.values(TIER_ROWS), part: hit => hit.hitTier && TIER_ROWS[hit.hitTier] },
 ];
 
 export const PAUSE_MS = 3000; // a longer rest is not part of the fight

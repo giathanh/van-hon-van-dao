@@ -1,14 +1,22 @@
 // Measures what a new player downloads and how smoothly the built game runs, on a PC screen and an emulated phone.
 // Run: pnpm run measure        (how to read the numbers: docs/performance.md)
 // MEASURE_SECONDS shortens the FPS scenes while working on this file; numbers for the docs need the default 30.
+// MEASURE_CROWD=30,60 measures only a fight with that many casting players around a boss (crowd-stage.ts):
+//   MEASURE_LEVEL=auto|full|lean   the effect setting of the player who looks on (default: auto)
+//   MEASURE_VIDEO=DIR              also records each run into DIR; recording costs frames, so take the numbers from a run without it
+//   TEST_DIST=<other checkout>/dist-server   plays another build, for the clip of before
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import { matchMaker } from '@colyseus/core';
 import { launchChrome } from './chrome.ts';
+import { stageCrowd } from './crowd-stage.ts';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const SECONDS = Number(process.env.MEASURE_SECONDS || 30);
+const CROWDS = (process.env.MEASURE_CROWD ?? '').split(',').filter(Boolean).map(Number), VIDEO = process.env.MEASURE_VIDEO;
+const LEVEL = process.env.MEASURE_LEVEL ?? 'auto';
+const ONLY = process.env.MEASURE_FOG || CROWDS.length > 0; // one scene of its own instead of the tour and its table
 const DEVICES = [
   { name: 'PC', width: 1920, height: 1080, dpr: 1, mobile: false, cpu: 1, mbps: 50, rtt: 20, avg: 60, low: 0 },
   { name: 'Điện thoại (giả lập)', width: 812, height: 375, dpr: 3, mobile: true, cpu: 4, mbps: 9, rtt: 165, avg: 45, low: 30 }, // the "Fast 4G" preset of DevTools
@@ -41,7 +49,8 @@ let failed = false;
 try {
   /** Opens the game with an empty cache and plays until the hero can be moved. */
   async function enter(device: typeof DEVICES[number]) {
-    const context = await chrome.newContext({ viewport: { width: device.width, height: device.height }, deviceScaleFactor: device.dpr, isMobile: device.mobile, hasTouch: device.mobile }); // a cache and a localStorage of its own
+    const context = await chrome.newContext({ viewport: { width: device.width, height: device.height }, deviceScaleFactor: device.dpr, isMobile: device.mobile, hasTouch: device.mobile,
+      ...(VIDEO ? { recordVideo: { dir: VIDEO, size: { width: device.width, height: device.height } } } : {}) }); // a cache and a localStorage of its own
     const tab = await context.newPage(), session = await context.newCDPSession(tab);
     const page = (method: string, params?: object): Promise<any> => session.send(method as any, params as any);
     const run = async (expression: string) => {
@@ -65,6 +74,7 @@ try {
     await page('Emulation.setCPUThrottlingRate', { rate: device.cpu });
     await page('Network.emulateNetworkConditions', { offline: false, latency: device.rtt, downloadThroughput: device.mbps * 1e6 / 8, uploadThroughput: device.mbps * 1e6 / 8 });
     await tab.addInitScript(PROBE);
+    if (CROWDS.length) await tab.addInitScript(`localStorage.setItem('cuutieu-hieu-ung', ${JSON.stringify(LEVEL)})`);
     await tab.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'commit' });
     await waitFor(() => run('window.__measure?.backdropAt'), 'the login screen', 90_000);
     await settled();
@@ -90,7 +100,7 @@ try {
       await waitFor(() => !room.state.players.size, 'the player to leave');
       await context.close();
     };
-    return { run, press, settled, total, room, me, login, village, firstLoad, times, leave };
+    return { tab, run, press, settled, total, room, me, login, village, firstLoad, times, leave };
   }
 
   const rows: any[] = [];
@@ -106,6 +116,20 @@ try {
     if (process.env.MEASURE_FOG) {
       console.log(JSON.stringify({ fog: process.env.MEASURE_FOG, device: device.name, idle, village: game.village }));
       await game.leave();
+      continue;
+    }
+    if (CROWDS.length) {
+      for (const people of CROWDS) {
+        const end = stageCrowd(room, me, people);
+        try {
+          await sleep(5000); await game.settled(); // the skill art of every weapon arrives
+          console.log(JSON.stringify({ crowd: people, level: LEVEL, device: device.name, cpu: os.cpus()[0].model, ...await record() }));
+        } finally { end(); }
+        await sleep(2000);
+      }
+      const video = game.tab.video();
+      await game.leave(); // closing the page finishes the recording
+      if (video) console.log('video:', await video.path());
       continue;
     }
 
@@ -129,7 +153,7 @@ try {
     await game.leave();
   }
 
-  if (!process.env.MEASURE_FOG) {
+  if (!ONLY) {
   const n = (x: number, digits = 1) => x.toLocaleString('vi', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const table = (head: string[], body: string[][]) => [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n');
   const each = (label: string, cell: (r: any) => string) => [label, ...rows.map(cell)];

@@ -2,10 +2,10 @@
 // Run: pnpm run build:server && node design/mo-phong-vu-khi.ts
 // One player, one target in reach for RUN: the strongest strike that is ready and affordable goes out first, no healing.
 // A later rule (critical hits, armour, damage over time, areas) is one more Strike beside `after`: compare(before, mine) reports it the same way.
-import { resolveDamage } from '../dist-server/damage-rules.js';
+import { HIT_TIERS, resolveDamage } from '../dist-server/damage-rules.js';
 import { OVER_TIME, burstDamage, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
 import { arenaStats } from '../dist-server/battlefield.js';
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, mpRegen } from '../dist-server/rules.js';
+import { SKILLS, mpRegen, plainCast } from '../dist-server/rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 import { MONSTERS } from '../dist-server/world.js';
 import { gearAt } from './mo-phong-tu-vi.ts';
@@ -15,7 +15,7 @@ export const LIMIT_PCT = 12; // how far a weapon may drift from what it was
 
 /** `player`: the target is a player, whom damage over time never touches. */
 export type Fighter = { power: number; bonus: number; maxMp: number; player?: boolean };
-export type Blow = Fighter & { weapon: string; skill: string; now: number };
+export type Blow = Fighter & { weapon: string; skill: string; now: number; multiplier?: number };
 /** What one cast does to the target: one part that lands at once, or several with `after` ms. Keep no state between casts here:
  *  `pending` holds the parts of earlier casts still to come, and may be changed (a refreshed poison drops its old ticks). */
 export type Part = { damage: number; after?: number; tag?: string };
@@ -42,33 +42,50 @@ export const after: Strike = (blow, pending) => {
   return [{ damage: first }, ...ticks.map((tick, i) => ({ damage: tick, after: (i + 1) * OVER_TIME.everyMs, tag: wound }))];
 };
 
+/** Weight only direct damage by each tier's chance. */
+export const withCrits: Strike = (blow, pending) => {
+  const parts = after(blow, pending);
+  if (blow.player) return parts;
+  const whole = resolveDamage(blow).finalDamage;
+  const wound = woundOf(blow.weapon, blow.skill);
+  const direct = wound ? parts[0].damage : whole;
+  let roll = 0;
+  parts[0].damage += Object.values(HIT_TIERS).reduce((sum, tier) => {
+    const damage = wound ? Math.round(direct * tier.damagePct / 100) : resolveDamage({ ...blow, roll: (roll + 0.5) / 100 }).finalDamage;
+    roll += tier.chance;
+    return sum + (damage - direct) * tier.chance / 100;
+  }, 0);
+  return parts;
+};
+
 /** Damage per second against one target. `gap` is the least time between two presses: 0 for a fast player, 500 for the auto-farm.
  *  `careful`: a player who counts the ticks a new blow would throw away, and who wounds right before Vọng Nguyệt. */
-export function damagePerSecond(weapon: string, fighter: Fighter, strike: Strike, gap = 0, careful = false): number {
+export function damagePerSecond(weapon: string, fighter: Fighter, strike: Strike, gap = 0, cast = (skill: string) => plainCast(weapon, skill), run = RUN, careful = false): number {
+  const casts = Object.fromEntries(SKILLS_TRIED.map((skill) => [skill, cast(skill)]));
   const sum = (parts: { damage: number }[]) => parts.reduce((total, x) => total + x.damage, 0);
   const worth = (skill: string, running: Pending[] = []) => {
     const left = [...running];
-    return sum(strike({ ...fighter, weapon, skill, now: 0 }, left)) + sum(left) - sum(running);
+    return sum(strike({ ...fighter, weapon, skill, now: 0, multiplier: casts[skill].multiplier }, left)) + sum(left) - sum(running);
   };
   const ranked = (running?: Pending[]) => SKILLS_TRIED.map((skill) => ({ skill, worth: worth(skill, running) })).filter((x) => x.worth > 0).sort((a, b) => b.worth - a.worth).map((x) => x.skill);
   const plain = ranked();
   const ready: Record<string, number> = {};
   let pending: Pending[] = [], mp = fighter.maxMp, next = 0, dealt = 0;
-  for (let now = 0; now < RUN; now += STEP) {
+  for (let now = 0; now < run; now += STEP) {
     if (now % REGEN_MS < STEP) mp = Math.min(fighter.maxMp, mp + mpRegen(fighter.maxMp));
     for (const x of pending) if (x.at <= now) dealt += x.damage;
     pending = pending.filter((x) => x.at > now);
-    const free = (skill: string) => now >= (ready[skill] ?? 0) && mp >= SKILL_STATS[skill].mp;
-    const combo = careful && burstOf(weapon, 'r') && free('r') && free('w') && mp >= SKILL_STATS.r.mp + SKILL_STATS.w.mp;
+    const free = (skill: string) => now >= (ready[skill] ?? 0) && mp >= casts[skill].mp;
+    const combo = careful && burstOf(weapon, 'r') && free('r') && free('w') && mp >= casts.r.mp + casts.w.mp;
     for (const skill of combo ? ['w', ...plain.filter((x) => x !== 'w')] : careful ? ranked(pending) : plain) {
       if (now < next || !free(skill)) continue;
-      mp -= SKILL_STATS[skill].mp; ready[skill] = now + COOLDOWN_MS[skill]; next = now + gap;
-      for (const { damage, after = 0, tag } of strike({ ...fighter, weapon, skill, now }, pending)) {
+      mp -= casts[skill].mp; ready[skill] = now + casts[skill].cooldown; next = now + gap;
+      for (const { damage, after = 0, tag } of strike({ ...fighter, weapon, skill, now, multiplier: casts[skill].multiplier }, pending)) {
         if (after) pending.push({ at: now + after, damage, tag }); else dealt += damage;
       }
     }
   }
-  return dealt / (RUN / 1000);
+  return dealt / (run / 1000);
 }
 
 /** The first, the middle and the last realm, in the gear of that realm, and the monster closest to its level. */
@@ -85,7 +102,7 @@ export type Row = { weapon: string; careful: boolean; stage: string; target: str
 /** Seconds to take the target's health, averaged over a long fight, and how much longer that is than before. */
 export const compare = (old: Strike = before, now: Strike = after, stages = [...STAGES, FIELD_STAGE], gaps = [0, 500]): Row[] =>
   stages.flatMap(({ stage, target, hp, fighter }) => Object.keys(SKILLS).flatMap((weapon) => gaps.flatMap((gap) => (woundOf(weapon, 'w') ? [false, true] : [false]).map((careful) => {
-    const a = hp / damagePerSecond(weapon, fighter, old, gap), b = hp / damagePerSecond(weapon, fighter, now, gap, careful);
+    const a = hp / damagePerSecond(weapon, fighter, old, gap), b = hp / damagePerSecond(weapon, fighter, now, gap, undefined, RUN, careful);
     return { weapon, careful, stage, target, gap, old: a, now: b, percent: (b / a - 1) * 100 };
   }))));
 
@@ -95,5 +112,7 @@ if (import.meta.main) {
     'before (s)': x.old.toFixed(2), 'after (s)': x.now.toFixed(2), 'change %': x.percent.toFixed(1) })));
   const worst = rows.reduce((a, b) => (Math.abs(b.percent) > Math.abs(a.percent) ? b : a));
   console.log(`largest change: ${worst.weapon}, ${worst.stage}, ${worst.percent.toFixed(1)}% (limit ${LIMIT_PCT}%)`);
+  const crits = compare(after, withCrits, STAGES).map((x) => x.percent); // not in Huyết Sa
+  console.log(`critical hits change the time by ${Math.min(...crits).toFixed(1)}% to ${Math.max(...crits).toFixed(1)}%`);
   if (Math.abs(worst.percent) > LIMIT_PCT) process.exitCode = 1;
 }
