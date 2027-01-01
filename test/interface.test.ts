@@ -25,15 +25,15 @@ test('hot keys open the intended popup views', () => {
   const keys = Object.fromEntries([...source('keys.ts').matchAll(/key: '([^']+)', action: '([^']+)'/g)].map(([, key, action]) => [key, action]));
   const main = source('main.ts'), panel = source('panel.ts');
   const opened = Object.fromEntries([...main.matchAll(/case '([^']+)': this\.panel\.toggle\('([^']+)'\)/g)].map(([, action, tab]) => [action, tab]));
-  for (const [key, link, section, view] of [
-    ['C', 'Nhân vật', 'Nhân vật', 'Tổng quan'], ['B', 'Túi đồ', 'Túi đồ', 'Túi đồ'],
-    ['L', 'Nhiệm vụ', 'Nhiệm vụ', 'Nhiệm vụ'], ['Q', 'Đạo Ảnh', 'Nhân vật', 'Ngoại hình'],
-    ['Y', 'Chợ', 'Chợ', 'Sạp hàng'], ['U', 'Thư & bạn', 'Cộng đồng', 'Hộp thư'],
-    ['O', 'Tông & bang', 'Cộng đồng', 'Tông & bang'], ['J', 'Phím tắt', 'Cài đặt', 'Phím tắt'],
+  for (const [key, link, section, tab, view] of [
+    ['C', 'Nhân vật', 'Nhân vật', 'Tổng quan', 'Tổng quan'], ['B', 'Túi đồ', 'Túi đồ', 'Túi đồ', 'Túi đồ'],
+    ['L', 'Nhiệm vụ', 'Nhiệm vụ', 'Chính tuyến', 'Chính tuyến'], ['Q', 'Đạo Ảnh', 'Nhân vật', 'Ngoại hình', 'Ngoại hình'],
+    ['Y', 'Chợ', 'Khác', 'Chợ', 'Sạp hàng'], ['U', 'Thư & bạn', 'Khác', 'Hộp thư', 'Hộp thư'],
+    ['O', 'Tông bang', 'Tông bang', 'Tông môn', 'Tông môn'], ['J', 'Phím tắt', 'Cài đặt', 'Phím tắt', 'Phím tắt'], ['K', 'Tu luyện', 'Nhân vật', 'Tu luyện', 'Tu luyện'],
   ] as const) {
     assert.equal(KEY_ACTIONS[key], keys[key], key);
     assert.equal(opened[KEY_ACTIONS[key]], link, key);
-    assert.deepEqual(panelRoute(link), { section, view });
+    assert.deepEqual(panelRoute(link), { section, tab, view });
     assert.ok(panel.includes(`'${view}': async`), view);
   }
   assert.equal(opened.autoset, 'Treo máy');
@@ -93,26 +93,23 @@ test('on narrow mouse windows the boss bar and the idle strip move clear of the 
   assert.equal(css.split('top:190px}').length, 2, 'no second copy of the rules outside that block');
 });
 
-test('on desktop the skill bar is exactly as tall as the menu bar and stands on the same line', () => {
-  const css = source('hud.css'), start = css.indexOf('@media(min-width:1001px) and (min-height:561px){');
-  const desktop = css.slice(start, css.indexOf('\n}\n', start));
-  assert.match(desktop, /\.chieu,\.muc\{height:\d+px\}/);
-  const bottom = (bar: string) => desktop.match(new RegExp(`\\n  \\.${bar}\\{bottom:(\\d+px)`))?.[1];
-  assert.ok(bottom('chieu'));
-  assert.equal(bottom('chieu'), bottom('muc'));
+test('the skills, the menu and the chat button stand on the same line, without a frame around the skills', () => {
+  const css = source('hud.css');
+  const bottom = (bar: string) => css.match(new RegExp(`\\n${bar}\\{position:fixed;[^}]*;bottom:(\\d+px)`))?.[1];
+  assert.ok(bottom('\\.chieu'));
+  assert.equal(bottom('\\.chieu'), bottom('\\.muc'));
+  assert.equal(bottom('\\.chieu'), bottom('#chattoggle'));
+  assert.doesNotMatch(css, /\.chieu\{[^}]*background/);
 });
 
 test('on a phone held sideways the chat is left, the skills are in the middle and the menu is right', () => {
   const css = source('hud.css'), start = css.indexOf('@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){');
   const phone = css.slice(start, css.indexOf('\n}\n', start));
-  assert.match(phone, /#chattoggle\{left:calc\(var\(--chat-r\) \+ 4px\);top:auto;bottom:var\(--chat-b\);[^@]*#chat\{left:var\(--chat-l\);right:auto;top:auto/);
+  assert.match(phone, /#chattoggle\{left:8px;top:auto;bottom:var\(--chat-b\);[^@]*#chat\{left:var\(--chat-l\);right:auto;top:auto/);
   assert.match(phone, /\.chieu\{left:min\(50%,[^}]*transform:translateX\(-50%\)/);
-  assert.match(phone, /\.muc\{left:auto;right:8px;bottom:8px/);
+  assert.match(phone, /\.muc\{right:8px;bottom:8px/);
   // the quest strip stays in the map column, so it falls under the map
   assert.match(phone, /\.o-viec\{display:flex;flex-direction:column-reverse;margin-top:/);
-  // panels: a column that leaves the menu free, after the rule that covers other touch screens
-  const cover = css.indexOf('@media(pointer:coarse){#system{inset:8px;'), column = css.indexOf('#system{--rong:336px;');
-  assert.ok(cover > 0 && column > cover);
 });
 
 test('the four panels open and close alike, and only by opacity and translate', () => {

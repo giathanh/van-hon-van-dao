@@ -33,6 +33,7 @@ progressionRouter.get('/story', async (req, res) => {
       chapter, total: CHAPTERS.length, current: ch?.name ?? 'Hoàn thành', realm: ch?.realm,
       objective: ch ? lack || 'Nhận thưởng chương' : '', claimable: !lack, lack,
       daoAnh: c.state.daoAnh, activeDaoAnh: wornDaoAnh(c.state), catalog: DAO_ANH,
+      upcoming: CHAPTERS.slice(chapter).map(({ name, realm, reward, unlock }) => ({ name, realm, reward, unlock: unlock && daoAnhName(unlock) })),
     };
   }));
 });

@@ -25,8 +25,6 @@ export interface OnboardingContext {
   hasHealPill?: boolean;
   fullVitals?: boolean;
   panelOpen?: boolean;
-  skillsFolded?: boolean;
-  menuFolded?: boolean;
 }
 
 export interface OnboardingView {
@@ -119,38 +117,37 @@ export function onboardingCopy(step: OnboardingStep, ctx: OnboardingContext): { 
         return {
           title: 'Xem cách lên tầng',
           body: touch
-            ? 'Chạm thẻ Tu luyện trên thanh thẻ để xem tu vi, số tầng và cách độ kiếp.'
-            : 'Chọn thẻ Tu luyện bên trái bảng (hoặc bấm K) để xem tu vi, số tầng và cách độ kiếp.',
+            ? 'Chạm thẻ Tu luyện trong bảng Nhân vật để xem tu vi, số tầng và cách độ kiếp.'
+            : 'Chọn thẻ Tu luyện trong bảng Nhân vật (hoặc bấm K) để xem tu vi, số tầng và cách độ kiếp.',
         };
       }
       return {
         title: 'Xem cách lên tầng',
         body: touch
-          ? 'Chạm Nhân vật ở góc phải dưới rồi chọn thẻ Tu luyện để xem tu vi và cách độ kiếp.'
-          : 'Bấm K (hoặc mở Nhân vật rồi chọn thẻ Tu luyện) để xem tu vi, số tầng và cách độ kiếp.',
+          ? 'Chạm Menu ở góc phải dưới, chọn Nhân vật rồi thẻ Tu luyện để xem tu vi và cách độ kiếp.'
+          : 'Bấm K (hoặc mở Menu, chọn Nhân vật rồi thẻ Tu luyện) để xem tu vi, số tầng và cách độ kiếp.',
       };
   }
 }
 
 /** DOM selectors to highlight for the active onboarding step. Empty when the world canvas beacon is the cue. */
 export function onboardingSelectors(step: OnboardingStep, ctx: OnboardingContext): string[] {
-  const { nearNpc, hasHealPill = true, fullVitals = false, panelOpen = false, skillsFolded = false, menuFolded = false } = ctx;
+  const { nearNpc, hasHealPill = true, fullVitals = false, panelOpen = false } = ctx;
   switch (step) {
     case 'move':
       return [];
     case 'talk':
       return nearNpc ? ['#goi'] : [];
     case 'attack':
-      return skillsFolded ? ['#chieu .thu'] : ['#chieu [data-do="normal"]', '#chieu [data-do="q"]'];
+      return ['#chieu [data-do="normal"]', '#chieu [data-do="q"]'];
     case 'pill':
-      if (!hasHealPill) return menuFolded ? ['#muc .thu'] : ['#muc [data-do="bag"]'];
-      if (skillsFolded) return ['#chieu .thu'];
+      if (!hasHealPill) return ['#muc [data-do="bag"]'];
       return fullVitals ? ['#chieu [data-do="e"]', '#chieu [data-do="pill"]'] : ['#chieu [data-do="pill"]'];
     case 'bag':
-      return menuFolded ? ['#muc .thu'] : ['#muc [data-do="bag"]'];
+      return ['#muc [data-do="bag"]'];
     case 'realm':
-      if (panelOpen) return ['#hoso-the [data-section="Tu luyện"]'];
-      return menuFolded ? ['#muc .thu', '#minh'] : ['#muc [data-do="char"]', '#minh'];
+      // with another popup open there is no such tab, and the way to it through the menu lights up alone
+      return [panelOpen ? '#sysrows [data-tab="Tu luyện"]' : '#minh', '#menu-nut', '#menu [data-do="char"]'];
   }
 }
 

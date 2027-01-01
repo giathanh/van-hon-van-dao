@@ -583,7 +583,10 @@ class WorldScene extends Phaser.Scene {
       case 'bag': this.panel.toggle('Túi đồ'); say('đã mở'); break;
       case 'market': this.panel.toggle('Chợ'); break;
       case 'mail': this.panel.toggle('Thư & bạn'); break;
-      case 'guild': this.panel.toggle('Tông & bang'); break;
+      case 'guild': this.panel.toggle('Tông bang'); break;
+      case 'shop': this.panel.toggle('Cửa hàng'); break;
+      case 'settings': this.panel.toggle('Cài đặt'); break;
+      case 'more': this.panel.toggle('Khác'); break;
       case 'forms': this.panel.toggle('Đạo Ảnh'); break;
       case 'destinations': this.room.send('destinations'); break;
       case 'teleport':
@@ -722,8 +725,6 @@ class WorldScene extends Phaser.Scene {
       hasHealPill,
       fullVitals: !!self && self.hp >= self.maxHp && self.mp >= self.maxMp,
       panelOpen,
-      skillsFolded: this.hud.isFolded('chieu'),
-      menuFolded: this.hud.isFolded('muc'),
     });
     const key = JSON.stringify(view);
     if (key === this.lastOnboardingKey) return;
