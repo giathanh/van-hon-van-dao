@@ -1,0 +1,50 @@
+# docker compose --env-file .env.s1 -f docker-compose.cluster.yml up -d --build
+name: van-hon-${CLUSTER_ID:?}
+x-db: &db
+  CLUSTER_ID: ${CLUSTER_ID:?}
+  DATABASE_URL: postgres://cuutieu_${CLUSTER_ID}:${GAME_DB_PASSWORD:?}@postgres:5432/cuutieu_${CLUSTER_ID}
+x-service: &service
+  restart: unless-stopped
+  logging: { driver: local, options: { max-size: 10m, max-file: "3" } }
+services:
+  postgres:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      CLUSTER_ID: ${CLUSTER_ID}
+      GAME_DB_PASSWORD: ${GAME_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/cluster-init.sql:/docker-entrypoint-initdb.d/cluster-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  server:
+    <<: *service
+    build: .
+    environment:
+      <<: *db
+      NODE_ENV: production
+      DEMO_ENABLED: "false"
+      AUTH_SECRET: ${AUTH_SECRET:?}
+      METRICS_TOKEN: ${METRICS_TOKEN:?}
+      APP_URL: ${APP_URL:?}
+      CLUSTER_ORIGINS: ${CLUSTER_ORIGINS:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    ports: ["127.0.0.1:${GAME_PORT:?}:2567"]
+    depends_on: { postgres: { condition: service_healthy } }
+  backup:
+    <<: *service
+    profiles: [backup]
+    build: { context: ., dockerfile: scripts/backup.Dockerfile }
+    env_file: [".env.backup.${CLUSTER_ID}"]
+    environment:
+      <<: *db
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+    volumes: ["backups:/backups"]
+    depends_on: { postgres: { condition: service_healthy } }
+volumes: { pgdata: {}, backups: {} }

@@ -174,6 +174,24 @@ export class WorldState extends Schema {
   @type('string') announcement = ''; // the admins' announcement in force, as JSON (announcementState()): every map and every newcomer gets it
   @type('number') time = worldClock.now(); @type('number') timeSpeed = worldClock.speed; // the client counts on between updates
 }
+// A configured cluster has a single server process and one world. Colyseus
+// reserves seats synchronously (including reconnects), then locks a full room.
+// joinOrCreate would otherwise create another world when that happens.
+let clusterWorld: WorldRoom | undefined;
+export function clusterCapacity() {
+  return clusterWorld?.hasReachedMaxClients() ? 'full' : 'online';
+}
+
+// Claim before installing timers or publishing state. A rejected room
+// may also be disposed, so only the owner can release this reference.
+function claimWorld(room: WorldRoom) {
+  if (clusterWorld) {
+    if (clusterCapacity() === 'full') throw new ServerError(409, 'Máy chủ đã đầy, vui lòng thử lại sau');
+    throw new ServerError(409, 'Máy chủ đã có thế giới, hãy kết nối lại');
+  }
+  clusterWorld = room;
+}
+
 export class WorldRoom extends Room<{ state: WorldState }> {
   maxClients = 200;
   maxMessagesPerSecond = 60;
@@ -1035,7 +1053,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
   }
 
+  onDispose() {
+    if (clusterWorld === this) clusterWorld = undefined;
+  }
+
   onCreate() {
+    if (process.env.CLUSTER_ID) claimWorld(this);
     this.onMessage('battlefield', (client, join: unknown) => {
       const id = this.characterIds.get(client.sessionId);
       if (!id || !fieldTime(worldClock.now()).signing) return;
