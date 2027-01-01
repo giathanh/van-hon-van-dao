@@ -214,8 +214,11 @@ export class V4Preview {
     if (img.width <= 2) return; // the old picture gives the size and is not here yet
     if (!this.offers(file + '.webp')) { this.pend(scene, img, img.width, img.height, art); return; }
     const key = `v4/${file}`;
-    if (!this.asked.has(file)) this.asked.set(file, this.fetch(file));
-    const pic = this.pics.get(file); if (!pic) { this.pend(scene, img, img.width, img.height, art); img.setData('loading', true); return; }
+    if (!this.asked.has(file)) {
+      this.loading.add(file);
+      this.asked.set(file, this.fetch(file).finally(() => { this.loading.delete(file); }));
+    }
+    const pic = this.pics.get(file); if (!pic) { this.pend(scene, img, img.width, img.height, art); img.setData('loading', this.loading.has(file)); return; }
     if (WHOLE.test(file)) this.whole(scene, file);
     else if (!scene.textures.exists(key)) this.paint(scene, key, pic, img.width, img.height, img.width / pic.width, Math.min(1, pic.width / img.width));
     img.setTexture(key); img.setData('loading', false);
