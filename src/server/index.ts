@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { WorldRoom } from './WorldRoom.js';
+import { WorldRoom, clusterCapacity } from './WorldRoom.js';
 import { GameError, recoverReservedPills } from './character.js';
 import { provisionDemo } from './demo.js';
 import { healthcheck, ensureSchema } from './db.js';
@@ -82,6 +82,11 @@ app.use((req, res, next) => {
 app.use('/api', timeApi);
 app.use('/api', limitApi);
 app.use(express.json({ limit: '16kb' }));
+app.get('/api/cluster/status', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const ready = await healthcheck().then(db => db.ok, () => false);
+  res.json({ status: ready && matchMaker.state === matchMaker.MatchMakerState.READY ? clusterCapacity() : 'maintenance' });
+});
 app.use('/api/auth', authRouter);
 app.use('/api/economy', economyRouter);
 app.use('/api/social', socialRouter);
