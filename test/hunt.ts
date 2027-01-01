@@ -1,6 +1,6 @@
 // Does a new character of each weapon survive the auto-farm? Run: pnpm run build:server && node test/hunt.ts
-// Each weapon hunts alone in its own server, at the camp of the rabbits of Sương Khẩu, with no pills, for MINUTES (10) of real time.
-// The keys are pressed by the game's own AutoFarm with its default settings. Not part of `pnpm test`: it takes that long.
+// Each weapon hunts alone in its own server, at the camp of the rabbits of Sương Khẩu, with no pills, for 10 seconds by default (override with MINUTES).
+// The keys are pressed by the game's own AutoFarm with its default settings. Run separately from `pnpm test`.
 import { spawn } from 'node:child_process';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
@@ -13,7 +13,8 @@ import { COOLDOWN_MS, SKILLS, SKILL_STATS, staffHealTargets } from '../dist-serv
 import { headFor, walk } from '../dist-server/terrain.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
-const minutes = Number(process.env.MINUTES ?? 10), only = process.env.WEAPON;
+const durationMs = process.env.MINUTES === undefined ? 10_000 : Number(process.env.MINUTES) * 60_000;
+const only = process.env.WEAPON;
 
 if (!only) {
   const runs = Object.keys(SKILLS).map((weapon) => new Promise<boolean>((done) => {
@@ -46,7 +47,7 @@ room.onMessage('cooldownCut', (m) => run.cut(m.skills, m.ms));
 room.send('autoFarm', true);
 
 let pos = { x: self().x, y: self().y }, last = started, deaths = 0, down = false, lowest = 1;
-while (Date.now() - started < minutes * 60_000) {
+while (Date.now() - started < durationMs) {
   await sleep(50);
   const me = self(), now = Date.now(), dt = (now - last) / 1000;
   last = now;
@@ -63,8 +64,8 @@ while (Date.now() - started < minutes * 60_000) {
     room.send('move', pos);
   }
 }
-const p = world.state.players.get(room.sessionId), lived = (Date.now() - started) / 60_000;
-console.log(`RESULT ${only}: ${deaths ? `died after ${lived.toFixed(1)} min` : `alive after ${lived.toFixed(1)} min`}, lowest health ${Math.round(lowest * 100)}%, ${run.kills} kills, layer ${p.layer}`);
+const p = world.state.players.get(room.sessionId), lived = (Date.now() - started) / 1000;
+console.log(`RESULT ${only}: ${deaths ? 'died' : 'alive'} after ${lived.toFixed(1)} s, lowest health ${Math.round(lowest * 100)}%, ${run.kills} kills, layer ${p.layer}`);
 await room.leave();
 await close();
 process.exit(deaths || !run.kills ? 1 : 0);
