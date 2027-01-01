@@ -1,5 +1,6 @@
 import { monsterDefense } from './defense-rules.js';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaHealPct, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
+import { CHIEF, ChiefDefense } from './chief-defense.js';
 import { Duels } from './duel.js';
 import { arenaName, duelRecordText, inDuel } from './duel-rules.js';
 import { countStoryKill } from './story.js';
@@ -155,7 +156,10 @@ export class Monster extends Schema {
   @type('boolean') hidden = false; // a lurker under its mark: nothing finds it until it comes out
   @type('number') facing = 90; // degrees, turns only for those with a soft back
   fight = new Fight(); // server only
-  resetFight() { this.clearControl(); this.fight = new Fight(); }
+  @type('number') shield = 0;
+  @type('string') spikes = '';
+  defenseClock = new ChiefDefense();
+  resetFight() { this.defenseClock = new ChiefDefense(); this.shield = 0; this.spikes = ''; this.clearControl(); this.fight = new Fight(); }
   /** Damage of one of its blows or shots. */
   get blow() { return this.hit || kindHit(this, meleeDamage(this)); }
   control = new MonsterControl();
@@ -540,14 +544,37 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   /** Lands damage already worked out by strikeOn() or resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
+  private readonly reflections = new WeakMap<Player, { damage: number }>();
   private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>, drainPct = 0): Damage {
     if (!target.alive || target.hidden) return landDamage(finalDamage, 0);
     this.scheduledMonster(target.id)?.joinFight(target, sessionId); // may add health, so before the damage
-    const landed = landDamage(finalDamage, target.hp), { hpDamage } = landed;
+    const chief = target.tier === 'chieftain';
+    if (chief) target.defenseClock.advance(target, now);
+    const landed = landDamage(finalDamage, target.hp, target.shield, p.weapon), { hpDamage, absorbedByShield } = landed;
+    target.shield -= absorbedByShield;
+    if (absorbedByShield && !target.shield) {
+      target.control.hold = 'stun';
+      target.control.heldUntil = now + CHIEF.stunMs;
+      target.status = target.control.label(now);
+    }
+    if (chief && target.spikes && now >= target.defenseClock.activeAt) {
+      const pending = this.reflections.get(p);
+      if (pending) pending.damage += hpDamage + absorbedByShield;
+      else {
+        const batch = { damage: hpDamage + absorbedByShield }, map = p.map;
+        this.reflections.set(p, batch);
+        this.clock.setTimeout(() => {
+          this.reflections.delete(p);
+          const reflected = Math.min(Math.floor(p.maxHp * CHIEF.cap), Math.round(batch.damage * CHIEF.reflect));
+          if (reflected && this.state.players.get(sessionId) === p) void this.damage(sessionId, p, reflected, undefined, map, true);
+        }, 1000);
+      }
+    }
     let dealt = this.monsterDamage.get(target.id);
     if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
-    dealt.set(sessionId, (dealt.get(sessionId) || 0) + hpDamage);
+    dealt.set(sessionId, (dealt.get(sessionId) || 0) + hpDamage + absorbedByShield);
     target.hp -= hpDamage;
+    if (chief) target.defenseClock.advance(target, now);
     this.camps.struck(target.id, sessionId, now); // it and its pack go for whoever struck
     if (drainPct && !this.isDown(p)) p.hp = Math.min(p.maxHp, p.hp + Math.floor(hpDamage * drainPct / 100));
     if (effect && effect !== 'drain' && !target.returning && target.hp > 0) {
@@ -562,7 +589,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const kind = woundOf(p.weapon, skill), burst = burstOf(p.weapon, skill);
     if (kind && ticks) this.wounds.start(target, sessionId, kind, ticks, now);
     const dmg = burst ? this.wounds.burst(target, sessionId, burst) : 0;
-    return dmg ? { dmg, hpDamage: this.hitMonster(sessionId, p, target, dmg, now).hpDamage } : undefined;
+    if (!dmg) return;
+    const hit = this.hitMonster(sessionId, p, target, dmg, now);
+    return { dmg: hit.finalDamage, hpDamage: hit.hpDamage, absorbedByShield: hit.absorbedByShield };
   }
   /** Lands the damage over time that is due. All of it reaches a client in one message, with only the monsters that client is sent and its own ticks. */
   private tickWounds() {
@@ -570,8 +599,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const { mob, attacker, kind, damage } of this.wounds.due(now, (m, id) =>
       m.alive && !m.returning && this.state.monsters.get(m.id) === m && !!this.state.players.get(id) && sameChannel(this.state.players.get(id)!, m))) {
       if (!mob.alive) continue; // an earlier tick of this round killed it
-      const { finalDamage: dmg, hpDamage } = this.hitMonster(attacker, this.state.players.get(attacker)!, mob, damage, now);
-      const here = hits.get(mob.map), hit = { mob, hit: { targetId: mob.id, fromId: attacker, kind, dmg, hpDamage } };
+      const { finalDamage: dmg, hpDamage, absorbedByShield } = this.hitMonster(attacker, this.state.players.get(attacker)!, mob, damage, now);
+      const here = hits.get(mob.map), hit = { mob, hit: { targetId: mob.id, fromId: attacker, kind, dmg, hpDamage, absorbedByShield } };
       if (here) here.push(hit); else hits.set(mob.map, [hit]);
       if (mob.hp <= 0) this.killMonster(mob, attacker, now);
     }
@@ -699,7 +728,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     } finally { clearTimeout(timer); }
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
-  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string) {
+  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string, nonlethal = false) {
     if (arenaName(p.map) || this.isProtected(p)) return;
     amount = this.taken(p, amount); // as it lands, not when the write gets through
     const characterId = this.characterIds.get(sessionId);
@@ -709,6 +738,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (this.isDown(p) || gone() || this.isProtected(p)) return;
       const now = Date.now();
       p.lastCombatAt = now; p.meditating = false;
+      if (nonlethal) amount = Math.min(amount, p.hp - 1);
+      if (amount <= 0) return;
       if (characterId) {
         const id = randomUUID();
         let before: number;
@@ -1084,6 +1115,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         (m, target, amount) => this.showMending(m, target, amount));
     }
     this.state.monsters.forEach(m => {
+      if (m.alive && m.tier === 'chieftain') m.defenseClock.advance(m, now);
       if (!m.alive || this.camps.has(m.id)) return;
       const mob = m as any;
       if (typeof mob.spawnX !== 'number') markSpawn(m); // created outside the paths that mark it
@@ -1441,10 +1473,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
       const { dmg, tier, behind, ticks, reduced, trueShare } = this.strikeOn(p, target, skill, cast);
-      const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill), cast.drainPct);
+      const { hpDamage, absorbedByShield, finalDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill), cast.drainPct);
       const burst = this.woundMonster(client.sessionId, p, target, skill, ticks, now);
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, burst, hitTier: tier, behind, reduced, trueShare, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg: finalDamage, hpDamage, absorbedByShield, burst, hitTier: tier, behind, reduced, trueShare, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {

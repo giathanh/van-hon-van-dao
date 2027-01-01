@@ -26,26 +26,31 @@ export type Strike = {
   power: number; // from realm and layer, see derivedStats()
   bonus: number; // from gear and the rest, see computeBonus()
   multiplier?: number; // of the whole strike, from castStats()
-  hp?: number; // health the monster has left; without a monster (the skill sheet) nothing is cut off
+  shield?: number; hp?: number; // health the monster has left; without a monster (the skill sheet) nothing is cut off
   factor?: number; // times the whole hit, 1 without: from behind an armoured monster, see rearFactor()
   defense?: Defense;
   portionPct?: number; // direct part of a wound
   roll?: number; // random number for hitTier(); without one the hit is ordinary (the skill sheet, Huyết Sa)
 };
 export type Damage = {
+  absorbedByShield: number;
   finalDamage: number; // the whole hit, the number on screen
   hpDamage: number; // what really leaves the health bar, and what rewards are shared by
   overkill: number; // the rest
 };
 
 /** Splits a hit into what the health bar loses and the rest. For damage that is already worked out. */
-export function landDamage(finalDamage: number, hp: number): Damage {
-  const hpDamage = Math.min(finalDamage, hp);
-  return { finalDamage, hpDamage, overkill: finalDamage - hpDamage };
+export function landDamage(finalDamage: number, hp: number, shield = 0, weapon = ""): Damage {
+  const doubled = weapon === "Quyền" || weapon === "Thương";
+  const absorbedByShield = Math.min(shield, finalDamage * (doubled ? 2 : 1));
+  // Only the part spent on the shield earns extra damage.
+  if (doubled) finalDamage += Math.floor(absorbedByShield / 2);
+  const hpDamage = Math.min(finalDamage - absorbedByShield, hp);
+  return { finalDamage, absorbedByShield, hpDamage, overkill: finalDamage - hpDamage - absorbedByShield };
 }
 
 /** The tier comes before anything that lowers the damage (armour, #396), its multiplier after it, and only the end is rounded. */
-export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp = Infinity, factor = 1, roll = 0, defense, portionPct = 100 }: Strike): Damage & { tier: HitTier; reduced?: boolean; trueShare?: number } {
+export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, shield = 0, hp = Infinity, factor = 1, roll = 0, defense, portionPct = 100 }: Strike): Damage & { tier: HitTier; reduced?: boolean; trueShare?: number } {
   const { damage, scalePct } = weaponSkills(weapon)[skill];
   if (!scalePct) return { ...landDamage(0, hp), tier: 'normal' }; // strikes nobody
   const tier = hitTier(roll);
@@ -54,7 +59,7 @@ export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp 
   const adjusted = defense && mitigation(weapon, skill, power, tier === 'super', defense);
   const ratio = adjusted?.factor ?? 1;
   const total = Math.max(1, Math.round(hundredths * ratio * HIT_TIERS[tier].damagePct * factor * multiplier * portionPct / 1_000_000));
-  return { ...landDamage(total, hp), tier, ...(ratio <= 0.85 && { reduced: true }), ...(adjusted?.trueShare && { trueShare: adjusted.trueShare }) };
+  return { ...landDamage(total, hp, shield, weapon), tier, ...(ratio <= 0.85 && { reduced: true }), ...(adjusted?.trueShare && { trueShare: adjusted.trueShare }) };
 }
 
 /** The skills of a weapon as the auto-farm wants them: `strike` is the damage in the hands of this fighter, by the formula above. */

@@ -42,7 +42,7 @@ export function overTimeText(weapon: string, skill: string): string {
 }
 
 /** Ticks that land together, sent as one `ticks` message. The client finds the monster by its id. */
-export type TickHit = { targetId: string; fromId: string; kind: WoundKind; dmg: number; hpDamage: number };
+export type TickHit = { targetId: string; fromId: string; kind: WoundKind; absorbedByShield?: number; dmg: number; hpDamage: number };
 export type TicksMessage = { map: string; hits: TickHit[] };
 
 type Wound = { kind: WoundKind; ticks: number[]; nextAt: number };

@@ -39,7 +39,7 @@ export function readSettings(json: string | null): Settings {
 }
 
 export type Point = { x: number; y: number };
-export type Mob = Point & { id: string; map: string; alive: boolean; boss: boolean; hidden?: boolean; tier?: Tier | '' };
+export type Mob = Point & { id: string; map: string; alive: boolean; boss: boolean; spikes?: string; hidden?: boolean; tier?: Tier | '' };
 /** How far the body of a larger monster reaches towards us, bodyOf() in monster-kinds.ts: the server measures to its edge. */
 type BodyOf = (m: Mob) => number;
 /** Where a monster lives, from the static data: the server sends only the monsters near the player. */
@@ -186,6 +186,7 @@ export class AutoFarm {
     this.retryAt = undefined;
     // The server strikes whatever stands nearest, not what we picked. While that is a boss we must not touch, step closer to the target instead.
     const dist = gap(target, me) - (v.bodyOf?.(target) ?? 0), struck = nearest(v.mobs.filter(m => m.alive && !m.hidden && m.map === me.map), me, v.bodyOf);
+    if (struck?.spikes) return { ...still, noPill, note: 'Chờ hết gai phản' };
     if (target.hidden) return { ...walk(target), noPill, note: 'Đang dò quái ẩn' };
     const blocked = !!struck?.boss && !s.boss;
     const move = dist > (blocked ? 16 : this.info.normal.range - STAND_MARGIN) ? walk(target) : still, note = 'Đang cày';
@@ -210,7 +211,7 @@ export class AutoStrike {
     const here = mobs.filter(m => m.alive && !m.hidden && m.map === me.map);
     const avoid = (m: Mob) => m.id === spared || (approachingNpc && m.boss);
     const target = nearest(here.filter(m => !avoid(m)), me, bodyOf);
-    if (!target || gap(target, me) - (bodyOf?.(target) ?? 0) > reach - STRIKE_MARGIN) return false;
+    if (target?.spikes || !target || gap(target, me) - (bodyOf?.(target) ?? 0) > reach - STRIKE_MARGIN) return false;
     const boss = nearest(here.filter(avoid), me);
     return !boss || gap(boss, me) > gap(target, me) + WORLD_BOSS_MARGIN;
   }
