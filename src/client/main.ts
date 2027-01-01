@@ -14,7 +14,6 @@ import { GroundTiles } from './ground-tiles';
 import { groundColour, makeTextures, themeOf } from './sprites';
 import { call, logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
-import { figureSet } from './appearance';
 import { localWorld, mountClusterPicker } from './cluster-picker';
 import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
@@ -35,7 +34,7 @@ import { REGIONS, atlasOfMap } from './region';
 import { SelfBody, type Outfit } from './pose-guard';
 import { Animator, GOLD, type Act, type Chore } from './animator';
 import { V4Preview } from './v4-preview';
-import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, movementWay, skillMotion, strikeWay, type Beat, type Pose } from './poses';
+import { BLOW_MS, BOSS_SLOW, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
 import { composeFrame } from './dressing';
 import { dressedKey, readDressed, treasureFor, wingsFor, type Dir } from './wardrobe';
 import { figureCode, isRare, itemsOf, parseLook } from '../server/fashion-rules';
@@ -57,7 +56,7 @@ import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
 import { MONSTERS, MONSTER_CAMPS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
-import { MOUNT_ART, MOUNT_MOTION, mountMotion, lookOfSpeaker, npcArt } from './looks';
+import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
 import { daoAnhName } from '../server/dao-anh';
 import { StoryReader, type StoryInfo } from './story-reader';
 import { linesFor, SCENES, type Line } from './story-lines';
@@ -893,7 +892,7 @@ class WorldScene extends Phaser.Scene {
   }
   followShadows(me: Phaser.GameObjects.Container) {
     const actors = new Map<object, Actor>(), left = (since: number) => since ? Math.max(0, 1 - (this.time.now - since) / clipMs('death')) : 1; // a dying body turns into light
-    this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : c.mountHeight ?? 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1) }); });
+    this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1) }); });
     for (const v of this.monsterViews.values()) actors.set(v, { body: v.img, x: v.c.x, feet: v.c.y + v.img.displayHeight * (1 - v.img.originY), visible: v.c.visible, weight: left(v.dyingAt) });
     for (const o of this.worldObjects as Phaser.GameObjects.Image[]) if (o.getData?.('shadow')) actors.set(o, { body: o, x: o.x, feet: o.y + o.displayHeight * (1 - o.originY), visible: o.visible });
     this.life.addActors(actors);
@@ -1008,7 +1007,7 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) return undefined;
     return (this.sprites.get(this.room.sessionId) as any)?.figure as Phaser.GameObjects.Image | undefined;
   }
-  private myDirWay(): 1 | -1 { return this.myBody()?.getData('dirWay') ?? 1; }
+  private myDirWay(): 1 | -1 { return (this.myBody() as any)?.dir === 'left' ? -1 : 1; }
   /** The only way to change outfit: frames of a cast drawn for the old one must not reach the screen any more. */
   wear(outfit: Outfit, daoCast = '') { this.stopMeditate(false); this.selfBody.wear(outfit, daoCast); }
   /** Returns the name of the new look. */
@@ -1077,13 +1076,13 @@ class WorldScene extends Phaser.Scene {
   pose(who: { act?: Act; figure?: any; barW?: number }, pose: Pose, way?: 1 | -1, ms = clipMs(pose, (who.barW ?? 0) > 100 ? BOSS_SLOW : 1), still = false, beat?: Beat) {
     const { now } = this.time, running = who.act && who.act.pose === pose && now < (who.act.beat && !beat ? who.act.start + ms : who.act.until); // a skill may cut the end of an ordinary blow, which lasts longer
     if (running) { if (way) who.act!.way = way; return; }
-    who.act = { pose, start: now, until: now + ms, way: way ?? who.figure?.getData('dirWay') ?? 1, still, beat };
+    who.act = { pose, start: now, until: now + ms, way: way ?? (who.figure?.dir === 'left' ? -1 : 1), still, beat };
   }
   /** Câu cá, trồng, hái, luyện đan thành công. Đạo Ảnh có khung vẽ sẵn: life-0..1 câu cá, life-2..3 vun trồng. */
   doChore(chore: Chore) {
     const c: any = this.room && this.sprites.get(this.room.sessionId); if (!c || this.selfBody.dead) return;
     this.stopMeditate(false); this.lastMoveAt = this.time.now;
-    const ms = CHORE_MS[chore], way: 1 | -1 = c.figure.getData('dirWay') ?? 1;
+    const ms = CHORE_MS[chore], way: 1 | -1 = c.figure.dir === 'left' ? -1 : 1;
     const drawn = this.selfBody.doChore(chore, ms, way, this.time.now);
     if (chore === 'pick') this.animator.motes(c.x + 30 * way, c.y + FOOT, 8, { colours: GOLD, spread: 12, delay: 350, to: () => c });
     else if (!drawn || chore === 'brew') this.animator.prop(chore, c.x, c.y, way, ms, depthAt(c.y) + 0.0005);
@@ -1151,9 +1150,9 @@ class WorldScene extends Phaser.Scene {
     if (shown && v.lastAlive && !m.alive && me && m.map === me.map) {
       const hit = this.lastHitByMonster.get(m.id), mine = !!hit?.fromMe && this.time.now - hit.at < 3000;
       v.dyingAt = this.time.now; v.act = undefined; v.loot = mine; // update() plays the death, then hides the body
-      if (!this.reducedMotion.matches) this.animator.motes(v.c.x, v.c.y, m.boss ? 60 : 22, { spread: v.img.displayHeight * 0.4, delay: 200 });
+      this.animator.motes(v.c.x, v.c.y, m.boss ? 60 : 22, { spread: v.img.displayHeight * 0.4, delay: 200 });
     }
-    if (m.alive || m.map !== me?.map) { v.dyingAt = 0; v.img.setAlpha(1); }
+    if (m.alive || m.map !== me?.map) v.dyingAt = 0;
     const mobKey = monsterTexKey(m); // quái spawn động: name/boss gán sau khi push
     if (visible && mobKey !== v.mobKey) { v.mobKey = mobKey; this.applyTexture(v.img, mobKey, monsterScale(mobKey, m.boss)); }
     v.barW = m.boss ? 116 : 68; v.hpBg.width = v.barW; v.hpBar.x = -v.barW / 2 + 1;
@@ -1187,9 +1186,7 @@ class WorldScene extends Phaser.Scene {
       if (!v.dyingAt) v.float = FLOATS.has(v.mobKey) && !this.reducedMotion.matches ? Math.sin((now + v.from) / 420) * 5 - 5 : 0;
       v.img.setPosition(push.x, v.float + push.y);
       if (v.dyingAt) {
-        const progress = (now - v.dyingAt) / clipMs('death', slow);
-        v.img.setAlpha(this.reducedMotion.matches ? 1 : Phaser.Math.Clamp((1 - progress) * 2, 0, 1));
-        if (progress < 1) { this.animator.play(v.img, v.mobKey, 'death', now - v.dyingAt, v.way, slow); continue; }
+        if (now - v.dyingAt < clipMs('death', slow)) { this.animator.play(v.img, v.mobKey, 'death', now - v.dyingAt, v.way, slow); continue; }
         v.dyingAt = 0; v.c.setVisible(false);
         if (v.loot) this.collect(v.c.x, v.c.y);
         continue;
@@ -1215,13 +1212,7 @@ class WorldScene extends Phaser.Scene {
   /** One player: riding, death, hurt, attack, chores, sitting, walking or just breathing. */
   animatePlayer(c: any, player: any, isMe: boolean, now: number) {
     const body = c.figure as Phaser.GameObjects.Image, dir = (body as any).dir || 'down', dead = player.hp <= 0;
-    const identity = [player.gender, player.hair, player.face, player.robe].join('|');
-    if (identity !== c.identity) {
-      c.identity = identity;
-      const set = figureSet(player.gender, player);
-      body.setData('figureSet', set.startsWith('appearance/') ? set : null);
-    }
-    const moving = !!c.movedAt, way: 1 | -1 = body.getData('dirWay') ?? 1;
+    const moving = !!c.movedAt, way = dir === 'left' ? -1 : 1;
     if (isMe) {
       if (dead && !this.selfBody.dead) {
         this.selfBody.die(now); this.resetCameraZoom(); this.lastMoveAt = now;
@@ -1306,7 +1297,7 @@ class WorldScene extends Phaser.Scene {
       c.nextGlow = now + 900;
       this.animator.motes(c.x, c.y + FOOT - 8, 1, { spread: 22, colours: [c.worn.canh?.tint ?? c.worn.y?.hem ?? 0xffe9a8] });
     }
-    if (!c.mountArt && !c.sword.visible && c.worn.dau && c.movedAt && c.visible && !dead && Math.hypot(c.x - (c.stepX ?? 0), c.y - (c.stepY ?? 0)) > 26) {
+    if (c.worn.dau && c.movedAt && c.visible && !dead && Math.hypot(c.x - (c.stepX ?? 0), c.y - (c.stepY ?? 0)) > 26) {
       const dx = c.x - (c.stepX ?? c.x), dy = c.y - (c.stepY ?? c.y); c.stepX = c.x; c.stepY = c.y; c.stepSide = -(c.stepSide ?? 1);
       if (Math.hypot(dx, dy) < 90) {
         const a = Math.atan2(dy, dx), print = this.lazyImg(c.x - Math.sin(a) * 6 * c.stepSide, c.y + FOOT + Math.cos(a) * 4 * c.stepSide, 'trang-suc/dau-chan').setDepth(2.9).setScale(0.36).setRotation(a - 0.45).setTint(c.worn.dau.tint ?? 0xffffff);
@@ -1318,32 +1309,17 @@ class WorldScene extends Phaser.Scene {
   ride(c: any, player: any, moving: boolean, onFoot: boolean, now: number) {
     const art = !onFoot && Object.hasOwn(MOUNT_ART, player.mount) ? MOUNT_ART[player.mount] : '', fly = !art && !onFoot && !!player.wing && moving;
     if (art !== (c.mountArt ?? '')) { c.mountArt = art; c.mount.setVisible(!!art); if (art) this.applyTexture(c.mount, art, 0.3); }
-    c.mountHeight = 0;
     if (art) {
-      const m = MOUNT_MOTION[art], calm = this.reducedMotion.matches;
-      c.ridePhase = (c.ridePhase ?? 0) + Math.min(60, now - (c.rideAt ?? now)) * 2 * Math.PI / (m.period * (moving ? 1 : 2));
-      c.rideAt = now;
-      const left = c.figure.getData('dirWay') === -1;
-      const motion = mountMotion(art, c.ridePhase, moving, calm, left);
-      c.mountHeight = motion.height;
-      c.lift = motion.lift;
-      // A mounted figure follows the saddle without walking bob or lean.
-      c.figure.setRotation(0).setY(motion.riderY);
-      v4.ride(this, c.mount, art, m.hover > 0, !calm && (moving || m.hover) ? c.ridePhase : undefined);
-      const drawn = c.mount.texture.key.startsWith('v4/');
-      c.mount.setFlipX(drawn && motion.flipX).setAngle(motion.angle);
-      c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY) - motion.height;
-      if (moving && c.visible && !calm && now >= (c.nextTrail ?? 0)) {
-        c.nextTrail = now + 180;
-        this.animator.motes(c.x + (left ? 16 : -16), c.y + FOOT - motion.height, 1, { spread: 10, colours: [m.colour] });
-      }
+      this.animator.play(c.mount, art, moving ? 'walk' : 'idle', now, c.figure.dir === 'left' ? -1 : 1);
+      c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY);
     }
     c.sword.setVisible(fly);
     if (fly) {
       const hover = this.reducedMotion.matches ? 0 : Math.sin(now / 200) * 2;
-      c.sword.setAngle(flightAngle('fx-sword', c.figure.getData('dirWay') ?? 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
+      c.sword.setAngle(flightAngle('fx-sword', c.figure.dir === 'left' ? -1 : 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
     }
-    if (!art) { c.lift = fly ? 18 : 0; c.figure.y = c.bob - c.lift; }
+    c.lift = art ? 28 : fly ? 18 : 0;
+    c.figure.y = c.bob - c.lift;
   }
   /** Finds a free place for every tag on this map; update() then glides the tags there. */
   layoutTags() {
@@ -1723,7 +1699,8 @@ class WorldScene extends Phaser.Scene {
     const ult = v.skill === 'r' && !v.heals, mine = isOwnVfx(v, this.room?.sessionId);
     let wait: number | undefined;
     if (mine) { // cast attack/cast của Đạo Ảnh đang mặc (kể cả treo máy/nút cảm ứng)
-      const way = strikeWay(v.x, v.tx);
+      const me = this.sprites.get(this.room!.sessionId);
+      const way: 1 | -1 | undefined = v.tx === v.x ? undefined : v.tx < (me?.x ?? v.x) ? -1 : 1;
       wait = this.selfBody.confirmSkill(v.heals ? 'e' : v.skill, v.weapon, way, this.myDirWay(), this.time.now);
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
@@ -1850,9 +1827,9 @@ class WorldScene extends Phaser.Scene {
     }
     const c: any = vfxPlayer(this.sprites, v.fromKind, v.fromId);
     if (!c) return;
-    const { pose, beat } = skillMotion(v.heals ? 'e' : v.skill, v.weapon);
+    const beat = v.skill === 'normal' ? beatOf(v.weapon) : undefined;
     if (beat && c.act?.beat && this.time.now - c.act.start >= beat[0] + beat[1]) c.act = undefined; // the network brought the next blow a little early
-    this.pose(c, pose, strikeWay(v.x, v.tx), beat && BLOW_MS, false, beat);
+    this.pose(c, !v.heals && ['normal', 'q', 'w', 'r'].includes(v.skill) ? 'attack' : 'cast', v.tx === v.x ? undefined : way, beat && BLOW_MS, false, beat);
   }
   /** Our own ultimate has touched its target: we both hold still, and the image of the monster is thrown back. */
   holdHit(v: VfxMessage) {
@@ -2080,10 +2057,7 @@ class WorldScene extends Phaser.Scene {
         const moving = Math.abs(dx) + Math.abs(dy) > 0.5 && Math.hypot(dx, dy) < 200; // farther is a gate or a revival, not a step
         const diag = Math.abs(dx) > 0.5 && Math.abs(dy) > 0.5; // 8 hướng: 4 chính + 4 chéo
         const dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
-        if (moving) {
-          (body as any).dir = dir; (body as any).diag = diag ? Math.sign(dx) : 0;
-          body.setData('dirWay', movementWay(dx, body.getData('dirWay')));
-        }
+        if (moving) { (body as any).dir = dir; (body as any).diag = diag ? Math.sign(dx) : 0; }
         (c as any).bob = moving ? Math.sin(this.time.now / 90) * 2 : 0;
         body.rotation = moving ? Math.sin(this.time.now / 110) * 0.03 + ((body as any).diag || 0) * 0.05 : 0;
         (c as any).movedAt = moving ? this.time.now : 0; // animatePlayer() picks the frame
@@ -2228,7 +2202,7 @@ class WorldScene extends Phaser.Scene {
     this.finishOnboardingStep(this.onboarding.recordMove(this.pos.x, this.pos.y, self.map));
     this.drawOnboardingGuide(self, me, now);
     this.animateMonsters(now, dt);
-    for (const { img, art, from } of this.idlers) if (img.active) this.animator.npc(img, art, 'idle', now + from);
+    for (const { img, art, from } of this.idlers) if (img.active) this.animator.play(img, art, 'idle', now + from);
     const ease = 1 - Math.pow(0.65, dt * 60); // cùng độ mượt ở mọi tần số quét
     this.sprites.forEach((c: any, id) => {
       const target = c === me ? this.pos : { x: c.tx ?? c.x, y: c.ty ?? c.y }, k = c === me ? 0.6 : ease;
@@ -2243,9 +2217,9 @@ class WorldScene extends Phaser.Scene {
         c.label.setText(c.banner ? `[${c.banner}] ${player.name}` : c.medal ? `✦ ${player.name}${waiting ? ' ⏳' : ''}` : waiting ? `${player.name} ⏳` : player.name);
       }
       c.setVisible(player?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
+      c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
       if (c.movedAt && now - c.movedAt > 150) c.animate(); // không còn patch vị trí: về khung đứng yên
       this.animatePlayer(c, player ?? self, c === me, now);
-      c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
     });
     if (now > this.nextTagLayout) { this.nextTagLayout = now + 120; this.layoutTags(); }
     this.monsterViews.forEach(v => {
@@ -2274,5 +2248,5 @@ class WorldScene extends Phaser.Scene {
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
 mountClusterPicker();
-mountHeroPreview(v4);
+mountHeroPreview();
 void Promise.allSettled([v4.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, ...canvasSize(), scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));
