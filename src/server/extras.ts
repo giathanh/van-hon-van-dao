@@ -304,7 +304,7 @@ const ENCOUNTERS = [
   { text: 'Thiên ngoại vẫn thạch chứa tinh hoa cổ thần', stones: 100, cultivation: 200 },
 ];
 extrasRouter.post('/cultivation/encounter', async (req, res) => {
-  const { id, ...out } = await withMyCharacter(req, (c) => {
+  const { id, sessionId, spot, ...out } = await withMyCharacter(req, (c) => {
     const spot = requireSpot(c, 'encounter');
     const choice = req.body?.choice;
     if (choice !== 0 && choice !== 1) throw new GameError('Hãy chọn cách ứng xử');
@@ -314,9 +314,19 @@ extrasRouter.post('/cultivation/encounter', async (req, res) => {
     c.state.activities.encounters++;
     c.spirit_stones += stones;
     const { cultivation, ...found } = e; // the result line reads cultivationGain, as for the other two activities
-    return { ...found, stones, cultivationGain: payActivity(c, cultivation), id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
+    return { ...found, stones, cultivationGain: payActivity(c, cultivation), cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000,
+      id: c.id, sessionId: onlineCharacters.get(c.id)?.sessionId, spot };
   });
-  if (out.heal) onlineCharacters.get(id)?.heal();
+  if (out.heal) {
+    // A map change or session takeover can finish during commit and reload.
+    const current = onlineCharacters.get(id);
+    const position = current?.activityPosition?.();
+    if (current && current.sessionId === sessionId && position && inReach(spot, position)) current.heal();
+    else {
+      out.heal = false;
+      out.text = 'Đã rời suối hoặc gián đoạn phiên chơi, chưa hồi HP/MP';
+    }
+  }
   res.json(out);
 });
 // Nine bridges are the only way from Đại Thiên Tôn to the final realm Đạp Thiên.
