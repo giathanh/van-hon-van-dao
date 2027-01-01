@@ -1008,3 +1008,11 @@ body:has(#onboarding:not([hidden])) #system.hoso{--le:70px}
   .hoso-trang .mon{height:60px;padding:4px}.hoso-trang .mon img{width:28px;height:28px}.hoso-trang .mon span{font-size:var(--co-10)}
   .hoso-so-luoi{gap:0 10px;font-size:var(--co-10)}
 }
+
+#clusters{font-size:var(--co-14);text-align:center;color:var(--chu-ngoc)}
+#clusters summary{cursor:pointer;font-weight:700;padding:6px}
+#clusters p{margin:0 0 4px;color:var(--muc)}
+#cluster-links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#cluster-links a{padding:8px 10px;color:inherit;border:1px solid var(--ke);border-radius:var(--bo-the)}
+#cluster-links a[aria-current]{font-weight:700;background:var(--men-sang)}
+#cluster-links a[aria-disabled]{opacity:.75}

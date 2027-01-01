@@ -22,10 +22,13 @@ import { farmRouter } from './farm.js';
 import { shopRouter } from './shop.js';
 import { towerRouter } from './tower.js';
 import { moderationRouter } from './moderation.js';
+import { clusterOrigins, listClusters } from './cluster-list.js';
 import { donateRouter } from './donate.js';
 import { loadAnnouncement } from './announcement.js';
 import { flushMetrics, metricsHandler, startMetrics, timeApi } from './metrics.js';
 
+const clusters = clusterOrigins(process.env);
+const clusterId = clusters.find(c => c.id === process.env.CLUSTER_ID)?.id;
 const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const indexFile = path.join(distDir, 'index.html');
 const contentPolicy = (inlineScriptHashes: string[] = [], colyseusOrigins: string[] = []) =>
@@ -45,10 +48,11 @@ const contentPolicy = (inlineScriptHashes: string[] = [], colyseusOrigins: strin
   } });
 
 const sendGame: express.RequestHandler = async (req, res, next) => {
-  const html = await readFile(indexFile, 'utf8').catch((err) => {
+  let html = await readFile(indexFile, 'utf8').catch((err) => {
     if (err.code === 'ENOENT') throw new GameError('Không tìm thấy trang', 404);
     throw err;
   });
+  if (clusterId) html = html.replace('<head>', '<head><meta name="cluster-id" content="' + clusterId + '">');
   // Authorize the exact HTML sent with this response, including during client rebuilds.
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
     .map(([, script]) => `'sha256-${createHash('sha256').update(script.replace(/\r\n?/g, '\n')).digest('base64')}'`);
@@ -82,6 +86,7 @@ app.use((req, res, next) => {
 app.use('/api', timeApi);
 app.use('/api', limitApi);
 app.use(express.json({ limit: '16kb' }));
+if (clusters.length) app.get('/api/cluster/list', listClusters(clusters));
 app.use('/api/auth', authRouter);
 app.use('/api/economy', economyRouter);
 app.use('/api/social', socialRouter);

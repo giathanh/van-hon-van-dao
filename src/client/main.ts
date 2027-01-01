@@ -15,6 +15,7 @@ import { groundColour, makeTextures, themeOf } from './sprites';
 import { call, logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
 import { figureSet } from './appearance';
+import { localWorld, mountClusterPicker } from './cluster-picker';
 import { mountHeroPreview } from './hero-preview';
 import { mountHud, weaponIcons } from './hud';
 import { KEY_ACTIONS, byDevice, isTouch, onDevice } from './keys';
@@ -1950,7 +1951,7 @@ class WorldScene extends Phaser.Scene {
     this.tweens.add({ targets: ring, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
   }
   async connect() {
-    const wsUrl = import.meta.env.VITE_COLYSEUS_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+    const wsUrl = (!localWorld && import.meta.env.VITE_COLYSEUS_URL) || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
     const client = new Client(wsUrl);
     let room: Room | undefined;
     while (!room) {
@@ -2263,5 +2264,6 @@ class WorldScene extends Phaser.Scene {
 // The art is 2-4x larger than it is drawn: nearest-neighbour scaling turns it into noise, mipmaps do not.
 // Canvas text does not redraw when a font arrives late, so both weights load before the first text is drawn.
 mountFullscreen(document.getElementById('toan') as HTMLButtonElement);
+mountClusterPicker();
 mountHeroPreview(v4);
 void Promise.allSettled([v4.load('char'), ...['500', '700'].map(w => document.fonts.load(`${w} 17px "Alegreya Sans"`, 'aạđ'))]).then(() => new Phaser.Game({ type: Phaser.AUTO, ...canvasSize(), scene: WorldScene, render: { roundPixels: true, antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } }));
