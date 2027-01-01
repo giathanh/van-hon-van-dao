@@ -182,6 +182,16 @@ export function clusterCapacity() {
   return clusterWorld?.hasReachedMaxClients() ? 'full' : 'online';
 }
 
+// Claim before installing timers or publishing state. A rejected room
+// may also be disposed, so only the owner can release this reference.
+function claimWorld(room: WorldRoom) {
+  if (clusterWorld) {
+    if (clusterCapacity() === 'full') throw new ServerError(409, 'Máy chủ đã đầy, vui lòng thử lại sau');
+    throw new ServerError(409, 'Máy chủ đã có thế giới, hãy kết nối lại');
+  }
+  clusterWorld = room;
+}
+
 export class WorldRoom extends Room<{ state: WorldState }> {
   maxClients = 200;
   maxMessagesPerSecond = 60;
@@ -1048,15 +1058,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
 
   onCreate() {
-    if (process.env.CLUSTER_ID) {
-      // Claim before installing timers or publishing state. A rejected room
-      // may also be disposed, so only the owner can release this reference.
-      if (clusterWorld) {
-        if (clusterCapacity() === 'full') throw new ServerError(409, 'Máy chủ đã đầy, vui lòng thử lại sau');
-        throw new ServerError(409, 'Máy chủ đã có thế giới, hãy kết nối lại');
-      }
-      clusterWorld = this;
-    }
+    if (process.env.CLUSTER_ID) claimWorld(this);
     this.onMessage('battlefield', (client, join: unknown) => {
       const id = this.characterIds.get(client.sessionId);
       if (!id || !fieldTime(worldClock.now()).signing) return;
