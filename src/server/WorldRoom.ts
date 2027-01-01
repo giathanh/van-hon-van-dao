@@ -441,8 +441,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private inPortalGrace(p: Player, now = Date.now()): boolean {
     return !this.isDown(p) && now < p.portalSafeUntil && p.map === p.portalSafeMap;
   }
-  private isProtected(p: Player, now = Date.now()): boolean {
-    return this.dialogueUntil(p, now) > 0 || this.inNpcSafeZone(p, now) || this.inPortalGrace(p, now);
+  private isProtected(p: Player, now = Date.now(), shotChannel = p.channel): boolean {
+    // Arrival grace blocks new shots. A shot launched before a channel switch still lands.
+    return this.dialogueUntil(p, now) > 0 || this.inNpcSafeZone(p, now) || (shotChannel === p.channel && this.inPortalGrace(p, now));
   }
   private arrive(client: Client, p: Player, portal: typeof PORTALS[number], action: string) {
     this.endDialogue(p);
@@ -867,14 +868,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     } finally { clearTimeout(timer); }
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
-  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string, nonlethal = false) {
-    if (arenaName(p.map) || this.isProtected(p)) return;
+  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string, nonlethal = false, shotChannel?: number) {
+    if (arenaName(p.map) || this.isProtected(p, Date.now(), shotChannel)) return;
     amount = this.taken(p, amount); // as it lands, not when the write gets through
     const characterId = this.characterIds.get(sessionId);
     // A blow struck in a tower floor must not land on somebody who has left it meanwhile.
     const gone = () => this.state.players.get(sessionId) !== p || (!!onlyOn && p.map !== onlyOn);
     const apply = async () => {
-      if (this.isDown(p) || gone() || this.isProtected(p)) return;
+      if (this.isDown(p) || gone() || this.isProtected(p, Date.now(), shotChannel)) return;
       const now = Date.now();
       p.lastCombatAt = now; p.meditating = false;
       if (nonlethal) amount = Math.min(amount, p.hp - 1);
@@ -1199,15 +1200,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     return prey;
   }
-  private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void) {
+  private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void, shotChannel?: number) {
     void this.damage(id, victim, m.blow, dealt => {
       onHit?.(dealt);
       if (this.isDown(victim) && !m.hit) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
-    }, m.hit ? m.map : undefined);
+    }, m.hit || shotChannel !== undefined ? m.map : undefined, false, shotChannel);
   }
   /** A boss that cannot reach its prey throws at it, and so does a monster that fights from afar. The shot is announced as it leaves and always lands, unless the target is gone by then. */
   private shoot(m: Monster, id: string, victim: Player) {
-    const now = Date.now(), { map } = m;
+    const now = Date.now(), { map } = m, shotChannel = victim.channel;
     const { shot } = roleRules(m);
     if ((this.bossShotReadyAt.get(m.id) || 0) > now || now < m.fight.blowAt || m.control.stunned(now)) return;
     this.bossShotReadyAt.set(m.id, now + (shot?.everyMs ?? BOSS_SHOT.everyMs));
@@ -1221,7 +1222,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           const p = this.state.players.get(client.sessionId);
           if (p && p.map === map && sameChannel(p, victim)) client.send('shotHit', { map, targetId: id, dmg });
         }
-      });
+      }, shotChannel);
     }, BOSS_SHOT.flightMs);
   }
   /** Green light from a support monster to the neighbour it heals. */

@@ -97,6 +97,8 @@ test('channel copies take separate hits and publish effects only to their own ch
     ...place, x: place.x + 25, id: 'target-' + channel, channel, hp: 1, maxHp: 1, role: 'armoured' as const, facing: 0,
   }));
   copies.forEach(m => world.addMonster(m));
+  b.p.portalSafeMap = place.map;
+  b.p.portalSafeUntil = Date.now() + 5000;
   const hidden = Object.assign(new Monster(), { ...place, id: 'hidden', channel: 1, hidden: true });
   world.addMonster(hidden);
   await waitFor(() => b.room.state.players.get(b.id)?.channel === 2 && !b.room.state.players.has(a.id), 'private channel');
@@ -109,9 +111,14 @@ test('channel copies take separate hits and publish effects only to their own ch
   assert.equal((await a.command('switchChannel', 2)).ok, false);
   assert.equal((await b.command('switchChannel', '1')).ok, false);
   assert.ok(!b.effects.some(v => v.fromId === a.id));
-  b.p.portalSafeMap = place.map;
-  b.p.portalSafeUntil = Date.now() + 5000;
-  assert.equal((await b.command('switchChannel', 1)).ok, true);
+  copies[1].alive = false;
+  b.p.portalSafeUntil = 0;
+  const before = b.p.hp;
+  world.shoot(Object.assign(new Monster(), { ...place, channel: 2, id: 'shot', hit: 5 }), b.id, b.p);
+  world.switchChannel(world.clients.getById(b.id), b.p, 1);
+  assert.equal(b.p.channel, 1);
+  await waitFor(() => b.p.hp === before - 5, 'a shot in flight survives channel arrival grace');
+  b.p.lastCombatAt = 0;
   assert.equal((await b.command('switchChannel', 2)).ok, false);
 });
 

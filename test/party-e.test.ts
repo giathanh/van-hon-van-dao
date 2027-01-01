@@ -204,7 +204,8 @@ test('a shield raised in flight changes the shot damage shown on both screens', 
     h.room.onMessage('shotHit', m => { if (m.targetId === id && m.map === at.map) hits[i].push(m.dmg); });
   }
   p.hp = p.maxHp = 1000;
-  const boss = { ...at, id: 'test-shot', name: 'Tháp Linh', hit: 100 };
+  const { Monster } = await import('../dist-server/WorldRoom.js');
+  const boss = Object.assign(new Monster(), { ...at, id: 'test-shot', name: 'Tháp Linh', hit: 100 });
   world.shoot(boss, id, p);
   // Put the shield up synchronously after launch, without relying on the client's network latency.
   world.supportParty(spear.p, healSkill('Thương'), Date.now());
