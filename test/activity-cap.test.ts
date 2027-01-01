@@ -193,3 +193,33 @@ test('the last weekly herb counts even after reaching the daily cultivation cap'
   assert.equal((await claim()).status, 400);
   assert.equal((await a.me()).cultivation, 500);
 });
+
+for (const change of ['map', 'session']) test('spring water cannot follow a change of ' + change + ' during commit', async t => {
+  t.mock.method(worldClock, 'now', () => chessTime + 120_000);
+  const a = await player({ cultivation: 0 });
+  const { self, standAt } = await activityRoom(t, ws, a.token);
+  standAt('spring');
+  self.hp = 10;
+  self.mp = 5;
+  self.lastCombatAt = Date.now() + 30_000;
+  const { onlineCharacters } = await import('../dist-server/character.js');
+  const id = (await a.me()).id;
+  const session = onlineCharacters.get(id)!;
+  const reload = session.reload;
+  // The room can process a map change while the REST handler awaits the database.
+  t.mock.method(session, 'reload', async () => {
+    await reload();
+    if (change === 'map') self.map = 'sect';
+    else onlineCharacters.set(id, { ...session, sessionId: 'new-session' });
+  });
+  const result = await a.post(ENCOUNTER, { choice: 0 }).finally(() => onlineCharacters.set(id, session));
+  assert.equal(result.status, 200);
+  assert.equal(self.map, change === 'map' ? 'sect' : 'village');
+  assert.equal(self.hp, 10);
+  assert.ok(self.mp < self.maxMp); // Passive MP regeneration can tick during the request.
+  assert.equal(result.data.heal, false);
+  assert.doesNotMatch(result.data.text, /hồi đầy/);
+  assert.equal((await a.me()).cultivation, 120);
+  standAt('spring');
+  assert.equal((await a.post(ENCOUNTER, { choice: 0 })).status, 429);
+});
