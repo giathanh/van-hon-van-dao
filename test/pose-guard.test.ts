@@ -6,7 +6,7 @@ import { registerHooks } from 'node:module';
 registerHooks({ resolve: (specifier, context, next) => next(specifier.startsWith('./') && !specifier.endsWith('.ts') && context.parentURL?.includes('/src/client/') ? `${specifier}.ts` : specifier, context) });
 const { SelfBody, bodyPlan } = await import('../src/client/pose-guard.ts');
 const { STOP_MS } = await import('../src/client/hit-stop.ts');
-const { beatOf, BLOW_MS } = await import('../src/client/poses.ts');
+const { beatOf, BLOW_MS, movementWay, strikeWay } = await import('../src/client/poses.ts');
 const { RELEASE_MS } = await import('../src/client/fx.ts');
 
 const idleInput = (over = {}) => ({ dead: false, moving: false, mounted: false, dirWay: 1 as const, ...over });
@@ -175,4 +175,41 @@ test('logout reset clears rage, meditation, cast and outfit', () => {
   assert.equal(body.isRaging(1200), false);
   assert.equal(body.meditating, false);
   assert.equal(body.picture(1200, idleInput()).plan, 'living');
+});
+
+test('vertical steps and small position corrections keep the last horizontal facing for self-casts', () => {
+  assert.equal(movementWay(0), 1);
+  for (const way of [-1, 1] as const) {
+    const diagonal = movementWay(way * 2, way === 1 ? -1 : 1);
+    assert.equal(diagonal, way);
+    for (const dx of [-0.5, 0, 0.5]) assert.equal(movementWay(dx, diagonal), way);
+    const body = new SelfBody();
+    body.pressSkill('e', 'Bút', diagonal, 1000);
+    body.confirmSkill('e', 'Bút', strikeWay(100, 100), movementWay(0, diagonal), 1040);
+    assert.partialDeepStrictEqual(body.picture(1050, idleInput()), { pose: 'cast', way });
+  }
+});
+
+test('a confirmed hit faces the server target even when the predicted attack faced away', () => {
+  assert.equal(strikeWay(100, 100), undefined);
+  for (const way of [-1, 1] as const) {
+    const body = new SelfBody(), previous = way === 1 ? -1 : 1;
+    body.pressSkill('q', 'Kiếm', previous, 1000);
+    const confirmed = strikeWay(100, 100 + way * 5);
+    assert.equal(confirmed, way);
+    body.confirmSkill('q', 'Kiếm', confirmed, previous, 1050);
+    assert.partialDeepStrictEqual(body.picture(1050, idleInput()), { pose: 'attack', way, elapsed: 50 });
+  }
+});
+
+test('E and artifacts count windup from the key press on both default and Đạo Ảnh bodies', () => {
+  for (const drawn of [false, true]) for (const skill of ['e', 'artifact']) {
+    for (const elapsed of [40, RELEASE_MS, RELEASE_MS + 30]) {
+      const body = new SelfBody();
+      if (drawn) body.wear({ kind: 'daoanh', daoIdx: 0, donghuaKey: '' }, 'lamnghich');
+      body.pressSkill(skill, 'Trượng', -1, 1000);
+      assert.equal(body.confirmSkill(skill, 'Trượng', undefined, -1, 1000 + elapsed), Math.max(0, RELEASE_MS - elapsed));
+      assert.equal(body.confirmSkill(skill, 'Trượng', undefined, -1, 1800), RELEASE_MS);
+    }
+  }
 });
