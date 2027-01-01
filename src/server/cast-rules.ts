@@ -13,13 +13,21 @@ function readBook(who: Caster) {
   const raw = who.skillBook || '{}';
   const old = books.get(who);
   if (old?.raw === raw) return old.skills;
-  const skills: Growth['skills'] = JSON.parse(raw);
+  let skills: Growth['skills'] = {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) skills = parsed;
+  } catch { /* a broken book casts as level 1 with no branch */ }
   books.set(who, { raw, skills });
   return skills;
 }
 
 export function castStats(who: Caster, skill: string): Cast {
   if (!who.realm) return plainCast(who.weapon, skill);
-  const stage = stageOf({ realm: who.realm, layer: who.layer, cultivation: who.cultivation });
-  return grownCast(who, skill, { ...stage, skills: readBook(who), inDomain: who.inDomain });
+  try {
+    const stage = stageOf({ realm: who.realm, layer: who.layer, cultivation: who.cultivation });
+    return grownCast(who, skill, { ...stage, skills: readBook(who), inDomain: who.inDomain });
+  } catch {
+    return plainCast(who.weapon, skill);
+  }
 }

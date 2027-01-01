@@ -13,6 +13,9 @@ type Evolution = { cooldownCutPct?: number; drainPct?: number; healPct?: number;
 const MAX_LAYER = 9, MAX_LEVEL = 9, LEVEL_PCT = 1, DOMAIN_PCT = 5;
 export const MUTATION_LEVELS = [3, 6, 9];
 const BRANCH_PCT = 2; // per rank. The fastest normal attack still fits the 420 ms animation.
+// Mutations stay on effects the live game already has: branch A raises damage or heal, branch B shortens the wait.
+// Poison, armour pierce, splash and shield-break wait until #395, #396, #397 and #398 are all finished; #396 and #398
+// are on this branch, but #395 and #397 are not, so those extras stay out of #401.
 const STONES_PER_STEP = 20, HERBS_PER_STEP = 1;
 const TIERS = [
   { through: 3, multiplier: 1 }, { through: 6, multiplier: 1.08 },
@@ -164,28 +167,39 @@ export const branchName = (healing: boolean, branch?: string) =>
 export function grownCast(who: { weapon: string; map?: string }, skill: string, growth: Growth): Cast {
   const plain = plainCast(who.weapon, skill);
   if (who.map === FIELD) return plain;
-  const { realm, layer, inDomain } = growth, own = growth.skills[skill] ?? { level: 1 };
+  const { realm, layer, inDomain } = growth, own = readLearned(growth.skills[skill]);
   if (who.map && isDuelMap(who.map)) {
     if (!own.mutation) return plain;
     const { strength, wait } = mutationBonus(own.mutation, 1);
     return { ...plain, multiplier: strength, cooldown: Math.round(plain.cooldown * wait), healPct: scaledHeal(plain.healPct, strength),
       notes: [['Nhánh', branchName(!!plain.healPct, own.mutation) + ' · không tính cấp và bậc']] };
   }
-  const def = skillDef(who.weapon, skill), { multiplier, cooldown, mp, range, healPct, vfxTier, effects } = resolveSkillAtState(def, { realm, layer, ...own }, { inDomain });
+  const def = skillDef(who.weapon, skill);
+  const cap = levelCap(def, { realm, layer, level: own.level });
+  const live = cap && own.level > cap ? { ...own, level: cap, mutation: cap >= MUTATION_LEVELS[0] ? own.mutation : undefined } : own;
+  const { multiplier, cooldown, mp, range, healPct, vfxTier, effects } = resolveSkillAtState(def, { realm, layer, ...live }, { inDomain });
   return {
     ...plain, multiplier, cooldown, mp, range, healPct, vfxTier: vfxTier as Cast['vfxTier'],
     drainPct: effects.reduce((sum, e) => e.kind === 'drain' ? sum + e.pct : sum, plain.drainPct),
     notes: [
       ['Đại cảnh', `${STAGES[realm - 1]} tầng ${layer} (R${realm}T${layer})`],
       ['Bậc', `${vfxTier}/${TIERS.length}${vfxTier === TIERS.length && inDomain ? ', trong Lĩnh Vực' : ''}`],
-      ['Cấp chiêu', `${own.level}/${levelCap(def, { realm, layer, level: own.level })}`],
-      ['Nhánh', own.mutation ? branchName(!!healPct, own.mutation) : own.level >= MUTATION_LEVELS[0] ? 'chưa chọn' : `mở ở cấp ${MUTATION_LEVELS[0]}`],
+      ['Cấp chiêu', `${live.level}/${cap}`],
+      ['Nhánh', live.mutation ? branchName(!!healPct, live.mutation) : live.level >= MUTATION_LEVELS[0] ? 'chưa chọn' : `mở ở cấp ${MUTATION_LEVELS[0]}`],
     ],
   };
 }
 
 /** Each quote is for a single revision of a single slot. Neither price nor target level comes from the client. */
 export type Learned = { level: number; mutation?: string; revision?: number };
+/** Saved skill rows that are missing or out of range count as level 1 with no branch, so old characters stay as they were. */
+export function readLearned(raw: unknown): Learned {
+  const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const level = Number.isInteger(row.level) && (row.level as number) >= 1 && (row.level as number) <= MAX_LEVEL ? row.level as number : 1;
+  const mutation = (row.mutation === 'A' || row.mutation === 'B') && level >= MUTATION_LEVELS[0] ? row.mutation : undefined;
+  const revision = Number.isInteger(row.revision) && (row.revision as number) >= 0 ? row.revision as number : undefined;
+  return { level, ...(mutation ? { mutation } : {}), ...(revision !== undefined ? { revision } : {}) };
+}
 export type SkillChange = {
   action: 'raise' | 'choose'; branch?: string; next: Learned; stones: number; herbs: number;
 };

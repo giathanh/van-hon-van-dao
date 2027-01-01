@@ -2208,7 +2208,9 @@ class WorldScene extends Phaser.Scene {
       this.hud.update(visible); this.panel.pulse();
       const stage = stageOf(visible);
       if (stage.realm > lastStage.realm) {
-        const notice = tierNotice(me.weapon, lastStage, stage, JSON.parse(me.skillBook || '{}'));
+        let skills = {};
+        try { skills = JSON.parse(me.skillBook || '{}'); } catch { skills = {}; }
+        const notice = tierNotice(me.weapon, lastStage, stage, skills);
         if (notice) {
           (window as any).__sysLog?.(notice);
           this.showToast('Kỹ năng lên bậc · Xem thay đổi trong nhật ký', 4000);
