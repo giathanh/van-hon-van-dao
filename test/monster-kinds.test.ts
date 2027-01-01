@@ -58,3 +58,12 @@ test('spikes have a warning and two finite windows, shields expire or break once
     assert.deepEqual([m.shield, m.spikes, c.uses], [0, '', 2]);
   }
 });
+
+test('an hour of every camp composition stays below the 20% income ceiling', async () => {
+  const { hourly } = await import('../design/mo-phong-roi-do.ts');
+  const rows = hourly();
+  assert.equal(new Set(rows.map(row => row.roles)).size, 7);
+  for (const { map, roles, ratio } of rows) {
+    for (const [what, value] of Object.entries(ratio)) assert.ok(value >= 0 && value <= 1.2, [map, roles, what, value].join(' '));
+  }
+});

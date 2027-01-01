@@ -301,3 +301,17 @@ test('hidden enemies are investigated last, and a dead copy rules out its origin
   const [site] = huntSites([], [{ id: 'boss', map: 'village', x: 0, y: 0, radius: 100, species: [{ tier: 'boss' }] }]);
   assert.equal(site.boss, true);
 });
+
+test('learning updates reach, spirit and cooldown immediately, including the edge of large bodies', () => {
+  const run = start(), mobs = [mob('chief', REACH + 40, { tier: 'chieftain' })];
+  const aim = (now: number, mp: number) => run.step(view(hero(0, { mp }), mobs, now, { bodyOf: () => 22 }), set({ healAt: 0, skills: ['q'] }));
+  assert.equal(aim(0, 1).dx, 1);
+  run.learn({ ...KIEM, normal: { ...KIEM.normal, range: REACH + 80 }, q: { ...KIEM.q, mp: 2, range: REACH + 20 } },
+    { ...COOLDOWN_MS, q: 1600 });
+  assert.equal(aim(100, 1).action, 'normal');
+  assert.equal(aim(600, 2).action, 'q');
+  assert.equal(aim(2050, 2).action, 'normal');
+  assert.equal(aim(2600, 2).action, 'q');
+  mobs[0].spikes = 'Gai phản';
+  assert.equal(aim(5000, 80).action, undefined);
+});
