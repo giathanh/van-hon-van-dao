@@ -7,7 +7,7 @@ import { boot, waitFor } from './helpers.ts';
 
 process.env.WORLD_CLOCK = '2027-01-01T20:59';
 const { worldClock } = await import('../dist-server/clock.js');
-const { player, ws, close } = await boot();
+const { player, ws, close, pool } = await boot();
 after(close);
 
 type Hero = Awaited<ReturnType<typeof player>>;
@@ -134,11 +134,14 @@ test('Huyết Sa signs up, fights, restores players and settles each result once
   await ally.room.leave(false);
   Object.assign(ally, await enter(ally.hero, ticket));
   assert.deepEqual([ally.p.banner, ally.p.x], [SIDES[side], POINT.x]);
+  const lastR = world.sessions.cooldownAt(a.room.sessionId, 'r');
+  assert.ok(lastR > 0);
   await a.leave();
   const saved = await a.hero.me();
   assert.deepEqual([saved.map, saved.x, saved.y, saved.state.vitals.hp, saved.state.vitals.mp], before[0].slice(0, 5));
   Object.assign(a, await enter(a.hero));
   assert.deepEqual([a.p.banner, a.p.hp, a.p.x], [SIDES[side], 5720, POINT.x]);
+  assert.equal(world.sessions.cooldownAt(a.room.sessionId, 'r'), lastR, 'a fresh login cannot reset the ultimate');
   tick(900_000);
   tick(901_000);
   roster.forEach(({ p }, i) => {
@@ -157,10 +160,26 @@ test('Huyết Sa signs up, fights, restores players and settles each result once
   await signup();
   tick(0);
   const leaving = roster.filter(h => h.p.banner === SIDES[0]);
-  await Promise.all(leaving.map(h => h.leave()));
+  // A final save can fail and be retried after endField has removed every fighter.
+  const offline = leaving[0], id = world.characterIds.get(offline.room.sessionId);
+  const prior = world.fighters.get(id).before;
+  await world.savePlayer(offline.room.sessionId);
+  const retry = t.mock.method(world, 'retryUnsaved', async () => {});
+  await pool.query("create function fail_departure() returns trigger language plpgsql as $$ begin raise exception 'simulated outage'; end $$");
+  await pool.query(`create trigger outage before update on characters for each row when (old.id = '${id}') execute function fail_departure()`);
+  offline.p.lastCombatAt = Date.now() + 1000; // force a write even when the pre-match vitals are unchanged
+  await offline.leave();
+  await pool.query('drop trigger outage on characters');
+  assert.equal(retry.mock.callCount(), 1);
+  retry.mock.restore();
+  await Promise.all(leaving.slice(1).map(h => h.leave()));
   tick(1000);
   (await settle()).forEach((row, i) => {
     const key = leaving.includes(roster[i]) ? 'losses' : 'wins';
     assert.equal(row.state.battlefield[key], rows[i].state.battlefield[key] + 1);
   });
+  await world.writeUnsaved(id);
+  const restored = await offline.hero.me();
+  assert.deepEqual([restored.map, restored.x, restored.y, restored.state.vitals.hp, restored.state.vitals.mp],
+    [prior.map, prior.x, prior.y, prior.hp, prior.mp]);
 });
