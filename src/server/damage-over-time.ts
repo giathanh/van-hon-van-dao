@@ -41,8 +41,8 @@ export function overTimeText(weapon: string, skill: string): string {
   return burst ? `Các nhịp ${WOUND_KINDS[burst].toLowerCase()} còn lại do chính mình gây ra nổ ngay với ${burstPct}% sát thương` : '';
 }
 
-/** Ticks that land together, sent as one `ticks` message. The client finds the monster by its id. */
-export type TickHit = { side?: boolean; targetId: string; fromId: string; kind: WoundKind; dmg: number; hpDamage: number };
+/** Ticks that land together, sent as one `ticks` message. The client finds the monster by its id. `side`: the wound was left by a splash. */
+export type TickHit = { side?: boolean; targetId: string; fromId: string; kind: WoundKind; absorbedByShield?: number; dmg: number; hpDamage: number };
 export type TicksMessage = { map: string; hits: TickHit[] };
 
 type Wound = { side?: boolean; kind: WoundKind; ticks: number[]; nextAt: number };

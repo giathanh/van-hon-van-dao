@@ -6,7 +6,7 @@ export type VfxActorKind = 'player' | 'monster';
 export type VfxSkill = 'normal' | 'q' | 'w' | 'e' | 'r' | 'artifact' | 'shot' | 'telegraph' | 'mend';
 
 /** `dmg` and `hpDamage` as in VfxMessage, `x` and `y` where the monster stood. */
-export type SideHit = Pick<VfxMessage, 'reduced' | 'trueShare' | 'burst' | 'hitTier' | 'behind'> & { id: string; x: number; y: number; dmg: number; hpDamage: number };
+export type SideHit = Pick<VfxMessage, 'reduced' | 'trueShare' | 'burst' | 'hitTier' | 'behind' | 'absorbedByShield'> & { id: string; x: number; y: number; dmg: number; hpDamage: number };
 
 export interface VfxMessage {
   map: string;
@@ -26,10 +26,11 @@ export interface VfxMessage {
   dmg?: number; // the whole hit, the number on screen
   /** The other monsters the same strike landed on, each with its own numbers. At most SPLASH.targets - 1. */
   others?: SideHit[];
+  absorbedByShield?: number;
   hpDamage?: number; // what a player's strike really took from the monster, without the overkill
   reduced?: boolean; // defense and element together prevented at least 15%
   trueShare?: number; // fraction of damage bypassing defense, after mitigation
-  burst?: { dmg: number; hpDamage: number }; // ticks of one's own that this strike set off, apart from `dmg`
+  burst?: { absorbedByShield?: number; dmg: number; hpDamage: number }; // ticks of one's own that this strike set off, apart from `dmg`
   hitTier?: HitTier; // of a player's strike on a monster, nothing else has one
   heals?: { x: number; y: number; amount: number }[];
   realm?: string;
