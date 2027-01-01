@@ -12,6 +12,7 @@ export interface VfxMessage {
   map: string;
   skillName: string;
   skill: VfxSkill;
+  soul?: 'soul1' | 'soul2';
   weapon: string;
   from: string;
   fromId: string;

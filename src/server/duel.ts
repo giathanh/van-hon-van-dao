@@ -201,7 +201,7 @@ export class Duels {
   }
 
   /** A strike or a heal of somebody in the arena. Only the opponent of this very match can be hit. */
-  skill(characterId: string, p: Player, multiplier: number, cast: Pick<VfxMessage, 'skill' | 'skillName' | 'fromId'>, pay: () => boolean, refuse: (text: string) => void) {
+  skill(characterId: string, p: Player, multiplier: number, cast: Pick<VfxMessage, 'skill' | 'skillName' | 'fromId' | 'soul'>, pay: () => boolean, refuse: (text: string) => void) {
     const match = this.byCharacter.get(characterId), now = Date.now();
     if (!match || p.map !== match.map || now >= match.endsAt) return;
     if (now < match.startsAt) return refuse('Trận đấu chưa bắt đầu');

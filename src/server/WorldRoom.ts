@@ -1,4 +1,5 @@
 import { SPLASH, skillArea, splashMayHit, strikeSharePct, strikeTargets } from './skill-area.js';
+import { soulBook, soulSlots, soulMultiplier, soulBonus, soulProcs } from './soul-skill-rules.js';
 import { DOMAIN, canOpenDomain, domainStage, familyOf, FAMILY_TEXT, inOwnDomain, mayPull, pulledTo, r9TruePct, realmOf, strongestHeal, strongestSlow, strikeMultiplier, type OpenDomain } from './domain-rules.js';
 import { monsterDefense } from './defense-rules.js';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaHealPct, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
@@ -95,6 +96,7 @@ export class Player extends Schema implements PlayerFields {
   channelMap = '';
   @type('string') realm = REALMS[0]; @type('number') layer = 1;
   @type('string') weapon = 'Kiếm';
+  @view(OWNER) @type('string') soulBook = '';
   @view(OWNER) @type('string') skillBook = '{}'; // derived from state by applyStats, never saved by the room
   @type('number') hp = 120; @type('number') maxHp = 120;
   @view(OWNER) @type('number') mp = 80; @view(OWNER) @type('number') maxMp = 80;
@@ -465,6 +467,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
   }
   private applyStats(p: Player, state: any) {
+    const book = soulBook(p.realm, state ?? {});
+    p.soulBook = book.rings.length ? JSON.stringify(book) : '';
     p.skillBook = JSON.stringify(state?.skills ?? {});
     p.yiJing = typeof state?.yiJing === 'string' ? state.yiJing : '';
     p.medal = !!state?.battlefield?.medal;
@@ -654,7 +658,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** Lands damage already worked out by strikeOn() or resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
   private readonly reflections = new WeakMap<Player, { damage: number }>();
-  private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>, drainPct = 0): Damage {
+  private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>, drainPct = 0, noProc = false): Damage {
     if (!target.alive || target.hidden) return landDamage(finalDamage, 0);
     this.scheduledMonster(target.id)?.joinFight(target, sessionId); // may add health, so before the damage
     const chief = target.tier === 'chieftain';
@@ -666,7 +670,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       target.control.heldUntil = now + CHIEF.stunMs;
       target.status = target.control.label(now);
     }
-    if (chief && target.spikes && now >= target.defenseClock.activeAt) {
+    if (!noProc && chief && target.spikes && now >= target.defenseClock.activeAt) {
       const pending = this.reflections.get(p);
       if (pending) pending.damage += hpDamage + absorbedByShield;
       else {
@@ -1585,22 +1589,33 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.onMessage('domain', client => {
       const p = this.state.players.get(client.sessionId); if (p) this.tryOpenDomain(client, p);
     });
-    this.onMessage('skill', (client, skill: string) => {
+    this.onMessage('skill', (client, action: string) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
+      const soul = action === 'soul1' || action === 'soul2' ? action : undefined;
+      const chosen = soul && soulSlots(p)[soul === 'soul1' ? 0 : 1];
+      if (soul && (!chosen || isTribulation(p.map))) return this.reply(client, soul, false, 'Không thể dùng hồn kỹ lúc này');
+      const skill = chosen ? 'normal' : action;
       if (skill !== 'normal' && skill !== 'q' && skill !== 'w' && skill !== 'e' && skill !== 'r') return;
       this.endDialogue(p);
       const now = Date.now();
-      const cast = this.castStats(p, skill), { cooldown: cdMs, mp: mpCost, range, vfxTier } = cast;
-      if (now - this.sessions.cooldownAt(client.sessionId, skill) < cdMs) return;
-      const skillName = SKILLS[p.weapon]?.[skill] || skill;
+      const cast = this.castStats(p, skill);
+      const key = chosen ? 'soul-ring-' + chosen.slot : skill;
+      if (chosen) {
+        cast.mp = 0;
+        cast.cooldown = chosen.cooldown;
+      }
+      const { cooldown: cdMs, mp: mpCost, range, vfxTier } = cast;
+      if (now - this.sessions.cooldownAt(client.sessionId, key) < cdMs) return;
+      if (chosen) cast.multiplier = soulMultiplier(p, chosen, k => this.castStats(p, k));
+      const skillName = chosen?.name || SKILLS[p.weapon]?.[skill] || skill;
       // Chỉ trừ MP + vào cooldown khi chiêu thật sự có mục tiêu (chiêu 'e'
       // tự hồi máu nên mục tiêu là chính mình). Đánh hụt không mất gì.
       const payCost = (): boolean => {
         if (p.mp < mpCost) { this.reply(client, skill, false, 'Không đủ linh lực (MP)'); return false; }
-        p.mp -= mpCost; this.sessions.setCooldown(client.sessionId, skill, now); p.meditating = false; return true;
+        p.mp -= mpCost; this.sessions.setCooldown(client.sessionId, key, now); p.meditating = false; return true;
       };
       if (p.map === FIELD) return this.fieldSkill(client, p, skill, skillName, payCost);
-      if (inDuel(p)) return this.duels.skill(this.characterIds.get(client.sessionId)!, p, cast.multiplier, { skill, skillName, fromId: client.sessionId }, payCost, text => this.reply(client, skill, false, text));
+      if (inDuel(p)) return this.duels.skill(this.characterIds.get(client.sessionId)!, p, cast.multiplier, { skill, skillName, soul, fromId: client.sessionId }, payCost, text => this.reply(client, action, false, text));
       if (skill === 'e') {
         if (isTribulation(p.map)) { this.reply(client, skill, false, 'Không hồi máu trong thiên kiếp'); return; }
         if (!payCost()) return;
@@ -1632,22 +1647,33 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       // Only monsters: no strike ever lands on another player.
       let target: Monster | undefined; let best = 1e9;
       this.state.monsters.forEach(m => { if (m.alive && !m.hidden && sameChannel(m, p)) { const d = reachTo(p, m); if (d < best) { best = d; target = m; } } });
-      if (!target || best > range) { this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }
+      if (!target || best > range) { this.reply(client, action, false, skillName + ': không có quái trong tầm'); return; }
       if (!payCost()) return;
       p.lastCombatAt = now;
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const targets = this.strikeList(client.sessionId, p, skill, target);
+      if (chosen) cast.multiplier *= soulBonus(p.weapon, best, target);
+      const targets = chosen ? [target] : this.strikeList(client.sessionId, p, skill, target);
       const [main, ...others] = targets.map((mob, i) => {
         const { dmg, tier, behind, ticks, reduced, trueShare } = this.strikeOn(p, mob, skill, cast, strikeSharePct(i), client.sessionId);
         // Splash goes through hitMonster() like a main hit, so a chieftain's shield and thorns count it the same way. Control and drain stay on the main target.
-        const { hpDamage, absorbedByShield, finalDamage } = this.hitMonster(client.sessionId, p, mob, dmg, now, i ? undefined : strikeEffect(p.weapon, skill), i ? 0 : cast.drainPct);
+        const effect = chosen ? chosen.slot === 2 ? 'slow' : undefined : strikeEffect(p.weapon, skill);
+        let { hpDamage, absorbedByShield, finalDamage } = this.hitMonster(client.sessionId, p, mob, dmg, now, i ? undefined : effect, i || chosen ? 0 : cast.drainPct);
+        if (chosen) for (const proc of soulProcs({ amount: hpDamage }, chosen, p.weapon, p.hp < p.maxHp)) {
+          if (proc.kind === 'drain') p.hp = Math.min(p.maxHp, p.hp + proc.amount);
+          else if (mob.hp > 0 && proc.kind === 'poison') {
+            if (!mob.returning) this.wounds.start(mob, client.sessionId, 'poison', [proc.amount], now, false, chosen.slot);
+          } else if (mob.hp > 0) {
+            const extra = this.hitMonster(client.sessionId, p, mob, proc.amount, now, undefined, 0, proc.noProc);
+            hpDamage += extra.hpDamage; absorbedByShield += extra.absorbedByShield; finalDamage += extra.finalDamage;
+          }
+        }
         const burst = this.woundMonster(client.sessionId, p, mob, skill, ticks, now, i > 0);
         return { dmg: finalDamage, hpDamage, absorbedByShield, burst, hitTier: tier, behind, reduced, trueShare };
       });
-      this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', ...main, x: p.x, y: p.y, tx: target.x, ty: target.y,
+      if (!chosen) this.cutCooldowns(client, p, skill, now);
+      this.vfx(p.map, { skillName, skill, soul, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', ...main, x: p.x, y: p.y, tx: target.x, ty: target.y,
         ...(others.length && { others: others.map((hit, i) => { const { id, x, y } = targets[i + 1]; return { id, x, y, ...hit }; }) }) });
       for (const mob of targets) if (mob.hp <= 0) this.killMonster(mob, client.sessionId, now);
       if (skill === 'r') this.pullInDomain(p, now);

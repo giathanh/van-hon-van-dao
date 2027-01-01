@@ -589,7 +589,7 @@ class WorldScene extends Phaser.Scene {
     this.room?.send(type, payload);
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
-    if (m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
+    if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
     if (m.ok && m.action === 'domain') this.hud.cooldown('domain');
     if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
@@ -609,6 +609,8 @@ class WorldScene extends Phaser.Scene {
       return;
     }
     switch (action) {
+      case 'soul1': case 'soul2':
+        this.closeDialogue(); this.ask('skill', action, ask, action); break;
       case 'domain': {
         const why = canOpenDomain(me ?? {});
         if (why) { say(why, false); this.showToast(why); break; }
@@ -1825,7 +1827,7 @@ class WorldScene extends Phaser.Scene {
       const me = this.sprites.get(this.room!.sessionId);
       const way: 1 | -1 | undefined = v.tx === v.x ? undefined : v.tx < (me?.x ?? v.x) ? -1 : 1;
       wait = this.selfBody.confirmSkill(v.heals ? 'e' : v.skill, v.weapon, way, this.myDirWay(), this.time.now);
-      this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
+      this.hud.cooldown(v.soul ?? v.skill); if (!v.soul) this.autoFarm?.used(v.skill, performance.now());
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
       if (v.targetKind === 'monster' && v.targetId === WORLD_BOSS_ID) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
       // From Thông Mạch, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.

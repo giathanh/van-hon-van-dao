@@ -998,3 +998,13 @@ body:has(#onboarding:not([hidden])) #system.hoso{--tren:70px}
 #cluster-links a[aria-current]{font-weight:700;background:var(--men-sang)}
 #cluster-links a[aria-disabled]{opacity:.75}
 @media(max-width:530px){#system.hoso{--duoi:128px}}
+
+.bai .hon-ky{display:grid;place-items:center;color:#fff;font-weight:700;font-size:var(--co-14);text-shadow:0 1px 2px #000}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .bai .hon-ky{font-size:var(--co-12)}
+}
+@media(max-width:540px) and (not ((pointer:coarse) and (orientation:landscape))){
+  .chieu:has(.hon-ky){max-width:calc(100vw - 24px);gap:3px}
+  .chieu:has(.hon-ky) .bai{width:calc((100vw - 60px)/10);min-width:0}
+  .chieu:has(.hon-ky) .cach{display:none}
+}
