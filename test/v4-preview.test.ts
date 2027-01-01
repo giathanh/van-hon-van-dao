@@ -172,3 +172,40 @@ test('each selected skin uses a single V4 set in every direction, without borrow
     }
   }
 });
+
+test('numbered idle anchors every mob pose, and a failed decode ends the loading state', async t => {
+  const files = ['mob-a/idle-0', 'mob-a/hurt', 'mob-b/idle-0'];
+  t.mock.method(globalThis, 'fetch', async () => Response.json(files.map(f => f + '.webp')));
+  class Picture {
+    width = 1; height = 3; src = '';
+    async decode() { if (this.src.includes('mob-b/')) throw new Error('broken WebP'); }
+  }
+  // The single hurt image loads before numbered frames and extends a row below the feet.
+  const context = {
+    bottom: 0,
+    drawImage(pic: Picture) { this.bottom = pic.src.endsWith('hurt.webp') ? 3 : 2; },
+    getImageData() { return { width: 1, height: 3, data: new Uint8ClampedArray(12).fill(255, 0, this.bottom * 4) }; },
+  };
+  Object.assign(globalThis, { Image: Picture, document: { createElement: () => ({ getContext: () => context }) } });
+  t.after(() => { Reflect.deleteProperty(globalThis, 'Image'); Reflect.deleteProperty(globalThis, 'document'); });
+  const scene = { textures: { exists: () => true } };
+  const img = {
+    texture: { key: '' }, origin: 0,
+    setTexture(key: string) { this.texture.key = key; return this; },
+    setOrigin(_x: number, y: number) { this.origin = y; },
+    setFlipX() {},
+  };
+  const preview = new V4Preview();
+  await preview.load('mob-a');
+  const anchor = fitTo({ top: 13, bottom: 248, height: 248 }, { top: 0, bottom: 2 }, 3).originY;
+  for (const pose of ['idle', 'hurt', 'attack'] as const) {
+    preview.show(scene as never, img as never, 'mob-a', pose, 0, 0, 1);
+    assert.equal(img.texture.key, pose === 'hurt' ? 'v4/mob-a/hurt' : 'v4/mob-a/idle-0');
+    assert.equal(img.origin, anchor);
+  }
+  preview.show(scene as never, img as never, 'mob-b', 'idle', 0, 0, 1);
+  assert.equal(img.texture.key, '__clear');
+  await preview.load('mob-b');
+  preview.show(scene as never, img as never, 'mob-b', 'idle', 0, 0, 1);
+  assert.equal(img.texture.key, 'pending/Quái/248x248');
+});
