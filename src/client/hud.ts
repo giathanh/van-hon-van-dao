@@ -110,11 +110,16 @@ export function mountHud(run: (action: string) => void) {
   };
   let onPick: (index: number) => void = () => {}, choiceKey = '';
   let weapon = '', beads = -1, ground: HTMLCanvasElement | undefined, paperKey = '', now: any, domainReady = false;
+  let countingWound = false;
+  const drawGoal = (goal: string) => {
+    const seconds = Math.max(0, Math.ceil((Number(now.woundUntil || 0) - Date.now()) / 1000));
+    countingWound = seconds > 0;
+    // The full penalty is in the character sheet. Keep the countdown readable on narrow screens.
+    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    put($('hudgoal'), isTribulation(now.map) ? 'Né vòng đỏ' : countingWound ? `Bị thương ${clock}` : goal);
+  };
   window.setInterval(() => {
-    if (!now) return;
-    const wound = woundText(Number(now.woundUntil) || 0);
-    if (!wound && !isTribulation(now.map)) return;
-    put($('hudgoal'), isTribulation(now.map) ? 'Thiên kiếp: né vòng đỏ, trụ đến hết giờ' : wound || realmProgress(now.realm, now.layer, now.cultivation).goal);
+    if (now && countingWound) drawGoal(realmProgress(now.realm, now.layer, now.cultivation).goal);
   }, 1000);
 
   const folded = loadFolded(), foldButton = (part: Part) => hud.querySelector<HTMLElement>(`[data-thu="${part}"]`)!;
@@ -443,8 +448,7 @@ export function mountHud(run: (action: string) => void) {
       now = me;
       const p = realmProgress(me.realm, me.layer, me.cultivation);
       put($('hudname'), me.name); put($('hudrealm'), realmText(me));
-      const wound = woundText(Number(me.woundUntil) || 0);
-      put($('hudgoal'), isTribulation(me.map) ? 'Thiên kiếp: né vòng đỏ, trụ đến hết giờ' : wound || p.goal);
+      drawGoal(p.goal);
       put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;
