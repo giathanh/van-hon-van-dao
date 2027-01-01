@@ -11,7 +11,7 @@ import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
-import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
+import { REALMS, VALID_ORIGINS, VALID_YI_JING, cultivationBonus, MOUNT_SPEED_PCT } from './stats.js';
 import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack, bridgeNeed } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
@@ -216,7 +216,7 @@ extrasRouter.post('/mounts/buy', async (req, res) => {
       c.state[owned].push(name);
     }
     c.state[active] = c.state[active] === name ? null : name;
-    return { activeMount: c.state.activeMount, activeWing: c.state.activeWing, speedBonus: (c.state.activeMount ? 50 : 0) + (c.state.activeWing ? 15 : 0) };
+    return { activeMount: c.state.activeMount, activeWing: c.state.activeWing, speedBonus: (c.state.activeMount ? MOUNT_SPEED_PCT : 0) + (c.state.activeWing ? 15 : 0) };
   }));
 });
 
@@ -259,7 +259,7 @@ extrasRouter.post('/cultivation/yijing', async (req, res) => {
   if (!VALID_YI_JING.includes(req.body?.name)) throw new GameError('Ý Cảnh: ' + VALID_YI_JING.join(', '));
   res.json(await withMyCharacter(req, (c) => {
     c.state.yiJing = req.body.name;
-    return { yiJing: c.state.yiJing, skillDamageBonus: 8 };
+    return { yiJing: c.state.yiJing, skillDamageBonus: cultivationBonus({ yiJing: c.state.yiJing }).atk };
   }));
 });
 extrasRouter.post('/cultivation/origin', async (req, res) => {
@@ -270,7 +270,7 @@ extrasRouter.post('/cultivation/origin', async (req, res) => {
     else if (c.state.origins.length >= 3) throw new GameError('Tối đa 3 Bản Nguyên');
     else c.state.origins.push(req.body.name);
     c.state.originsUsed = true; // keeps the section on the panel after the last one is dropped, see cultivationShown()
-    return { origins: c.state.origins, skillDamageBonus: c.state.origins.length * 5 };
+    return { origins: c.state.origins, skillDamageBonus: cultivationBonus({ origins: c.state.origins }).atk };
   }));
 });
 extrasRouter.post('/cultivation/body', async (req, res) => {
