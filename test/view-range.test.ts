@@ -16,7 +16,7 @@ const PRIVATE = ['spiritStones', 'cultivation', 'huntUsed', 'artifact', 'honor',
 // For somebody at the left edge of the village, where the window stops: from which x on others are not sent, or not any more.
 const SHOW_X = SCREEN.width + SHOW_MARGIN, HIDE_X = SCREEN.width + HIDE_MARGIN;
 
-type Thing = { id: string; map: string; x: number; y: number; partyId?: string };
+type Thing = { id: string; map: string; x: number; y: number; partyId?: string; channel?: number };
 const thing = (id: string, x: number, y = 0, more: Partial<Thing> = {}): Thing => ({ id, map: 'm', x, y, ...more });
 /** One viewer on a grid: `look` runs a patch and says who appeared and who went. */
 function viewer(me: Thing, others: Thing[], landmark?: Thing) {
@@ -24,7 +24,7 @@ function viewer(me: Thing, others: Thing[], landmark?: Thing) {
   const look = () => {
     const shown: string[] = [], hidden: string[] = [];
     grid.sync([me, ...others]);
-    if (grid.stirred(me.map)) grid.update(me, seen, landmark, e => { shown.push(e.id); }, e => { hidden.push(e.id); });
+    if (grid.stirred(me.map, me.channel)) grid.update(me, seen, landmark, e => { shown.push(e.id); }, e => { hidden.push(e.id); });
     grid.settle();
     return { shown: shown.sort(), hidden: hidden.sort() };
   };
@@ -245,4 +245,15 @@ test('a teleport, a new map, a new login and a reconnection show who is near the
   await waitFor(() => back.person(b.id) && b.person(a.id), 'and the view still follows');
   assert.deepEqual([...a.leaks, ...b.leaks, ...c.leaks, ...back.leaks], []);
   await Promise.all([back.room.leave(), b.room.leave(), c.room.leave()]);
+});
+
+test('a channel move swaps even party members and keeps a shared boss', () => {
+  const me = thing('me', 0, 0, { map: 'village', channel: 1, partyId: 'team' });
+  const { look } = viewer(me, [
+    { ...me, id: 'first' }, { ...me, id: 'second', channel: 2 },
+    { ...me, id: 'boss', channel: 0, partyId: '' },
+  ]);
+  assert.deepEqual(look(), { shown: ['boss', 'first'], hidden: [] });
+  me.channel = 2;
+  assert.deepEqual(look(), { shown: ['second'], hidden: ['first'] });
 });

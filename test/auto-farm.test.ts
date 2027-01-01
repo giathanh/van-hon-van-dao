@@ -288,3 +288,16 @@ test('staff R only heals a reachable, eligible target below the configured thres
   me.staffHealState = 'waiting';
   assert.equal(action(), 'e');
 });
+
+test('hidden enemies are investigated last, and a dead copy rules out its original camp', () => {
+  const hidden = mob('hidden', 10, { hidden: true });
+  assert.equal(target(hero(), [hidden, mob('visible', 100)]), 'visible');
+  const step = start().step(view(hero(), [hidden], 0), set());
+  assert.equal(step.dx, 1);
+  assert.equal(step.action, undefined);
+  const dead = mob('mob-3@2.1', -4000, { alive: false });
+  const camps = [mob('mob-3', -4000), mob('other', 4500)];
+  assert.equal(start().step(view(hero(), [dead], 0, { camps }), set()).dx, 1);
+  const [site] = huntSites([], [{ id: 'boss', map: 'village', x: 0, y: 0, radius: 100, species: [{ tier: 'boss' }] }]);
+  assert.equal(site.boss, true);
+});

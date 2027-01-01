@@ -182,7 +182,7 @@ export const COMMANDS: Record<string, Command> = {
   stage: { help: 'R1T1 to R9T9 = skills grow by skill-growth-rules.ts, as at this realm and layer, with the real cooldowns and spirit cost; the strength of the character stays; 0 = the rules of the game again', run: setGrowth },
   skill: { help: `${SLOTS.join(', ')} = the skill that level and branch are for; without it all five`, run: setGrowth },
   level: { help: '1-9, at R1 no more than the layer', run: setGrowth },
-  branch: { help: '1 or 2 from level 3, 0 = none; only shown so far, the branches have no effect before #401', run: setGrowth },
+  branch: { help: '1 or 2 from level 3, 0 = none; first improves damage or healing, second reduces cooldown', run: setGrowth },
   domain: { help: '1 = as if standing in the Lĩnh Vực, which counts from R9; 0 = not', run: setGrowth },
   dummies: {
     help: '1 = three dummies around the character, moved to the closest open place without monsters, with the real cooldowns and spirit cost; 0 = remove them, no limits again',

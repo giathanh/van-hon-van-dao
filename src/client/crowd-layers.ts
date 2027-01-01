@@ -15,6 +15,7 @@ const FADE_MS = 300;
 export class CrowdLayers {
   private layers: Partial<Record<Band, Phaser.GameObjects.Layer>> = {};
   private alpha = 1;
+  private warned = false;
   private scene: Phaser.Scene;
   constructor(scene: Phaser.Scene) { this.scene = scene; }
 
@@ -23,6 +24,7 @@ export class CrowdLayers {
 
   /** Every frame: how strong the skills of others are now, and whether a boss warning is on the map. */
   update(alpha: number, warned: boolean, dt: number) {
+    this.warned = warned;
     const step = dt * 1000 / FADE_MS;
     this.alpha += Math.max(-step, Math.min(step, alpha - this.alpha));
     for (const band of ['ground', 'air'] as const) {
@@ -38,7 +40,7 @@ export class CrowdLayers {
   /** Made again after a logout, which destroys everything in the scene. */
   private layer(band: Band) {
     const known = this.layers[band]; if (known?.scene) return known;
-    return this.layers[band] = this.scene.add.layer().setDepth(depthOf(band, false)).setAlpha(this.alpha);
+    return this.layers[band] = this.scene.add.layer().setDepth(depthOf(band, this.warned)).setAlpha(this.alpha);
   }
 }
 const depthOf = (band: Band, warned: boolean) => band === 'ground' ? GROUND : warned ? AIR_WARNED : AIR;

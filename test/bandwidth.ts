@@ -1,13 +1,13 @@
 // How many bytes per second one client receives while others walk about on another map, and on its own map.
-// Then the same people spread evenly over the whole village (SPREAD=60, 0 to skip), with the time the server takes for each patch.
-// Run: pnpm run build:server && node test/bandwidth.ts        (WALKERS=20,60 changes the crowds)
+// Then the same people spread evenly over the whole village (SPREAD=58, 0 to skip), with the time the server takes for each patch.
+// Run: pnpm run build:server && node test/bandwidth.ts        (WALKERS=20,58 changes the crowds)
 // To compare with another commit, build that one elsewhere inside the repo and point TEST_DIST at its folder.
 import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { boot, sleep, waitFor } from './helpers.ts';
 
-const CROWDS = (process.env.WALKERS || '0,20,60').split(',').map(Number);
-const SPREAD = Number(process.env.SPREAD ?? 60); // the walkers are used again: one address may sign up 100 guests only
+const CROWDS = (process.env.WALKERS || '0,20,58').split(',').map(Number);
+const SPREAD = Number(process.env.SPREAD ?? 58); // the walkers are used again: one address may sign up 100 guests only
 const SECONDS = Number(process.env.SECONDS || 8);
 const { player, ws, close } = await boot();
 

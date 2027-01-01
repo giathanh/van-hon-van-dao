@@ -36,7 +36,7 @@ sub('../client/main.ts',
   ["    room.onMessage('gain',", "    room.onMessage('testLimits', (real: boolean) => { testLimits.real = real; });\n    room.onMessage('testGrowth', (growth: Growth | null) => { testGrowth.mine = growth ?? undefined; }); room.send('testLimits');\n    room.onMessage('gain',"]);
 append('../client/main.ts', "\nimport { testLimits } from '../server/rules';\nimport { testGrowth } from '../server/cast-rules';\nimport type { Growth } from '../server/skill-growth-rules';\n");
 sub('rules.ts',
-  ['tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10; // for pills', '1e9; // for pills']);
+  ['Math.floor(tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10); // for pills', '1e9; // for pills']);
 sub('auth.ts', ['if (++entry.count > max) throw', 'if (++entry.count > Infinity) throw']);
 // Stones and items never run out, nothing has to wait.
 sub('character.ts',
@@ -73,8 +73,8 @@ sub('WorldRoom.ts',
   // Nobody dies unless /dev says so (god=0 or hp=0).
   ['  private defeat(sessionId: string, p: Player) {\n', '  private defeat(sessionId: string, p: Player) {\n    if ((p as any).god !== false) { p.hp = p.maxHp; return; }\n'],
   // No monster in reach: still play the effect, 150 px to the right. Not with the real limits, where such a blow is free and would spoil the rhythm.
-  ["{ this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }",
-    '{ if (testLimits.real) { this.reply(client, skill, false, skillName + ": không có quái trong tầm"); return; } this.sessions.setCooldown(client.sessionId, skill, now); this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: "player", x: p.x, y: p.y, tx: p.x + 150, ty: p.y }); return; }']);
+  ["{ this.reply(client, action, false, skillName + ': không có quái trong tầm'); return; }",
+    '{ if (testLimits.real) { this.reply(client, action, false, skillName + ": không có quái trong tầm"); return; } this.sessions.setCooldown(client.sessionId, key, now); this.vfx(p.map, { skillName, skill, soul, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: "player", x: p.x, y: p.y, tx: p.x + 150, ty: p.y }); return; }']);
 sub('index.ts',
   ["import { farmRouter } from './farm.js';", "import { farmRouter } from './farm.js';\nimport { dev, gate } from './dev.js';"],
   ['const app = express();', 'const app = express();\napp.use(gate);'],
