@@ -96,7 +96,7 @@ test('the skill sheet says what the numbers are', () => {
     'Hồi 25% linh lực tối đa', 'Chạy nhanh hơn 20% trong 3 giây', '']);
   assert.deepEqual(['Bút', 'Thương'].map(w => [healSkill(w).healPct, healSkillText(healSkill(w))]), [
     [18, 'Hồi 8% máu tối đa cho tối đa 4 đồng đội gần nhất trong tầm 160, mỗi người nhận một lần trong 5 giây'],
-    [18, 'Giảm 15% sát thương phải chịu trong 4 giây cho mình và tối đa 4 đồng đội gần nhất trong tầm 160, không cộng dồn'],
+    [16, 'Giảm 15% sát thương phải chịu trong 4 giây cho mình và tối đa 4 đồng đội gần nhất trong tầm 160, không cộng dồn'],
   ]);
 });
 
@@ -183,7 +183,7 @@ test('the other weapons only heal', async () => {
     const h = await enter(weapon), p = h.self();
     p.hp = 1; p.mp = p.maxMp;
     await h.cast('e');
-    assert.equal(p.hp, 1 + Math.round(p.maxHp * .18));
+    assert.equal(p.hp, 1 + Math.round(p.maxHp * (weapon === 'Đao' ? .18 : .24)));
     assert.deepEqual([h.effects, p.effect, p.speed, p.mp], [[], undefined, 240, p.maxMp - 12]);
     await h.room.leave();
   }

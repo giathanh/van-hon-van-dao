@@ -50,6 +50,12 @@ export class TribulationFx {
     await this.play(tribulationPlan(data.success, this.host.lean(), this.host.calm()), data.realm);
   }
 
+  /** Lightning of the live challenge, including a still flash when the device asks for reduced motion. */
+  bolt(x: number, y: number) {
+    const art = this.host.img(x, y, 'chieu/bolt').setOrigin(0.5, 1).setDepth(14).setTint(0xf0e4ff, 0xf0e4ff, 0x9a6cf5, 0x9a6cf5).setAlpha(0.9);
+    this.scene.time.delayedCall(this.host.calm() ? 280 : 220, () => art.destroy());
+  }
+
   /** Ends the scene at once and leaves nothing behind: another map, death, or a new tribulation. */
   stop() { this.stopScene?.(); this.release(); }
   /** Logged out: the result belongs to nobody now, so it is never told. */

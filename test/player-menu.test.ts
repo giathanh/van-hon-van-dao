@@ -41,7 +41,7 @@ test('a guest on either side leaves only the entry that needs no character', () 
     assert.deepEqual(items.map(x => x.action), ['info']);
     assert.ok(note);
   }
-  assert.deepEqual(menuFor(real, real, false).items.map(x => x.action), ['info', 'friend', 'party', 'trade', 'mail', 'report']);
+  assert.deepEqual(menuFor(real, real, false).items.map(x => x.action), ['info', 'friend', 'party', 'duel', 'trade', 'mail', 'report']);
 });
 
 test('the entries follow friendship and parties', () => {

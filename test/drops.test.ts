@@ -5,7 +5,7 @@ import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { boot, sleep, waitFor } from './helpers.ts';
 import { DROP_SOURCES, pickByWeight, rollDrop } from '../dist-server/drops.js';
-import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, gradeRank } from '../dist-server/shop-rules.js';
+import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, gearLayer, gradeRank } from '../dist-server/shop-rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 import { DUNGEON, MONSTERS } from '../dist-server/world.js';
 import { WORLD_BOSS } from '../dist-server/world-boss.js';
@@ -25,11 +25,11 @@ test('every slot gets better with every grade, and there is a new one at most th
     for (let i = 1; i < line.length; i++) {
       assert.ok((line[i].atk ?? 0) + (line[i].hp ?? 0) > (line[i - 1].atk ?? 0) + (line[i - 1].hp ?? 0), line[i].name);
       const gap = REALMS.indexOf(line[i].realm) - REALMS.indexOf(line[i - 1].realm);
-      assert.ok(gap >= 1 && gap <= 3, line[i].name);
+      assert.ok((gap > 0 || (gap === 0 && gearLayer(line[i]) > gearLayer(line[i - 1]))) && gap <= 3, line[i].name);
     }
     assert.ok(REALMS.length - 1 - REALMS.indexOf(line.at(-1)!.realm) < 3);
   }
-  assert.equal(derivedStats('Đại Thiên Tôn', 1, { equipment: { armor: { hp: 900 } } }).maxHp - derivedStats('Đại Thiên Tôn', 1, {}).maxHp, 900);
+  assert.equal(derivedStats('Chí Tôn', 1, { equipment: { armor: { hp: 900 } } }).maxHp - derivedStats('Chí Tôn', 1, {}).maxHp, 900);
 });
 
 test('every dropped grade has a source, and every source is a monster of the game', () => {
@@ -71,7 +71,7 @@ test('a full set takes hours, not minutes and not weeks', () => {
 
 test('a drop goes to one of those who fought, is told to that one only and is saved', async (t) => {
   const boss = MONSTERS.find(m => m.name === 'Cổ Hồn Thủ Vực')!;
-  const at = { map: boss.map, x: boss.x - 40, y: boss.y, realm: 'Đạp Thiên' };
+  const at = { map: boss.map, x: boss.x - 40, y: boss.y, realm: 'Chí Tôn' };
   const heroes = [await player(at), await player(at)], rooms: any[] = [], told: string[][] = [[], []];
   for (const [i, h] of heroes.entries()) {
     const room: any = i ? await new Client(ws).joinById(rooms[0].roomId, { token: h.token }) : await new Client(ws).create('world', { token: h.token });
@@ -96,8 +96,8 @@ test('a drop goes to one of those who fought, is told to that one only and is sa
 
 test('wearing needs the piece and the realm, keeps the enhancement and never replaces something as good', async () => {
   const worn = { weapon: { name: 'Địa Mạch Binh', grade: 'Địa phẩm', plus: 7, atk: 30 }, boots: { name: 'Thái Hằng Ngoa', grade: 'Thần Khí', plus: 2, atk: 29 } };
-  const a = await player({ realm: 'Nguyên Anh' }, { inventory: { 'Xích Sa Binh': 2, 'Xích Sa Ngoa': 1, 'Viêm Sương Binh': 1 }, equipment: worn });
-  await refused(a.post(EQUIP + 'wear', { item: 'Viêm Sương Binh' }), /Vấn Đỉnh/);
+  const a = await player({ realm: 'Luyện Phách' }, { inventory: { 'Xích Sa Binh': 2, 'Xích Sa Ngoa': 1, 'Viêm Sương Binh': 1 }, equipment: worn });
+  await refused(a.post(EQUIP + 'wear', { item: 'Viêm Sương Binh' }), /Thông Mạch/);
   await refused(a.post(EQUIP + 'wear', { item: 'Xích Sa Ngoa' }), /không kém hơn/);
   await refused(a.post(EQUIP + 'wear', { item: 'Xích Sa Giáp' }), /Không đủ/);
   for (const item of ['constructor', '__proto__', 'Địa Mạch Binh', 5, null]) for (const route of ['wear', 'dismantle', 'exchange']) await refused(a.post(EQUIP + route, { item }));
@@ -122,7 +122,7 @@ test('three spare pieces become one of choice, never more', async () => {
 });
 
 test('a piece can be sold until it is worn, and the chances are open to the players', async () => {
-  const a = await player({}, { inventory: { 'Xích Sa Binh': 1 } }), b = await player({ realm: 'Nguyên Anh', spirit_stones: 100 });
+  const a = await player({}, { inventory: { 'Xích Sa Binh': 1 } }), b = await player({ realm: 'Luyện Phách', spirit_stones: 100 });
   const listed = await a.post('/api/economy/market/list', { item: 'Xích Sa Binh', price: 100 });
   assert.equal(listed.status, 201);
   await ok(b.post('/api/economy/market/buy', { id: listed.data.listing.id }));

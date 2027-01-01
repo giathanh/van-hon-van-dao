@@ -27,23 +27,24 @@ async function enter(at: { map: string } & Point, state: object = FREE, weapon =
   return { room, self, mob: (id: string) => [...room.state.monsters.values()].find((m: any) => m.id === id) as any };
 }
 
-/** Plays as well as anybody can: runs round and round, wide enough never to be caught and close enough for the plain attack to reach (190 px). Strikes and heals the moment anything is ready. Each fight has open ground of its own, without houses or other bosses. */
+/** Plays as well as anybody can: runs round and round, wide enough never to be caught and close enough for the plain attack to reach (240 px with a bow). Strikes and heals the moment anything is ready. Each fight has open ground of its own, without houses or other bosses. */
 async function kite(source: string, seconds: number, weapon = 'Kiếm') {
   const id = weapon === 'Kiếm' ? source : source + '-' + weapon;
   const den = { x: 800, y: 550 }, map = 'arena-' + id;
-  let radius = 245;
+  const bow = weapon === 'Cung';
+  let radius = bow ? 295 : 245;
   const at = (angle: number) => ({ x: den.x + Math.cos(angle) * radius, y: den.y + Math.sin(angle) * radius });
   const { room, self, mob } = await enter({ map: 'village', x: 2200, y: 986 }, FREE, weapon);
   const world = matchMaker.getLocalRoomById(room.roomId) as any, boss = [...world.state.monsters.values()].find((m) => m.id === id);
   if (!boss) world.state.monsters.set(id, Object.assign(new Monster(), MONSTERS.find((m: any) => m.id === source), { id }));
-  Object.assign(world.state.monsters.get(id), { map, ...den, spawnX: den.x, spawnY: den.y });
+  Object.assign(world.state.monsters.get(id), { map, channel: 0, ...den, spawnX: den.x, spawnY: den.y });
   Object.assign(world.state.players.get(room.sessionId), { map, ...at(0) });
-  await waitFor(() => self().map === map && mob(id).map === map, 'the arena');
+  await waitFor(() => self().map === map && mob(id)?.map === map, 'the arena');
   const start = Date.now(), full = self().hp;
   let taken = 0, last = full, tick = 0;
   while (Date.now() - start < seconds * 1000 && self().hp > 0 && mob(id).alive) {
     const me = { x: self().x, y: self().y };
-    radius = Math.max(60, Math.min(250, radius + (gap(me, mob(id)) > 180 ? -4 : 4)));
+    radius = Math.max(60, Math.min(bow ? 300 : 250, radius + (gap(me, mob(id)) > (bow ? 230 : 180) ? -4 : 4)));
     room.send('move', at(Math.atan2(me.y - den.y, me.x - den.x) + 0.35));
     if (tick++ % 2 === 0) {
       if (self().hp <= full - 25) { room.send('skill', 'e'); room.send('artifact'); }
@@ -64,7 +65,7 @@ test('keeping its distance does not let a new character beat a monster above lev
   assert.ok(high.some((m: any) => m.boss) && high.some((m: any) => !m.boss));
   const extra = [true, false].flatMap(boss => {
     const target = high.filter((m: any) => m.boss === boss).sort((a: any, b: any) => a.maxHp - b.maxHp)[0];
-    return ['Bút', 'Thương'].map(weapon => kite(target.id, 50, weapon));
+    return ['Bút', 'Thương', 'Cung'].map(weapon => kite(target.id, 50, weapon));
   });
   const fights = await Promise.all([...high.map((m: any) => kite(m.id, 50)), ...extra]);
   for (const f of fights) assert.ok(!f.won, `${f.id} was beaten in ${f.seconds} s, ${f.taken} damage taken`);

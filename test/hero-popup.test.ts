@@ -13,7 +13,7 @@ test('the menu bar opens seven popups, each with its own tabs', () => {
   assert.deepEqual(HERO, ['Nhân vật', 'Túi đồ', 'Nhiệm vụ', 'Cửa hàng', 'Tông bang', 'Cài đặt', 'Khác']);
   assert.doesNotMatch(html, /id="more"|id="hoso-the"/);
   assert.deepEqual(HERO.map(panelTabs), [
-    ['Tổng quan', 'Trang bị', 'Ngoại hình', 'Đồng hành', 'Tu luyện'], [],
+    ['Tổng quan', 'Trang bị', 'Kỹ năng', 'Hồn hoàn', 'Ngoại hình', 'Đồng hành', 'Tu luyện'], [],
     ['Chính tuyến', 'Hằng ngày', 'Hoạt động'], [],
     ['Tông môn', 'Bang hội', 'Tổ đội', 'Quầy chiến công'],
     ['Tài khoản', 'Âm thanh', 'Treo máy', 'Phím tắt'],

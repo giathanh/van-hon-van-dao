@@ -4,23 +4,23 @@ import assert from 'node:assert/strict';
 import { arrivalWarning, gateAdvice, mapAdvice, placeAdvice } from '../src/client/realm-advice.ts';
 
 test('Thiên Phong Sơn explains itself to somebody sent there by chapter 2', () => {
-  for (const chapter of [1, 2]) assert.match(arrivalWarning('sect', 'Kết Đan', 'Ngưng Khí', chapter), /không cần đánh/);
-  assert.match(gateAdvice('sect', 'Kết Đan'), /^Quái: Kết Đan .*không cần đánh/);
-  assert.equal(mapAdvice('sect', 'Kết Đan'), 'quái Kết Đan');
+  for (const chapter of [1, 2]) assert.match(arrivalWarning('sect', 'Ngưng Hồn', 'Khai Hồn', chapter), /không cần đánh/);
+  assert.match(gateAdvice('sect', 'Ngưng Hồn'), /^Quái: Ngưng Hồn .*không cần đánh/);
+  assert.equal(mapAdvice('sect', 'Ngưng Hồn'), 'quái Ngưng Hồn');
 });
 
 test('every other warning stays as it was', () => {
-  const plain = 'Vùng này quá sức: nên có Kết Đan, bạn đang ở Ngưng Khí';
-  assert.equal(arrivalWarning('sect', 'Kết Đan', 'Ngưng Khí', 3), plain);
-  assert.equal(arrivalWarning('sect', 'Kết Đan', 'Ngưng Khí'), plain);
-  assert.equal(arrivalWarning('sea', 'Kết Đan', 'Ngưng Khí', 2), plain);
-  assert.equal(gateAdvice('sea', 'Kết Đan'), 'Nên có: Kết Đan');
-  assert.equal(mapAdvice('sea', 'Kết Đan'), 'Kết Đan');
+  const plain = 'Vùng này quá sức: nên có Ngưng Hồn, bạn đang ở Khai Hồn';
+  assert.equal(arrivalWarning('sect', 'Ngưng Hồn', 'Khai Hồn', 3), plain);
+  assert.equal(arrivalWarning('sect', 'Ngưng Hồn', 'Khai Hồn'), plain);
+  assert.equal(arrivalWarning('sea', 'Ngưng Hồn', 'Khai Hồn', 2), plain);
+  assert.equal(gateAdvice('sea', 'Ngưng Hồn'), 'Nên có: Ngưng Hồn');
+  assert.equal(mapAdvice('sea', 'Ngưng Hồn'), 'Ngưng Hồn');
 });
 
 test('a map named in a sentence calls the realm of Thiên Phong Sơn that of its monsters', () => {
-  assert.equal(placeAdvice('sect', 'Kết Đan'), 'quái Kết Đan');
-  assert.equal(placeAdvice('sea', 'Kết Đan'), 'nên có Kết Đan');
+  assert.equal(placeAdvice('sect', 'Ngưng Hồn'), 'quái Ngưng Hồn');
+  assert.equal(placeAdvice('sea', 'Ngưng Hồn'), 'nên có Ngưng Hồn');
   assert.equal(placeAdvice('village', ''), '');
 });
 
@@ -28,8 +28,8 @@ test('all ten recommended realms can hunt on their designated maps', async () =>
   const { CHAPTERS } = await import('../dist-server/story.js');
   const { MONSTERS, NPCS } = await import('../dist-server/world.js');
   const { REALMS, realmOfMap, isBelow } = await import('../dist-server/stats.js');
-  assert.deepEqual(CHAPTERS.map(c => c.realm), ['Ngưng Khí', 'Ngưng Khí', 'Anh Biến', 'Âm Hư', 'Khuy Niết',
-    'Tịnh Niết', 'Không Niết', 'Không Huyền', 'Đại Thiên Tôn', 'Đạp Thiên']);
+  assert.deepEqual(CHAPTERS.map(c => c.realm), ['Khai Hồn', 'Khai Hồn', 'Thông Mạch', 'Hóa Linh', 'Hóa Linh',
+    'Quy Nguyên', 'Quy Nguyên', 'Thiên Tượng', 'Chí Tôn', 'Chí Tôn']);
   for (const ch of CHAPTERS) {
     const need = realmOfMap(ch.map, MONSTERS);
     assert.ok(need && REALMS.includes(ch.realm) && !isBelow(ch.realm, need), ch.name);

@@ -1,7 +1,7 @@
 // Plays the built game on several window sizes, takes pictures and reports controls that cannot be used.
 // Run: pnpm run build && node test/ui-shots.ts [size ...]      (how to use it: .claude/skills/check-ui/SKILL.md)
 //   --out DIR      where the pictures and report.md go (default: ui-shots in the temp folder of the computer)
-//   --rich         a Kết Đan character with money, items and gear instead of a new guest
+//   --rich         an equipped character with money, items and gear instead of a new guest
 //   --scene FILE   after entering the village, runs the default export of FILE (type Scene below) instead of the usual tour
 //   --pair BEFORE AFTER [size/label ...]   puts the pictures of two runs side by side
 // TEST_DIST=<other checkout>/dist-server plays another build, for example the one before a change.
@@ -125,7 +125,7 @@ async function shoot(sizes: string[]) {
     try {
       let name = `Shot ${size}`;
       if (loadout) {
-        const hero = await game.player({ realm: 'Kết Đan', cultivation: 900, spirit_stones: 123456 }, { ...loadout, inventory: { 'Linh Thảo': 12, 'Ngưng Khí Đan': 3, 'Thú Cốt': 7, 'Hồi Xuân Đan': 20 } });
+        const hero = await game.player({ realm: fs.existsSync(path.resolve(process.env.TEST_DIST || 'dist-server', 'realms.js')) ? 'Ngưng Hồn' : 'Kết Đan', layer: 5, cultivation: 900, spirit_stones: 123456 }, { ...loadout, inventory: { 'Linh Thảo': 12, 'Ngưng Khí Đan': 3, 'Thú Cốt': 7, 'Hồi Xuân Đan': 20 } });
         name = hero.name; await tab.addInitScript(`localStorage.setItem('cuutieu-token', ${JSON.stringify(hero.token)})`);
       }
       await tab.goto(`http://127.0.0.1:${game.port}/`, { waitUntil: 'commit' });

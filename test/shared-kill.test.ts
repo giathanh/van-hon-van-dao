@@ -11,7 +11,7 @@ const { splitReward } = await import('../dist-server/rules.js');
 const { resolveDamage } = await import('../dist-server/damage-rules.js');
 
 type Hero = Awaited<ReturnType<typeof player>>;
-/** Layer 1 with starting gear: a normal strike deals 25. mob-0 is a Linh Thỏ, 55 HP, worth 8 stones and 35 cultivation. */
+/** Layer 1 with starting gear: a normal strike deals 26. mob-0 is a Linh Thỏ, 55 HP, worth 8 stones and 35 cultivation. */
 const hero = (kills = 0) => player({ x: 569, y: 817, spirit_stones: 0, cultivation: 0 }, { stats: { kills, herbs: 0 } });
 
 /** Everybody joins a room of its own, whose server side is `world`. */
@@ -50,28 +50,28 @@ test('splitReward hands out exactly the total', () => {
   }
 });
 
-test('a stranger who dealt 50 of 55 damage is paid for it, and the kill counts for both', async () => {
+test('a stranger who dealt 52 of 55 damage is paid for it, and the kill counts for both', async () => {
   const [a, b] = [await hero(), await hero()];
   const fight = await arena([a, b]);
   await fight.strike(0); await fight.strike(0); await fight.strike(1);
   assert.equal(fight.mob.alive, false);
-  assert.deepEqual([fight.paid(0), fight.paid(1)], [[7, 32, 1], [1, 3, 1]]);
+  assert.deepEqual([fight.paid(0), fight.paid(1)], [[8, 33, 1], [0, 2, 1]]);
   await fight.leave();
   for (const h of [a, b]) assert.equal((await h.me()).state.stats.kills, 1, 'saved');
 });
 
-test('the killing blow shows 25 but is paid for the 5 health that were left', async () => {
+test('the killing blow shows 26 but is paid for the 3 health that were left', async () => {
   const fight = await arena([await hero(), await hero()]);
   const shown: number[] = [];
   fight.rooms[1].onMessage('vfx', (v: any) => { if (v.fromKind === 'player') shown.push(v.dmg); });
   await fight.strike(0); await fight.strike(0);
-  assert.equal(fight.mob.hp, 5);
+  assert.equal(fight.mob.hp, 3);
   await fight.strike(1);
   await waitFor(() => shown.length === 3, 'every hit on screen');
-  assert.deepEqual(shown, [25, 25, 25]);
+  assert.deepEqual(shown, [26, 26, 26]);
   assert.deepEqual([fight.mob.alive, fight.mob.hp], [false, 0]);
-  assert.deepEqual(fight.paid(1), [1, 3, 1]);
-  assert.ok(Math.abs(fight.self(1).boneShare - 5 / 55) < 1e-9, 'a share of 5, not of 25');
+  assert.deepEqual(fight.paid(1), [0, 2, 1]);
+  assert.ok(Math.abs(fight.self(1).boneShare - 3 / 55) < 1e-9, 'a share of 3, not of 26');
   await fight.leave();
 });
 
@@ -81,7 +81,7 @@ test('the skill sheet, from what the client was sent, says the number shown on t
   room.onMessage('vfx', (v: any) => { if (v.fromId === room.sessionId) shown.set(v.skill, v.dmg); });
   fight.mob.hp = fight.mob.maxHp = 10_000;
   const me = room.state.players.get(room.sessionId);
-  for (const [skill, dmg] of [['normal', 25], ['q', 33], ['w', 29], ['r', 61]] as const) {
+  for (const [skill, dmg] of [['normal', 26], ['q', 36], ['w', 32], ['r', 81]] as const) {
     room.send('skill', skill);
     await waitFor(() => shown.has(skill), skill);
     assert.equal(shown.get(skill), dmg);
@@ -96,7 +96,7 @@ test('shared kills never drop more than one Thú Cốt per three monsters, and t
   await first.strike(0); await first.strike(0); await first.strike(1);
   await first.leave();
   assert.deepEqual([await bones(a), await bones(b)], [0, 0], 'neither has a whole third monster yet');
-  assert.ok(Math.abs((await a.me()).state.stats.boneShare - (2 + 50 / 55)) < 1e-9);
+  assert.ok(Math.abs((await a.me()).state.stats.boneShare - (2 + 52 / 55)) < 1e-9);
   const second = await arena([a, b]);
   await second.strike(0); await second.strike(0); await second.strike(1);
   await second.leave();

@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, chooseTarget, clockText, guideTarget, huntSites, readSettings, stopReason, type Fighter, type Mob, type Settings, type View } from '../src/client/auto-farm.ts';
-import { COOLDOWN_MS, SKILL_STATS, TOP_LAYER, realmProgress, staffHealTargets, tribulationReady } from '../dist-server/rules.js';
+import { autoSkills } from '../dist-server/damage-rules.js';
+import { COOLDOWN_MS, TOP_LAYER, realmProgress, staffHealTargets, tribulationReady } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
 
 const hero = (x = 0, more: Partial<Fighter> = {}): Fighter => ({ x, y: 0, map: 'village', hp: 100, maxHp: 100, mp: 80, ...more });
 const mob = (id: string, x: number, more: Partial<Mob> = {}): Mob => ({ id, x, y: 0, map: 'village', alive: true, boss: false, ...more });
 const set = (more: Partial<Settings> = {}): Settings => ({ ...DEFAULTS, ...more });
-const REACH = SKILL_STATS.normal.range, always = (_skill: string) => true;
+const KIEM = autoSkills('Kiếm');
+const REACH = KIEM.normal.range, always = (_skill: string) => true;
 const target = (me: Fighter, mobs: Mob[], s = set(), anchor = { x: 0, y: 0 }) => chooseTarget(me, mobs, anchor, s)?.id;
-const start = (me = hero()) => new AutoFarm(me, 0, SKILL_STATS, COOLDOWN_MS);
+const start = (me = hero()) => new AutoFarm(me, 0, KIEM, COOLDOWN_MS);
 const view = (me: Fighter, mobs: Mob[], now: number, more: Partial<View> = {}): View => ({ me, mobs, pills: 3, now, steering: false, ...more });
 
 test('target: the nearest living monster of this map, bosses only when asked for', () => {
@@ -26,7 +28,7 @@ test('target: "around my spot" measures from the spot, not from where the hero i
 });
 
 test('skill: the strongest that is allowed, ready, affordable and in reach, otherwise the plain attack', () => {
-  const pick = (me: Fighter, s = set(), ready = always, dist = 100) => chooseSkill(me, dist, s, ready, SKILL_STATS);
+  const pick = (me: Fighter, s = set(), ready = always, dist = 100) => chooseSkill(me, dist, s, ready, KIEM);
   assert.equal(pick(hero()), 'r');
   assert.equal(pick(hero(), set({ skills: ['q', 'w'] })), 'q');
   assert.equal(pick(hero(), set({ skills: [] })), 'normal');
@@ -41,14 +43,14 @@ test('skill: the strongest that is allowed, ready, affordable and in reach, othe
 });
 
 test('heal: skill and pill each at their own threshold', () => {
-  const heal = (hp: number, pills = 1, s = set(), more = {}, ready = always) => chooseHeal(hero(0, { hp, ...more }), pills, s, ready, SKILL_STATS);
+  const heal = (hp: number, pills = 1, s = set(), more = {}, ready = always) => chooseHeal(hero(0, { hp, ...more }), pills, s, ready, KIEM);
   assert.equal(heal(50), undefined);
   assert.equal(heal(49), 'e');
   assert.equal(heal(25), 'e');
   assert.equal(heal(24), 'pill');
   assert.equal(heal(24, 0), 'e');
   assert.equal(heal(24, 0, set(), { mp: 0 }), 'no-pill');
-  assert.equal(chooseHeal(hero(0, { hp: 24, mp: 0 }), undefined, set(), always, SKILL_STATS), undefined, 'bag not read yet');
+  assert.equal(chooseHeal(hero(0, { hp: 24, mp: 0 }), undefined, set(), always, KIEM), undefined, 'bag not read yet');
   assert.equal(heal(49, 1, set(), {}, () => false), undefined);
   assert.equal(heal(1, 5, set({ healAt: 0, pillAt: 0 })), undefined);
 });
@@ -203,7 +205,7 @@ test('settings survive a round trip, and damaged ones fall back', () => {
 });
 
 test('with water in between the hero walks where headFor points, not straight at the monster', () => {
-  const run = new AutoFarm(hero(0), 0, SKILL_STATS, COOLDOWN_MS), mobs = [mob('a', 600)];
+  const run = new AutoFarm(hero(0), 0, KIEM, COOLDOWN_MS), mobs = [mob('a', 600)];
   const view = { me: hero(0), mobs, now: 0, steering: false };
   assert.deepEqual([run.step(view, set()).dx, run.step(view, set()).dy], [1, 0]);
   const round = run.step({ ...view, headFor: (to) => ({ x: 0, y: to.y + 50 }) }, set());
@@ -285,4 +287,31 @@ test('staff R only heals a reachable, eligible target below the configured thres
   assert.equal(action(), 'r');
   me.staffHealState = 'waiting';
   assert.equal(action(), 'e');
+});
+
+test('hidden enemies are investigated last, and a dead copy rules out its original camp', () => {
+  const hidden = mob('hidden', 10, { hidden: true });
+  assert.equal(target(hero(), [hidden, mob('visible', 100)]), 'visible');
+  const step = start().step(view(hero(), [hidden], 0), set());
+  assert.equal(step.dx, 1);
+  assert.equal(step.action, undefined);
+  const dead = mob('mob-3@2.1', -4000, { alive: false });
+  const camps = [mob('mob-3', -4000), mob('other', 4500)];
+  assert.equal(start().step(view(hero(), [dead], 0, { camps }), set()).dx, 1);
+  const [site] = huntSites([], [{ id: 'boss', map: 'village', x: 0, y: 0, radius: 100, species: [{ tier: 'boss' }] }]);
+  assert.equal(site.boss, true);
+});
+
+test('learning updates reach, spirit and cooldown immediately, including the edge of large bodies', () => {
+  const run = start(), mobs = [mob('chief', REACH + 40, { tier: 'chieftain' })];
+  const aim = (now: number, mp: number) => run.step(view(hero(0, { mp }), mobs, now, { bodyOf: () => 22 }), set({ healAt: 0, skills: ['q'] }));
+  assert.equal(aim(0, 1).dx, 1);
+  run.learn({ ...KIEM, normal: { ...KIEM.normal, range: REACH + 80 }, q: { ...KIEM.q, mp: 2, range: REACH + 20 } },
+    { ...COOLDOWN_MS, q: 1600 });
+  assert.equal(aim(100, 1).action, 'normal');
+  assert.equal(aim(600, 2).action, 'q');
+  assert.equal(aim(2050, 2).action, 'normal');
+  assert.equal(aim(2600, 2).action, 'q');
+  mobs[0].spikes = 'Gai phản';
+  assert.equal(aim(5000, 80).action, undefined);
 });

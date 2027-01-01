@@ -2,18 +2,20 @@
 
 ## Binh khí
 
-Giữ nguyên sát thương gốc và chi phí chiêu để không đổi nhịp săn của người mới. Khác biệt đến từ hiệu ứng của từng bộ chiêu khi đánh quái.
+Sát thương gốc, linh lực và hồi chiêu giống nhau ở mọi binh khí để không đổi nhịp săn của người mới. Khác biệt đến từ hệ số sức mạnh, tầm đánh, phần trăm hồi máu (bảng số trong `src/server/weapon-rules.ts`) và hiệu ứng của từng bộ chiêu khi đánh quái. Trong Huyết Sa, mọi binh khí chung một tầm.
 
 | Binh khí | Điểm mạnh | Đánh đổi |
 |---|---|---|
-| Kiếm | E giúp rút ngắn hồi chiêu khi đánh | Phải đánh liên tục để tận dụng |
-| Đao | R hút máu | Đánh dư máu quái không hồi thêm |
-| Thương | W làm chậm, E che cả đội | Chống chịu cá nhân kém Quyền |
-| Trượng | R hồi máu cả đội | Mất đòn đánh R |
-| Quyền | Q làm chậm, W choáng, E giảm sát thương | Không che cho đội |
-| Cung | E tăng tốc để giữ cự ly | Hồi máu ít, tốc độ không cộng với thú |
-| Quạt | E hồi linh lực | Hồi ít máu nhất |
-| Bút | Q trói, E hồi cho đồng đội | Quái bị trói vẫn đánh được |
+| Kiếm | Đánh đều, dễ dùng. E giúp rút ngắn hồi chiêu khi đánh | Phải đánh liên tục để tận dụng |
+| Đao | R mạnh nhất và hút máu | Tầm ngắn, phải áp sát. Đánh dư máu quái không hồi thêm |
+| Thương | Tầm dài, R mạnh. W làm chậm, E che cả đội | Chống chịu cá nhân kém Quyền |
+| Trượng | W để lại sương độc, E hồi nhiều máu nhất, R hồi máu cả đội | Mất đòn đánh R, W phải chờ mới đủ sát thương |
+| Quyền | Hồi máu khá, Q làm chậm, W choáng, E giảm sát thương | Tầm ngắn nhất, không che cho đội |
+| Cung | Tầm xa nhất, E tăng tốc để giữ cự ly | Đòn nhẹ hơn, hồi máu ít, tốc độ không cộng với thú |
+| Quạt | W gây chảy máu, R làm phần chảy máu còn lại nổ gấp đôi, E hồi linh lực | Hồi ít máu nhất, W phải chờ mới đủ sát thương |
+| Bút | Q, W mạnh, Q trói, W để lại tử khí, E hồi cho đồng đội | Quái bị trói vẫn đánh được, W phải chờ mới đủ sát thương |
+
+Trên quái, W của Trượng, Quạt và Bút gây 40% ngay và 75% nữa trong 5 giây. Đánh lại sớm thì tính lại từ đầu nên mất các nhịp chưa tới. Hiệu ứng này không có trong Huyết Sa.
 
 ## Tu luyện
 

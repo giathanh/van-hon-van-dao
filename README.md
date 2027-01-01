@@ -6,7 +6,7 @@ Thư mục này là bản đã sửa của gói `cuu-tieu-tien-canh-production.z
 
 ## Chạy thử
 
-Cần Docker. Trên macOS, xem [cách cài Docker Desktop](#trên-macos-bằng-docker-desktop). Để chơi ngay bằng nhân vật Đạp Thiên có quyền quản trị, xem [cách đăng nhập tài khoản demo](#tài-khoản-demo-trên-server-hiện-tại).
+Cần Docker. Trên macOS, xem [cách cài Docker Desktop](#trên-macos-bằng-docker-desktop). Để chơi ngay bằng nhân vật Chí Tôn có quyền quản trị, xem [cách đăng nhập tài khoản demo](#tài-khoản-demo-trên-server-hiện-tại).
 
 ```bash
 docker compose up -d --build
@@ -19,7 +19,7 @@ Mở <http://localhost:2567>, bấm **Vào luôn** để vào màn **Chọn nhâ
 
 Nếu không đặt `AUTH_SECRET`, server tự sinh khóa mới mỗi lần khởi động và mọi người phải đăng nhập lại. Nhân vật khách khi đó không lấy lại được, nên hãy gắn email trong tab Tài khoản nếu muốn giữ.
 
-Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Nhân vật dưới Trúc Cơ phải xác nhận email (mở liên kết trong thư) mới chuyển được Linh Thạch cho người khác. Lấy lại mật khẩu và xác nhận email cần thêm `BREVO_API_KEY`, `MAIL_FROM` và `APP_URL` (xem [DEPLOY.md](DEPLOY.md)).
+Tài khoản đã gắn email đổi mật khẩu trong tab Tài khoản. Nhân vật dưới Ngưng Hồn phải xác nhận email (mở liên kết trong thư) mới chuyển được Linh Thạch cho người khác. Lấy lại mật khẩu và xác nhận email cần thêm `BREVO_API_KEY`, `MAIL_FROM` và `APP_URL` (xem [DEPLOY.md](DEPLOY.md)).
 
 ### Thông báo giao dịch và âm thanh
 
@@ -35,7 +35,7 @@ Khi tự đánh, hãy nghe tiếng vung vũ khí lúc đòn rời tay và tiến
 
 ### Tài khoản demo trên server hiện tại
 
-Trong môi trường phát triển, `DEMO_ENABLED=true` là mặc định. Khi có `DATABASE_URL`, server tự tạo tài khoản quản trị **demo@test.local** trước khi nhận kết nối. Nhân vật **Demo Kiếm** ở cảnh giới Đạp Thiên, mặc đủ bộ Khởi Nguyên +10 và tuân theo luật chiến đấu bình thường. Nhân vật dùng chung bản đồ, bảng xếp hạng và kinh tế với người chơi khác. Chỉ dùng với dữ liệu phát triển.
+Trong môi trường phát triển, `DEMO_ENABLED=true` là mặc định. Khi có `DATABASE_URL`, server tự tạo tài khoản quản trị **demo@test.local** trước khi nhận kết nối. Nhân vật **Demo Kiếm** ở cảnh giới Chí Tôn, mặc đủ bộ Khởi Nguyên +10 và tuân theo luật chiến đấu bình thường. Nhân vật dùng chung bản đồ, bảng xếp hạng và kinh tế với người chơi khác. Chỉ dùng với dữ liệu phát triển.
 
 #### Đăng nhập lần đầu bằng Docker Compose
 

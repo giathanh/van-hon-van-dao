@@ -11,7 +11,8 @@ import { MAPS, PORTALS } from './world.js';
 import { nearestGround } from './terrain.js';
 import { baseMap } from './farm-rules.js';
 import { REALMS } from './stats.js';
-import { SKILLS } from './rules.js';
+import { SKILLS, TOP_LAYER, layerNeed } from './rules.js';
+import { COMMANDS, trainingReport } from './training.js';
 
 const KEY = process.env.TEST_KEY || '', COOKIE = 'vhk_test_key';
 const hash = (s: string) => crypto.createHash('sha256').update(s).digest();
@@ -45,12 +46,12 @@ export async function dev(req: Request, res: Response) {
     const [sid, p] = found, id: string | undefined = room.characterIds.get(sid);
     if (q.realm || q.layer || q.weapon) {
       if (!id) throw new GameError('Log in with a character first');
-      const realm = q.realm ? oneOf(REALMS, q.realm, 'realm') : p.realm, layer = Math.max(1, Math.min(15, Number(q.layer) || 1));
+      const realm = q.realm ? oneOf(REALMS, q.realm, 'realm') : p.realm, layer = Math.max(1, Math.min(TOP_LAYER, Math.floor(Number(q.layer)) || 1));
       const weapon = q.weapon ? oneOf(Object.keys(SKILLS), q.weapon, 'weapon') : p.weapon;
       await onlineCharacters.get(id)!.flush();
       if (q.realm || q.layer) {
         // Cultivation follows the layer, otherwise the room levels up again at once.
-        const cultivation = realm === REALMS[0] ? (layer - 1) * 120 : 999_999;
+        const cultivation = layerNeed(layer - 1, REALMS.indexOf(realm));
         await pool.query('update characters set realm=$1,layer=$2,cultivation=$3 where id=$4', [realm, layer, cultivation, id]);
         p.realm = realm; p.layer = layer; p.cultivation = cultivation;
         room.sessions.savedBase.set(sid, { spiritStones: p.spiritStones, cultivation });
@@ -63,9 +64,15 @@ export async function dev(req: Request, res: Response) {
       const door = PORTALS.find(g => g.to === q.map);
       p.map = q.map === 'nongtrai' ? `nongtrai:${id ?? sid}` : q.map; p.x = door?.tx ?? 800; p.y = door?.ty ?? 620;
     }
+    room.settleChannel(sid, p); // what the commands below place goes into the channel of the character
     if (q.map || q.x || q.y) Object.assign(p, nearestGround(p.map, { x: Number(q.x) || p.x, y: Number(q.y) || p.y }));
     if (q.god) p.god = q.god !== '0';
     if (q.hp) { p.hp = Math.max(0, Math.min(p.maxHp, Number(q.hp) || 0)); if (!p.hp) { const god = p.god; p.god = false; room.defeat(sid, p); p.god = god; } }
+  }
+  for (const [key, command] of Object.entries(COMMANDS)) {
+    if (q[key] === undefined) continue;
+    if (!found) throw new GameError(`${key}: add name=<character in the world>`);
+    command.run(room, found[0], found[1], q[key], q);
   }
   if (q.hour || q.weather) {
     const now = worldClock.now(), hour = q.hour ? Number(q.hour) : hourAt(now), map = baseMap(q.map || found?.[1].map || 'village');
@@ -86,6 +93,7 @@ export async function dev(req: Request, res: Response) {
   res.json({
     hour: +hourAt(worldClock.now()).toFixed(2),
     players: online.map(([, p]) => ({ name: p.name, map: p.map, x: Math.round(p.x), y: Math.round(p.y), realm: p.realm, layer: p.layer, weapon: p.weapon, hp: p.hp, maxHp: p.maxHp, god: p.god !== false, weather: weatherAt(p.map, worldClock.now()) })),
-    params: { name: 'character name', map: Object.keys(MAPS), x: 'px', y: 'px', realm: REALMS, layer: '1-15', weapon: Object.keys(SKILLS), hp: '0 = die', god: '0|1', hour: '0-24', weather: Object.keys(WEATHER_NAMES) },
+    training: trainingReport(room),
+    params: { ...Object.fromEntries(Object.entries(COMMANDS).map(([key, c]) => [key, c.help])), name: 'character name', map: Object.keys(MAPS), x: 'px', y: 'px', realm: REALMS, layer: '1-9', weapon: Object.keys(SKILLS), hp: '0 = die', god: '0|1', hour: '0-24', weather: Object.keys(WEATHER_NAMES) },
   });
 }

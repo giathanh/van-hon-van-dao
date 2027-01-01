@@ -1,12 +1,15 @@
 import type { Character } from './character.js';
+import { readBag, type SoulPity, type SoulRing } from './soul-ring-rules.js';
 import { baseMap } from './farm-rules.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { normalizeOnboardingStep } from './onboarding-rules.js';
 import type { Played } from './play-time.js';
 import { isTower } from './tower-rules.js';
+import { isTribulation, readAbsorbed, readPending } from './tribulation-rules.js';
 import { MAPS } from './world.js';
 
 export type TowerRun = { map: string; floor: number; before: { hp: number; mp: number }; timer: { clear(): void } };
+export type TrialRun = { map: string; before: { hp: number; mp: number }; timers: { clear(): void }[] };
 
 /**
  * Every Player property that is persisted by the room, carried across a session takeover, or both.
@@ -14,6 +17,8 @@ export type TowerRun = { map: string; floor: number; before: { hp: number; mp: n
  */
 export interface PlayerFields {
   map: string;
+  channel: number; // of the map, see map-channels.ts
+  channelMap: string;
   x: number;
   y: number;
   layer: number;
@@ -48,6 +53,14 @@ export interface PlayerFields {
   appliedPill?: string;
   pendingPill?: { id: string; defeats: number };
   defeats: number;
+  soulRings: SoulRing[];
+  soulRingHold: SoulRing[];
+  soulPity: SoulPity;
+  pendingRings: SoulRing[];
+  soulAbsorbed: SoulRing[];
+  kienTuongMs: number;
+  woundUntil: number;
+  pendingTrial?: import('./tribulation-rules.js').PendingTrial;
 }
 
 export type LoadContext = {
@@ -63,6 +76,7 @@ export type SaveContext = {
   fieldBefore?: { hp: number; mp: number };
   live: Pick<PlayerFields, 'map' | 'hp' | 'mp' | 'lastCombatAt' | 'dialogueBlockedUntil' | 'npcSafeBlockedUntil' | 'staffHealUntil' | 'brushHealUntil' | 'visitedMaps'>;
   towerBefore?: { hp: number; mp: number };
+  challengeBefore?: { hp: number; mp: number };
 };
 
 export type FieldRule = {
@@ -85,6 +99,9 @@ export type FieldRule = {
  */
 const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, FieldRule> = {
   map: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.map = c.map; } },
+  // Never saved: a reload of the tab stays in its channel, a new visit is placed again.
+  channel: { takeover: 'copy' },
+  channelMap: { takeover: 'copy' },
   x: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.x = c.x; } },
   y: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.y = c.y; } },
   layer: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.layer = c.layer; } },
@@ -174,7 +191,7 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     },
     takeover: (p, old, ctx) => { p.hp = ctx.isDown ? 0 : Math.min(old.hp, p.maxHp); },
     save: (_snap, c, ctx) => {
-      const vitals = ctx.fieldBefore || (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
+      const vitals = ctx.fieldBefore || (isTower(ctx.live.map) && ctx.towerBefore) || (isTribulation(ctx.live.map) && ctx.challengeBefore) || ctx.live;
       c.state.vitals.hp = vitals.hp;
     },
   },
@@ -186,7 +203,7 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     },
     takeover: (p, old) => { p.mp = Math.min(old.mp, p.maxMp); },
     save: (_snap, c, ctx) => {
-      const vitals = ctx.fieldBefore || (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
+      const vitals = ctx.fieldBefore || (isTower(ctx.live.map) && ctx.towerBefore) || (isTribulation(ctx.live.map) && ctx.challengeBefore) || ctx.live;
       c.state.vitals.mp = vitals.mp;
     },
   },
@@ -200,6 +217,45 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
   appliedPill: { takeover: 'copy' },
   pendingPill: { takeover: 'copy' },
   defeats: { takeover: 'copy' },
+  soulRings: {
+    takeover: 'copy',
+    load: (p, c) => { p.soulRings = readBag(c.state).rings; },
+    save: (snap, c) => { c.state.soulRings = snap.soulRings; },
+  },
+  soulRingHold: {
+    takeover: 'copy',
+    load: (p, c) => { p.soulRingHold = readBag(c.state).hold; },
+    save: (snap, c) => { c.state.soulRingHold = snap.soulRingHold; },
+  },
+  soulPity: {
+    takeover: 'copy',
+    load: (p, c) => { p.soulPity = readBag(c.state).pity; },
+    save: (snap, c) => { c.state.soulPity = snap.soulPity; },
+  },
+  pendingRings: { takeover: 'copy' },
+  soulAbsorbed: {
+    takeover: 'copy',
+    load: (p, c) => { p.soulAbsorbed = readAbsorbed(c.state.soulAbsorbed ?? c.state.absorbedRings); },
+    save: (snap, c) => { c.state.soulAbsorbed = snap.soulAbsorbed; c.state.absorbedRings = snap.soulAbsorbed; },
+  },
+  kienTuongMs: {
+    takeover: 'max',
+    load: (p, c) => { p.kienTuongMs = Math.max(0, Math.floor(Number(c.state.kienTuongMs) || (c.state.kienTuong ? 60_000 : 0))); },
+    save: (snap, c) => { c.state.kienTuongMs = Math.max(Number(c.state.kienTuongMs) || 0, snap.kienTuongMs); },
+  },
+  woundUntil: {
+    takeover: 'copy',
+    load: (p, c) => { const until = Number(c.state.woundUntil) || Number(c.state.tribulationWoundUntil) || 0; p.woundUntil = until > Date.now() ? until : 0; },
+    save: (snap, c) => { c.state.woundUntil = snap.woundUntil > Date.now() ? snap.woundUntil : 0; },
+  },
+  pendingTrial: {
+    takeover: 'copy',
+    load: (p, c) => { p.pendingTrial = readPending(c.state.tribulationTrial); },
+    save: (snap, c, ctx) => {
+      if (isTribulation(ctx.live.map) && snap.pendingTrial) c.state.tribulationTrial = snap.pendingTrial;
+      else if (!snap.pendingTrial) delete c.state.tribulationTrial;
+    },
+  },
 };
 
 export const PLAYER_FIELDS = Object.entries(PLAYER_RULES).map(([key, rule]) => ({ key: key as keyof PlayerFields, ...rule }));
@@ -253,6 +309,7 @@ export class SessionTables {
   dungeonReturn = new Map<string, { map: string; x: number; y: number }>(); // sessionId -> pos before dungeon/tower
   dungeonClaimed = new Set<string>(); // sessionId that opened the dungeon chest
   towerRuns = new Map<string, TowerRun>(); // sessionId -> active tower floor
+  trialRuns = new Map<string, TrialRun>(); // sessionId -> active tribulation trial
   npcTalked = new Map<string, Set<string>>(); // sessionId -> npcIds rewarded for first talk
   savedBase = new Map<string, { spiritStones: number; cultivation: number }>(); // sessionId -> DB baseline
 
@@ -276,6 +333,7 @@ export class SessionTables {
     move(this.chatTimes);
     move(this.dungeonReturn);
     move(this.towerRuns);
+    move(this.trialRuns);
     move(this.cooldowns);
     move(this.savedBase);
     move(this.play);
@@ -313,6 +371,8 @@ export class SessionTables {
     this.dungeonClaimed.delete(sessionId);
     this.towerRuns.get(sessionId)?.timer.clear();
     this.towerRuns.delete(sessionId);
+    for (const timer of this.trialRuns.get(sessionId)?.timers ?? []) timer.clear();
+    this.trialRuns.delete(sessionId);
     this.cooldowns.delete(sessionId);
     this.play.delete(sessionId);
   }

@@ -8,7 +8,7 @@ import { SKILLS, strikeEffect } from '../dist-server/rules.js';
 const game = await boot();
 const browser = await launchChrome({ light: true });
 try {
-  const hero = await game.player({ x: 760, y: 817, weapon: 'Quyền', realm: 'Kết Đan' });
+  const hero = await game.player({ x: 760, y: 817, weapon: 'Quyền', realm: 'Ngưng Hồn', layer: 5 });
   const context = await browser.newContext({ viewport: { width: 1024, height: 576 }, recordVideo: { dir: '/tmp/control-video', size: { width: 1024, height: 576 } } });
   const page = await context.newPage();
   await page.addInitScript(token => localStorage.setItem('cuutieu-token', token), hero.token);

@@ -1,3 +1,5 @@
+import { skillRows } from './skill-panel';
+import { soulRingRows } from './soul-ring-panel';
 import type { Activity } from '../server/activity-spots';
 import { gameAudio } from './game-audio';
 // Panel behind the menu bar: every tab sits in one centered popup. Plain lists and buttons over the REST API.
@@ -11,7 +13,7 @@ import { REPORT_REASONS } from '../server/moderation-rules';
 import { BEAST_MAX_LEVEL, REALMS, VALID_ORIGINS, VALID_YI_JING, MOUNT_SPEED_PCT, ORIGINS, YI_JING, type CultivationBonus, beastBonus } from '../server/stats';
 import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-rules';
 import { dungeonNote, type DropSource } from '../server/drops';
-import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
+import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearNeed, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
 import { HONOR_PRICES, RITUAL_GOAL, honorLeft } from '../server/guild-rules';
 import { FASHION, lookCode } from '../server/fashion-rules';
 import { drawDoll } from './dressing';
@@ -22,7 +24,6 @@ import { keepFocus } from './keep-focus';
 import { HERO, innerTabs, panelRoute, panelTabs, type PanelName, type PanelView } from './panel-navigation';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
-import type { TribulationAsk } from './tribulation-fx';
 import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, artifactHealPct, artifactMpPct, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect, sectRank, schoolOf, SCHOOLS, SECT_TASKS_PER_DAY, SECT_TASK_REWARD, SECT_CREDIT } from '../server/sects';
@@ -68,9 +69,9 @@ const MENU_ICONS: Record<string, string> = {
 type Sheet = { name: string; realm: string; layer: number; gender: string; weapon: string; look: string; title: string; titles: string[]; equipment: Record<string, Piece | undefined> };
 
 /** The trial tower, the goal after the last realm (issue #242). */
-function towerCard(realm: string, t: any): Card {
+function towerCard(realm: string, layer: number, t: any): Card {
   const about = `Một Tháp Linh mỗi tầng, hạ trong ${TOWER_TIME_MS / 1000} giây. Không giới hạn lượt, không thưởng Linh Thạch hay tu vi. Qua tầng 5, 10, 20 nhận ngoại hình; danh hiệu tháp từ tầng 5.`;
-  if (realm !== TOWER_REALM) return { title: 'Tháp Thử Thách', icon: 'ui2-2', tag: 'Chưa mở', text: `Mở khi đạt ${TOWER_REALM}.` };
+  if (realm !== TOWER_REALM || layer !== 9) return { title: 'Tháp Thử Thách', icon: 'ui2-2', tag: 'Chưa mở', text: `Mở khi đạt ${TOWER_REALM} tầng 9.` };
   return { title: 'Tháp Thử Thách', icon: 'ui2-2', tag: t.best ? `Kỷ lục tầng ${t.best}` : undefined,
     text: `${about} Mùa ${t.seasonName}: tầng ${t.seasonBest}.${t.title ? ` Danh hiệu tháp: ${t.title}.` : ''}${t.won.length ? ` Lọt hạng thưởng: ${t.won.join(', ')}.` : ''}`,
     actions: [
@@ -138,9 +139,9 @@ const compareGear = (x: DropGear, worn?: Piece) => {
 const dropItems = (c: any): Card[] => {
   const have: Record<string, number> = c.state.inventory ?? {};
   return Object.values(DROP_GEAR).filter(x => have[x.name] > 0).map((x): Card => {
-    const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn), body = { item: x.name };
+    const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn, c.layer), body = { item: x.name };
     return { title: x.name, icon: dropIcon(x, c.weapon), tag: `×${have[x.name]}`,
-      text: `${GEAR_SLOTS[x.slot]} ${x.grade}, mặc từ ${x.realm}. ${compareGear(x, worn)}. Chưa mặc thì bán được ở Khác > Chợ.`,
+      text: `${GEAR_SLOTS[x.slot]} ${x.grade}, mặc từ ${gearNeed(x)}. ${compareGear(x, worn)}. Chưa mặc thì bán được ở Khác > Chợ.`,
       actions: [
         { label: 'Mặc', path: '/extras/equipment/wear', body, off: !!refusal, why: refusal, confirm: `Mặc ${x.name}? Món này sẽ gắn với nhân vật${worn ? ` và thay hẳn ${worn.name}` : ''}, cấp cường hóa giữ nguyên.` },
         { label: 'Phân giải (+1 mảnh)', path: '/extras/equipment/dismantle', body, quiet: true, confirm: gradeRank(x) > gradeRank(worn) ? `${x.name} tốt hơn món đang đeo. Vẫn phân giải?` : undefined }] };
@@ -166,8 +167,8 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
   'Trang bị': (c, stones) => GRADES.flatMap((grade): Row[] => {
     const goods = Object.entries(GEAR).filter(([, x]) => x.grade === grade);
     if (!goods.length) return []; // the grades above only drop
-    return [{ head: grade, note: `từ ${goods[0][1].realm}, giữ nguyên cấp cường hóa` }, ...goods.map(([id, x]): Row => {
-      const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn), have = worn?.name === x.name;
+    return [{ head: grade, note: `từ ${gearNeed(goods[0][1])}, giữ nguyên cấp cường hóa` }, ...goods.map(([id, x]): Row => {
+      const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn, c.layer), have = worn?.name === x.name;
       return { half: true, title: x.name, icon: x.slot === 'weapon' ? weaponIcons(c.weapon)[gradeRank(x) - 1] : GEAR_ICONS[x.slot][gradeRank(x) - 1], on: have, tag: have ? 'Đang đeo' : `${x.price.toLocaleString('vi')} LT`,
         text: `${GEAR_SLOTS[x.slot]}. ${compareGear(x, worn)}.`,
         actions: have ? [] : [buy('Mua', '/shop/buy', { id }, refusal || stonesShort(x.price, stones))] };
@@ -180,7 +181,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
         const goods = Object.values(DROP_GEAR).filter(x => x.grade === grade), from = sources.filter(s => s.grade === grade);
         if (!goods.length) return []; // sold, not dropped
         const shard = shardOf(grade), shards = have[shard] ?? 0;
-        return [{ head: grade, note: `mặc từ ${goods[0].realm}` },
+        return [{ head: grade, note: `mặc từ ${gearNeed(goods[0])}` },
           { title: 'Tỉ lệ mỗi lần hạ', tag: `${shards} mảnh`, text: [...new Set(from.map(s => s.place))].map(place => `${place}: ${from.filter(s => s.place === place).map(s => `${s.monster} ${s.chance.toLocaleString('vi')}%`).join(', ')}.`).join(' ') },
           ...goods.map((x): Row => {
             const worn: Piece | undefined = c.state.equipment[x.slot], on = worn?.name === x.name;
@@ -280,41 +281,43 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}. ${left}`, actions: [visitActivity('herb')] },
       { head: 'Phiêu lưu' },
       { title: 'Kỳ ngộ', icon: 'item4-10', text: `Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây. ${left} Còn ${today.stoneLeft}/${today.stoneLimit} lần có thể nhận Linh Thạch.`, actions: [visitActivity('encounter')] },
-      { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c.realm]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, actions: [
+      { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, actions: [
         { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
-      towerCard(c.realm, await get('/tower')),
+      towerCard(c.realm, c.layer, await get('/tower')),
     ];
   },
   'Tu luyện': async () => {
     const odds = await get('/progression/tribulation'), c = await me(); // in this order: the first call saves the room's progress, the second reads the save
-    const risk = odds && ` Độ kiếp cần ${tribulationText(c.realm)}. Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thành công, tu vi về 0. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
+    const risk = odds && ` Độ kiếp cần ${odds.need || tribulationText(c.realm)}. Thử thách ${Math.round((odds.durationMs || 20000) / 1000)} giây: né vòng đỏ, trụ đến hết là thành công. Máu thử thách ${Number(odds.trialHp || 0).toLocaleString('vi')}${odds.pill ? ', đã tính Ngưng Khí Đan' : ''}${odds.daoTam ? `, Đạo Tâm +${Number(odds.daoTam) * Number(odds.daoTamHp || 10)} máu` : ''}. Nếu thành công, tu vi về 0 và hấp thụ hồn hoàn. Nếu thất bại, mất 30% tu vi (${Number(odds.loss || 0).toLocaleString('vi')}), giữ hồn hoàn, trọng thương 10 phút.${odds.wound ? ` ${odds.wound}.` : ''}${odds.lack ? ` ${odds.lack}` : ''}`;
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
     const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
-    const shown = cultivationShown(c.realm, c.state), noTribulation = tribulationLack(c.realm, c.layer, c.cultivation);
+    const shown = cultivationShown(c.realm, c.state), noTribulation = odds?.lack || tribulationLack(c.realm, c.layer, c.cultivation);
     const hunted = c.state.hunt?.gained ?? 0;
     const star = c.state.bodyStar || 0, bones = c.state.inventory?.['Thú Cốt'] ?? 0, noBody = bodyLack(star, c.spirit_stones, bones);
     const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
-    const bridgeRank = crossed && !REALMS.slice(-2).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Đại Thiên Tôn.' : '';
+    const bridgeRank = crossed && !REALMS.slice(-1).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Chí Tôn.' : '';
     const rows: (Row | false)[] = [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }, { label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] },
       { title: 'Săn quái hôm nay', icon: 'ui4-3', text: `Vượt hạn mức, tu vi từ đánh quái còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên. Tính lại lúc nửa đêm.`,
         meters: [['Đã săn', Math.min(hunted, huntDailyCap(c.realm)), huntDailyCap(c.realm)]] },
       { head: 'Rèn luyện' },
       { title: 'Cổ Thần thể', icon: 'item4-6', text: `Mỗi sao tăng 50 khí huyết tối đa.${bodyCost}`, meters: [['Sao', star, BODY_STARS]], actions: [{ label: 'Luyện thể', path: '/extras/cultivation/body', off: !!noBody, why: noBody }] },
-      shown.bridge && { title: 'Cầu Đạp Thiên', icon: 'ui4-3', text: `Vượt đủ 9 cầu để đạt Đạp Thiên, mỗi cầu thưởng Linh Thạch.${bridgeRank}`,
+      shown.bridge && { title: 'Chín cầu', icon: 'ui4-3', text: `Vượt đủ 9 cầu để đạt Chí Tôn tầng 9, mỗi cầu thưởng Linh Thạch.${bridgeRank}`,
         meters: [['Cầu', crossed, 9]], actions: [{ label: 'Vượt cầu', path: '/extras/cultivation/bridge', off: !!noBridge, why: noBridge }] },
       { head: 'Đạo pháp' },
       { title: byDevice('Pháp bảo (G)', 'Pháp bảo'), icon: 'icon-ding', text: 'Hồi theo mức tối đa. Nghịch Mệnh Châu còn cho tu vi khi vừa giao tranh, tính vào hạn mức săn.', chips: ARTIFACTS.map(name => ({ label: artifactLabel(name), act: ['equipArtifact', name], on: name === artifact })) },
       shown.yiJing && { title: 'Ý Cảnh', text: `Chọn một. HP và MP là mức tối đa.${c.state.yiJing ? '' : ' Chưa chọn.'}`, chips: VALID_YI_JING.map(name => ({ label: cultivationLabel(name, YI_JING[name]), path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
       shown.origins && { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Chọn tối đa 3, bấm lại để bỏ. HP và MP là mức tối đa.',
         chips: VALID_ORIGINS.map(name => ({ label: cultivationLabel(name, ORIGINS[name]), path: '/extras/cultivation/origin', body: { name }, on: origins.includes(name) })) },
-      { title: 'Hóa phàm', text: 'Nhận tu vi và tăng tỉ lệ độ kiếp, mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
+      { title: 'Hóa phàm', text: 'Nhận tu vi và thêm máu trong thiên kiếp, mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
         chips: HOA_PHAM.map(experience => ({ label: experience, path: '/extras/cultivation/hoapham', body: { experience }, on: done.includes(experience), off: done.includes(experience) })) },
     ];
     return rows.filter((row): row is Row => !!row);
   },
+  'Kỹ năng': async () => skillRows(await get('/progression/skills')),
+  'Hồn hoàn': async () => soulRingRows(await get('/progression/soul-rings')) as Row[],
   'Tổng quan': async () => {
     const c = await me();
     return [{ sheet: { name: c.name, realm: c.realm, layer: c.layer, gender: c.gender, weapon: c.weapon,
@@ -336,7 +339,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const effect = (pill: string) => r.recipes[pill].cultivation ? `Tăng ${r.recipes[pill].cultivation} tu vi. ${today}` : byDevice('Hồi đầy khí huyết, dùng nhanh bằng phím H.', 'Hồi đầy khí huyết, dùng nhanh bằng ô đan dược cạnh hàng chiêu.');
     return [{ bag: {
       'Vật phẩm': Object.entries(have).filter(([name, n]) => n > 0 && !Object.hasOwn(DROP_GEAR, name)).map(([name, n]) => ({
-        name, icon: itemIcon(name), badge: String(n), text: r.recipes[name] ? effect(name) : SOURCES[name] ?? (SHARDS.has(name) ? `Đủ ${SHARDS_PER_PIECE} mảnh thì đổi được một món tự chọn cùng bậc ở Cửa hàng, quầy Đồ rơi.` : FARM_PRICES[name] ? `Nông sản, bán ${FARM_PRICES[name]} Linh Thạch mỗi cái ở Khác > Chợ > Nông sản.` : 'Mua bán được ở mục Chợ.'),
+        name, icon: itemIcon(name), badge: String(n), text: r.recipes[name] ? effect(name) : SOURCES[name] ?? (SHARDS.has(name) ? `Đủ ${SHARDS_PER_PIECE} mảnh thì đổi được một món tự chọn cùng bậc ở Cửa hàng, quầy Đồ rơi.` : FARM_PRICES[name] ? `Nông sản, bán ${FARM_PRICES[name]} Linh Thạch mỗi cái ở Khác > Chợ > Nông sản.` : 'Mua bán được ở Khác > Chợ.'),
         actions: r.recipes[name] ? [drink(name)] : [] })),
       'Luyện đan': Object.entries<any>(r.recipes).map(([name, x]) => {
         const lacks = [['Linh Thảo', x.herbs], ['Linh Ngư', x.fish]].filter(([k, n]) => (have[k] ?? 0) < n).map(([k, n]) => `${n - (have[k] ?? 0)} ${k}`);
@@ -595,8 +598,8 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       ...donate, leave, ...remove,
     ] : [{ title: 'Tài khoản đã gắn email', icon: menuArt('Tài khoản'), tag: emailVerified ? 'Đã xác nhận' : 'Chưa xác nhận',
       text: `${email}. Đăng nhập được trên thiết bị khác.${emailVerified ? '' : mailReady
-        ? ' Mở liên kết trong thư để xác nhận email. Dưới Trúc Cơ phải xác nhận mới chuyển được Linh Thạch.'
-        : ' Máy chủ chưa bật gửi email nên chưa xác nhận được. Đạt Trúc Cơ thì chuyển được Linh Thạch.'}`,
+        ? ' Mở liên kết trong thư để xác nhận email. Dưới Ngưng Hồn phải xác nhận mới chuyển được Linh Thạch.'
+        : ' Máy chủ chưa bật gửi email nên chưa xác nhận được. Đạt Ngưng Hồn thì chuyển được Linh Thạch.'}`,
       actions: emailVerified || !mailReady ? undefined : [{ label: 'Gửi lại thư xác nhận', path: '/auth/verify-email/send' }] },
       { form: 'Đổi mật khẩu', path: '/auth/password', submit: 'Đổi mật khẩu', fields: [
         { name: 'oldPassword', label: 'Mật khẩu cũ', type: 'password' }, { name: 'password', label: 'Mật khẩu mới', type: 'password' }] },
@@ -683,7 +686,8 @@ const LABELS: Record<string, string> = {
 };
 export function summarize(data: any): string {
   if (data?.incoming === true) return 'người này đã gửi lời mời cho bạn';
-  if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`; // tribulation
+  if (data?.started) return `đã vào thiên kiếp, trụ ${Math.round((data.durationMs || 20000) / 1000)} giây`;
+  if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`;
   const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
   if (typeof data?.reward === 'number') parts.push(`thưởng ${data.reward}`);
   return parts.join(' · ') || 'xong';
@@ -696,16 +700,11 @@ export async function runAction(label: string, path: string, body: Record<string
     // The server signs out every other place; this names the one to keep.
     const answer = call('POST', path, path === '/auth/password' ? { ...body, sessionId: auth()?.sessionId } : body);
     // The game plays a scene for a tribulation and says when the result may be told.
-    let scene: TribulationAsk | undefined;
-    if (path === '/progression/tribulation') {
-      scene = { answer: answer.catch(() => undefined) };
-      window.dispatchEvent(new CustomEvent('cuutieu-tribulation', { detail: scene }));
-    }
     const data = await answer;
-    await scene?.shown;
     if (token !== auth()?.token) return false; // logged out or switched account while the request was in flight
     if (path === '/auth/password') window.dispatchEvent(new CustomEvent('cuutieu-token', { detail: data.token }));
     report(label, summarize(data), true);
+    if (path === '/progression/tribulation' && data?.started) document.getElementById('system')?.setAttribute('hidden', '');
     window.dispatchEvent(new CustomEvent('cuutieu-api-success', { detail: { path: '/api' + path, body, data } }));
     return true;
   } catch (e) {
@@ -874,7 +873,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       canvas.width = 240; canvas.height = 264; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
       // Source pixels at most; smaller when a halo, treasure or footprints would leave the canvas.
       void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', 1 / FIGURE_SCALE, true).catch(() => {});
-      figure.append(canvas, el('b', sheet.name), el('span', sheet.realm === REALMS[0] ? `${sheet.realm}, tầng ${sheet.layer}` : sheet.realm));
+      figure.append(canvas, el('b', sheet.name), el('span', `${sheet.realm}, tầng ${sheet.layer}`));
       if (sheet.title) figure.append(el('em', sheet.title));
       const slotButton = (slot: GearSlot) => {
         const piece = sheet.equipment[slot], b = el('button', '', `o mon ${slot}${piece ? '' : ' trong'}`); b.type = 'button';

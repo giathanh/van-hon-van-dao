@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
+import { trialRing, trialRoute, settleTrial } from './trial-helper.ts';
 import { boot, sleep, waitFor } from './helpers.ts';
 import { MONSTERS } from '../dist-server/world.js';
 
@@ -23,19 +24,19 @@ async function enter(token: string) {
 /** A monster's blow of 4 + 2 * level, whenever the test wants it. */
 function bite(who: Awaited<ReturnType<typeof enter>>, level: number) {
   const world: any = matchMaker.getLocalRoomById(who.room.roomId), id = who.room.sessionId;
-  world.monsterHit({ name: 'Quái thử', level, map: who.self().map }, id, world.state.players.get(id));
+  world.monsterHit({ name: 'Quái thử', level, blow: 4 + 2 * level, map: who.self().map }, id, world.state.players.get(id));
 }
 const DEADLY = 1e6;
 
 test('review round 2', async (t) => {
   await t.test('boss rewards: area boss gives level-based reward only', async () => {
     const boss = MONSTERS.find((m) => m.id === 'mob-8')!;
-    const a = await player({ realm: 'Không Kiếp', map: boss.map, x: boss.x, y: boss.y, spirit_stones: 0, cultivation: 0 });
+    const a = await player({ realm: 'Thiên Tượng', layer: 7, map: boss.map, x: boss.x, y: boss.y, spirit_stones: 0, cultivation: 0 });
     const one = await enter(a.token);
     one.room.send('skill', 'normal');
     await waitFor(() => !one.mob('mob-8').alive, 'mob-8 killed');
     assert.equal(one.self().spiritStones, 8 * 8);
-    assert.equal(one.self().cultivation, Math.round((25 + 8 * 10) * 0.1), 'a level 8 boss is far below Không Kiếp');
+    assert.equal(one.self().cultivation, Math.round((25 + 8 * 10) * 0.1), 'a level 8 boss is far below Thiên Tượng');
     assert.equal(one.self().honor, 10, 'area boss gives honor for solo chapter 6 progression');
     await one.room.leave();
   });
@@ -63,15 +64,15 @@ test('review round 2', async (t) => {
   });
 
   await t.test('leaderboard: ranks higher realm above lower realm with more cultivation', async () => {
-    const low = await player({ realm: 'Ngưng Khí', layer: 15, cultivation: 900_000 });
-    const high = await player({ realm: 'Thiên Tôn', layer: 1, cultivation: 899_999 });
+    const low = await player({ realm: 'Khai Hồn', layer: 9, cultivation: 900_000 });
+    const high = await player({ realm: 'Động Hư', layer: 5, cultivation: 899_999 });
     const { status, data } = await high.get('/api/extras/leaderboard');
     assert.equal(status, 200);
     const names = data.leaderboard.map((row: any) => row.name);
     const highIdx = names.indexOf(high.name);
     const lowIdx = names.indexOf(low.name);
     assert.ok(highIdx >= 0 && lowIdx >= 0, `both should appear: ${names.join(', ')}`);
-    assert.ok(highIdx < lowIdx, `expected ${high.name} (Thiên Tôn) before ${low.name} (Ngưng Khí)`);
+    assert.ok(highIdx < lowIdx, `expected ${high.name} (Động Hư) before ${low.name} (Khai Hồn)`);
   });
 
   await t.test('artifact equip: switches artifact and persists to DB', async () => {
@@ -85,7 +86,7 @@ test('review round 2', async (t) => {
 
   await t.test('system bonuses: active beast, title, guild level and party boost stats and rewards', async () => {
     const a = await player({
-      realm: 'Kết Đan', x: 619, y: 817, spirit_stones: 1000, cultivation: 0,
+      realm: 'Ngưng Hồn', layer: 5, x: 619, y: 817, spirit_stones: 1000, cultivation: 0,
     }, {
       title: 'Chiến Thần',
       beasts: [{ name: 'Văn Thú', stage: 'Trưởng thành', level: 3, intimacy: 100 }],
@@ -100,17 +101,18 @@ test('review round 2', async (t) => {
     await b.post('/api/social/party/join', { id: party.id }); // +10% cùng map (tổng +20%)
 
     const [one, two] = [await enter(a.token), await enter(b.token)];
-    // maxHp: Kết Đan (288+2*80=448) + beast (extraLv=2*15 + stage=4*5 = 50) = 498
+    // maxHp: Ngưng Hồn (288+2*80=448) + beast (extraLv=2*15 + stage=4*5 = 50) = 498
     assert.equal(one.self().maxHp, 498, 'active beast boosts maxHp');
+    (matchMaker.getLocalRoomById(one.room.roomId) as any).roll = () => 0;
     const stonesBefore = one.self().spiritStones;
     const cultBefore = one.self().cultivation;
     const vfx: any[] = [];
     one.room.onMessage('vfx', (v) => vfx.push(v));
     one.room.send('skill', 'normal');
     await waitFor(() => !one.mob('mob-0').alive, 'mob-0 killed');
-    // dmg = 16 + power(62) + bonus(5 weapon + 6 title + 8 beast = 19) = 97
+    // Normal sword strike: 16 + 90% of power (62) and bonus (5 weapon + 6 title + 8 beast).
     const hit = vfx.find((v) => v.from === a.name);
-    assert.equal(hit.dmg, 97, 'title and beast boost attack bonus');
+    assert.equal(hit.dmg, 89, 'title and beast boost attack bonus');
     // mob-0 lv1 base 8 stones / 35 cult, +20% (guild lv3 +10%, party 2 same map +10%) => 10 / 42
     assert.equal(one.self().spiritStones - stonesBefore, 10, 'guild + party boost spirit stones');
     assert.equal(one.self().cultivation - cultBefore, 42, 'guild + party boost cultivation');
@@ -203,7 +205,7 @@ test('review round 2', async (t) => {
   });
 
   await t.test('a lethal hit during pill deduction keeps the pill and cannot revive the victim', async () => {
-    const a = await player({ realm: 'Không Kiếp', map: 'battlefield', x: 800, y: 700 });
+    const a = await player({ realm: 'Thiên Tượng', layer: 7, map: 'battlefield', x: 800, y: 700 });
     const b = await player({ map: 'battlefield', x: 830, y: 700 }, {
       inventory: { 'Hồi Xuân Đan': 1 }, vitals: { hp: 40, mp: 10, lastCombatAt: Date.now() },
     });
@@ -305,7 +307,7 @@ test('review round 2', async (t) => {
 
   await t.test('boss telegraph: staggers red zones on maps with multiple bosses', async () => {
     const boss = MONSTERS.find((m) => m.id === 'mob-9')!;
-    const a = await player({ realm: 'Đạp Thiên', map: boss.map, x: boss.x, y: boss.y });
+    const a = await player({ realm: 'Chí Tôn', layer: 9, map: boss.map, x: boss.x, y: boss.y });
     const one = await enter(a.token);
     const telegraphs = [];
     one.room.onMessage('vfx', (v) => { if (v.skill === 'telegraph') telegraphs.push(v); });
@@ -316,8 +318,8 @@ test('review round 2', async (t) => {
   });
 
   await t.test('healing: the answer, the number on the map and the health gained agree at the first and last realm', async () => {
-    for (const [realm, e, artifact, tick] of [['Ngưng Khí', 25, 45, 2], ['Đạp Thiên', 329, 585, 21]] as const) {
-      const a = await player({ realm }, { artifact: 'Phá Hồn Tiên', vitals: { hp: 20, mp: 30, lastCombatAt: Date.now() + 60_000 } }); // no resting meanwhile
+    for (const [realm, e, artifact, tick] of [['Khai Hồn', 27, 49, 2], ['Chí Tôn', 329, 585, 21]] as const) {
+      const a = await player({ realm, layer: realm === 'Chí Tôn' ? 9 : 1 }, { artifact: 'Phá Hồn Tiên', vitals: { hp: 20, mp: 30, lastCombatAt: Date.now() + 60_000 } }); // no resting meanwhile
       const one = await enter(a.token), answers: any[] = [], shown: any[] = [];
       one.room.onMessage('result', (m) => answers.push(m)); one.room.onMessage('vfx', (m) => { if (m.from === a.name) shown.push(m); });
       const cast = async (send: () => void, gained: number) => {
@@ -336,7 +338,7 @@ test('review round 2', async (t) => {
       await one.room.leave();
     }
     // Nearly full: only what was missing is reported.
-    const b = await player({}, { artifact: 'Phá Hồn Tiên', vitals: { hp: 130, mp: 80, lastCombatAt: Date.now() + 60_000 } });
+    const b = await player({}, { artifact: 'Phá Hồn Tiên', vitals: { hp: 142, mp: 80, lastCombatAt: Date.now() + 60_000 } });
     const two = await enter(b.token), shown: any[] = [];
     two.room.onMessage('vfx', (m) => { if (m.from === b.name) shown.push(m); });
     two.room.send('skill', 'e');
@@ -371,7 +373,7 @@ test('review round 2', async (t) => {
 });
 
 test('chapter 3: village kills sync across sessions without advancing the desert hunt', async () => {
-  const a = await player({ realm: 'Không Kiếp', x: 569, y: 817 }, { stats: { kills: 4, herbs: 0 }, story: { chapter: 3, kills: 4 }, npcTalked: ['npc-liumi'] });
+  const a = await player({ realm: 'Thiên Tượng', layer: 7, x: 569, y: 817 }, { stats: { kills: 4, herbs: 0 }, story: { chapter: 3, kills: 4 }, npcTalked: ['npc-liumi'] });
   const story = async () => (await a.get('/api/progression/story')).data;
   const one = await enter(a.token);
   assert.equal(one.self().kills, 4, 'kills of earlier sessions count');
@@ -425,7 +427,7 @@ test('progress survives a save that fails while the player leaves', async (t) =>
   const recover = () => pool.query('drop trigger outage on characters');
   /** Kills mob-0 in a room of its own (the third kill also drops a Thú Cốt), then leaves while the database refuses the save. */
   async function leaveDuringOutage() {
-    const hero = await player({ realm: 'Không Kiếp', x: 569, y: 817, spirit_stones: 50, cultivation: 0 }, { stats: { kills: 2, herbs: 0 } });
+    const hero = await player({ realm: 'Thiên Tượng', layer: 7, x: 569, y: 817, spirit_stones: 50, cultivation: 0 }, { stats: { kills: 2, herbs: 0 } });
     const room = await new Client(ws).create('world', { token: hero.token });
     const gains: any[] = [];
     room.onMessage('*', () => {}); room.onMessage('gain', (m) => gains.push(m));
@@ -484,25 +486,32 @@ test('village layout migration relocates only legacy villagers and only once', a
 });
 
 test('a successful tribulation leaves no cultivation, so one full bar cannot pay for two realms (issue #226)', async () => {
-  const random = Math.random;
-  const attempt = async (hero: Awaited<ReturnType<typeof player>>, roll: number) => {
-    Math.random = () => roll; // the server runs in this process
-    return hero.post('/api/progression/tribulation').finally(() => { Math.random = random; });
-  };
-  const hero = await player({ layer: 15, cultivation: 60_500 }, { inventory: { 'Ngưng Khí Đan': 2 } });
-  const up = await attempt(hero, 0);
-  assert.deepEqual([up.data.success, up.data.realm, up.data.cultivation], [true, 'Trúc Cơ', 0]);
-  const again = await attempt(hero, 0);
-  assert.equal(again.status, 400);
-  assert.match(again.data.error, /Cần 95\.000 tu vi \(hiện 0\)/);
+  const hero = await player({ layer: 9, cultivation: 60_500 }, { inventory: { 'Ngưng Khí Đan': 2 }, soulRings: [trialRing()] });
+  const first = await enter(hero.token);
+  assert.deepEqual((await hero.post(trialRoute)).data, { started: true, durationMs: 20_000 });
+  assert.equal((await hero.post(trialRoute)).status, 400);
+  await settleTrial(first.room, true);
+  assert.equal((await hero.post(trialRoute)).status, 400);
   const c = await hero.me();
-  assert.deepEqual([c.realm, c.layer, c.cultivation, c.state.inventory['Ngưng Khí Đan']], ['Trúc Cơ', 1, 0, 1]);
+  assert.deepEqual([c.realm, c.layer, c.cultivation, c.state.inventory['Ngưng Khí Đan']], ['Ngưng Hồn', 1, 0, 1]);
+  assert.deepEqual(c.state.soulRings, []);
+  assert.deepEqual(c.state.soulAbsorbed, [trialRing()]);
+  await first.room.leave();
 
-  const later = await player({ realm: 'Kết Đan', cultivation: 200_000 });
-  assert.equal((await attempt(later, 0.999)).data.cultivation, 140_000, 'a failure still takes 30%');
-  assert.deepEqual([(await later.me()).realm, (await later.me()).cultivation], ['Kết Đan', 140_000]);
-  assert.equal((await attempt(later, 0)).data.cultivation, 0, 'the same in every realm');
-  assert.equal((await later.me()).realm, 'Nguyên Anh');
+  const later = await player({ realm: 'Ngưng Hồn', layer: 9, cultivation: 300_000 }, { soulRings: [trialRing(2)] });
+  const second = await enter(later.token);
+  for (const remaining of [210_000, 147_000]) {
+    assert.equal((await later.post(trialRoute)).status, 200);
+    await settleTrial(second.room, false);
+    const after = await later.me();
+    assert.deepEqual([after.realm, after.layer, after.cultivation], ['Ngưng Hồn', 9, remaining]);
+    assert.ok(after.state.woundUntil > Date.now());
+    assert.deepEqual(after.state.soulRings, [trialRing(2)]);
+  }
+  assert.equal((await later.post(trialRoute)).status, 200);
+  await settleTrial(second.room, true);
+  assert.deepEqual([(await later.me()).realm, (await later.me()).cultivation], ['Luyện Phách', 0]);
+  await second.room.leave();
 });
 
 test('issue #420: tokenless room join, market/auction caps, idle artifact cultivation, and /upgrade rate limit', async (t) => {

@@ -94,7 +94,7 @@ test('solo E keeps its self effects and provisional duel maps suppress ally supp
   }
   a.p.map = b.p.map = at.map;
   assert.equal((await b.hero.post('/api/social/party/leave')).status, 200);
-  const expected = [a, b].map(h => h.p.hp + Math.round(h.p.maxHp * .18));
+  const expected = [a, b].map((h, i) => h.p.hp + Math.round(h.p.maxHp * (i ? .16 : .18)));
   await a.cast();
   await b.cast();
   assert.deepEqual([a.p.hp, b.p.hp], expected);
@@ -135,7 +135,7 @@ test('both weapons choose four nearest allies through 160px, skipping invalid ta
 test('Thiết Bích Trận refreshes four seconds without adding to another spear or Quyền', async t => {
   const [a, b, c] = await party(t, 'Thương', 'Thương', 'Quyền');
   const cast = await a.cast();
-  assert.equal(a.p.hp, 28);
+  assert.equal(a.p.hp, 26);
   assert.equal(a.world.taken(a.p, 100), 85);
   assert.deepEqual(cast.heals?.map(h => h.amount), [0, 0]);
   assert.deepEqual(await waitFor(() => c.timers[0], 'ally guard timer'), { ms: 4000, party: true });
@@ -171,7 +171,7 @@ test('a guarded ally takes 15% less from melee, shot and boss blast, then full d
   for (const guarded of [true, false]) {
     p.maxHp = p.hp = a.p.maxHp = a.p.hp = 10000;
     vfx.length = 0;
-    world.mapUltReadyAt.delete(at.map);
+    world.mapUltReadyAt.delete(at.map + '#1');
     world.bossUltReadyAt.delete(boss.id);
     world.bossShotReadyAt.delete(boss.id);
     Object.assign(boss, { ...at, spawnX: at.x, spawnY: at.y, alive: true, hit: 100 });
@@ -204,7 +204,8 @@ test('a shield raised in flight changes the shot damage shown on both screens', 
     h.room.onMessage('shotHit', m => { if (m.targetId === id && m.map === at.map) hits[i].push(m.dmg); });
   }
   p.hp = p.maxHp = 1000;
-  const boss = { ...at, id: 'test-shot', name: 'Tháp Linh', hit: 100 };
+  const { Monster } = await import('../dist-server/WorldRoom.js');
+  const boss = Object.assign(new Monster(), { ...at, id: 'test-shot', name: 'Tháp Linh', hit: 100 });
   world.shoot(boss, id, p);
   // Put the shield up synchronously after launch, without relying on the client's network latency.
   world.supportParty(spear.p, healSkill('Thương'), Date.now());

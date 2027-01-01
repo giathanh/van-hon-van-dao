@@ -11,8 +11,9 @@ import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
+import { bridgeLayer } from './realms.js';
 import { REALMS, VALID_ORIGINS, VALID_YI_JING, cultivationBonus, MOUNT_SPEED_PCT } from './stats.js';
-import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack, bridgeNeed } from './rules.js';
+import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack, bridgeNeed, layerReward } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
@@ -32,7 +33,7 @@ const CRAFT: Record<string, Gear> = { weapon: GEAR['weapon-linh'], armor: GEAR['
 extrasRouter.post('/equipment/craft', async (req, res) => {
   const made = pick(CRAFT, req.body?.slot, 'Ô trang bị');
   res.json(await withMyCharacter(req, (c) => {
-    const refusal = gearRefusal(made, c.realm, c.state.equipment[made.slot]); // the forge must not swap a better piece for this one
+    const refusal = gearRefusal(made, c.realm, c.state.equipment[made.slot], c.layer); // the forge must not swap a better piece for this one
     if (refusal) throw new GameError(`${refusal}, hãy cường hóa thay vì rèn lại`);
     spendStones(c, 100);
     takeItem(c, 'Linh Thảo', 3);
@@ -54,7 +55,7 @@ extrasRouter.get('/equipment/drops', (_req, res) => { res.json({ sources: DROP_S
 extrasRouter.post('/equipment/wear', async (req, res) => {
   const gear = pick(DROP_GEAR, req.body?.item, 'Trang bị');
   res.json(await withMyCharacter(req, (c) => {
-    const worn = c.state.equipment[gear.slot], refusal = gearRefusal(gear, c.realm, worn);
+    const worn = c.state.equipment[gear.slot], refusal = gearRefusal(gear, c.realm, worn, c.layer);
     if (refusal) throw new GameError(refusal);
     takeItem(c, gear.name);
     c.state.equipment[gear.slot] = pieceOf(gear, worn?.plus);
@@ -340,7 +341,7 @@ extrasRouter.post('/cultivation/encounter', async (req, res) => {
   }
   res.json(out);
 });
-// Nine bridges are the only way from Đại Thiên Tôn to the final realm Đạp Thiên.
+// Only the ninth bridge grants the final layer.
 extrasRouter.post('/cultivation/bridge', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const crossed = c.state.bridge || 0, next = crossed + 1;
@@ -348,9 +349,11 @@ extrasRouter.post('/cultivation/bridge', async (req, res) => {
     if (lack) throw new GameError(lack);
     c.cultivation -= bridgeNeed(next);
     c.state.bridge = next;
-    const reward = next * 100;
+    const layer = bridgeLayer(next);
+    const reward = next * 100 + (layer > c.layer ? layerReward(layer) : 0);
+    c.layer = layer;
     c.spirit_stones += reward;
-    if (next === 9) { c.realm = 'Đạp Thiên'; c.layer = 1; c.state.title = 'Đạp Thiên Giả'; }
+    if (next === 9) c.state.title = 'Đạp Thiên Giả';
     return { bridge: next, reward, realm: c.realm };
   }));
 });
@@ -496,11 +499,13 @@ extrasRouter.post('/mail/claim', async (req, res) => {
   }));
 });
 extrasRouter.get('/leaderboard', async (_req, res) => {
-  // Bridges used to be open to every realm: those crossed too early are kept, but count only from Đại Thiên Tôn on.
+  // Bridges used to be open to every realm: those crossed too early are kept, but count only in the final stage.
   const r = await pool.query(`select name, realm, layer, cultivation, spirit_stones,
       case when realm = any($2) then coalesce((state->>'bridge')::int, 0) else 0 end as bridge, coalesce((state->>'honor')::int, 0) as honor
-    from characters
-    order by bridge desc, array_position($1::text[], realm) desc nulls last, layer desc, cultivation desc
-    limit 10`, [REALMS, REALMS.slice(-2)]);
+    from characters left join realm_backup_402 b on b.character_id=characters.id
+    order by bridge desc, array_position($1::text[], realm) desc nulls last, layer desc,
+      case when realm=$1[1] and layer=b.new_layer and realm=b.new_realm and cultivation=b.old_cultivation then b.old_layer else 0 end desc,
+      cultivation desc
+    limit 10`, [REALMS, REALMS.slice(-1)]);
   res.json({ leaderboard: r.rows });
 });

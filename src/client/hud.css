@@ -109,6 +109,15 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .ban-do i{position:absolute;left:50%;top:-13px;width:20px;height:20px;margin-left:-10px;display:grid;place-items:center;background:#1f6f63;color:#ffe08a;box-shadow:0 0 0 2px var(--kim),0 0 0 3px var(--go-toi);font:700 var(--co-14)/1 "Alegreya Sans",sans-serif;clip-path:none;border-radius:3px}
 .gio{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:6px 10px 7px;margin-top:14px}
 .gio em{flex-basis:100%;font-style:normal;opacity:.8}
+/* map channel: a small word beside the map's name, which takes a finger on a larger area */
+#hudkenh{position:relative;margin-right:auto;padding:0 6px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;line-height:1.4;white-space:nowrap}#hudkenh[hidden]{display:none}
+#hudkenh::after{content:"";position:absolute;inset:-6px -4px}
+@media(pointer:coarse){#hudkenh::after{inset:-10px -8px}}
+.kenh{position:fixed;inset:auto;margin:0;border:0;width:min(290px,calc(100vw - 16px));max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto;padding:8px 12px 10px;color:inherit;font-size:var(--co-14)}
+.kenh #kenhds{display:grid;gap:6px;margin:6px 0}
+.kenh #kenhds button{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px 5px;text-align:left}.kenh #kenhds span{flex:1}.kenh #kenhds em{font-style:normal;opacity:.85}
+.kenh #kenhds button:disabled{opacity:.6;cursor:default}
+.kenh small{display:block;font-size:var(--co-12);line-height:1.3}
 .o-viec{position:relative;margin-top:12px}
 .viec{padding:10px 14px 12px;text-align:left;width:100%;display:block}
 .viec b{font-family:Charm,Alegreya,serif;font-size:var(--co-18);display:block;margin-bottom:2px}
@@ -133,9 +142,12 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .cach{width:4px}
 /* no stand: the map shows between the tablets, and the way to the next realm is a thin line under them */
 .chieu::after{content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:3px;box-shadow:0 0 0 1px #0009;background:linear-gradient(90deg,#4fd0ae,#d8f6a8) 0/calc(var(--tu,0) * 100%) 100% no-repeat #1a0f0a}
-.giai{position:fixed;z-index:4;width:228px;padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
+.giai{position:fixed;z-index:4;width:min(320px,100vw - 24px);padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
 .giai h3{margin:0 0 4px;font:700 var(--co-22)/1.15 Charm,Alegreya,serif;color:var(--chu-ngoc)}
-.giai dl{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;margin:0}.giai dd{margin:0;font-weight:700;text-align:right}
+.giai dl{margin:0}.giai dl div{display:flex;justify-content:space-between;gap:10px;break-inside:avoid;padding-top:1px}
+.giai dt{flex:none}.giai dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere}
+.giai.rong{width:min(640px,100vw - 24px);font-size:var(--co-12);line-height:1.2}
+.giai.rong dl{columns:2 220px;column-gap:20px;column-rule:1px solid var(--kim)}
 /* fold buttons: a corner of the character and the quest */
 .thu{position:absolute;top:2px;right:2px;z-index:1;width:28px;height:28px;color:var(--chu-ngoc);font-weight:700;font-size:var(--co-22);line-height:1}
 .thu:hover{background:var(--men-sang)}
@@ -650,6 +662,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 /* Phones held sideways, from 667x375 down to the 275px a phone has left under the bars of its browser.
    Top: character, boss or idle strip, map with the quest strip under it. Bottom: the chat button in the left corner with the chat beside it, skills in the middle, menu right. No stick: a finger on the map steers. */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .bai .hon-ky{font-size:var(--co-12)}
   #hud{--chat-l:54px;--chat-r:min(290px,calc(50vw - 124px));--chat-b:8px} /* left and right edge of the chat frame, its distance from the bottom */
   .minh{left:8px;top:8px;transform:none}
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
@@ -879,6 +892,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 
 /* New player onboarding guide (issue #238): compact non-intrusive card and pulse ring on the target control. */
 .huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 560px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
+body:has(#giai:not([hidden])) .huong-dan{z-index:3}
 .hd-dau{display:flex;align-items:center;gap:8px}
 .hd-buoc{flex:none;padding:1px 7px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;white-space:nowrap}
 .hd-ten{flex:1;min-width:0;font-family:Charm,Alegreya,serif;font-size:var(--co-18);line-height:1.15;color:var(--chu-ngoc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -989,3 +1003,10 @@ body:has(#onboarding:not([hidden])) #system.hoso{--tren:70px}
 #cluster-links a[aria-current]{font-weight:700;background:var(--men-sang)}
 #cluster-links a[aria-disabled]{opacity:.75}
 @media(max-width:530px){#system.hoso{--duoi:128px}}
+
+.bai .hon-ky{display:grid;place-items:center;color:#fff;font-weight:700;font-size:var(--co-14);text-shadow:0 1px 2px #000}
+@media(max-width:540px) and (not ((pointer:coarse) and (orientation:landscape))){
+  .chieu:has(.hon-ky){max-width:calc(100vw - 24px);gap:3px}
+  .chieu:has(.hon-ky) .bai{width:calc((100vw - 60px)/10);min-width:0}
+  .chieu:has(.hon-ky) .cach{display:none}
+}

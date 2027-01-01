@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { REALMS } from '../dist-server/stats.js';
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, tribulationNeed } from '../dist-server/rules.js';
+import { LEGACY_REALMS as REALMS } from '../dist-server/realms.js';
+import { COOLDOWN_MS, SKILLS, STAFF_HEAL, healSkill, weaponSkills } from '../dist-server/rules.js';
 import {
   attemptBreakthrough, breakthroughTier, canAttemptBreakthrough, chooseMutation, raiseSkill,
   resolveSkillAtState, skillDef, stageOf, type Progression,
@@ -19,7 +19,7 @@ test('all 20 legacy realms cover all 81 layers in order, including caps and brid
   let previous = 0;
   for (const [i, realm] of REALMS.entries()) {
     for (let pct = 0; pct <= 110; pct++) {
-      const stage = stageOf({ realm, cultivation: tribulationNeed(i) * pct / 100, bridge: Math.floor(pct / 12) });
+      const stage = stageOf({ realm, cultivation: (60_000 + 35_000 * i) * pct / 100, bridge: Math.floor(pct / 12) });
       const n = (stage.realm - 1) * 9 + stage.layer;
       assert.ok(n >= previous && stage.layer >= 1 && stage.layer <= 9, realm);
       if (pct === 0) assert.equal(n, bounds[i][0]);
@@ -29,8 +29,8 @@ test('all 20 legacy realms cover all 81 layers in order, including caps and brid
     }
   }
   assert.equal(seen.size, 81);
-  for (let layer = 1; layer <= TOP_LAYER; layer++) {
-    assert.deepEqual(stageOf({ realm: 'Ngưng Khí', layer }), stageOf({ realm: 'Ngưng Khí', cultivation: layerNeed(layer - 1) }));
+  for (let layer = 1; layer <= 15; layer++) {
+    assert.deepEqual(stageOf({ realm: 'Ngưng Khí', layer }), stageOf({ realm: 'Ngưng Khí', cultivation: 250 * layer * (layer - 1) }));
   }
   assert.throws(() => stageOf({ realm: 'Thần Cảnh' }), RangeError);
 });
@@ -39,7 +39,7 @@ test('all weapons keep their base stats and only their assigned evolutions at ea
   assert.equal(Object.keys(SKILLS).length, 8);
   for (const [index, realm] of [1, 4, 7, 9].entries()) {
     for (const [weapon, slots] of Object.entries(SKILLS)) for (const [slot, name] of Object.entries(slots)) {
-      const def = skillDef(weapon, slot), stats = SKILL_STATS[slot];
+      const def = skillDef(weapon, slot), stats = weaponSkills(weapon)[slot];
       const actual = resolveSkillAtState(def, progress(realm));
       const multiplier = [1, 1.08, 1.16, 1.25][index];
       assert.equal(def.name, name);
@@ -110,4 +110,26 @@ test('failure preserves the original stage and allows a retry, R10 is never play
   assert.deepEqual(failed, { ok: false, state: { realm: 3, layer: 9, level: 7 } });
   assert.ok(canAttemptBreakthrough(failed.state));
   assert.deepEqual(attemptBreakthrough(failed.state, true), { ok: true, state: { realm: 4, layer: 1, level: 7 } });
+});
+
+test('live growth keeps the base cast, scales milestones once and normalizes both arenas', async () => {
+  const { castStats } = await import('../dist-server/cast-rules.js');
+  const { plainCast } = await import('../dist-server/rules.js');
+  const { FIELD } = await import('../dist-server/battlefield.js');
+  const { duelMap } = await import('../dist-server/duel-rules.js');
+  for (const weapon of Object.keys(SKILLS)) for (const slot of Object.keys(SKILLS[weapon])) {
+    const who = { weapon, realm: 'Khai Hồn', layer: 9 };
+    const base = plainCast(weapon, slot), fresh = castStats(who, slot);
+    for (const key of ['cooldown', 'range', 'mp', 'healPct', 'multiplier', 'drainPct'] as const) assert.equal(fresh[key], base[key]);
+    for (const level of [3, 6, 9]) {
+      const cast = (mutation: string, map?: string) => castStats({ ...who, skillBook: JSON.stringify({ [slot]: { level, mutation } }), map }, slot);
+      const strength = (1 + (level - 1) / 100) * (1 + level / 3 * 0.02);
+      assert.equal(cast('A').multiplier, strength);
+      assert.equal(cast('A').healPct, Math.round(base.healPct * strength * 100) / 100);
+      assert.equal(cast('B').cooldown, Math.round(base.cooldown * (1 - level / 3 * 0.02)));
+      assert.deepEqual(cast('A', FIELD), base);
+      assert.equal(cast('A', duelMap('match')).multiplier, 1.02);
+      assert.equal(cast('B', duelMap('match')).cooldown, Math.round(base.cooldown * 0.98));
+    }
+  }
 });

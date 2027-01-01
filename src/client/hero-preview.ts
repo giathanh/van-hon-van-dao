@@ -1,16 +1,7 @@
+import { weaponDamageText } from '../server/defense-rules';
 // Full-body character preview on the "Chọn nhân vật" screen. Outfits have no V4 picture yet, so the look code changes nothing here.
+import { weaponRule } from '../server/weapon-rules';
 import type { Dir } from './wardrobe';
-
-const weaponRoles: Record<string, string> = {
-  'Kiếm': 'E giúp đòn trúng rút ngắn hồi chiêu. Cần đánh liên tục.',
-  'Đao': 'R hút máu theo máu quái thực mất. Đánh dư không hồi thêm.',
-  'Thương': 'W làm chậm, E che cả đội. Tự vệ yếu hơn Quyền.',
-  'Trượng': 'R hồi máu cả đội thay cho đòn đánh.',
-  'Quyền': 'Q làm chậm, W gây choáng. E chỉ bảo vệ mình.',
-  'Cung': 'E chạy nhanh, hồi ít máu. Tốc độ không cộng với thú.',
-  'Quạt': 'E hồi linh lực, hồi ít máu nhất.',
-  'Bút': 'E hồi cho đồng đội. Q trói nhưng quái vẫn đánh được.',
-};
 
 const DIRS: Dir[] = ['down', 'right', 'up', 'left'];
 const DIR_LABELS: Record<Dir, string> = { down: 'Trước', left: 'Trái', up: 'Sau', right: 'Phải' };
@@ -53,7 +44,7 @@ export function mountHeroPreview(): HeroPreview | undefined {
     const gender = previewGender(genderEl.value);
     const weapon = selectedWeapon();
     const role = document.getElementById("weapon-role");
-    if (role) role.textContent = weaponRoles[weapon] ?? "";
+    if (role) role.textContent = `${weaponDamageText(weapon)} · Tầm ${weaponRule(weapon).reach}. ${weaponRule(weapon).role}`;
     const label = DIR_LABELS[dir];
     if (dirLabel) dirLabel.textContent = label;
     const weaponText = weapon === 'Quyền' ? 'tay không (Quyền)' : `cầm ${weapon}`;

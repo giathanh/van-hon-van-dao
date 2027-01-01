@@ -1,4 +1,4 @@
-// The road to Đạp Thiên (issue #428): how long it takes, and that monsters far below pay less.
+// The road to Chí Tôn (issue #428): how long it takes, and that monsters far below pay less.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HUNT_OVER_PCT, TOP_LAYER, huntDailyCap, huntPay, layerNeed, levelPct, meleeDamage, tribulationNeed } from '../dist-server/rules.js';
@@ -25,10 +25,11 @@ test('the gentler bite is confined to the first rabbit camp', () => {
   assert.equal(meleeDamage({ ...rabbit, boss: true }), 6);
 });
 
-test('an hour a day: Trúc Cơ in the first sitting, Đạp Thiên after 28 to 42 hours, failed tribulations included', () => {
+test('an hour a day: Ngưng Hồn in the first sitting, Chí Tôn after 28 to 42 hours, failed tribulations included', () => {
   const casual = pace[0], first = casual.hours[1] * 60;
-  assert.ok(first >= 30 && first <= 45, `Trúc Cơ after ${first} minutes`);
-  assert.ok(casual.hours.at(-1)! >= 28 && casual.slowest <= 42, `Đạp Thiên after ${casual.hours.at(-1)} h, the unlucky after ${casual.slowest} h`);
+  assert.ok(Math.abs(casual.hours.at(-1)! / 34.9 - 1) <= 0.10, 'within 10% of the #428 baseline');
+  assert.ok(first >= 30 && first <= 45, `Ngưng Hồn after ${first} minutes`);
+  assert.ok(casual.hours.at(-1)! >= 28 && casual.slowest <= 42, `Chí Tôn after ${casual.hours.at(-1)} h, the unlucky after ${casual.slowest} h`);
 });
 
 test('ten hours of auto-farm a day still take a week', () => {
@@ -42,14 +43,14 @@ test('the daily cap is worth about two hours of hunting at every realm', () => {
   });
 });
 
-test('every realm asks for more than the last one, and fifteen layers fit into the first tribulation', () => {
+test('every realm asks for more than the last one, and nine layers fit into the first tribulation', () => {
   for (let i = 1; i < REALMS.length; i++) assert.ok(tribulationNeed(i) > tribulationNeed(i - 1));
   for (let layer = 1; layer < TOP_LAYER; layer++) assert.ok(layerNeed(layer) > layerNeed(layer - 1));
   assert.ok(layerNeed(TOP_LAYER - 1) <= tribulationNeed(0));
 });
 
 test('a monster pays in full up to three levels below, then less and less, never nothing', () => {
-  assert.deepEqual([25, 8, 6, 5, 4, 3, 2, 1].map((level) => levelPct(REALMS[8], level)), [100, 100, 100, 80, 60, 40, 20, 10]);
+  assert.deepEqual([25, 8, 6, 5, 4, 3, 2, 1].map((level) => levelPct(REALMS[4], level, 4)), [100, 100, 100, 80, 60, 40, 20, 10]);
   assert.equal(levelPct(REALMS[0], 1), 100);
   assert.equal(levelPct(REALMS.at(-1)!, 1), 10);
 });

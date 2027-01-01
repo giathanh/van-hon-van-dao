@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KEYS, KEY_ACTIONS } from '../src/client/keys.ts';
 
-const NAMES: Record<string, string> = { SPACE: 'Space', ONE: '1', TWO: '2', THREE: '3', FOUR: '4', ESC: 'Esc' };
+const NAMES: Record<string, string> = { SPACE: 'Space', ONE: '1', TWO: '2', THREE: '3', FOUR: '4', FIVE: '5', SIX: '6', SEVEN: '7', ESC: 'Esc' };
 
 test('the key list names every bound key with the action it really runs', () => {
   const listed = Object.fromEntries(KEYS.filter((r) => r.action).map((r) => [r.key, r.action]));
@@ -14,6 +14,6 @@ test('the key list names every bound key with the action it really runs', () => 
 
 test('the touch guide offers each action once and never mentions a key', () => {
   const guide = KEYS.filter((r) => r.touch);
-  assert.deepEqual(guide.map((r) => r.action), ['interact', 'outfit', 'meditate', 'farm', 'char', 'bag', 'cultivate', 'quest', 'map', 'music', 'effects']);
+  assert.deepEqual(guide.map((r) => r.action), ['domain', 'soul1', 'soul2', 'interact', 'outfit', 'meditate', 'farm', 'char', 'bag', 'cultivate', 'quest', 'map', 'music', 'effects']);
   for (const { touch } of guide) assert.doesNotMatch(touch!, /phím|\((?:[A-Z]|Space|Esc)\)/);
 });

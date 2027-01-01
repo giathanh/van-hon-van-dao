@@ -57,28 +57,28 @@ await check('Hồi Xuân Đan: đầy máu thì không mất đan, thiếu linh 
   await own.leave();
 });
 
-// --- skill dmg: normal layer1 = 16 + layer*2 = 18, trang bị khởi đầu +7 ----
-await check('skill normal với trang bị khởi đầu: dmg=25, mob-0 hp 55 -> 30', async () => {
+// --- skill dmg: normal layer1 = 16 + (4 + 7) × 90% ----
+await check('skill normal với trang bị khởi đầu: dmg=26, mob-0 hp 55 -> 29', async () => {
   room.send('skill', 'normal');
   await waitFor(() => mySkillVfx().length >= 1, 'vfx skill 1');
-  assert.equal(mySkillVfx()[0].dmg, 25);
-  await waitFor(() => Math.round(mob('mob-0').hp) === 30, 'mob-0 hp=30');
+  assert.equal(mySkillVfx()[0].dmg, 26);
+  await waitFor(() => Math.round(mob('mob-0').hp) === 29, 'mob-0 hp=29');
 });
 
-// --- client gửi setBonus phải bị bỏ qua: dmg vẫn 25 (mob-0 hp 30 -> 5) --
-await check('setBonus từ client bị bỏ qua: gửi 9999 dmg vẫn=25, mob-0 hp 30 -> 5', async () => {
+// --- client gửi setBonus phải bị bỏ qua: dmg vẫn 26 (mob-0 hp 29 -> 3) --
+await check('setBonus từ client bị bỏ qua: gửi 9999 dmg vẫn=26, mob-0 hp 29 -> 3', async () => {
   room.send('setBonus', 9999);
   await sleep(600); // qua cooldown normal 450ms
   room.send('skill', 'normal');
   await waitFor(() => mySkillVfx().length >= 2, 'vfx skill 2');
-  assert.equal(mySkillVfx()[1].dmg, 25);
-  await waitFor(() => Math.round(mob('mob-0').hp) === 5, 'mob-0 hp=5');
+  assert.equal(mySkillVfx()[1].dmg, 26);
+  await waitFor(() => Math.round(mob('mob-0').hp) === 3, 'mob-0 hp=3');
 });
 
 // --- bonus server tự tính từ state DB khi syncState ------------------------
 // Trang bị: weapon atk15+plus2, ring atk8+plus1, armor plus3, boots atk2 (filled in by withDefaults) = 31;
-// ý cảnh +8, 2 bản nguyên +10, cổ thần 2 tinh +8 => bonus 57, dmg 18+57=75.
-await check('bonus từ DB qua syncState =57: dmg=75, mob-0 chết, +8 Linh Thạch +35 tu vi', async () => {
+// ý cảnh +8, 2 bản nguyên +10, cổ thần 2 tinh +8 => bonus 57, dmg 16 + (4 + 57) × 90%=71.
+await check('bonus từ DB qua syncState =57: dmg=71, mob-0 chết, +8 Linh Thạch +35 tu vi', async () => {
   await pool.query(`update characters set state=$1 where name=$2`, [JSON.stringify({
     inventory: { 'Linh Thảo': 1 },
     equipment: {
@@ -93,7 +93,7 @@ await check('bonus từ DB qua syncState =57: dmg=75, mob-0 chết, +8 Linh Th�
   assert.equal(synced.bonus, 57, `bonus syncState ${synced.bonus}, kỳ vọng 57 (31 trang bị +8 ý cảnh +10 bản nguyên +8 cổ thần)`);
   room.send('skill', 'normal');
   await waitFor(() => mySkillVfx().length >= 3, 'vfx skill 3');
-  assert.equal(mySkillVfx()[2].dmg, 75, `dmg thực tế ${mySkillVfx()[2].dmg}, kỳ vọng 18+57=75`);
+  assert.equal(mySkillVfx()[2].dmg, 71, `dmg thực tế ${mySkillVfx()[2].dmg}, kỳ vọng 16 + (4 + 57) × 90%=71`);
   await waitFor(() => mob('mob-0').alive === false, 'mob-0 chết');
   await waitFor(() => Number(me().spiritStones) === 58, 'Linh Thạch 50 -> 58');
   assert.equal(Number(me().cultivation), 35, `tu vi thực tế ${me().cultivation}, kỳ vọng 35`);
@@ -101,7 +101,7 @@ await check('bonus từ DB qua syncState =57: dmg=75, mob-0 chết, +8 Linh Th�
 });
 
 // --- state DB bị sửa tay cực đoan vẫn bị kẹp từng nguồn: vũ khí 120+10, nhẫn 120+10, ý cảnh 8, 3 bản nguyên 15, cổ thần 36 = 319 ---
-await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=319, dmg=337, giết thêm 1 quái', async () => {
+await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=319, dmg=307, giết thêm 1 quái', async () => {
   await waitFor(
     () => [...room.state.monsters.values()].some((m) => m.alive && m.map === 'village' && Math.hypot(m.x - me().x, m.y - me().y) <= 190),
     'quái village tiếp theo vào tầm 190', 8000);
@@ -118,7 +118,7 @@ await check('bonus bị kẹp dù state DB cực đoan: syncState bonus=319, dmg
   assert.equal(synced.bonus, 319);
   room.send('skill', 'normal');
   await waitFor(() => mySkillVfx().length >= 4, 'vfx skill 4');
-  assert.equal(mySkillVfx()[3].dmg, 337, `dmg thực tế ${mySkillVfx()[3].dmg}, kỳ vọng 18+319=337`);
+  assert.equal(mySkillVfx()[3].dmg, 307, `dmg thực tế ${mySkillVfx()[3].dmg}, kỳ vọng 16 + (4 + 319) × 90%=307`);
   await waitFor(
     () => [...room.state.monsters.values()].filter((m) => m.map === 'village' && !m.alive).length >= 2,
     'ít nhất 2 quái village đã chết');

@@ -12,6 +12,7 @@ export const FOLDER = 'assets/v4/';
 const MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'];
 /** Pictures of the player, drawn facing right. One outfit and one sword for now. */
 const CHAR = { idle: 3, walk: 6, attack: 5, hurt: 1, sit: 1 };
+const ORDINARY = 0.37; // map scale of the largest figure without a tier
 const IDLE_MS = 400, WALK_MS = 80, ATTACK_ENDS = [90, 150, 200, 310]; // ms of khung.csv in the catalog: 420 in all
 /** The canvas a figure is laid out in, and the rows drawn on it. Map scales (FIGURE_SCALE, monsterScale) are chosen for it. */
 const FIGURE = { top: 13, bottom: 248, height: 248 };
@@ -38,7 +39,7 @@ export function v4File(art: string, pose: Pose, elapsed: number, frame: number, 
 }
 
 /** The key under which a thing of the map is looked up. None: an effect, the interface or the farm, which keep their own art. Figures go through show(). */
-export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|farm\/|nen\/nongtrai|(chieu|trang-suc|v4)\/|aura$|artifact-orb$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
+export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|farm\/|nen\/nongtrai|(chieu|trang-suc|v4)\/|aura$|artifact-orb$|black-dragon$|rage-face-[0-3]$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
 
 export type Box = { top: number; bottom: number };
 /** Rows between which something is drawn. Soft edges do not count. */
@@ -109,7 +110,8 @@ export class V4Preview {
       else this.pend(scene, img, FIGURE.height, FIGURE.height, art);
       return true;
     }
-    const key = `v4/${file}`, pic = this.pics.get(file)!;
+    // A tier draws the same monster larger than its kin: painted for its own size, or it would borrow the few pixels of the small one.
+    const large = Math.abs(img.scaleX) > ORDINARY ? `@${Math.abs(img.scaleX).toFixed(2)}` : '', key = `v4/${file}${large}`, pic = this.pics.get(file)!;
     if (!scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX) * scene.cameras.main.zoom); // the camera's zoom holds the sharpness of the canvas
     if (img.texture.key !== key) img.setTexture(key).setOrigin(0.5, fit.originY);
     img.setFlipX(way < 0); // all are drawn facing right

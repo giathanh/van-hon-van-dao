@@ -22,7 +22,7 @@ type Host = Phaser.Scene & { worldObjects: Phaser.GameObjects.GameObject[]; redu
 type Img = Phaser.GameObjects.Image;
 type Lit = { x: number; y: number; reach: number; colour: number; on: boolean };
 /** `lift`: height above the ground while flying. `weight`: 1 = stands firmly, 0 = nothing left that touches the ground. */
-export type Actor = { body: Img; x: number; feet: number; visible: boolean; lift?: number; weight?: number };
+export type Actor = { body: Img; x: number; feet: number; visible: boolean; lift?: number; weight?: number; plain?: boolean /* only the dark spot under the feet */ };
 export type Pond = [x: number, y: number, a: number, b: number];
 
 export class WorldLighting {
@@ -96,7 +96,7 @@ export class WorldLighting {
       if (s.img.texture !== a.body.texture) s.img.setTexture(a.body.texture.key);
       s.img.setOrigin(0.5, 1).setScale(Math.abs(a.body.scaleX), a.body.scaleY).setFlipX(a.body.flipX).setRotation(m.inner);
       const { lift = 0, weight = 1 } = a, shown = a.visible && a.body.texture.key !== '__clear', wide = a.body.scaleY * CONTACT_W;
-      s.box.setPosition(a.x + x * lift, a.feet - y * lift).setRotation(m.outer).setScale(m.sx, m.sy).setAlpha(alpha * a.body.alpha).setVisible(shown);
+      s.box.setPosition(a.x + x * lift, a.feet - y * lift).setRotation(m.outer).setScale(m.sx, m.sy).setAlpha(alpha * a.body.alpha).setVisible(shown && !a.plain);
       s.contact.setPosition(a.x, a.feet - 3).setDisplaySize(wide, wide * 0.36).setAlpha(0.6 * weight * a.body.alpha).setVisible(shown);
     }
     for (const [id, s] of this.actors) if (!actors.has(id)) { s.box.destroy(); s.contact.destroy(); this.actors.delete(id); }

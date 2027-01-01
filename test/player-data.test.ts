@@ -38,6 +38,8 @@ test('every declared Player field survives save + rejoin and session takeover', 
   // Adding a field to PLAYER_FIELDS without adding it here will fail the coverage check below.
   const samples: Record<string, unknown> = {
     map: 'sect',
+    channel: 1,
+    channelMap: 'sect',
     x: sectPortal.tx,
     y: sectPortal.ty,
     layer: 3,
@@ -71,6 +73,14 @@ test('every declared Player field survives save + rejoin and session takeover', 
     appliedPill: 'pill-applied-1',
     pendingPill: { id: 'pill-pending-1', defeats: 1 },
     defeats: 2,
+    soulRings: [],
+    soulRingHold: [],
+    soulPity: { hunt: 0, dungeon: 0 },
+    pendingRings: [],
+    soulAbsorbed: [],
+    kienTuongMs: 12_000,
+    woundUntil: now + 60_000,
+    pendingTrial: undefined,
   };
 
   // Ensure the test covers every field declared in PLAYER_FIELDS.

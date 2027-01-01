@@ -3,6 +3,7 @@ import { activityRoom } from './activity-room.ts';
 import assert from 'node:assert';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
+import { trialRing, trialRoute, settleTrial } from './trial-helper.ts';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const { pool, get, post, player, totalStones, ws, close } = await boot();
@@ -69,16 +70,16 @@ test('review findings', async (t) => {
   });
 
   await t.test('6. a breakthrough while online survives the room save', async () => {
-    const a = await player({ layer: 15, cultivation: 100000, spirit_stones: 100000 });
+    const a = await player({ layer: 9, cultivation: 100000, spirit_stones: 100000 }, { soulRings: [trialRing()] });
     const { room, self } = await enter(a);
-    const random = Math.random; Math.random = () => 0; // the server runs in this process: force success
-    const r = await a.post('/api/progression/tribulation');
-    Math.random = random;
-    assert.equal(r.status, 200, JSON.stringify(r.data));
-    await waitFor(() => self().realm === 'Trúc Cơ', 'the room adopts the new realm', 2000).catch(() => {});
+    const r = await a.post(trialRoute);
+    assert.deepEqual(r.data, { started: true, durationMs: 20_000 });
+    assert.equal((await a.me()).realm, 'Khai Hồn');
+    await settleTrial(room, true);
+    await waitFor(() => self().realm === 'Ngưng Hồn', 'the room adopts the new realm');
     await room.leave(); await sleep(500);
     const c = await a.me();
-    assert.equal(c.realm, 'Trúc Cơ');
+    assert.equal(c.realm, 'Ngưng Hồn');
     assert.equal(c.cultivation, 0, 'the room does not bring the old cultivation back');
   });
 

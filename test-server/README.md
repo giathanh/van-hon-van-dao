@@ -2,7 +2,7 @@
 
 Bản game riêng để người hoặc agent kiểm tra đồ hoạ UI và animation. Có PostgreSQL và dữ liệu riêng, chạy cùng lúc với bản chính (cổng 2567) được.
 
-**Khác bản chính:** chiêu không tốn linh lực và cách nhau 0,45 giây, không cần có quái vẫn ra hiệu ứng, không chết, không hết Linh Thạch hay vật phẩm, không phải chờ bí cảnh, boss, câu cá, hái thuốc, Cửa hàng không cần cảnh giới và không hết lượt mua mỗi ngày, cây chín sau 10–50 giây. Muốn xem hồi chiêu dài hoặc thông báo "không đủ" thì dùng bản chính.
+**Khác bản chính:** chiêu không tốn linh lực và cách nhau 0,45 giây, không cần có quái vẫn ra hiệu ứng, không chết, không hết Linh Thạch hay vật phẩm, không phải chờ bí cảnh, boss, câu cá, hái thuốc, Cửa hàng không cần cảnh giới và không hết lượt mua mỗi ngày, cây chín sau 10–50 giây. Muốn có hồi chiêu và linh lực như bản chính thì bật bù nhìn hoặc `real=1`, xem [Đo sát thương](#đo-sát-thương-bằng-bù-nhìn).
 
 ## Chạy trên máy
 
@@ -51,10 +51,10 @@ docker compose -f test-server/docker-compose.yml up -d --build --wait
 
 | Số | Nhân vật | Cảnh giới | Số | Nhân vật | Cảnh giới |
 |---|---|---|---|---|---|
-| 1 | Test Kiếm | Ngưng Khí tầng 5 | 5 | Test Cung | Hóa Thần |
-| 2 | Test Đao | Trúc Cơ | 6 | Test Quạt | Vấn Đỉnh |
-| 3 | Test Trượng | Kết Đan | 7 | Test Thương | Đại Thiên Tôn |
-| 4 | Test Quyền | Nguyên Anh | 8 | Test Bút | Đạp Thiên |
+| 1 | Test Kiếm | Khai Hồn tầng 5 | 5 | Test Cung | Hóa Linh |
+| 2 | Test Đao | Ngưng Hồn | 6 | Test Quạt | Quy Nguyên |
+| 3 | Test Trượng | Luyện Phách | 7 | Test Thương | Thiên Tượng |
+| 4 | Test Quyền | Thông Mạch | 8 | Test Bút | Chí Tôn tầng 9 |
 
 ## Tài khoản demo riêng
 
@@ -76,7 +76,7 @@ unset DEMO_PASSWORD DEMO_ENABLED
 
 Mở <http://localhost:2568> hoặc địa chỉ staging đã mở khóa. Chọn đăng nhập bằng email **demo@test.local** và mật khẩu đã lưu. Mở **Tài khoản** để xem báo cáo và quản lý xử phạt. Mọi thao tác xử phạt đều có nhật ký. Giữ kín cấu hình và thông tin môi trường của container vì chúng có thể chứa mật khẩu.
 
-Nhân vật ở Đạp Thiên tầng 1, đã vượt 9 cầu, Cổ Thần 9 sao, mặc đủ bộ Khởi Nguyên +10, cưỡi Thái Cổ Lôi Long và mang Thất Thải Tiên Dực. Văn Thú đã tiến hóa ở cấp 21. Chỉ số ban đầu là 3.548 máu, 860 linh lực, 572 sức mạnh và 378 công cộng thêm.
+Nhân vật ở Chí Tôn tầng 9, đã vượt 9 cầu, Cổ Thần 9 sao, mặc đủ bộ Khởi Nguyên +10, cưỡi Thái Cổ Lôi Long và mang Thất Thải Tiên Dực. Văn Thú đã tiến hóa ở cấp 21. Chỉ số ban đầu là 3.548 máu, 860 linh lực, 572 sức mạnh và 378 công cộng thêm.
 
 Khởi động lại giữ nguyên nhân vật và mật khẩu. Nếu email hoặc tên thuộc người khác, quá trình khởi động báo lỗi và giữ nguyên dữ liệu. Đặt `DEMO_ENABLED=false` rồi khởi động lại để thu hồi quyền và vô hiệu hóa mật khẩu cùng các phiên đăng nhập. Sau khi bật lại, dùng `grant` để cấp quyền mới.
 
@@ -96,6 +96,87 @@ docker compose -f test-server/docker-compose.yml up -d --wait
 | `revoke` | Thu hồi quyền quản trị, vô hiệu hóa mật khẩu, các phiên và liên kết đặt lại mật khẩu cũ. Khởi động lại vẫn giữ trạng thái thu hồi. |
 | `grant` | Cấp lại quyền hoặc đổi mật khẩu cho đúng tài khoản demo đã tạo. Chạy lại hai dòng `read` và `export DEMO_PASSWORD` trước lệnh `run`, rồi `unset DEMO_PASSWORD` trước khi bật lại server. Các phiên cũ hết hiệu lực. |
 
+## Đo sát thương bằng bù nhìn
+
+Chạy từ đầu tới cuối, ở thư mục gốc của repo:
+
+1. Mở server:
+
+   ```bash
+   docker compose -f test-server/docker-compose.yml up -d --build --wait
+   ```
+
+2. Mở <http://localhost:2568/?dps=1> rồi đăng nhập `test5@test.local`, mật khẩu `test12345` (nhân vật Test Cung). Bảng đo nằm ở mép trái. Server có `TEST_KEY` thì mở `/?key=<TEST_KEY>` trước, rồi mới mở `/?dps=1`.
+3. Đặt bù nhìn, bằng trình duyệt ở tab khác hoặc bằng lệnh dưới. Nhân vật được đưa tới chỗ trống gần nhất không có quái, đầy máu và linh lực:
+
+   ```bash
+   dev() { curl -sG http://localhost:2568/dev --data-urlencode "name=$1" "${@:2}"; }
+   dev "Test Cung" -d map=village -d dummies=1
+   ```
+
+4. Bấm **Xóa** trên bảng rồi đánh. Con đứng riêng ở bên phải, hai con đứng sát nhau ở bên trái. Đòn luôn trúng con gần nhất.
+5. Đối chiếu: `training.dummies[].dealt` là số máu server đã trừ từ lúc đặt bù nhìn, cộng cả ba con phải bằng dòng Tổng trên bảng (nếu chưa bấm Xóa giữa chừng). Đặt lại bù nhìn thì số này về 0; thoát game hoặc tải lại trang thì phần của nhân vật bị xóa.
+
+   ```bash
+   dev "Test Cung"
+   ```
+
+6. Đổi vũ khí rồi đo tiếp: `dev "Test Cung" --data-urlencode weapon=Đao -d dummies=1`. Các vũ khí: Kiếm, Đao, Trượng, Quyền, Cung, Quạt, Thương, Bút.
+7. Dọn bù nhìn, chiêu lại không giới hạn: `dev "Test Cung" -d dummies=0`. Tắt server: `docker compose -f test-server/docker-compose.yml down`.
+
+- Bù nhìn có 5.000 máu, hết máu thì đầy lại ngay, đứng yên, không đánh trả và không cho Linh Thạch, tu vi, đồ rơi hay lượt hạ quái.
+- `dummies=1` bật luôn hồi chiêu và linh lực của game thật cho riêng nhân vật đó. Muốn đổi riêng phần này thì thêm `real=0` hoặc `real=1`; `real=1` dùng được cả khi không có bù nhìn.
+- Bảng chỉ cộng đòn của chính mình, tính phần máu thật sự mất, không tính phần đánh dư. Nghỉ quá 3 giây thì khoảng nghỉ không tính vào thời gian đánh. Đánh chưa đủ 1 giây thì tính là 1 giây.
+- `?dps=1` cũng mở được bảng ở game thật, nhưng ở đó không có bù nhìn.
+
+## Thử kỹ năng ở từng đại cảnh
+
+Cùng một chiêu, đổi đại cảnh là thấy nó khác đi (luật ở `src/server/skill-growth-rules.ts`). Chỉ server test có phần này. Đổi được ngay khi đang chơi, không cần nhân vật mới. Chạy từ đầu tới cuối, ở thư mục gốc của repo:
+
+1. Mở server:
+
+   ```bash
+   docker compose -f test-server/docker-compose.yml up -d --build --wait
+   ```
+
+2. Mở <http://localhost:2568/?dps=1>, đăng nhập `test1@test.local`, mật khẩu `test12345` (nhân vật Test Kiếm). Muốn hiệu ứng không tự giảm thì chạy `localStorage.setItem('cuutieu-hieu-ung','full')` trong console rồi tải lại trang.
+3. Đặt bù nhìn và chọn bậc 1. Hồi chiêu và linh lực tự chuyển sang như game thật:
+
+   ```bash
+   dev() { curl -sG http://localhost:2568/dev --data-urlencode "name=$1" "${@:2}"; }
+   dev "Test Kiếm" -d map=village -d dummies=1 -d stage=R1T1
+   ```
+
+4. Di chuột vào một ô chiêu (điện thoại: giữ ngón tay) để xem đại cảnh và tầng, bậc, cấp, nhánh và các số. Bấm **Xóa** trên bảng đo rồi đánh.
+5. Lên bậc 2, 3, 4 rồi đánh lại cùng chiêu đó. Dễ thấy nhất là chiêu R:
+
+   ```bash
+   dev "Test Kiếm" -d stage=R4T1
+   dev "Test Kiếm" -d stage=R7T1
+   dev "Test Kiếm" -d stage=R9T1
+   dev "Test Kiếm" -d stage=R9T1 -d domain=1   # như đang đứng trong Lĩnh Vực
+   ```
+
+6. Thử cấp và nhánh của riêng chiêu Q: `dev "Test Kiếm" -d stage=R7T3 -d skill=q -d level=6 -d branch=2`.
+7. Đối chiếu ba con số: sát thương trên bảng thông tin chiêu, số bay ra, và `training.growth[].skills.q.damage` trong kết quả của `/dev`. Máu server đã trừ là `training.dummies[].dealt` (đòn làm bù nhìn hết máu thì chỉ tính phần máu còn lại). Chỉ so bằng đòn thường: đòn chí mạng được nhân thêm sau đó.
+8. Đổi vũ khí: thêm `--data-urlencode weapon=Đao` hoặc `weapon=Trượng`. Đại cảnh, cấp và nhánh được giữ nguyên.
+9. Trở về luật của game thật: `dev "Test Kiếm" -d stage=0`. Dọn bù nhìn và bỏ giới hạn: `-d dummies=0`.
+
+| Tham số | Giá trị |
+|---|---|
+| `stage` | `R1T1` đến `R9T9`, `0` = luật của game thật. Chưa đặt mà dùng tham số khác thì lấy theo cảnh giới của nhân vật |
+| `skill` | `normal`, `q`, `w`, `e`, `r`: chiêu mà `level` và `branch` áp vào. Bỏ trống là cả năm chiêu |
+| `level` | 1–9. Ở R1 không quá số tầng. Xuống đại cảnh thấp thì cấp vượt trần tự hạ |
+| `branch` | `1` hoặc `2`, cần cấp 3. `0` = bỏ chọn |
+| `domain` | `1` = tính như đang đứng trong Lĩnh Vực, chỉ có tác dụng ở R9 |
+
+- `stage` chỉ đổi kỹ năng, không đổi máu và sức mạnh của nhân vật. Muốn đổi cả hai thì thêm `realm=`.
+- Nhánh 1 tăng sát thương hoặc lượng máu hồi, nhánh 2 rút ngắn hồi chiêu. Mỗi mốc cấp 3, 6 và 9 thêm 2%. Gửi `stage=0` để dùng lại cấp và nhánh đã học ở Nhân vật → Kỹ năng.
+- Hút máu (Đao) và hồi máu chỉ thấy khi nhân vật đang mất máu: thêm `-d hp=50`.
+- Đòn thường và Q dùng ít lớp hiệu ứng hơn R, nên bậc 3 và 4 của chúng trông giống bậc 2 (W giống bậc 3).
+- Trong Huyết Sa mọi người ngang sức nên đại cảnh, cấp và nhánh không tính.
+- Bảng tính sẵn cho 8 vũ khí ở R1, R4, R7, R9: `pnpm run build:server && node design/mo-phong-dai-canh.ts`.
+
 ## Hướng dẫn cho agent
 
 - Mỗi agent dùng một tài khoản riêng: đăng nhập trùng thì phiên cũ bị đá ra.
@@ -106,11 +187,26 @@ docker compose -f test-server/docker-compose.yml up -d --wait
 ```text
 /dev                                              người online và mọi giá trị hợp lệ
 /dev?name=Test Cung&map=tuyetvuc&x=700&y=500      sang bản đồ khác
-/dev?name=Test Cung&realm=Kết Đan&weapon=Đao      đổi cảnh giới, vũ khí
+/dev?name=Test Cung&realm=Luyện Phách&weapon=Đao      đổi cảnh giới, vũ khí
 /dev?name=Test Cung&hour=21&weather=baotuyet      đổi giờ, thời tiết
 /dev?name=Test Cung&hp=0                          ngã xuống rồi hồi sinh
 /dev?name=Test Cung&god=0                         cho phép chết như bình thường
+/dev?name=Test Cung&map=cave&camp=1              ba bãi quái mẫu đủ bốn bậc, sáu vai quanh nhân vật
+/dev?name=Test Cung&camp=0                        dọn các bãi mẫu
+/dev?name=Test Cung&dummies=1                     ba bù nhìn để đo sát thương, hồi chiêu và linh lực như game thật (0 = dọn)
+/dev?name=Test Kiếm&stage=R7T3&skill=q&level=6&branch=2   kỹ năng ở một đại cảnh (stage=0 = luật game thật)
+/dev?name=Test Cung&real=1                        chỉ bật hồi chiêu và linh lực như game thật (0 = tắt)
 ```
+
+Bãi quái mẫu (`camp`) chỉ có ở server test, game thật không có cách nào tạo ra. `camp=1` đặt cả ba bãi, hoặc chọn một bãi:
+
+| Giá trị | Có gì |
+|---|---|
+| `tiers` | Boss, đầu lĩnh, tinh anh và thường của cùng một loài đứng cạnh nhau |
+| `pack` | Một con hỗ trợ và ba con bầy đàn |
+| `mixed` | Giáp dày, bắn xa, rình và cận chiến |
+
+Cấp quái theo cảnh giới của nhân vật. Mỗi lúc chỉ có một bộ bãi mẫu. Nên dùng `map=cave` (`&x=800&y=600`), bản đồ không có NPC, cổng hay quái khác: quái không xuất hiện cách NPC và cổng dưới 340 px nên ở nơi khác có thể thiếu con. Tinh anh hồi sinh sau 60 giây, đầu lĩnh 5 phút, boss 30 phút; muốn có lại ngay thì gọi `camp=1` lần nữa.
 
 Boss thế giới ra mỗi giờ trong game ở `sea` và ở lại tới giờ sau. Hạ rồi thì đổi sang giờ chưa hạ (`/dev?hour=15`) để boss ra lại.
 
@@ -119,3 +215,5 @@ Giờ và thời tiết chung cho cả server, nên khi nhiều agent chạy cù
 ## Khi sửa code game
 
 Giới hạn được gỡ lúc build image bằng `patch.ts`, trong code game không có công tắc nào. Nếu `test/test-server.test.ts` báo lỗi thì một dòng mà `patch.ts` thay đã đổi: sửa lại dòng đó trong `patch.ts`.
+
+Bù nhìn nằm ở `training.ts`, chỉ được chép vào image. Nó bọc các hàm `scheduledMonster`, `preyOf` và `onMessage` của phòng chơi thay vì sửa từng dòng: đường nào hạ quái cũng phải hỏi `scheduledMonster(id)` trước khi trả thưởng thì bù nhìn mới không cho gì. Kỹ năng theo đại cảnh cũng vậy: `training.ts` bọc `castStats` của phòng chơi, còn trang web đọc `castStats` trong `cast-rules.ts` đã được `patch.ts` nối với luật mới. Thêm tham số cho `/dev` thì thêm một dòng vào `COMMANDS` trong file đó.

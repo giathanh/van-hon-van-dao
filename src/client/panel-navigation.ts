@@ -4,7 +4,7 @@ export type Section = typeof HERO[number];
 
 /** The tabs of a popup. The bag and the shop draw their own row of tabs, from their own data. */
 const SUBTABS = {
-  'Nhân vật': ['Tổng quan', 'Trang bị', 'Ngoại hình', 'Đồng hành', 'Tu luyện'],
+  'Nhân vật': ['Tổng quan', 'Trang bị', 'Kỹ năng', 'Hồn hoàn', 'Ngoại hình', 'Đồng hành', 'Tu luyện'],
   'Nhiệm vụ': ['Chính tuyến', 'Hằng ngày', 'Hoạt động'],
   'Tông bang': ['Tông môn', 'Bang hội', 'Tổ đội', 'Quầy chiến công'],
   'Cài đặt': ['Tài khoản', 'Âm thanh', 'Treo máy', 'Phím tắt'],

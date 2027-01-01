@@ -10,7 +10,7 @@ export type DailyQuest = {
 
 export function dailyQuests(stamp: string, realm: string, claimed = false): DailyQuest[] {
   const rank = REALMS.indexOf(realm);
-  const map = rank >= 3 ? 'battlefield' : rank >= 1 ? 'sect' : 'village';
+  const map = rank >= 2 ? 'battlefield' : rank >= 1 ? 'sect' : 'village';
   const pool: Pick<DailyQuest, 'id' | 'title' | 'goal' | 'map'>[] = [
     { id: 'hunt', title: `Hạ quái ở ${MAPS[map].name}`, goal: 5, map },
     { id: 'fish', title: 'Câu 3 Linh Ngư', goal: 3 },

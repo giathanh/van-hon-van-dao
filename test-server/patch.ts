@@ -18,12 +18,25 @@ function sub(file: string, ...pairs: [old: string, now: string][]) {
   fs.writeFileSync(at, s);
 }
 
-// Skills: no spirit power, 450 ms apart. The client reads the same file, so the buttons agree.
+function append(file: string, code: string) { fs.appendFileSync(path.join(root, file), code); }
+
+fs.copyFileSync(path.join(import.meta.dirname, 'training.ts'), path.join(root, 'training.ts')); // dev.ts imports it
+
+// Skills: no spirit power, 450 ms apart, unless testLimits.real is on (/dev?real=1 or dummies=1). The client reads the same file, so the buttons agree.
+append('rules.ts', `
+export const testLimits = { real: false };
+for (const [key, ms] of Object.entries(COOLDOWN_MS)) Object.defineProperty(COOLDOWN_MS, key, { enumerable: true, get: () => testLimits.real ? ms : Math.min(ms, 450) });
+for (const stats of [SKILL_STATS, ...Object.values(ALL_SKILLS)].flatMap(skills => Object.values(skills))) { const { mp } = stats; Object.defineProperty(stats, 'mp', { enumerable: true, get: () => testLimits.real ? mp : 0 }); }
+`);
+// The test stage overrides live progression on the page. The room asks training.ts.
+append('cast-rules.ts', "\nexport const testGrowth: { mine?: Growth } = {};\n");
+sub('cast-rules.ts', ['  if (!who.realm)', '  if (testGrowth.mine) return grownCast(who, skill, testGrowth.mine);\n  if (!who.realm)']);
+// The page asks the server which limits its character has, and hears when /dev changes them.
+sub('../client/main.ts',
+  ["    room.onMessage('gain',", "    room.onMessage('testLimits', (real: boolean) => { testLimits.real = real; });\n    room.onMessage('testGrowth', (growth: Growth | null) => { testGrowth.mine = growth ?? undefined; }); room.send('testLimits');\n    room.onMessage('gain',"]);
+append('../client/main.ts', "\nimport { testLimits } from '../server/rules';\nimport { testGrowth } from '../server/cast-rules';\nimport type { Growth } from '../server/skill-growth-rules';\n");
 sub('rules.ts',
-  ['q: 900, w: 1600, e: 5000, r: 9000, artifact: 5000 }', 'q: 450, w: 450, e: 450, r: 450, artifact: 450 }'],
-  ['tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10; // for pills', '1e9; // for pills'],
-  ['damage: 24, mp: 6,', 'damage: 24, mp: 0,'], ['damage: 20, mp: 10,', 'damage: 20, mp: 0,'],
-  ['damage: 0, mp: 12,', 'damage: 0, mp: 0,'], ['damage: 52, mp: 24,', 'damage: 52, mp: 0,']);
+  ['Math.floor(tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10); // for pills', '1e9; // for pills']);
 sub('auth.ts', ['if (++entry.count > max) throw', 'if (++entry.count > Infinity) throw']);
 // Stones and items never run out, nothing has to wait.
 sub('character.ts',
@@ -43,7 +56,7 @@ sub('extras.ts',
 sub('progression.ts', ['const lack = ch ? storyLack(c, ch) :', "const lack = ch ? '' :"], ['const lack = storyLack(c, ch);', "const lack: string = '';"]);
 sub('life.ts', ['CAVE_GROW_SECONDS = 30', 'CAVE_GROW_SECONDS = 5']);
 sub('shop-rules.ts',
-  ['REALMS.indexOf(realm) >= REALMS.indexOf(need)', 'true || REALMS.indexOf(realm) >= REALMS.indexOf(need)'],
+  ['if (!realmReached(realm, gear.realm) || (realm === gear.realm && layer < gearLayer(gear)))', 'if (false)'],
   ['SUPPLIES[id].daily - (shop.bought[id] ?? 0)', 'SUPPLIES[id].daily'],
   ['(stones < price ?', '(false ?']); // the buttons, as spendStones() above
 sub('farm-rules.ts', ['const MINUTE = 60_000;', 'const MINUTE = 5_000;']);
@@ -54,14 +67,14 @@ sub('WorldRoom.ts',
   ['maxMessages: 5, windowMs', 'maxMessages: 1e9, windowMs'],
   ['DUNGEON_COOLDOWN_MS = 10 * 60_000', 'DUNGEON_COOLDOWN_MS = 0'],
   ['export class WorldRoom extends', 'export const devRoom: { it?: any } = {};\nexport class WorldRoom extends'],
-  ["import { assertNotBanned, verifyToken } from './auth.js';", "import { assertNotBanned, verifyToken } from './auth.js';\nimport { admits } from './dev.js';"],
-  ['  maxClients = 200;\n', '  maxClients = 200;\n  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) { return admits(context.headers); }\n'],
-  ['  onCreate() {\n', '  onCreate() {\n    devRoom.it = this;\n'],
+  ["import { assertNotBanned, verifyToken } from './auth.js';", "import { assertNotBanned, verifyToken } from './auth.js';\nimport { admits } from './dev.js';\nimport { testLimits } from './rules.js';\nimport { prepareTraining } from './training.js';"],
+  ['  maxClients = WORLD_CAPACITY;\n', '  maxClients = WORLD_CAPACITY;\n  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) { return admits(context.headers); }\n'],
+  ['  onCreate() {\n', '  onCreate() {\n    devRoom.it = this;\n    prepareTraining(this);\n'],
   // Nobody dies unless /dev says so (god=0 or hp=0).
   ['  private defeat(sessionId: string, p: Player) {\n', '  private defeat(sessionId: string, p: Player) {\n    if ((p as any).god !== false) { p.hp = p.maxHp; return; }\n'],
-  // No monster in reach: still play the effect, 150 px to the right.
-  ["{ this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }",
-    '{ this.sessions.setCooldown(client.sessionId, skill, now); this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: "player", x: p.x, y: p.y, tx: p.x + 150, ty: p.y }); return; }']);
+  // No monster in reach: still play the effect, 150 px to the right. Not with the real limits, where such a blow is free and would spoil the rhythm.
+  ["{ this.reply(client, action, false, skillName + ': không có quái trong tầm'); return; }",
+    '{ if (testLimits.real) { this.reply(client, action, false, skillName + ": không có quái trong tầm"); return; } this.sessions.setCooldown(client.sessionId, key, now); this.vfx(p.map, { skillName, skill, soul, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: "player", x: p.x, y: p.y, tx: p.x + 150, ty: p.y }); return; }']);
 sub('index.ts',
   ["import { farmRouter } from './farm.js';", "import { farmRouter } from './farm.js';\nimport { dev, gate } from './dev.js';"],
   ['const app = express();', 'const app = express();\napp.use(gate);'],

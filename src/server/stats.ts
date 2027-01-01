@@ -1,6 +1,7 @@
 import { schoolOf, sectTier } from './sects.js';
 
-export const REALMS = ['Ngưng Khí', 'Trúc Cơ', 'Kết Đan', 'Nguyên Anh', 'Hóa Thần', 'Anh Biến', 'Vấn Đỉnh', 'Âm Hư', 'Dương Thực', 'Khuy Niết', 'Tịnh Niết', 'Toái Niết', 'Không Niết', 'Không Linh', 'Không Huyền', 'Không Kiếp', 'Kim Tôn', 'Thiên Tôn', 'Đại Thiên Tôn', 'Đạp Thiên'];
+import { BANDS, REALMS, baseStats } from './realms.js';
+export { REALMS } from './realms.js';
 export const BONUS_CAP = 120; // attack from everything except gear
 export const PIECE_ATK_CAP = 120; // the best piece in shop-rules.ts; anything above it is bad data
 export const PIECE_HP_CAP = 900; // the same for armor
@@ -88,23 +89,21 @@ export function computeBonus(state: any): number {
 
 /** The single source of combat numbers for join, reload and breakthroughs. */
 export function derivedStats(realm: string, layer: number, state: any) {
-  const r = Math.max(0, REALMS.indexOf(realm));
-  // Ngưng Khí grows 12 HP per layer up to 288; later realms continue from there with 80 each.
-  const realmHp = r === 0 ? 120 + (layer - 1) * 12 : 288 + r * 80;
+  const base = baseStats(realm, layer);
   const title = titleBonus(state);
   const beast = beastBonus(state), cultivation = cultivationBonus(state);
   const school = schoolOf(state?.sect), tier = sectTier(state?.sectContribution);
   return {
-    maxHp: realmHp + clamp(state?.equipment?.armor?.hp, PIECE_HP_CAP) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp + cultivation.hp + (school?.hp ?? 0) * tier,
-    maxMp: 80 + r * 40 + title.mp + cultivation.mp + (school?.mp ?? 0) * tier,
-    power: r * 30 + layer * 2,
+    maxHp: base.maxHp + clamp(state?.equipment?.armor?.hp, PIECE_HP_CAP) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp + cultivation.hp + (school?.hp ?? 0) * tier,
+    maxMp: base.maxMp + title.mp + cultivation.mp + (school?.mp ?? 0) * tier,
+    power: base.power,
     bonus: computeBonus(state),
     speed: BASE_SPEED * (1 + (state?.activeMount ? MOUNT_SPEED_PCT / 100 : 0) + (state?.activeWing ? 0.15 : 0)),
   };
 }
 
-/** The realm a monster of this level stands at: one level, one realm. */
-export const realmOfLevel = (level: number) => REALMS[Math.max(0, Math.min(REALMS.length, Math.floor(level)) - 1)];
+/** The realm a monster of this level stands at: the first matching stage. */
+export const realmOfLevel = (level: number) => REALMS[BANDS[Math.max(0, Math.min(BANDS.length, Math.floor(level)) - 1)][0] - 1];
 /** The realm a visitor of this map should have, that of its weakest monster, or '' where there are none. Advice only: no gate checks it. */
 export function realmOfMap(map: string, monsters: Iterable<{ map: string; level: number }>): string {
   let least = Infinity;
