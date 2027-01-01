@@ -42,17 +42,3 @@ export const MOUNT_ART: Record<string, string> = { 'Tiên Hạc': 'mount-crane',
 export const WING_ICONS: Record<string, string> = { 'Băng Lam Chi Dực': 'mount4-5', 'Hỏa Diễm Chi Dực': 'mount4-6', 'Thất Thải Tiên Dực': 'mount2-14' };
 /** Portrait of a Đạo Ảnh: its file carries the save name without accents, 'Kim Giáp Hầu' -> 'kim-giap-hau'. */
 export const daoAnhFace = (id: string): string => id.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replaceAll(' ', '-');
-
-export const MOUNT_MOTION: Record<string, { seat: number; hover: number; left: boolean; period: number; colour: number }> = {
-  'mount-crane': { seat: 28, hover: 13, left: true, period: 780, colour: 0xd9fbff },
-  'mount-fox': { seat: 23, hover: 0, left: true, period: 310, colour: 0xe0bc89 },
-  'mount-phoenix': { seat: 31, hover: 16, left: true, period: 630, colour: 0xff8231 },
-  'mount-dragon': { seat: 26, hover: 19, left: true, period: 940, colour: 0x90bcff },
-};
-export function mountMotion(art: string, phase: number, moving: boolean, calm: boolean, left = false) {
-  const m = MOUNT_MOTION[art], wave = calm ? 0 : Math.sin(phase);
-  const height = m.hover ? m.hover + wave * (moving ? 4 : 2) : moving ? 4 * Math.max(0, wave) : 0;
-  const tilt = wave * (art === 'mount-dragon' ? 5 : moving ? 2 : 0.6);
-  const lift = m.seat + height;
-  return { height, lift, riderY: -lift, flipX: left !== m.left, angle: left ? -tilt : tilt };
-}

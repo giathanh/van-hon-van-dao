@@ -86,7 +86,7 @@ export class VillageView {
         p.x += (at.x - p.x) * step; p.y += (at.y - p.y) * step;
       }
       const moving = !wait && (at.moving || far > 4), seed = p.who.id.length * 137;
-      this.scene.animator.npc(p.img, p.who.art, moving ? 'walk' : 'idle', now + seed, at.way);
+      this.scene.animator.play(p.img, p.who.art, moving ? 'walk' : 'idle', now + seed, at.way);
       p.img.setPosition(p.x, p.y).setDepth(depthAt(p.y));
       p.tag?.setPosition(p.x, p.y);
       if (p.tag) continue;

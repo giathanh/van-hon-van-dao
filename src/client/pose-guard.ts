@@ -3,7 +3,7 @@
 import type { Act, Chore } from './animator';
 import { RELEASE_MS } from './fx';
 import { STOP_MS, poseTime, type Hit } from './hit-stop';
-import { BLOW_MS, beatFrames, beatOf, beatTime, clipMs, skillMotion, type Beat, type Pose } from './poses';
+import { BLOW_MS, beatFrames, beatOf, beatTime, clipMs, type Beat, type Pose } from './poses';
 
 /** What the body shows: the dead pose, the Hắc Long Nộ shadow, a drawn cast/sit frame, or the living figure. */
 export type Shown = 'living' | 'death' | 'shadow' | 'cast';
@@ -107,13 +107,15 @@ export class SelfBody {
 
   /** Player pressed a skill or artifact key. */
   pressSkill(skill: string, weapon: string, dirWay: 1 | -1, now: number) {
-    const { pose, beat } = skillMotion(skill, weapon);
+    const pose: 'attack' | 'cast' = skill === 'e' || skill === 'artifact' ? 'cast' : 'attack';
+    const beat = skill === 'normal' ? beatOf(weapon) : undefined;
     this.castAttack(pose, undefined, dirWay, beat, now);
   }
 
   /** Server confirmed a skill via vfx. Returns ms until the blow leaves the hand. */
   confirmSkill(skill: string, weapon: string, way: 1 | -1 | undefined, dirWay: 1 | -1, now: number): number {
-    const { pose, beat } = skillMotion(skill, weapon);
+    const pose: 'attack' | 'cast' = ['normal', 'q', 'w', 'r'].includes(skill) ? 'attack' : 'cast';
+    const beat = skill === 'normal' ? beatOf(weapon) : undefined;
     this.castAttack(pose, way, dirWay, beat, now);
     const wait = this.releaseIn(skill, weapon, now);
     if (skill === 'normal' && !wait) this.blowAt = now;
@@ -123,9 +125,9 @@ export class SelfBody {
   /** Ms until the blow leaves the hand for our own player. */
   releaseIn(skill: string, weapon: string, now: number): number {
     const plain = skill === 'normal';
-    const drawn = this.outfit.kind === 'daoanh', { pose } = skillMotion(skill, weapon);
-    const activeCast = drawn && this.cast && now < this.castUntil && this.cast.pose === pose ? this.cast : undefined;
-    const activeAct = !drawn && this.act && now < this.act.until && this.act.pose === pose ? this.act : undefined;
+    const drawn = this.outfit.kind === 'daoanh';
+    const activeCast = drawn && this.cast && now < this.castUntil && this.cast.pose !== 'life' ? this.cast : undefined;
+    const activeAct = !drawn && this.act && now < this.act.until && this.act.pose === 'attack' ? this.act : undefined;
     const began = drawn ? (activeCast ? activeCast.start : now) : (activeAct ? activeAct.start : now);
     const beat = drawn ? (activeCast ? activeCast.beat : beatOf(weapon)) : (activeAct ? activeAct.beat : beatOf(weapon));
     return Math.max(0, (plain && beat ? beat[0] : RELEASE_MS) - (now - began));

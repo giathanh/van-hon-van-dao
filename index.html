@@ -29,8 +29,6 @@
 <div class="hero-info">
 <div class="row hero-fields"><div><label for="name">Đạo hiệu</label><div class="name-row"><input id="name" maxlength="24" autocomplete="off"><button class="btn2 name-suggest" id="suggest" type="button" title="Gợi ý đạo hiệu" aria-label="Gợi ý đạo hiệu"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg></button></div></div>
 <div><label for="gender">Giới tính</label><select id="gender"><option value="male">Nam</option><option value="female">Nữ</option></select></div></div>
-<div id="appearance" class="row" role="group" aria-label="Diện mạo"></div>
-<p class="sub" id="appearance-note" role="status" hidden></p>
 <label id="weaponlabel">Binh khí khởi đầu</label>
 <div class="weapons" id="weapons" role="group" aria-labelledby="weaponlabel"></div>
 <small id="weapon-role" aria-live="polite"></small>
@@ -143,7 +141,7 @@ async function createHero(){
   cur.token=token;
  }
  try{
-  const {character}=await api('POST','/character',{name,gender:$('gender').value,weapon,...Object.fromEntries(Array.from($('appearance').querySelectorAll('select'),s=>[s.name,s.value]))},cur.token);
+  const {character}=await api('POST','/character',{name,gender:$('gender').value,weapon},cur.token);
   finishLogin(character,cur.token,cur.email||null);
  }catch(e){
   if(e.status===401&&cur.guest)cur.token=null;

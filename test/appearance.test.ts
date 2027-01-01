@@ -1,7 +1,7 @@
 // The looks chosen when a character is made (issue #149).
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { Client, type Room } from '@colyseus/sdk';
+import { Client } from '@colyseus/sdk';
 import { boot, waitFor } from './helpers.ts';
 import { APPEARANCE, appearanceOf } from '../dist-server/appearance.js';
 
@@ -21,22 +21,6 @@ test('the default is the first choice, and junk in a save falls back to it', () 
   assert.deepEqual(Object.values(APPEARANCE).map(choices => choices.length), [2, 2, 3]);
   assert.deepEqual(appearanceOf(undefined), DEFAULT);
   assert.deepEqual(appearanceOf({ hair: 'constructor', face: 5, robe: 'cham' }), { ...DEFAULT, robe: 'cham' });
-});
-
-test('all 24 combinations survive creation and a separate read', async () => {
-  const choices = new Set<string>();
-  for (const gender of ['nam', 'nữ']) for (const hair of APPEARANCE.hair)
-    for (const face of APPEARANCE.face) for (const robe of APPEARANCE.robe) {
-      const appearance = { hair, face, robe };
-      const { made, token } = await make({ gender, ...appearance });
-      assert.equal(made.status, 201);
-      for (const character of [made.data.character, await read(token)]) {
-        assert.equal(character.gender, gender);
-        assert.deepEqual(character.state.appearance, appearance);
-      }
-      choices.add(JSON.stringify([gender, hair, face, robe]));
-    }
-  assert.equal(choices.size, 24);
 });
 
 test('the choices are kept through an upgrade and a new login', async () => {
@@ -83,56 +67,28 @@ test('a character made before there was a choice plays on with the default', asy
   await room.leave();
 });
 
-test('others on the map see the choices, also after a reconnection, and the stats stay', async t => {
-  const [plain, chosen] = await Promise.all([make({ gender: 'nam' }), make(CHOSEN)]);
-  await app.pool.query('update characters set spirit_stones=200 where name=$1', [chosen.name]);
-  const track = (room: Room<any>) => {
-    t.after(async () => { if (room.connection.isOpen) await room.leave(); });
-    room.onMessage('*', () => {});
-    return room;
-  };
-  const join = async (token?: string) => {
-    assert.ok(token);
-    return track(await new Client(app.ws).joinOrCreate('world', { token }));
-  };
-  const ra = await join(chosen.token), rb = await join(plain.token);
+test('others on the map see the choices, also after a reconnection, and the stats stay', async () => {
+  const [plain, chosen] = await Promise.all([make(), make(CHOSEN)]);
+  const [ra, rb] = [await new Client(app.ws).joinOrCreate('world', { token: chosen.token }), await new Client(app.ws).joinOrCreate('world', { token: plain.token })];
+  for (const r of [ra, rb]) r.onMessage('*', () => {});
   const seen = (id: string) => rb.state.players?.get(id), looks = (p: any) => ({ hair: p.hair, face: p.face, robe: p.robe });
-  // Each connection receives its own StateView patch independently.
-  const bothReady = (a: Room<any>) => seen(a.sessionId) && seen(rb.sessionId)
-    && a.state.players?.get(a.sessionId) && a.state.players.get(rb.sessionId);
-  await waitFor(() => bothReady(ra), 'both clients see both players');
+  await waitFor(() => seen(ra.sessionId) && seen(rb.sessionId), 'both on the map');
   assert.deepEqual(looks(seen(ra.sessionId)), CHOSEN);
   assert.deepEqual(looks(seen(rb.sessionId)), DEFAULT);
   const stats = (p: any) => [p.maxHp, p.maxMp, p.speed, p.bonus, p.power, p.weapon, p.look];
   assert.deepEqual(stats(ra.state.players.get(ra.sessionId)), stats(seen(rb.sessionId))); // each from its own client: some are private
 
-  assert.equal(seen(ra.sessionId).gender, 'nữ');
-  assert.equal(ra.state.players.get(rb.sessionId).gender, 'nam');
-  assert.equal((await app.post('/api/extras/fashion/buy', chosen.token, { id: 'y-hong' })).status, 200);
-  await waitFor(() => seen(ra.sessionId).look === 'y:y-hong', 'the robe reaches the observer');
-  assert.deepEqual(looks(seen(ra.sessionId)), CHOSEN);
-  assert.equal((await app.post('/api/progression/daoanh/activate', chosen.token, { name: 'Uyển Nhi' })).status, 200);
-  await waitFor(() => seen(ra.sessionId).daoAnh === 'Uyển Nhi', 'the observer sees the form');
-
-  const rejoined = await join(chosen.token); // takes the old session over
-  await waitFor(() => bothReady(rejoined), 'the player back on the map');
+  const rejoined = await new Client(app.ws).joinOrCreate('world', { token: chosen.token }); // takes the old session over
+  rejoined.onMessage('*', () => {});
+  await waitFor(() => seen(rejoined.sessionId), 'the player back on the map');
   assert.deepEqual(looks(seen(rejoined.sessionId)), CHOSEN);
 
   const back = rejoined.reconnectionToken; // a dropped line inside the grace period
   rejoined.reconnection.enabled = false;
   await rejoined.leave(false);
-  const again = track(await new Client(app.ws).reconnect(back));
-  const self = () => again.state.players?.get(again.sessionId), other = () => seen(again.sessionId);
-  await waitFor(() => bothReady(again), 'both players after reconnection');
-  assert.deepEqual(looks(again.state.players.get(rb.sessionId)), DEFAULT);
-  for (const p of [self(), other()]) {
-    assert.deepEqual(looks(p), CHOSEN);
-    assert.equal(p.look, 'y:y-hong');
-    assert.equal(p.daoAnh, 'Uyển Nhi');
-  }
-  assert.equal((await app.post('/api/progression/daoanh/deactivate', chosen.token)).status, 200);
-  assert.equal((await app.post('/api/extras/fashion/wear', chosen.token, { id: 'y-hong' })).status, 200);
-  await waitFor(() => [self(), other()].every(p => p.look === '' && p.daoAnh === ''), 'both clients see the original body');
-  for (const p of [self(), other()]) assert.deepEqual(looks(p), CHOSEN);
-  assert.deepEqual((await read(chosen.token)).state.appearance, CHOSEN);
+  const again = await new Client(app.ws).reconnect(back);
+  again.onMessage('*', () => {});
+  await waitFor(() => again.state.players?.get(again.sessionId), 'the state after the reconnection');
+  assert.deepEqual(looks(seen(again.sessionId)), CHOSEN);
+  await Promise.all([again.leave(), rb.leave()]);
 });

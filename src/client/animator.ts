@@ -23,9 +23,6 @@ export class Animator {
     const at = this.calm(pose) ? 0 : elapsed;
     this.v4.show(this.scene, img, art, pose, at, frameAt(pose, at, slow), way);
   }
-  npc(img: Img, art: string, pose: 'idle' | 'walk', elapsed: number, way: 1 | -1 = 1) {
-    this.v4.npc(this.scene, img, art, pose, this.scene.reducedMotion.matches ? undefined : elapsed, way);
-  }
   private calm(pose: Pose) { return this.scene.reducedMotion.matches && (pose === 'idle' || pose === 'sit'); }
   /** The map was left: what still floats belongs to the old one. */
   clear() { for (const m of this.specks) { this.scene.tweens.killTweensOf(m); m.destroy(); } this.specks.clear(); }
