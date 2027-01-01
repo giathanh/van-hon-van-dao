@@ -1204,7 +1204,7 @@ class WorldScene extends Phaser.Scene {
     v.hpBar.width = Math.max(0, (v.barW - 2) * ratio);
     v.hpBar.fillColor = ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a;
     v.hpText.setText(`${kindLine(m)}${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
-    v.label.setColor(colours.name).setText(`${signOf(m)}${m.name} Lv${m.level}${[m.status, woundLabel(m.wounds)].filter(Boolean).map(x => ' · ' + x).join('')}`);
+    v.label.setColor(colours.name).setText(`${signOf(m)}${m.name} Lv${m.level}${[m.shield ? 'Khiên ' + m.shield : '', m.spikes, m.status, woundLabel(m.wounds)].filter(Boolean).map(x => ' · ' + x).join('')}`);
     markWounds(this, v, m.alive ? m.wounds : '');
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
@@ -2041,9 +2041,9 @@ class WorldScene extends Phaser.Scene {
   }
   /** Damage over time, as much of it as landed together. */
   playTicks({ map, hits }: TicksMessage) {
-    for (const { targetId, fromId, kind, dmg, hpDamage } of hits) {
+    for (const { targetId, fromId, kind, dmg, hpDamage, absorbedByShield } of hits) {
       const mine = fromId === this.room?.sessionId, now = this.time.now, v = this.monsterViews.get(targetId);
-      if (mine) this.damageMeter?.({ skill: 'w', hpDamage, overTime: true });
+      if (mine) this.damageMeter?.({ skill: 'w', hpDamage, absorbedByShield, overTime: true });
       if (!v?.c.visible || map !== this.self()?.map) continue;
       v.tickedAt = now;
       this.lastHitByMonster.set(targetId, { fromMe: mine, at: now, landAt: Math.max(now, this.lastHitByMonster.get(targetId)?.landAt ?? 0) }); // the loot is ours if this was the end of it
