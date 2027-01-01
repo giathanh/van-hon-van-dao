@@ -540,7 +540,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** The random number behind the tier of a player's strike on a monster, and nothing else: tests put a fixed one here. */
   private roll(): number { return Math.random(); }
   /** What a skill of this player does to this monster from where both stand, for hitMonster(): the only place that works it out. `cast`: from castStats(). `behind`: on the soft back of an armoured one. */
-  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast, sharePct: number) {
+  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast, sharePct = 100) {
     const factor = rearFactor(target, p);
     const strike = { sharePct, weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor, defense: monsterDefense(target) };
     const wound = woundOf(p.weapon, skill);
@@ -590,7 +590,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     return landed;
   }
   /** What a skill does to its target after the blow: leaves these ticks in it, or sets off those of the player's own. */
-  private woundMonster(sessionId: string, p: Player, target: Monster, skill: string, ticks: number[] | undefined, now: number, side: boolean): VfxMessage['burst'] {
+  private woundMonster(sessionId: string, p: Player, target: Monster, skill: string, ticks: number[] | undefined, now: number, side = false): VfxMessage['burst'] {
     if (!target.alive || target.returning || target.hp <= 0) return;
     const kind = woundOf(p.weapon, skill), burst = burstOf(p.weapon, skill);
     if (kind && ticks) this.wounds.start(target, sessionId, kind, ticks, now, side);
