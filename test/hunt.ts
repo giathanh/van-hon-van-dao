@@ -4,9 +4,12 @@
 import { spawn } from 'node:child_process';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
-import { AutoFarm, DEFAULTS } from '../src/client/auto-farm.ts';
+import { AutoFarm, DEFAULTS, huntSites } from '../src/client/auto-farm.ts';
 import { autoSkills } from '../dist-server/damage-rules.js';
-import { COOLDOWN_MS, SKILLS } from '../dist-server/rules.js';
+import { castStats } from '../dist-server/cast-rules.js';
+import { MONSTERS, MONSTER_CAMPS } from '../dist-server/world.js';
+import { bodyOf } from '../dist-server/monster-kinds.js';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, staffHealTargets } from '../dist-server/rules.js';
 import { headFor, walk } from '../dist-server/terrain.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
@@ -30,7 +33,13 @@ const world: any = matchMaker.getLocalRoomById(room.roomId), self = () => (room.
 await waitFor(() => self()?.mp !== undefined, 'join');
 
 const started = Date.now();
-const run = new AutoFarm(self(), started, autoSkills(only), COOLDOWN_MS);
+const camps = huntSites(MONSTERS, MONSTER_CAMPS);
+const book = () => {
+  const me = self(), cast = (skill: string) => castStats(me, skill);
+  return [autoSkills(me.weapon, cast), { ...COOLDOWN_MS, ...Object.fromEntries(Object.keys(SKILL_STATS).map(skill => [skill, cast(skill).cooldown])) }] as const;
+};
+const run = new AutoFarm(self(), started, ...book());
+room.onMessage('result', m => { if (!m.ok && m.action === 'r' && only === 'Trượng') run.rejected('r'); });
 room.onMessage('gain', (m) => run.gain(m));
 room.onMessage('vfx', (v) => { if (v.fromId === room.sessionId) run.used(v.skill, Date.now()); });
 room.onMessage('cooldownCut', (m) => run.cut(m.skills, m.ms));
@@ -44,7 +53,9 @@ while (Date.now() - started < minutes * 60_000) {
   lowest = Math.min(lowest, me.hp / me.maxHp);
   if (me.hp <= 0) { if (!down) deaths++; down = true; break; }
   if (Math.hypot(me.x - pos.x, me.y - pos.y) > 160) pos = { x: me.x, y: me.y };
-  const step = run.step({ me, mobs: [...(room.state as any).monsters.values()], pills: 0, now, steering: false, headFor: (to) => headFor(me.map, pos, to) }, DEFAULTS);
+  run.learn(...book());
+  const staffTargets = () => staffHealTargets(me, (room.state as any).players.entries()).targets;
+  const step = run.step({ me, staffTargets, camps, bodyOf, mobs: [...(room.state as any).monsters.values()], pills: 0, now, steering: false, headFor: (to) => headFor(me.map, pos, to) }, DEFAULTS);
   if (step.action) room.send('skill', step.action);
   const far = Math.hypot(step.dx, step.dy);
   if (far > 0.05) {
