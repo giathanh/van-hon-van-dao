@@ -2,6 +2,8 @@
 // Pure on purpose (no Phaser, no DOM at load time): test/auto-farm.test.ts loads this file directly.
 // The server still decides every hit, cooldown and reward; this only presses the same buttons a player would.
 
+import { fixedMonsterId } from '../server/map-channels.ts'; // with its extension, for Node
+
 /** Skills the player may allow. The plain attack is free and always allowed. */
 export const AUTO_SKILLS = ['q', 'w', 'r'] as const;
 export type AutoSkill = typeof AUTO_SKILLS[number];
@@ -59,8 +61,9 @@ export function guideTarget(pos: Point, map: string, monsters: ReadonlyMap<strin
     if (d < dist) { dist = d; best = m; }
   };
   monsters.forEach(m => { if (m.alive && m.map === map) consider(m); });
+  const sent = new Set([...monsters.keys()].map(fixedMonsterId)); // another map channel has other ids for the same spots
   if (!best) for (const m of sites) {
-    if (m.map === map && !monsters.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
+    if (m.map === map && !sent.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
   }
   return best ? { mob: best, dist } : null;
 }
@@ -148,7 +151,7 @@ export class AutoFarm {
     const walk = (goal: Point) => { const to = v.headFor?.(goal) ?? goal, d = gap(to, me) || 1; return { dx: (to.x - me.x) / d, dy: (to.y - me.y) / d }; };
     const target = chooseTarget(me, v.mobs, this.anchor, s);
     if (!target) {
-      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => m.id));
+      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => fixedMonsterId(m.id)));
       // A monster we are not sent may be alive: go and look. One we are sent is dead here, so its camp is no reason to walk.
       const unseen = (v.camps ?? []).filter(c => c.map === me.map && !sent.has(c.id));
       // Remember an empty camp even after it leaves view. After exhausting the map,

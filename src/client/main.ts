@@ -12,6 +12,7 @@ import { mountLoading } from './loading-screen';
 import { FileShares, SHOW_DELAY_MS } from './loading-gate';
 import { GroundTiles } from './ground-tiles';
 import { groundColour, makeTextures, themeOf } from './sprites';
+import type { ChannelEntry } from '../server/map-channels';
 import { call, logReport, me as loadMe, mountPanel, runAction, type Ask, type Report } from './panel';
 import { mountFullscreen } from './fullscreen';
 import { localWorld, mountClusterPicker } from './cluster-picker';
@@ -593,6 +594,7 @@ class WorldScene extends Phaser.Scene {
       case 'mail': this.panel.toggle('Thư & bạn'); break;
       case 'guild': this.panel.toggle('Tông & bang'); break;
       case 'forms': this.panel.toggle('Đạo Ảnh'); break;
+      case 'mapChannels': this.room.send('mapChannels'); break;
       case 'destinations': this.room.send('destinations'); break;
       case 'teleport':
         if (me?.hp <= 0 || me?.map.startsWith('bicanh:')) {
@@ -629,7 +631,7 @@ class WorldScene extends Phaser.Scene {
           this.showToast('Đã bỏ qua hướng dẫn tân thủ');
         }
         break;
-      case 'escape': this.closePerson(); this.closeDialogue(); this.hud.closeSheet(); this.hud.toggleMap(false); this.panel.close(); break;
+      case 'escape': this.closePerson(); this.closeDialogue(); this.hud.closeSheet(); this.hud.closeMapChannels(); this.hud.toggleMap(false); this.panel.close(); break;
       default: this.sendSkill(action, ask);
     }
   }
@@ -2044,6 +2046,9 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
     });
+    room.onMessage('mapChannels', (list: ChannelEntry[]) => {
+      if (this.room === room) this.hud.mapChannels(list, channel => this.ask('switchChannel', channel, { label: 'Kênh bản đồ', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
+    });
     room.onMessage('dungeonCall', (m: { from: string; ms: number; level: number } | null) => {
       if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
@@ -2103,6 +2108,7 @@ class WorldScene extends Phaser.Scene {
         const next = this.fetchMap(me.map); loading.open(next.title, next.parts, { delay: SHOW_DELAY_MS });
       }
       if (me.hp <= 0) this.tribulation.stop(); // also while the tab is hidden
+      this.hud.mapChannel(me.channel);
       this.hud.update(maskPlayer(me, this.tribulation.hold)); this.panel.pulse();
       this.onboarding.sync(me.onboardingStep); this.refreshOnboarding();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden

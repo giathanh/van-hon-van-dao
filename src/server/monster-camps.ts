@@ -1,5 +1,6 @@
 // Monster camps: a circle on the map with a few species, filled and emptied by how many people hunt there.
 // Pure rules without the room, so test/monster-camps.test.ts runs them with its own clock and random numbers.
+import { channelMonsterId, sameChannel } from './map-channels.js';
 import { chaseSpeed, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS } from './rules.js';
 import { canStand, clearStep, headFor, type Point } from './terrain.js';
 import { PORTALS, type MonsterCamp } from './world.js';
@@ -14,10 +15,10 @@ const squared = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 export const campRespawnMs = (hunters: number) => Math.max(8_000, 20_000 - 3_000 * hunters);
 export const campPopulation = (camp: MonsterCamp, hunters: number) => Math.min(camp.count, 3 + hunters);
 
-type Actor = Point & { map: string };
+type Actor = Point & { map: string; channel?: number };
 type Mob = Actor & { id: string; hp: number; maxHp: number; alive: boolean; clearControl?(): void; returning?: boolean };
 type Slot<M extends Mob> = {
-  camp: MonsterCamp; id: string; index: number; mob?: M; diedAt?: number;
+  camp: MonsterCamp; channel?: number; id: string; index: number; mob?: M; diedAt?: number;
   /** The way back: its resting place first, then the corners it went round. Each point sees the one before it, the monster sees the last. */
   trail: Point[];
   aim?: Point; // next corner on the way round to its prey
@@ -29,8 +30,8 @@ type Hunter<P> = { id: string; player: P };
 const nearGate = (map: string, p: Point) => PORTALS.some(g => (g.to === map && squared({ x: g.tx, y: g.ty }, p) < MONSTER_SIGHT ** 2)
   || (g.map === map && squared(g, p) < MONSTER_SIGHT ** 2));
 
-function spawnPoint(camp: MonsterCamp, players: Actor[], mobs: Actor[], npcs: Actor[], random: () => number) {
-  const crowded = (others: Actor[], p: Point, gap: number) => others.some(a => a.map === camp.map && squared(a, p) < gap ** 2);
+function spawnPoint(camp: MonsterCamp & { channel?: number }, players: Actor[], mobs: Actor[], npcs: Actor[], random: () => number) {
+  const crowded = (others: Actor[], p: Point, gap: number) => others.some(a => sameChannel(a, camp) && squared(a, p) < gap ** 2);
   for (let i = 0; i < 24; i++) {
     const angle = random() * Math.PI * 2, distance = Math.sqrt(random()) * camp.radius;
     const p = { x: camp.x + distance * Math.cos(angle), y: camp.y + distance * Math.sin(angle) };
@@ -59,17 +60,25 @@ export class MonsterCamps<M extends Mob> {
   private groups: Slot<M>[][] = [];
   private slots = new Map<string, Slot<M>>();
   private random: () => number;
-  constructor(camps: readonly MonsterCamp[], random = Math.random) {
+  constructor(camps: readonly (MonsterCamp & { channel?: number })[], random = Math.random) {
     this.random = random;
-    for (const camp of camps) {
-      this.groups.push(Array.from({ length: camp.count }, (_, index) => {
-        const id = `camp:${camp.id}:${index}`;
-        if (this.slots.has(id)) throw new Error(`Duplicate camp: ${camp.id}`);
-        const slot: Slot<M> = { camp, id, index, trail: [], restUntil: 0, detourAt: 0 };
-        this.slots.set(id, slot);
-        return slot;
-      }));
-    }
+    for (const camp of camps) this.add(camp, camp.channel, 0);
+  }
+  /** Another channel of the map has camps of its own. The next populate() fills them. */
+  open(camps: readonly MonsterCamp[], channel: number, opening: number) { for (const camp of camps) this.add(camp, channel, opening); }
+  /** The channel closed: its monsters go with the room's. */
+  close(map: string, channel: number) {
+    this.groups = this.groups.filter(([slot]) => slot.camp.map !== map || slot.channel !== channel);
+    for (const [id, slot] of this.slots) if (slot.camp.map === map && slot.channel === channel) this.slots.delete(id);
+  }
+  private add(camp: MonsterCamp, channel: number | undefined, opening: number) {
+    this.groups.push(Array.from({ length: camp.count }, (_, index) => {
+      const id = channelMonsterId(`camp:${camp.id}:${index}`, channel ?? 1, opening);
+      if (this.slots.has(id)) throw new Error(`Duplicate camp: ${camp.id}`);
+      const slot: Slot<M> = { camp, channel, id, index, trail: [], restUntil: 0, detourAt: 0 };
+      this.slots.set(id, slot);
+      return slot;
+    }));
   }
   has(id: string) { return this.slots.has(id); }
   /** Starts the respawn time. False for a monster of no camp. */
@@ -84,8 +93,8 @@ export class MonsterCamps<M extends Mob> {
   populate(now: number, players: Actor[], hunters: Actor[], npcs: Iterable<Actor>, create: (spawn: Spawn) => M) {
     const residents = [...npcs];
     for (const group of this.groups) {
-      const camp = group[0].camp;
-      const nearby = hunters.filter(p => p.map === camp.map && squared(camp, p) <= (camp.radius + MONSTER_SIGHT) ** 2).length;
+      const { camp, channel } = group[0], ground = { ...camp, channel };
+      const nearby = hunters.filter(p => sameChannel(p, ground) && squared(camp, p) <= (camp.radius + MONSTER_SIGHT) ** 2).length;
       const count = campPopulation(camp, nearby);
       const alive = group.flatMap(s => s.mob?.alive ? [s.mob] : []);
       let surplus = alive.length - count;
@@ -94,16 +103,16 @@ export class MonsterCamps<M extends Mob> {
         if (index >= count) {
           // A quiet camp gives up what it has too many of, but never a monster that fights, is hurt or is on somebody's screen.
           if (surplus > 0 && mob?.alive && !mob.returning && mob.hp === mob.maxHp
-            && !players.some(p => p.map === mob.map && squared(p, mob) < OUT_OF_VIEW ** 2)) {
+            && !players.some(p => sameChannel(p, mob) && squared(p, mob) < OUT_OF_VIEW ** 2)) {
             mob.clearControl?.(); mob.alive = false; slot.diedAt = now; surplus--;
           }
           continue;
         }
         if (mob?.alive || (diedAt !== undefined && now - diedAt < campRespawnMs(nearby))) continue;
-        const point = spawnPoint(camp, players, alive, residents, this.random);
+        const point = spawnPoint(ground, players, alive, residents, this.random);
         if (!point) continue;
         const species = camp.species[index % camp.species.length];
-        if (!mob) slot.mob = create({ ...point, id, map: camp.map, name: species.name, level: species.level, hp: species.maxHp, maxHp: species.maxHp });
+        if (!mob) slot.mob = create({ ...point, id, map: camp.map, channel, name: species.name, level: species.level, hp: species.maxHp, maxHp: species.maxHp });
         else { mob.clearControl?.(); Object.assign(mob, point, { hp: mob.maxHp, alive: true, returning: false }); }
         slot.trail = [point]; slot.aim = undefined; slot.diedAt = undefined;
         slot.restUntil = now + this.random() * 3000; slot.detourAt = 0;
@@ -142,6 +151,7 @@ export class MonsterCamps<M extends Mob> {
       const at = { x: m.x, y: m.y };
       let prey: Hunter<P> & Point | undefined, best = MONSTER_SIGHT ** 2;
       for (const h of byMap.get(m.map) ?? []) {
+        if (!sameChannel(m, h.player)) continue;
         const distance = squared(at, h);
         if (distance < best && (now >= slot.detourAt || clearStep(m.map, at, h))) { best = distance; prey = h; }
       }
