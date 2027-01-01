@@ -1,7 +1,7 @@
 // Which V4 picture shows a pose, and that the sets keep the same height and ground line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { V4Preview, drawnRows, filesOf, fitTo, mapFile, setOf, v4File } from '../src/client/v4-preview.ts';
+import { V4Preview, drawnRows, filesOf, fitTo, mapFile, placeSet, setOf, v4File } from '../src/client/v4-preview.ts';
 import { beatTime, frameAt, skillMotion } from '../src/client/poses.ts';
 
 const all = (file: string) => filesOf(file.startsWith('char/') ? 'char' : file.split('/')[0]).includes(file);
@@ -142,6 +142,27 @@ test('a V4 set is as tall as the figure canvas and stands on the same line', () 
   const v3 = { top: 13, bottom: 248, height: 248 }, stand = { top: 25, bottom: 797 }, { scale, height, originY } = fitTo(v3, stand, 800);
   assert.ok(Math.abs((stand.bottom - stand.top) * scale - (v3.bottom - v3.top)) < 1e-9);
   assert.ok(Math.abs((stand.bottom * scale - originY * height) - (v3.bottom - v3.height / 2)) < 1e-9, 'the soles moved');
+});
+
+test('every pose of a monster stands on one line, though each picture is cut to its own outline', () => {
+  const pic = (width: number, height: number, top = 0, bottom = height) => ({ box: { top, bottom }, width, height });
+  // The sizes of Sa Hạt: its hurt picture was saved three times as large as the others.
+  const idle = pic(418, 305), poses = new Map([['idle', idle], ['run', pic(482, 260)], ['windup', pic(565, 491)], ['hurt', pic(1251, 921)], ['down', pic(695, 325)]]);
+  const { soles, lowest, places } = placeSet(idle, poses);
+  for (const [file, { box }] of poses) {
+    const { size, down } = places.get(file)!;
+    assert.ok(Math.abs(box.bottom * size + down - soles) < 1e-9, file + ' does not stand on the line');
+    assert.ok(down >= 0, file + ' is cut off at the top');
+    assert.ok((box.bottom - box.top) * size < 2 * 305, file + ' is a giant');
+  }
+  assert.deepEqual([soles, lowest, places.get('run')!.size, places.get('windup')!.size], [491, 491, 1, 1]);
+});
+
+test('pictures that share the canvas of the standing one are not moved: a leap stays a leap', () => {
+  const on = (bottom: number) => ({ box: { top: 10, bottom }, width: 940, height: 585 });
+  const { soles, lowest, places } = placeSet(on(570), new Map([['idle-0', on(570)], ['walk-0', on(550)], ['attack-2', on(580)]]));
+  assert.deepEqual([soles, lowest], [570, 580]);
+  for (const place of places.values()) assert.deepEqual(place, { size: 1, down: 0 });
 });
 
 test('empty rows around a figure do not count as its height', () => {
