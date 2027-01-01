@@ -1,3 +1,4 @@
+import { monsterDefense } from '../server/defense-rules';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES } from '../server/battlefield';
 import { arenaName, duelRecordText, inDuel, isDuelMap, type DuelCall, type DuelStatus } from '../server/duel-rules';
 import { dungeonNote } from '../server/drops';
@@ -498,6 +499,16 @@ class WorldScene extends Phaser.Scene {
     const me: any = (this.room?.state as any)?.players.get(this.room!.sessionId);
     if (!me || me.hp <= 0 || !this.room!.connection.isOpen) return;
     const at = pageToMap(page, this.game.canvas.getBoundingClientRect(), this.cameras.main.worldView);
+    if (!steering) {
+      for (const [id, v] of this.monsterViews) {
+        if (!v.c.visible || !v.img.visible || v.dyingAt || !v.img.getBounds().contains(at.x, at.y)) continue;
+        const mob = (this.room!.state as any).monsters.get(id);
+        if (!mob?.alive || mob.hidden) continue;
+        const { armor, resistance, element } = monsterDefense(mob);
+        this.showToast(`${mob.name} · ${element} · Giáp ${armor} · Hồn kháng ${resistance}`);
+        break;
+      }
+    }
     this.walkOnMap(me.map, { x: at.x, y: at.y - FOOT }, steering);
   }
   walkOnMap(map: string, point: Point, steering = false) {
@@ -2020,7 +2031,7 @@ class WorldScene extends Phaser.Scene {
       this.burst(v.tx, v.ty - 14, woundColour(kind), 18);
       tickText(this, TYPE, v.tx, v.ty, v.burst.dmg, kind, true);
     }
-    if (v.hitTier) { if (words) this.hitText(v, v.hitTier, ult && !look, v.behind ? 'Sau lưng ' : ''); }
+    if (v.hitTier) { if (words) this.hitText(v, v.hitTier, ult && !look, (v.reduced ? 'Đỡ ' : '') + (v.behind ? 'Sau lưng ' : '')); }
     else if (!radius) { if (words) this.damageText(v.tx, v.ty, v.dmg, ult && !look); }
     else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
       if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius && !(this.sprites.get(id) as any)?.plain) this.damageText(p.x, p.y, v.guarded?.[id] ?? v.dmg, true);
@@ -2043,7 +2054,7 @@ class WorldScene extends Phaser.Scene {
   playTicks({ map, hits }: TicksMessage) {
     for (const { targetId, fromId, kind, dmg, hpDamage } of hits) {
       const mine = fromId === this.room?.sessionId, now = this.time.now, v = this.monsterViews.get(targetId);
-      if (mine) this.damageMeter?.({ skill: 'w', hpDamage, overTime: true });
+      if (mine) this.damageMeter?.({ weapon: this.self()?.weapon, skill: 'w', hpDamage, overTime: true });
       if (!v?.c.visible || map !== this.self()?.map) continue;
       v.tickedAt = now;
       this.lastHitByMonster.set(targetId, { fromMe: mine, at: now, landAt: Math.max(now, this.lastHitByMonster.get(targetId)?.landAt ?? 0) }); // the loot is ours if this was the end of it

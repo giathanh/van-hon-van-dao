@@ -1,3 +1,4 @@
+import { monsterDefense } from './defense-rules.js';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaHealPct, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
 import { Duels } from './duel.js';
 import { arenaName, duelRecordText, inDuel } from './duel-rules.js';
@@ -37,9 +38,9 @@ import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type Cast, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
-import { HIT_TIERS, landDamage, resolveDamage, type Damage, type HitTier } from './damage-rules.js';
+import { landDamage, resolveDamage, type Damage } from './damage-rules.js';
 import { castStats } from './cast-rules.js';
-import { Wounds, burstOf, splitOverTime, woundOf, type TickHit, type TicksMessage } from './damage-over-time.js';
+import { OVER_TIME, Wounds, burstOf, splitOverTime, woundOf, type TickHit, type TicksMessage } from './damage-over-time.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -527,15 +528,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** The random number behind the tier of a player's strike on a monster, and nothing else: tests put a fixed one here. */
   private roll(): number { return Math.random(); }
   /** What a skill of this player does to this monster from where both stand, for hitMonster(): the only place that works it out. `cast`: from castStats(). `behind`: on the soft back of an armoured one. */
-  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast): { dmg: number; tier: HitTier; behind?: boolean; ticks?: number[] } {
+  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast) {
     const factor = rearFactor(target, p);
-    const { finalDamage: dmg, tier } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor, roll: this.roll() });
-    if (woundOf(p.weapon, skill)) {
-      const whole = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor }).finalDamage;
-      const { first, ticks } = splitOverTime(whole);
-      return { dmg: Math.round(first * HIT_TIERS[tier].damagePct / 100), tier, ticks, behind: factor > 1 || undefined };
-    }
-    return { dmg, tier, behind: factor > 1 || undefined };
+    const strike = { weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor, defense: monsterDefense(target) };
+    const wound = woundOf(p.weapon, skill);
+    const { finalDamage: dmg, tier, reduced, trueShare } = resolveDamage({ ...strike, portionPct: wound ? OVER_TIME.firstPct : 100, roll: this.roll() });
+    const ticks = wound ? splitOverTime(resolveDamage(strike).finalDamage).ticks : undefined;
+    return { dmg, tier, ticks, reduced, trueShare, behind: factor > 1 || undefined };
   }
   /** Lands damage already worked out by strikeOn() or resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
@@ -1439,11 +1438,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const { dmg, tier, behind, ticks } = this.strikeOn(p, target, skill, cast);
+      const { dmg, tier, behind, ticks, reduced, trueShare } = this.strikeOn(p, target, skill, cast);
       const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill), cast.drainPct);
       const burst = this.woundMonster(client.sessionId, p, target, skill, ticks, now);
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, burst, hitTier: tier, behind, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, burst, hitTier: tier, behind, reduced, trueShare, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {
