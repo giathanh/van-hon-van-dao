@@ -1811,7 +1811,7 @@ class WorldScene extends Phaser.Scene {
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
       if (v.targetKind === 'monster' && v.targetId === WORLD_BOSS_ID) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
-      // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
+      // From Thông Mạch, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
       if (ult && !this.autoFarm && tierOf(v.vfxTier ?? v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (!mine) this.poseCaster(v);

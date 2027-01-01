@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { Character, GameError, pick, spendStones, withMyCharacter } from './character.js';
+import { bridgeLayer } from './realms.js';
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
 import { tribulationLack } from './rules.js';
@@ -84,9 +85,9 @@ function tribulationOdds(c: Character) {
   const pill = (c.state.inventory['Ngưng Khí Đan'] || 0) > 0;
   return { chance: Math.min(95, (pill ? 85 : 65) + (c.state.daoTam || 0)), pill, loss: c.cultivation - Math.floor(c.cultivation * 0.7) };
 }
-/** null in the last two realms, which have no tribulation. */
+/** null in the final stage, which has no tribulation. */
 progressionRouter.get('/tribulation', async (req, res) => {
-  res.json(await withMyCharacter(req, (c) => (REALMS.indexOf(c.realm) < REALMS.length - 2 ? tribulationOdds(c) : null)));
+  res.json(await withMyCharacter(req, (c) => (REALMS.indexOf(c.realm) < REALMS.length - 1 ? tribulationOdds(c) : null)));
 });
 progressionRouter.post('/tribulation', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
@@ -97,7 +98,7 @@ progressionRouter.post('/tribulation', async (req, res) => {
     if (pill) c.state.inventory['Ngưng Khí Đan']--;
     const roll = Math.random() * 100;
     const success = roll < chance;
-    if (success) { c.realm = REALMS[idx + 1]; c.layer = 1; c.cultivation = 0; } // nothing left over, or one full bar would pay for the next realm too
+    if (success) { c.realm = REALMS[idx + 1]; c.layer = idx + 2 === REALMS.length ? bridgeLayer(c.state.bridge ?? 0) : 1; c.cultivation = 0; } // nothing left over, or one full bar would pay for the next realm too
     else c.cultivation -= loss;
     return { success, realm: c.realm, chance, roll: Math.round(roll), cultivation: c.cultivation };
   }));

@@ -297,7 +297,7 @@ export function mountHud(run: (action: string) => void) {
     for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
       ['Chiến công', me.honor], ['Vấn Kiếm Đài', me.duels || duelRecordText(undefined)]]) {
-      if (value === '') continue; // no tribulation in the last two realms
+      if (value === '') continue; // no tribulation in the last stage
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
       row.append(make('dt', label), make('dd', String(value)));
@@ -309,7 +309,7 @@ export function mountHud(run: (action: string) => void) {
   const personBox = $('nguoi'), personFacts = make('dl'), personSet = make('div'), personNote = make('p');
   $('nguoithan').append(personFacts, personSet, personNote);
   let factsKey = '', buttonsKey = '', onPerson: (id: string) => void = () => {};
-  const realmText = (me: any) => me.realm === REALMS[0] ? `${me.realm}, tầng ${me.layer}` : me.realm;
+  const realmText = (me: any) => `${me.realm}, tầng ${me.layer}`;
 
   // The admins' announcement: a strip under whatever stands at the top, and one line in the system chat.
   const banner = $('announce'), live = $('announce-live'), body = $('announce-body'), more = $('announce-more');
