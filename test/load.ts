@@ -7,6 +7,8 @@ import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { FIELD, POINT, SIDES } from '../dist-server/battlefield.js';
+import type { TicksMessage } from '../dist-server/damage-over-time.js';
+import type { VfxMessage } from '../dist-server/vfx.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const N = Math.max(2, Number(process.env.LOAD_CLIENTS || 20));
@@ -29,6 +31,9 @@ process.env.TRUST_PROXY = '1';
 let requests = 0;
 const { pool, player, ws, close } = await boot({ sourceIp: () => { const n = Math.floor(requests++ / 50); return `10.0.${n >> 8}.${n & 255}`; } });
 const { CHANNEL_LIMIT, WORLD_CAPACITY, zoneOf } = await import('../dist-server/map-channels.js');
+// LOAD_COMBAT=1 adds a single-channel fight after the movement and chat baseline.
+const combat = process.env.LOAD_COMBAT === '1';
+if (combat) assert.ok(N <= CHANNEL_LIMIT, 'The combat scene needs one channel');
 
 const tAll = Date.now();
 try {
@@ -141,6 +146,40 @@ try {
     await waitFor(() => self.every(p => p.map !== FIELD && !p.banner), 'field exit');
     await waitFor(async () => (await pool.query("select count(*)::int n from characters where state ? 'battlefield'")).rows[0].n === N, 'match records');
     console.log(`field: ${sizes.join('v')} entry=${entry}ms hits=${hits}ms saved=${N} total=${Date.now() - t0}ms`);
+  }
+
+  if (combat) {
+    const { SPLASH } = await import('../dist-server/skill-area.js');
+    const { OVER_TIME } = await import('../dist-server/damage-over-time.js');
+    const actors = rooms.map(r => local.state.players.get(r.sessionId));
+    const domains = Math.min(10, N), weapons = ['Quạt', 'Trượng', 'Bút'];
+    actors.forEach((p, i) => Object.assign(p, { x: 540, y: 817, realm: 'Thiên Tượng', weapon: weapons[i % 3], hp: 10000, maxHp: 10000 }));
+    const pack = [...local.state.monsters.values()].filter(m => m.map === 'village' && !m.boss).slice(0, 7);
+    assert.equal(pack.length, 7);
+    pack.forEach((m, i) => Object.assign(m, { x: 610 + i * 8, spawnX: 610 + i * 8, y: 817, spawnY: 817, hp: 1e6, maxHp: 1e6 }));
+    await waitFor(() => pack.every(m => first.state.monsters.has(m.id)), 'all targets visible');
+    const casts = new Set<string>();
+    let batches = 0, hits = 0, largest = 0;
+    first.onMessage('vfx', (v: VfxMessage) => {
+      if (v.skill === 'w' && v.others?.length === SPLASH.targets - 1) casts.add(v.fromId);
+    });
+    first.onMessage('ticks', (msg: TicksMessage) => {
+      batches++;
+      hits += msg.hits.length;
+      largest = Math.max(largest, msg.hits.length);
+    });
+    patchMs.length = 0; delay.reset(); delay.enable();
+    const start = Date.now();
+    for (const r of rooms.slice(0, domains)) r.send('domain');
+    await waitFor(() => actors.filter(p => p.inDomain).length === domains, 'simultaneous domains');
+    for (const r of rooms) r.send('skill', 'w');
+    await waitFor(() => casts.size === N, 'all splash casts');
+    const expected = N * SPLASH.targets * OVER_TIME.ticks;
+    await waitFor(() => hits >= expected, 'all wound ticks', 8000);
+    delay.disable();
+    assert.equal(hits, expected);
+    assert.ok(largest >= SPLASH.targets, 'ticks were batched');
+    console.log(`combat: ${domains} domains, ${casts.size} casts, ${hits} ticks in ${batches} batches (largest ${largest}) in ${Date.now() - start}ms, patch ${stats(patchMs)}, event loop p95=${(delay.percentile(95) / 1e6).toFixed(1)}ms`);
   }
 
   // 5) Rời phòng song song (kích hoạt savePlayer cho từng nhân vật)

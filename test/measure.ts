@@ -2,6 +2,7 @@
 // Run: pnpm run measure        (how to read the numbers: docs/performance.md)
 // MEASURE_SECONDS shortens the FPS scenes while working on this file; numbers for the docs need the default 30.
 // MEASURE_CROWD=30,60 measures only a fight with that many casting players around a boss (crowd-stage.ts):
+//   MEASURE_DOMAINS=10 keeps ten of these fighters' R9 domains open throughout the measurement.
 //   MEASURE_LEVEL=auto|full|lean   the effect setting of the player who looks on (default: auto)
 //   MEASURE_VIDEO=DIR              also records each run into DIR; recording costs frames, so take the numbers from a run without it
 //   TEST_DIST=<other checkout>/dist-server   plays another build, for the clip of before
@@ -120,10 +121,12 @@ try {
     }
     if (CROWDS.length) {
       for (const people of CROWDS) {
-        const end = stageCrowd(room, me, people);
+        const domains = Number(process.env.MEASURE_DOMAINS || 0);
+        if (!Number.isInteger(domains) || domains < 0 || domains > people) throw new Error('MEASURE_DOMAINS must be between zero and the crowd size');
+        const end = stageCrowd(room, me, people, { domains });
         try {
           await sleep(5000); await game.settled(); // the skill art of every weapon arrives
-          console.log(JSON.stringify({ crowd: people, level: LEVEL, device: device.name, cpu: os.cpus()[0].model, ...await record() }));
+          console.log(JSON.stringify({ crowd: people, domains, level: LEVEL, device: device.name, cpu: os.cpus()[0].model, ...await record() }));
         } finally { end(); }
         await sleep(2000);
       }
