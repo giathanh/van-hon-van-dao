@@ -581,7 +581,7 @@ export function mountHud(run: (action: string) => void) {
       const here = (o: any) => o.map === me.map || o.map === baseMap(me.map); // portals and people of the farm carry its bare name
       const all: [Mark, any][] = [];
       const add = (list: any, kind: (o: any) => Mark | undefined) => list.forEach((o: any) => { const k = here(o) && kind(o); if (k) all.push([k, o]); });
-      add(state.portals, () => 'gate'); add(state.monsters, o => o.alive ? o.boss ? 'boss' : 'monster' : undefined); add(state.players, o => o === me ? undefined : 'player'); add(state.npcs, () => 'npc');
+      add(state.portals, () => 'gate'); add(state.monsters, o => o.alive && !o.hidden ? o.boss ? 'boss' : 'monster' : undefined); add(state.players, o => o === me ? undefined : 'player'); add(state.npcs, () => 'npc');
       all.push(['me', me]);
       const draw = (canvas: HTMLCanvasElement, wide: boolean) => {
         const w = Math.round(canvas.clientWidth * devicePixelRatio), h = Math.round(canvas.clientHeight * devicePixelRatio); if (!w || !h) return;

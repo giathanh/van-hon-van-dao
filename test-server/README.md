@@ -143,9 +143,21 @@ Chạy từ đầu tới cuối, ở thư mục gốc của repo:
 /dev?name=Test Cung&hour=21&weather=baotuyet      đổi giờ, thời tiết
 /dev?name=Test Cung&hp=0                          ngã xuống rồi hồi sinh
 /dev?name=Test Cung&god=0                         cho phép chết như bình thường
+/dev?name=Test Cung&map=cave&camp=1              ba bãi quái mẫu đủ bốn bậc, sáu vai quanh nhân vật
+/dev?name=Test Cung&camp=0                        dọn các bãi mẫu
 /dev?name=Test Cung&dummies=1                     ba bù nhìn để đo sát thương, hồi chiêu và linh lực như game thật (0 = dọn)
 /dev?name=Test Cung&real=1                        chỉ bật hồi chiêu và linh lực như game thật (0 = tắt)
 ```
+
+Bãi quái mẫu (`camp`) chỉ có ở server test, game thật không có cách nào tạo ra. `camp=1` đặt cả ba bãi, hoặc chọn một bãi:
+
+| Giá trị | Có gì |
+|---|---|
+| `tiers` | Boss, đầu lĩnh, tinh anh và thường của cùng một loài đứng cạnh nhau |
+| `pack` | Một con hỗ trợ và ba con bầy đàn |
+| `mixed` | Giáp dày, bắn xa, rình và cận chiến |
+
+Cấp quái theo cảnh giới của nhân vật. Mỗi lúc chỉ có một bộ bãi mẫu. Nên dùng `map=cave` (`&x=800&y=600`), bản đồ không có NPC, cổng hay quái khác: quái không xuất hiện cách NPC và cổng dưới 340 px nên ở nơi khác có thể thiếu con. Tinh anh hồi sinh sau 60 giây, đầu lĩnh 5 phút, boss 30 phút; muốn có lại ngay thì gọi `camp=1` lần nữa.
 
 Boss thế giới ra mỗi giờ trong game ở `sea` và ở lại tới giờ sau. Hạ rồi thì đổi sang giờ chưa hạ (`/dev?hour=15`) để boss ra lại.
 

@@ -3,7 +3,7 @@ import type { HitTier } from './damage-rules.js';
 
 export type VfxActorKind = 'player' | 'monster';
 
-export type VfxSkill = 'normal' | 'q' | 'w' | 'e' | 'r' | 'artifact' | 'shot' | 'telegraph';
+export type VfxSkill = 'normal' | 'q' | 'w' | 'e' | 'r' | 'artifact' | 'shot' | 'telegraph' | 'mend';
 
 export interface VfxMessage {
   map: string;
@@ -27,6 +27,7 @@ export interface VfxMessage {
   realm?: string;
   radius?: number;
   guarded?: Record<string, number>; // sessionId to damage, for those in the zone who take less than `dmg`
+  behind?: boolean; // struck the soft back of an armoured monster
   warningMs?: number;
   flightMs?: number;
 }

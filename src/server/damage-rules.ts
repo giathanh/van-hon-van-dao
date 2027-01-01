@@ -25,6 +25,7 @@ export type Strike = {
   power: number; // from realm and layer, see derivedStats()
   bonus: number; // from gear and the rest, see computeBonus()
   hp?: number; // health the monster has left; without a monster (the skill sheet) nothing is cut off
+  factor?: number; // times the whole hit, 1 without: from behind an armoured monster, see rearFactor()
   roll?: number; // random number for hitTier(); without one the hit is ordinary (the skill sheet, Huyết Sa)
 };
 export type Damage = {
@@ -40,13 +41,13 @@ export function landDamage(finalDamage: number, hp: number): Damage {
 }
 
 /** The tier comes before anything that lowers the damage (armour, #396), its multiplier after it, and only the end is rounded. */
-export function resolveDamage({ weapon, skill, power, bonus, hp = Infinity, roll = 0 }: Strike): Damage & { tier: HitTier } {
+export function resolveDamage({ weapon, skill, power, bonus, hp = Infinity, factor = 1, roll = 0 }: Strike): Damage & { tier: HitTier } {
   const { damage, scalePct } = weaponSkills(weapon)[skill];
   if (!scalePct) return { ...landDamage(0, hp), tier: 'normal' }; // strikes nobody
   const tier = hitTier(roll);
   // Hundredths and percent, not fractions, so that a half is exact and rounds the same everywhere.
   const hundredths = damage * 100 + (power + bonus) * scalePct;
-  return { ...landDamage(Math.round(hundredths * HIT_TIERS[tier].damagePct / 10_000), hp), tier };
+  return { ...landDamage(Math.round(hundredths * HIT_TIERS[tier].damagePct * factor / 10_000), hp), tier };
 }
 
 /** The skills of a weapon as the auto-farm wants them: `strike` is the damage in the hands of this fighter, by the formula above. */
