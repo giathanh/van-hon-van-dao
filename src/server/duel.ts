@@ -1,3 +1,4 @@
+import { sameChannel } from "./map-channels.js";
 // The duels going on and the invitations to them (#376). Numbers and verdicts are in duel-rules.ts; WorldRoom.ts hands over messages and ticks.
 // Everything is kept by character id, so a new login finds its duel again. Health of a duel is never written to the database: whoever is in
 // one is saved with `before`, like in Huyết Sa, so a server that stops in the middle leaves everybody where they came from, and the duel is void.
@@ -32,6 +33,7 @@ export interface DuelHost {
   busy(characterId: string): string;
   send(characterId: string, type: string, message: unknown): void;
   /** Ends what must not go along into the arena: effects, a talk, skills that are cooling down. */
+  settle(id: string, p: Player): void;
   prepare(sessionId: string, p: Player): void;
   save(sessionId: string): void;
   vfx(map: string, payload: Omit<VfxMessage, 'map'>): void;
@@ -57,7 +59,7 @@ export class Duels {
     if (!b) return 'Người này không còn ở đây';
     const mine = this.busy(me); if (mine) return `Bạn ${mine}`;
     const theirs = this.busy(other); if (theirs) return `${b.p.name} ${theirs}`;
-    if (a.p.map !== b.p.map) return `${b.p.name} không còn ở gần bạn`;
+    if (!sameChannel(a.p, b.p)) return `${b.p.name} không còn ở gần bạn`;
     if (a.p.blocked.has(other)) return 'Bạn đang chặn người này, hãy bỏ chặn trước';
     return b.p.blocked.has(me) ? 'Người này không nhận lời mời từ bạn' : '';
   }
@@ -112,6 +114,7 @@ export class Duels {
       this.host.prepare(sessionId, p); // before the copy: it may give the walking speed back
       const { map: from, x, y, hp, mp, maxHp, maxMp, speed, power, bonus } = p;
       Object.assign(p, DUEL.stats, DUEL.starts[i], { map, meditating: false, speed: BASE_SPEED, hp: DUEL.stats.maxHp, mp: DUEL.stats.maxMp });
+      this.host.settle(sessionId, p);
       return { id: characterId, name: p.name, awayMs: 0, blows: 0, before: { map: from, x, y, hp, mp, maxHp, maxMp, speed, power, bonus } };
     }) as [Side, Side];
     const match: Match = { id, map, sides, startsAt, endsAt: startsAt + DUEL.fightMs, tickedAt: now, saidAt: now };
@@ -169,6 +172,7 @@ export class Duels {
       if (at) {
         // A short grace like behind a portal: the place may have filled with monsters meanwhile.
         Object.assign(at.p, side.before, { meditating: false, portalSafeMap: side.before.map, portalSafeUntil: now + PORTAL_SAFE_MS });
+        this.host.settle(at.sessionId, at.p);
       }
       this.host.send(side.id, 'duel', { phase: 'over', outcome, ending, foe: match.sides[1 - i].name } satisfies DuelStatus);
       void this.record(side.id, match.id, outcome);
@@ -196,7 +200,7 @@ export class Duels {
   }
 
   /** A strike or a heal of somebody in the arena. Only the opponent of this very match can be hit. */
-  skill(characterId: string, p: Player, cast: Pick<VfxMessage, 'skill' | 'skillName' | 'fromId'>, pay: () => boolean, refuse: (text: string) => void) {
+  skill(characterId: string, p: Player, multiplier: number, cast: Pick<VfxMessage, 'skill' | 'skillName' | 'fromId'>, pay: () => boolean, refuse: (text: string) => void) {
     const match = this.byCharacter.get(characterId), now = Date.now();
     if (!match || p.map !== match.map || now >= match.endsAt) return;
     if (now < match.startsAt) return refuse('Trận đấu chưa bắt đầu');
@@ -213,7 +217,7 @@ export class Duels {
     if (!target) return refuse('Đối thủ đang mất kết nối');
     if (Math.hypot(target.p.x - p.x, target.p.y - p.y) > duelReach(skill)) return refuse('Đối thủ ngoài tầm');
     if (!pay()) return;
-    const dmg = duelDamage(p.weapon, skill);
+    const dmg = duelDamage(p.weapon, skill, multiplier);
     foe.blows += dmg;
     this.host.vfx(match.map, { ...effect, target: foe.name, targetId: target.sessionId, targetKind: 'player', tx: target.p.x, ty: target.p.y, dmg });
   }

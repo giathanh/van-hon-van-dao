@@ -3,7 +3,7 @@
 // Two players in reach of each other press without a pause: a heal as soon as it is not wasted, else the strongest strike that is ready and affordable.
 // Real fights are longer, because nobody stays in reach all the time.
 import { DUEL, duelDamage, duelHeal, verdict } from '../dist-server/duel-rules.js';
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, mpRegen } from '../dist-server/rules.js';
+import {  SKILLS, plainCast, mpRegen } from '../dist-server/rules.js';
 
 const STEP = 50, REGEN_MS = 1100; // TICK_MS of the room
 export const SHORTEST_MS = 20_000;
@@ -19,10 +19,10 @@ const fighter = (weapon: string, gap: number, heals: boolean): Side => ({
 function press(side: Side, now: number): number {
   let dealt = 0;
   for (const skill of [...(side.heals ? ['e', 'r'].filter((s) => duelHeal(side.weapon, s) !== undefined) : []), ...side.order]) {
-    if (now < side.next || now < (side.ready[skill] ?? 0) || side.mp < SKILL_STATS[skill].mp) continue;
+    if (now < side.next || now < (side.ready[skill] ?? 0) || side.mp < plainCast(side.weapon, skill).mp) continue;
     const heal = duelHeal(side.weapon, skill);
     if (heal !== undefined && DUEL.stats.maxHp - side.hp < heal) continue;
-    side.mp -= SKILL_STATS[skill].mp; side.ready[skill] = now + COOLDOWN_MS[skill]; side.next = now + side.gap;
+    side.mp -= plainCast(side.weapon, skill).mp; side.ready[skill] = now + plainCast(side.weapon, skill).cooldown; side.next = now + side.gap;
     if (heal !== undefined) side.hp += heal; else dealt += duelDamage(side.weapon, skill);
   }
   return dealt;
