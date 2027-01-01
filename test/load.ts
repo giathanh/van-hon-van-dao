@@ -12,6 +12,15 @@ import type { VfxMessage } from '../dist-server/vfx.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const N = Math.max(2, Number(process.env.LOAD_CLIENTS || 20));
+// Some hosts only queue 128 new sockets. Optional waves affect entry only, never the population under load.
+const wave = Number(process.env.LOAD_WAVE ?? N);
+assert.ok(Number.isSafeInteger(wave) && wave > 0);
+async function arrive<T>(count: number, start: (i: number) => Promise<T>) {
+  const result: T[] = [];
+  for (let base = 0; base < count; base += wave)
+    result.push(...await Promise.all(Array.from({ length: Math.min(wave, count - base) }, (_, i) => start(base + i))));
+  return result;
+}
 const stats = (arr: any) => {
   const s = [...arr].sort((a, b) => a - b);
   const avg = s.reduce((a, b) => a + b, 0) / s.length;
@@ -39,9 +48,10 @@ const tAll = Date.now();
 try {
   // 1) Tạo tài khoản khách + nhân vật song song
   let t0 = Date.now();
-  const tokens = await Promise.all(Array.from({ length: N }, async () => {
+  console.log(`entry wave: ${wave}`);
+  const tokens = await arrive(N, async () => {
     return (await player()).token;
-  }));
+  });
   console.log(`accounts: ${N} guest+character song song trong ${Date.now() - t0}ms`);
 
   // 2) Join: client đầu tạo phòng, còn lại join song song vào cùng phòng
@@ -57,12 +67,13 @@ try {
   local.broadcastPatch = () => { const s = performance.now(); try { return patch(); } finally { patchMs.push(performance.now() - s); } };
   const delay = monitorEventLoopDelay({ resolution: 10 });
   const joinTimes: number[] = [];
-  const rest = await Promise.all(tokens.slice(1).map(async (token) => {
+  const rest = await arrive(N - 1, async i => {
+    const token = tokens[i + 1];
     const s = Date.now();
     const room = await new Client(ws).joinOrCreate('world', { token });
     joinTimes.push(Date.now() - s);
     return room;
-  }));
+  });
   const rooms = [first, ...rest];
   const joinWall = Date.now() - t0;
   assert.ok(rooms.every((r) => r.roomId === first.roomId), 'tất cả client phải vào cùng 1 phòng');
@@ -193,6 +204,6 @@ try {
   console.log(`load: PASS (${N} client, tổng ${Date.now() - tAll}ms)`);
   await close(); process.exit(0);
 } catch (e) {
-  console.error(`load: FAIL - ${(e as Error).message} (tổng ${Date.now() - tAll}ms)`);
+  console.error(`load: FAIL - ${(e as Error).message} (tổng ${Date.now() - tAll}ms)`, (e as Error).cause ?? '');
   await close(); process.exit(1);
 }
