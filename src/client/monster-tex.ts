@@ -32,6 +32,7 @@ export function monsterTexKey(m: { name?: string; boss?: boolean }): string {
   const name = String(m.name || '');
   if (Object.hasOwn(NAMED, name)) return NAMED[name];
   if (name.startsWith('Tháp Linh ')) return 'mob4-ghost-12'; // every tower floor, a sprite the secret realm atlas already holds
+  if (name.startsWith('Tâm Ma')) return 'mob4-ghost-8';
   const hash = [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
   if (m.boss) return `boss2-${hash % 16}`;
   return REGULAR.find(([re]) => re.test(name))?.[1] ?? `mob-forest-${hash % 16}`;

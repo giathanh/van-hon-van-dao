@@ -1,4 +1,4 @@
-// Soul rings: obtain and keep unused rings (issue #403). Absorption is #404; soul skills are #405.
+// Soul rings: obtain and keep unused rings (issue #403). Absorption on a successful tribulation is #404; soul skills are #405.
 // Pure rules shared by the room, REST, the character panel and the simulation.
 import { REALMS } from './realms.js';
 import { viNumber as vi } from './vi-format.js';
@@ -171,6 +171,26 @@ export function writeBag(state: any, bag: SoulBag) {
   state.soulRingHold = bag.hold;
   state.soulPity = bag.pity;
   state.soulRingGrant = bag.grant;
+}
+
+function readAbsorbed(raw: unknown): SoulRing[] {
+  return Array.isArray(raw) ? raw.filter((r): r is SoulRing => !!readRing(r)) : [];
+}
+
+/** Once: granted rings whose slot is already passed become absorbed. Relog must not duplicate. */
+export function absorbGranted(c: { realm: string; state: any }) {
+  const passed = ringsPassed(c.realm);
+  const absorbed = readAbsorbed(c.state?.absorbedRings ?? c.state?.soulAbsorbed).map((r) => readRing(r)!).filter(Boolean);
+  const have = new Set(absorbed.map((r) => r.id));
+  let bag = grantPassed(c.realm, readBag(c.state));
+  const take = (list: SoulRing[]) => list.filter((ring) => {
+    if (ring.source !== 'grant' || !ring.slot || ring.slot > passed || have.has(ring.id)) return true;
+    absorbed.push(ring); have.add(ring.id); return false;
+  });
+  bag = takeHold({ ...bag, rings: take(bag.rings), hold: take(bag.hold) });
+  writeBag(c.state, bag);
+  c.state.absorbedRings = absorbed;
+  c.state.soulAbsorbed = absorbed;
 }
 
 /** Place a new unused ring. Full bags keep it in hold so nothing is lost in silence. */

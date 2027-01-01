@@ -12,6 +12,7 @@ import { duelDamage, duelHealPct, duelRecordText, inDuel } from '../server/duel-
 import { OVER_TIME, overTimeText, splitOverTime, woundOf } from '../server/damage-over-time';
 import { areaText } from '../server/skill-area';
 import { isTower } from '../server/tower-rules';
+import { isTribulation, woundText } from '../server/tribulation-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
 import type { ChannelEntry } from '../server/map-channels';
@@ -107,6 +108,12 @@ export function mountHud(run: (action: string) => void) {
   };
   let onPick: (index: number) => void = () => {}, choiceKey = '';
   let weapon = '', beads = -1, ground: HTMLCanvasElement | undefined, paperKey = '', now: any;
+  window.setInterval(() => {
+    if (!now) return;
+    const wound = woundText(Number(now.woundUntil) || 0);
+    if (!wound && !isTribulation(now.map)) return;
+    put($('hudgoal'), isTribulation(now.map) ? 'Thiên kiếp: né vòng đỏ, trụ đến hết giờ' : wound || realmProgress(now.realm, now.layer, now.cultivation).goal);
+  }, 1000);
 
   const folded = loadFolded(), foldButton = (part: Part) => hud.querySelector<HTMLElement>(`[data-thu="${part}"]`)!;
   const chieuFold = foldButton('chieu'); // drawSkills() puts it back after every redraw
@@ -297,7 +304,7 @@ export function mountHud(run: (action: string) => void) {
     const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Độ kiếp cần', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
     for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
-      ['Chiến công', me.honor], ['Vấn Kiếm Đài', me.duels || duelRecordText(undefined)]]) {
+      ['Chiến công', me.honor], ['Vấn Kiếm Đài', me.duels || duelRecordText(undefined)], ['Trọng thương độ kiếp', woundText(Number(me.woundUntil) || 0)]]) {
       if (value === '') continue; // no tribulation in the last stage
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
@@ -398,7 +405,9 @@ export function mountHud(run: (action: string) => void) {
     update(me: any) {
       now = me;
       const p = realmProgress(me.realm, me.layer, me.cultivation);
-      put($('hudname'), me.name); put($('hudrealm'), realmText(me)); put($('hudgoal'), p.goal);
+      put($('hudname'), me.name); put($('hudrealm'), realmText(me));
+      const wound = woundText(Number(me.woundUntil) || 0);
+      put($('hudgoal'), isTribulation(me.map) ? 'Thiên kiếp: né vòng đỏ, trụ đến hết giờ' : wound || p.goal);
       put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;
