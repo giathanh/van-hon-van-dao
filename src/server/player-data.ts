@@ -14,6 +14,8 @@ export type TowerRun = { map: string; floor: number; before: { hp: number; mp: n
  */
 export interface PlayerFields {
   map: string;
+  channel: number; // of the map, see map-channels.ts
+  channelMap: string;
   x: number;
   y: number;
   layer: number;
@@ -85,6 +87,9 @@ export type FieldRule = {
  */
 const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, FieldRule> = {
   map: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.map = c.map; } },
+  // Never saved: a reload of the tab stays in its channel, a new visit is placed again.
+  channel: { takeover: 'copy' },
+  channelMap: { takeover: 'copy' },
   x: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.x = c.x; } },
   y: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.y = c.y; } },
   layer: { takeover: 'copy', persistedColumn: true, load: (p, c) => { p.layer = c.layer; } },

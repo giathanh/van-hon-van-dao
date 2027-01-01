@@ -1,4 +1,4 @@
-import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaStats, distance, fieldTime, splitSides } from './battlefield.js';
+import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
 import { countStoryKill } from './story.js';
 import { advanceDaily } from './daily-quests.js';
 import { leaveParty } from './party.js';
@@ -11,6 +11,7 @@ import { Schema, MapSchema, ArraySchema, StateView, type, view } from '@colyseus
 import { APPEARANCE, appearanceOf } from './appearance.js';
 import { wornDaoAnh } from './dao-anh.js';
 import { lookCode } from './fashion-rules.js';
+import { MapChannels, PARTY_LIMIT, SWITCH_CALM_MS, SWITCH_COOLDOWN_MS, WORLD_CAPACITY, channelMonsterId, limitFor, sameChannel, zoneOf, type ChannelEntry } from './map-channels.js';
 import { MonsterCamps } from './monster-camps.js';
 import { CHIEFTAIN_SLAM, Fight, kindHit, kindPay, reachTo, bodyOf, rearFactor, roleRules, type Role, type Tier } from './monster-kinds.js';
 import { BOSS_RESPAWN_MS, DUNGEON, MAPS, MOB_RESPAWN_MS, MONSTER_CAMPS, MONSTERS, NPCS, PORTALS } from './world.js';
@@ -32,9 +33,9 @@ import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
-import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, weaponSkills, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
-import { resolveDamage } from './damage-rules.js';
+import { landDamage, resolveDamage, type Damage } from './damage-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -76,6 +77,8 @@ export class Player extends Schema implements PlayerFields {
   @type('string') name = 'Đạo hữu';
   @type('number') x = VILLAGE_SPAWN.x; @type('number') y = VILLAGE_SPAWN.y;
   @type('string') map = 'village';
+  @type('number') channel = 0; // of the map, see map-channels.ts; only settleChannel() and switchChannel() set it
+  channelMap = '';
   @type('string') realm = 'Ngưng Khí'; @type('number') layer = 1;
   @type('string') weapon = 'Kiếm';
   @type('number') hp = 120; @type('number') maxHp = 120;
@@ -160,6 +163,7 @@ export class Monster extends Schema {
     this.status = this.control.label(now);
     return this.control.speed(this.resistant, now);
   }
+  channel = 0; // server only: the map channel it lives in, 0 for all of them (world boss, event monsters)
   crowd = 1; // server only: how many people it was made for, its health and reward are that many times one player's
   hit = 0; // server only: damage of its blows where the level does not give it, see guardian()
 }
@@ -199,16 +203,28 @@ function claimWorld(room: WorldRoom) {
   }
   clusterWorld = room;
 }
+// Without a cluster several worlds may be made on purpose, but a full one never overflows into another
+// in silence: nobody there could meet or chat with the friends they came for.
+const openWorlds = new Set<WorldRoom>();
+function refuseOverflow() {
+  for (const world of openWorlds) {
+    if (world.clients.length && world.hasReachedMaxClients()) throw new ServerError(409, 'Máy chủ đã đầy, vui lòng thử lại sau');
+  }
+}
 
 export class WorldRoom extends Room<{ state: WorldState }> {
-  maxClients = 200;
+  maxClients = WORLD_CAPACITY;
   maxMessagesPerSecond = 60;
   // Trạng thái phía server (không đồng bộ xuống client), khóa theo sessionId
   // trừ sessionByCharacter khóa theo characterId.
   private characterIds = new Map<string, string>(); // sessionId -> characterId
   private sessionByCharacter = new Map<string, string>(); // characterId -> sessionId đang giữ nhân vật
   private sessions = new SessionTables();
-  private readonly camps = new MonsterCamps<Monster>(MONSTER_CAMPS);
+  private readonly channels = new MapChannels(Object.keys(MAPS));
+  private firstChannel(map: string) { return this.channels.has(map) ? 1 : 0; } // of the monsters of world.ts
+  private readonly camps = new MonsterCamps<Monster>(MONSTER_CAMPS.map(camp => ({ ...camp, channel: this.firstChannel(camp.map) })));
+  private channelOpenings = 0; // makes the monster ids of every opened channel new
+  private channelReadyAt = new Map<string, number>(); // dungeonKey() -> when this character may change channel again
   get cooldowns() { return this.sessions.cooldowns; }
   private get monsterDamage() { return this.sessions.monsterDamage; }
   private readonly scheduledHostRef = this.scheduledHost();
@@ -235,7 +251,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private eventsAnnounced = new Set<string>(); // notices already sent to the room
   private bossUltReadyAt = new Map<string, number>(); // bossId -> mốc được tung tuyệt kỹ tiếp theo
   private bossShotReadyAt = new Map<string, number>(); // bossId -> when it may throw again
-  private mapUltReadyAt = new Map<string, number>(); // map -> mốc boss cùng map được báo vùng đỏ tiếp theo
+  private mapUltReadyAt = new Map<string, number>(); // zoneOf(boss) -> mốc boss cùng map được báo vùng đỏ tiếp theo
   private dungeonReadyAt = new Map<string, number>(); // characterId (hoặc sessionId của khách) -> mốc được vào lại
   /** Open calls into the secret realm by party id. Holds character ids, so a new login keeps its answer. */
   private dungeonCalls = new Map<string, { from: string; accepted: Set<string>; waiting: Set<string>; timer: { clear(): void } }>();
@@ -268,13 +284,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.state.announcement = announcementState();
     const now = Date.now();
     this.state.players.forEach((p, id) => {
+      this.settleChannel(id, p); // whoever changed map by a way that did not do it at once
       const left = this.staffHealWait(p, id, now);
       p.staffHealState = left === Infinity ? 'unavailable' : left > 0 ? 'waiting' : 'ready';
     });
     this.near.sync(this.state.players, this.state.monsters);
     for (const client of this.clients) {
       const me = this.state.players.get(client.sessionId);
-      if (me && this.near.stirred(me.map)) this.showNearby(client);
+      if (me && this.near.stirred(me.map, me.channel)) this.showNearby(client);
     }
     this.near.settle();
   }
@@ -295,9 +312,70 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.showNearby(client);
   }
   private addMonster(m: Monster) { markSpawn(m); this.state.monsters.set(m.id, m); }
+  /** To everybody on the map in the channel of whoever acts; what the world boss does reaches them all. */
   private vfx(map: string, payload: Omit<VfxMessage, 'map'>) {
     const msg: VfxMessage = { ...payload, map };
-    for (const c of this.clients) if (this.state.players.get(c.sessionId)?.map === map) c.send('vfx', msg);
+    const at = { map, channel: (this.state.players.get(payload.fromId) ?? this.state.monsters.get(payload.fromId))?.channel };
+    for (const c of this.clients) { const p = this.state.players.get(c.sessionId); if (p && sameChannel(p, at)) c.send('vfx', msg); }
+  }
+  /** Gives a player who came to another map their channel there. Call it right after setting `map`; onBeforePatch() does for the rest. */
+  private settleChannel(sessionId: string, p: Player, client = this.clients.getById(sessionId)) {
+    if (p.channelMap === p.map) return;
+    const { opened, apart } = this.channels.enter(p, this.state.players.values());
+    if (opened) this.stockChannel(p.map, p.channel);
+    if (apart) client?.send('toast', `Kênh ${apart} có đồng đội của bạn đã đủ ${PARTY_LIMIT} người, bạn vào Kênh ${p.channel}`);
+  }
+  /** The monsters of a new channel: the same as in channel 1, under ids of their own. */
+  private stockChannel(map: string, channel: number) {
+    const opening = ++this.channelOpenings;
+    for (const m of MONSTERS) if (m.map === map) this.addMonster(Object.assign(new Monster(), m, { id: channelMonsterId(m.id, channel, opening), channel }));
+    this.camps.open(MONSTER_CAMPS.filter(camp => camp.map === map), channel, opening);
+  }
+  private closeChannels() {
+    for (const { map, channel } of this.channels.close(this.state.players.values(), Date.now())) {
+      this.camps.close(map, channel);
+      this.removeRealm(map, channel);
+    }
+  }
+  private sendChannels(client: Client, p: Player) {
+    const list: ChannelEntry[] = !this.channels.has(p.map) ? [] : this.channels.count(p, this.state.players.values()).map(c => {
+      const here = c.channel === p.channel;
+      return { ...c, count: c.count + (here ? 1 : 0), limit: limitFor(c), here };
+    });
+    client.send('mapChannels', list);
+  }
+  /** Why this player may not change channel now, '' when they may. Never a way out of a blow or to fresh monsters. */
+  private channelRefusal(sessionId: string, p: Player, now: number): string {
+    if (this.isDown(p)) return 'Đang trọng thương, chờ hồi sinh';
+    if (p.hits || p.retryingHit || now - p.lastCombatAt < SWITCH_CALM_MS) return `Đang giao chiến, hãy chờ ${SWITCH_CALM_MS / 1000} giây sau đòn cuối`;
+    const waitMs = (this.channelReadyAt.get(this.dungeonKey(sessionId)) ?? 0) - now;
+    if (waitMs > 0) return `Vừa đổi kênh xong, chờ thêm ${Math.ceil(waitMs / 1000)} giây`;
+    if (this.isProtected(p, now)) return '';
+    for (const m of this.state.monsters.values()) {
+      if (m.alive && !m.hidden && sameChannel(m, p) && Math.hypot(m.x - p.x, m.y - p.y) <= (m.boss ? BOSS_ULT.triggerRange : MONSTER_SIGHT)) return `${m.name} đang ở gần, hãy đi xa hơn rồi đổi kênh`;
+    }
+    return '';
+  }
+  private switchChannel(client: Client, p: Player, to: unknown) {
+    const now = Date.now(), refuse = (text: string) => this.reply(client, 'switchChannel', false, text);
+    this.settleChannel(client.sessionId, p);
+    if (!this.channels.has(p.map)) return refuse('Nơi này không chia kênh');
+    const target = this.channels.count(p, this.state.players.values()).find(c => c.channel === to);
+    if (!target) return refuse('Kênh này đã đóng');
+    if (target.channel === p.channel) return refuse(`Bạn đang ở Kênh ${p.channel}`);
+    const no = this.channelRefusal(client.sessionId, p, now); if (no) return refuse(no);
+    if (target.count >= limitFor(target)) return refuse(`Kênh ${target.channel} đã đủ ${limitFor(target)} người`);
+    p.channel = target.channel;
+    p.meditating = false;
+    p.portalSafeMap = p.map; p.portalSafeUntil = now + PORTAL_SAFE_MS; // monsters of that channel may stand right here
+    this.channelReadyAt.set(this.dungeonKey(client.sessionId), now + SWITCH_COOLDOWN_MS);
+    this.reply(client, 'switchChannel', true, `Đã sang Kênh ${p.channel}`);
+  }
+  /** Who joins a party while standing on the same map stays where they are, perhaps in a fight: say where the others are. */
+  private tellPartyChannel(sessionId: string, p: Player) {
+    if (!p.partyId || !this.channels.has(p.map) || p.channelMap !== p.map) return;
+    const party = this.channels.count(p, this.state.players.values()).filter(c => c.friends);
+    if (party.length && !party.some(c => c.channel === p.channel)) this.toast(sessionId, `Đồng đội đang ở Kênh ${party[0].channel} của bản đồ này, bấm tên kênh cạnh tên bản đồ để sang cùng`);
   }
   /** Direct answer to one request. The client shows it where the request was made: in the open panel, otherwise in the log. */
   private reply(client: Client, action: string, ok: boolean, text: string) { client.send('result', { action, ok, text }); }
@@ -336,6 +414,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.portalSafeMap = p.map;
     p.portalSafeUntil = Date.now() + PORTAL_SAFE_MS;
     p.visitedMaps.add(portal.to);
+    this.settleChannel(client.sessionId, p);
     this.reply(client, action, true, 'Đã tới ' + MAPS[portal.to as keyof typeof MAPS].name);
   }
   /** Writes the connected time of these sessions, all in one query. */
@@ -433,6 +512,45 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const day = periodStamps().daily;
     if (p.huntDay !== day) { p.huntDay = day; p.huntUsed = 0; }
   }
+  /** What a skill of this player does to this monster from where both stand, for hitMonster(). `behind`: on the soft back of an armoured one. */
+  private strikeOn(p: Player, target: Monster, skill: string): { dmg: number; behind?: boolean } {
+    const factor = rearFactor(target, p);
+    return { dmg: resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, factor }).finalDamage, behind: factor > 1 || undefined };
+  }
+  /** Lands damage already worked out by strikeOn() or resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
+   *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
+  private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>): Damage {
+    if (!target.alive || target.hidden) return landDamage(finalDamage, 0);
+    this.scheduledMonster(target.id)?.joinFight(target, sessionId); // may add health, so before the damage
+    const landed = landDamage(finalDamage, target.hp), { hpDamage } = landed;
+    let dealt = this.monsterDamage.get(target.id);
+    if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
+    dealt.set(sessionId, (dealt.get(sessionId) || 0) + hpDamage);
+    target.hp -= hpDamage;
+    this.camps.struck(target.id, sessionId, now); // it and its pack go for whoever struck
+    if (effect === 'drain' && !this.isDown(p)) {
+      p.hp = Math.min(p.maxHp, p.hp + Math.floor(hpDamage * CONTROL.drainPct / 100));
+    } else if (effect && !target.returning && target.hp > 0) {
+      target.control.apply(effect, target.resistant, now);
+      target.status = target.control.label(now);
+    }
+    return landed;
+  }
+  /** Everything that follows from a monster's death, whatever dealt the last damage. A second call for the same death does nothing. */
+  private killMonster(mob: Monster, finisherId: string, now: number) {
+    if (!mob.alive) return;
+    mob.clearControl();
+    mob.alive = false;
+    const scheduled = this.scheduledMonster(mob.id);
+    if (scheduled) { void scheduled.slay(mob, finisherId); return; }
+    if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(finisherId, mob.map); return; }
+    this.payKill(mob, finisherId);
+    if (this.camps.killed(mob.id, now)) return;
+    if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
+      mob.resetFight(); mob.hp = mob.maxHp; mob.alive = true; mob.returning = false;
+      if (typeof (mob as any).spawnX === 'number') { mob.x = (mob as any).spawnX; mob.y = (mob as any).spawnY; }
+    }, mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS);
+  }
   /** Shares the reward of a dead monster by damage. Every contributor gets the kill for their quests, in a party or not. */
   private payKill(target: Monster, finisherId: string, dealt?: Map<string, number>) {
     const damageMap = dealt ?? this.monsterDamage.get(target.id);
@@ -456,7 +574,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       let partySameMap = 0;
       if (p.partyId) {
         this.state.players.forEach((pl, id) => {
-          if (pl.partyId === p.partyId && pl.map === p.map && !this.sessions.disconnectedAt.has(id)) partySameMap++;
+          if (pl.partyId === p.partyId && sameChannel(pl, p) && !this.sessions.disconnectedAt.has(id)) partySameMap++;
         });
       }
       const extraPct = guildBonusPct(p.guildLevel) + partyBonusPct(partySameMap);
@@ -598,6 +716,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (isTower(p.map)) return this.exitTower(sessionId, p, 'Bại trận ở Tháp Thử Thách, hãy thử lại');
     if (p.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, p.map);
     p.hp = 1; p.lastCombatAt = Date.now(); p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
+    this.settleChannel(sessionId, p);
   }
   /** Forgets this player's visit. The realm itself goes with the last one inside; people who are down or reconnecting still count. */
   private leaveDungeon(sessionId: string, map: string) {
@@ -606,11 +725,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
     this.removeRealm(map);
   }
-  private removeRealm(map: string) {
+  /** Takes the monsters of a map that is gone, or of one channel of it. */
+  private removeRealm(map: string, channel = 0) {
     for (const m of [...this.state.monsters.values()]) {
-      if (m.map === map) { this.monsterDamage.delete(m.id); this.bossUltReadyAt.delete(m.id); this.bossShotReadyAt.delete(m.id); this.state.monsters.delete(m.id); }
+      if (m.map === map && (!channel || m.channel === channel)) { m.alive = false; this.monsterDamage.delete(m.id); this.bossUltReadyAt.delete(m.id); this.bossShotReadyAt.delete(m.id); this.state.monsters.delete(m.id); }
     }
-    this.mapUltReadyAt.delete(map);
+    this.mapUltReadyAt.delete(zoneOf({ map, channel }));
   }
   /** The cooldown belongs to the character, so logging in again does not reset it. */
   private dungeonKey(sessionId: string) { return this.characterIds.get(sessionId) ?? sessionId; }
@@ -756,6 +876,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.meditating = false;
     this.endEffect(sessionId, p);
     Object.assign(p, back);
+    this.settleChannel(sessionId, p);
     if (run) { p.hp = Math.min(run.before.hp, p.maxHp); p.mp = Math.min(run.before.mp, p.maxMp); }
     this.toast(sessionId, text);
   }
@@ -852,7 +973,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private preyOf(m: Monster): { player: Player; id: string; dist: number } | undefined {
     let prey: { player: Player; id: string; dist: number } | undefined;
     this.state.players.forEach((player, id) => {
-      if (player.map !== m.map || this.isDown(player) || player.retryingHit || this.sessions.disconnectedAt.has(id)) return;
+      if (!sameChannel(player, m) || this.isDown(player) || player.retryingHit || this.sessions.disconnectedAt.has(id)) return;
       if (this.isProtected(player)) return;
       const dist = Math.hypot(player.x - m.x, player.y - m.y);
       if (dist < (prey?.dist ?? MONSTER_SIGHT)) prey = { player, id, dist };
@@ -873,11 +994,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.bossShotReadyAt.set(m.id, now + (shot?.everyMs ?? BOSS_SHOT.everyMs));
     this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: this.taken(victim, m.blow, now + BOSS_SHOT.flightMs), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
     this.clock.setTimeout(() => {
+      // By map and not by channel: changing channel must not dodge a shot that already left.
       if (victim.map !== map || victim.retryingHit || this.sessions.disconnectedAt.has(id)) return;
       // A shield can change in flight. Only the committed hit knows the damage to display.
       this.monsterHit(m, id, victim, dmg => {
         for (const client of this.clients) {
-          if (this.state.players.get(client.sessionId)?.map === map) client.send('shotHit', { map, targetId: id, dmg });
+          const p = this.state.players.get(client.sessionId);
+          if (p && p.map === map && sameChannel(p, victim)) client.send('shotHit', { map, targetId: id, dmg });
         }
       });
     }, BOSS_SHOT.flightMs);
@@ -1039,6 +1162,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (sid && p && p.map === FIELD) {
         this.sessions.dungeonReturn.delete(sid);
         Object.assign(p, f.before, { banner: '' });
+        this.settleChannel(sid, p);
         this.clients.getById(sid)?.send('battlefield', null);
         this.toast(sid, 'Huyết Sa ' + score + (winner < 0 ? ' hòa' : ' · ' + SIDES[winner] + ' thắng'));
       }
@@ -1067,7 +1191,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
     if (distance(p, CAMPS[f.side]) <= RADIUS) return this.toast(client.sessionId, 'Rời trại để tấn công');
     let enemyId = '';
-    let target: Player | undefined, best = SKILL_STATS[skill].range;
+    let target: Player | undefined, best = fieldReach(skill);
     for (const [id, enemy] of this.fighters) {
       if (enemy.side === f.side || enemy.revive) continue;
       const other = this.state.players.get(this.sessionByCharacter.get(id)!);
@@ -1089,10 +1213,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
   onDispose() {
     if (clusterWorld === this) clusterWorld = undefined;
+    openWorlds.delete(this);
   }
 
   onCreate() {
-    if (process.env.CLUSTER_ID) claimWorld(this);
+    if (process.env.CLUSTER_ID) claimWorld(this); else refuseOverflow();
+    openWorlds.add(this);
     this.onMessage('battlefield', (client, join: unknown) => {
       const id = this.characterIds.get(client.sessionId);
       if (!id || !fieldTime(worldClock.now()).signing) return;
@@ -1104,7 +1230,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clock.setInterval(() => this.tickField(), 1000);
     const state = new WorldState();
     for (const n of NPCS) { const npc = new Npc(); Object.assign(npc, n); state.npcs.push(npc); }
-    for (const m of MONSTERS) { const mob = new Monster(); Object.assign(mob, m); markSpawn(mob); state.monsters.set(mob.id, mob); }
+    for (const m of MONSTERS) { const mob = new Monster(); Object.assign(mob, m, { channel: this.firstChannel(m.map) }); markSpawn(mob); state.monsters.set(mob.id, mob); }
     for (const p of PORTALS) { const portal = new Portal(); Object.assign(portal, p, { realm: realmOfMap(p.to, MONSTERS) }); state.portals.push(portal); }
     state.announcement = announcementState();
     this.setState(state);
@@ -1112,6 +1238,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.fillCamps();
     this.clock.setInterval(() => this.fillCamps(), 1000);
     this.clock.setInterval(() => this.walkNpcs(), 1000);
+    this.clock.setInterval(() => this.closeChannels(), 5000);
+    this.onMessage('mapChannels', client => { const p = this.state.players.get(client.sessionId); if (p) this.sendChannels(client, p); });
+    this.onMessage('switchChannel', (client, to: unknown) => { const p = this.state.players.get(client.sessionId); if (p) this.switchChannel(client, p, to); });
     void this.worldBoss.tick();
     this.clock.setInterval(() => void this.worldBoss.tick(), 1000);
     void this.tickEvents();
@@ -1216,47 +1345,21 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', heals, x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
-      const range = SKILL_STATS[skill].range;
+      const range = weaponSkills(p.weapon)[skill].range;
       // Only monsters: no strike ever lands on another player.
       let target: Monster | undefined; let best = 1e9;
-      this.state.monsters.forEach(m => { if (m.alive && !m.hidden && m.map === p.map) { const d = reachTo(p, m); if (d < best) { best = d; target = m; } } });
+      this.state.monsters.forEach(m => { if (m.alive && !m.hidden && sameChannel(m, p)) { const d = reachTo(p, m); if (d < best) { best = d; target = m; } } });
       if (!target || best > range) { this.reply(client, skill, false, skillName + ': không có quái trong tầm'); return; }
       if (!payCost()) return;
       p.lastCombatAt = now;
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      this.scheduledMonster(target.id)?.joinFight(target, client.sessionId); // may add health, so before the damage
-      const rear = rearFactor(target, p);
-      const { finalDamage: dmg, hpDamage } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, hp: target.hp, factor: rear });
-      let dealt = this.monsterDamage.get(target.id);
-      if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
-      dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + hpDamage);
-      target.hp -= hpDamage;
-      this.camps.struck(target.id, client.sessionId, now);
-      const effect = strikeEffect(p.weapon, skill);
-      if (effect === 'drain' && !this.isDown(p)) {
-        p.hp = Math.min(p.maxHp, p.hp + Math.floor(hpDamage * CONTROL.drainPct / 100));
-      } else if (effect && !target.returning && target.hp > 0) {
-        target.control.apply(effect, target.resistant, now);
-        target.status = target.control.label(now);
-      }
+      const { dmg, behind } = this.strikeOn(p, target, skill);
+      const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill));
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, behind: rear > 1 || undefined, x: p.x, y: p.y, tx: target.x, ty: target.y });
-      if (target.hp <= 0) {
-        target.clearControl();
-        target.alive = false;
-        const mob = target;
-        const scheduled = this.scheduledMonster(mob.id);
-        if (scheduled) { void scheduled.slay(mob, client.sessionId); return; }
-        if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(client.sessionId, mob.map); return; }
-        this.payKill(mob, client.sessionId);
-        if (this.camps.killed(mob.id, now)) return;
-        if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
-          mob.resetFight(); mob.hp = mob.maxHp; mob.alive = true; (mob as any).returning = false;
-          if (typeof (mob as any).spawnX === 'number') { mob.x = (mob as any).spawnX; mob.y = (mob as any).spawnY; }
-        }, mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS);
-      }
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, behind, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {
       if (this.state.players.get(client.sessionId)?.map === FIELD) return this.reply(client, 'artifact', false, 'Không dùng được trong Huyết Sa');
@@ -1324,31 +1427,34 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.clock.setInterval(() => {
       const now = Date.now();
       const firedMaps = new Set<string>();
-      this.state.monsters.forEach(m => {
-        const slam = m.boss ? BOSS_ULT : m.tier === 'chieftain' ? CHIEFTAIN_SLAM : undefined;
-        if (!slam || !m.alive || m.hidden || (m as any).returning) return;
-        // Bosses of a map take turns. A chieftain only waits for the others of its camp: the next camp is out of sight.
-        const turn = m.boss ? m.map : m.id.slice(0, m.id.lastIndexOf(':'));
-        if (firedMaps.has(turn) || (this.mapUltReadyAt.get(turn) || 0) > now) return;
+      // A boss shared by all channels comes first and keeps the gap to those of every channel. While it waits for one, they hold back.
+      const casters = [...this.state.monsters.values()].filter(m => m.boss || m.tier === 'chieftain').sort((a, b) => Number(a.channel > 0) - Number(b.channel > 0));
+      const resting = (zone: string) => (this.mapUltReadyAt.get(zone) || 0) > now;
+      casters.forEach(m => {
+        // A chieftain only takes turns with the others of its camp: the next camp is out of sight.
+        const slam = m.boss ? BOSS_ULT : CHIEFTAIN_SLAM, zone = m.boss ? zoneOf(m) : `${zoneOf(m)} ${m.id.slice(0, m.id.lastIndexOf(':'))}`;
+        if (!m.alive || m.hidden || m.returning || firedMaps.has(zone) || resting(zone)) return;
+        if (m.boss && (firedMaps.has(m.map) || resting(m.map))) return;
         if ((this.bossUltReadyAt.get(m.id) || 0) > now) return;
         let hasNearby = false;
         this.state.players.forEach((pl, id) => {
-          if (pl.map === m.map && !this.sessions.disconnectedAt.has(id) && !this.isProtected(pl, now) && Math.hypot(pl.x - m.x, pl.y - m.y) <= slam.triggerRange) hasNearby = true;
+          if (sameChannel(pl, m) && !this.sessions.disconnectedAt.has(id) && !this.isProtected(pl, now) && Math.hypot(pl.x - m.x, pl.y - m.y) <= slam.triggerRange) hasNearby = true;
         });
         if (!hasNearby) return;
-        firedMaps.add(turn);
+        firedMaps.add(zone);
+        if (m.boss && !m.channel && this.channels.open(m.map).some(channel => resting(zoneOf({ map: m.map, channel })))) return;
         this.bossUltReadyAt.set(m.id, now + slam.everyMs);
-        this.mapUltReadyAt.set(turn, now + BOSS_ULT.mapGapMs);
+        this.mapUltReadyAt.set(zone, now + BOSS_ULT.mapGapMs);
         const { map, x, y } = m, blast = m.hit ? m.hit * 3 : m.boss ? BOSS_ULT.damage : m.blow * CHIEFTAIN_SLAM.hits;
         const area = { weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster' as const, x, y, tx: x, ty: y, radius: slam.radius, warningMs: slam.warningMs };
         this.vfx(map, { ...area, skillName: '⚠ ' + m.name + ' sắp tung tuyệt kỹ, rời vùng đỏ!', skill: 'telegraph' });
         this.clock.setTimeout(() => {
           if (!m.alive || m.map !== map) return;
           const guarded: Record<string, number> = {}; // who takes less than everybody else in the zone
-          this.state.players.forEach((pl, id) => { const dmg = this.taken(pl, blast); if (pl.map === map && dmg !== blast) guarded[id] = dmg; });
+          this.state.players.forEach((pl, id) => { const dmg = this.taken(pl, blast); if (sameChannel(pl, m) && dmg !== blast) guarded[id] = dmg; });
           this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast, guarded });
           this.state.players.forEach((pl, id) => {
-            if (pl.map !== map || this.isDown(pl) || pl.retryingHit || this.sessions.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= slam.radius) return;
+            if (!sameChannel(pl, m) || this.isDown(pl) || pl.retryingHit || this.sessions.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= slam.radius) return;
             void this.damage(id, pl, blast, undefined, m.hit ? map : undefined);
           });
         }, slam.warningMs);
@@ -1384,6 +1490,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.meditating = false;
         this.endEffect(client.sessionId, p);
         Object.assign(p, back);
+        this.settleChannel(client.sessionId, p);
         this.reply(client, 'dungeon', true, 'Đã rời bí cảnh');
       }
     });
@@ -1545,8 +1652,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.adoptRealm(p, c);
         const state = withDefaults(c).state;
         const social = await this.loadSocial(characterId, state.guildId);
-        if (p.partyId !== social.partyId) this.endPartyGuard(sessionId, p);
+        const newParty = p.partyId !== social.partyId;
+        if (newParty) this.endPartyGuard(sessionId, p);
         Object.assign(p, social);
+        if (newParty) this.tellPartyChannel(sessionId, p);
         p.guildId = state.guildId ?? null;
         const client = this.clients.getById(sessionId);
         if (client) this.sendContacts(client, p);
@@ -1732,6 +1841,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         countPlayed(played);
         Object.assign(played, { since: Date.now(), auto: false });
         this.sessions.play.set(client.sessionId, played);
+        this.settleChannel(client.sessionId, p, client);
         this.state.players.set(client.sessionId, p);
         if (p.map !== FIELD && this.isDown(p)) this.defeat(client.sessionId, p); // hẹn giờ hồi sinh của phiên cũ không còn tác dụng
         const sessionId = client.sessionId;

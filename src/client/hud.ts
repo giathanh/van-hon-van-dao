@@ -1,13 +1,15 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText, weaponSkills } from '../server/rules';
 import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { resolveDamage } from '../server/damage-rules';
+import { FIELD, fieldReach } from '../server/battlefield';
 import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
+import type { ChannelEntry } from '../server/map-channels';
 import { LEGEND, mapTransform, mark, type Mark } from './map-sketch';
 import { paintIcon } from './skill-icons';
 import { byDevice, onDevice } from './keys';
@@ -206,20 +208,20 @@ export function mountHud(run: (action: string) => void) {
   onDevice(() => { if (weapon) drawSkills(); });
   /** What a button of the skill bar does, in numbers of this character. */
   const facts = (action: string): [string, string][] => {
-    const s = SKILL_STATS[action], wait = COOLDOWN_MS[action];
+    const s = weapon ? weaponSkills(weapon)[action] : undefined, wait = COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
     const heal = staff ? STAFF_HEAL : e;
-    const rows: [string, string][] = s ? [heal ? heals(heal.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage} (gốc ${s.damage})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
+    const rows: [string, string][] = s ? [heal ? heals(heal.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
     if (action === 'artifact' && now && artifactMpPct(now.artifact)) rows.push(['Hồi linh lực', artifactMpPct(now.artifact) + '% tối đa']);
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
       ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
     const extra = e ? healSkillText(e) : strikeText(weapon, action); if (extra) rows.push(['Thêm', extra]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
-    if (s?.range) rows.push(['Tầm', String(s.range)]);
+    if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm
     return rows;
   };
@@ -345,6 +347,7 @@ export function mountHud(run: (action: string) => void) {
       hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = $('danduong').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = personBox.hidden = true;
       renderOnboarding(null);
       this.choices([]);
+      this.mapChannel(0);
       quest = undefined; news(false);
       stopCooldowns(); this.effect(0);
       weapon = ''; beads = -1; // the next update() redraws both, which also drops running cooldowns
@@ -434,6 +437,26 @@ export function mountHud(run: (action: string) => void) {
     },
     /** `realm` is the one to have here, '' where nothing fights. */
     place(name: string, advice: string) { put($('hudmap'), name); put($('banten'), advice ? `${name} · ${advice}` : name); $('hudmap').title = advice && advice[0].toUpperCase() + advice.slice(1); },
+    /** The map channel beside the map's name; 0 where a map has none. */
+    mapChannel(channel: number) {
+      const b = $('hudkenh'); b.hidden = !channel;
+      if (channel) { put(b, `Kênh ${channel}`); b.setAttribute('aria-label', `Kênh ${channel} của bản đồ này, bấm để đổi kênh`); } else this.closeMapChannels();
+    },
+    /** The answer of the server to a press on it: every open channel, to pick one. */
+    mapChannels(list: ChannelEntry[], pick: (channel: number) => void) {
+      const box = $('kenh'), at = $('hudkenh').getBoundingClientRect(); if (!list.length || !at.width) return;
+      $('kenhds').replaceChildren(...list.map(c => {
+        const b = make('button', '', 'phu') as HTMLButtonElement;
+        b.type = 'button'; b.disabled = c.here || c.count >= c.limit;
+        b.append(make('b', `Kênh ${c.channel}`), make('span', `${c.count}/${c.limit} người${c.friends ? ', có đồng đội' : ''}`), make('em', c.here ? 'Đang ở đây' : c.count >= c.limit ? 'Đã đầy' : ''));
+        b.onclick = () => { box.hidePopover(); pick(c.channel); };
+        return b;
+      }));
+      if (!box.matches(':popover-open')) box.showPopover();
+      // Under the name, or as high as the screen needs.
+      Object.assign(box.style, { left: `${Math.max(8, Math.min(at.right, innerWidth - 8) - box.offsetWidth)}px`, top: `${Math.max(8, Math.min(at.bottom + 6, innerHeight - 8 - box.offsetHeight))}px` });
+    },
+    closeMapChannels() { const box = $('kenh'); if (box.matches(':popover-open')) box.hidePopover(); },
     time(text: string, weather: string, events: string) { put($('hudtime'), text); put($('hudtroi'), weather); put($('hudsk'), events); $('hudsk').hidden = !events; },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },

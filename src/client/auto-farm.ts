@@ -3,6 +3,7 @@
 // The server still decides every hit, cooldown and reward; this only presses the same buttons a player would.
 
 import type { Tier } from '../server/monster-kinds';
+import { fixedMonsterId } from '../server/map-channels.ts'; // with its extension, for Node
 
 /** Skills the player may allow. The plain attack is free and always allowed. */
 export const AUTO_SKILLS = ['q', 'w', 'r'] as const;
@@ -19,7 +20,8 @@ export type Settings = {
 export const HEAL_STEPS = [0, 35, 50, 70], PILL_STEPS = [0, 15, 25, 40];
 export const DEFAULTS: Settings = { strike: true, scope: 'map', boss: false, skills: [...AUTO_SKILLS], healAt: 50, pillAt: 25, stopWhenReady: false };
 export const SPOT_RADIUS = 380; // "around where I stood"
-const STAND_OFF = 130; // well inside the shortest reach (190), so a lagging position still hits
+const CAMP_NEAR = 130; // close enough to a camp to call it reached
+const STAND_MARGIN = 60; // how far inside the reach of the plain attack to stand, so a lagging position still hits
 const ACTION_GAP_MS = 500; // slower than the shortest cooldown (450 ms), so never faster than a player holding a key
 
 /** Reads saved settings; anything missing or tampered with falls back to its default. */
@@ -42,11 +44,12 @@ export type Mob = Point & { id: string; map: string; alive: boolean; boss: boole
 type BodyOf = (m: Mob) => number;
 /** Where a monster lives, from the static data: the server sends only the monsters near the player. */
 export type Camp = Point & { id: string; map: string; boss: boolean; radius?: number };
-export type Fighter = Point & { map: string; hp: number; maxHp: number; mp: number; weapon?: string; staffHealState?: string };
-type SkillInfo = Record<string, { damage: number; mp: number; range: number }>;
+export type Fighter = Point & { map: string; hp: number; maxHp: number; mp: number; weapon?: string; staffHealState?: string; power?: number; bonus?: number };
+/** The skills of the weapon in hand, from autoSkills() in src/server/damage-rules.ts. */
+type SkillInfo = Record<string, { mp: number; range: number; strike: (power: number, bonus: number) => number }>;
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 // Dynamic camps send individual slot ids, never a monster with the camp id.
-export const atDynamicCamp = (camp: Camp, me: Point) => camp.radius !== undefined && gap(camp, me) <= STAND_OFF;
+export const atDynamicCamp = (camp: Camp, me: Point) => camp.radius !== undefined && gap(camp, me) <= CAMP_NEAR;
 
 type DynamicCamp = Point & { id: string; map: string; radius: number; species?: readonly { tier?: string }[] };
 export function huntSites(fixed: readonly Camp[], camps: readonly DynamicCamp[]): readonly Camp[] {
@@ -61,8 +64,9 @@ export function guideTarget(pos: Point, map: string, monsters: ReadonlyMap<strin
     if (d < dist) { dist = d; best = m; }
   };
   monsters.forEach(m => { if (m.alive && m.map === map) consider(m); });
+  const sent = new Set([...monsters.keys()].map(fixedMonsterId)); // another map channel has other ids for the same spots
   if (!best) for (const m of sites) {
-    if (m.map === map && !monsters.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
+    if (m.map === map && !sent.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
   }
   return best ? { mob: best, dist } : null;
 }
@@ -84,7 +88,8 @@ export function chooseTarget(me: Fighter, mobs: Mob[], anchor: Point, s: Setting
 export function chooseSkill(me: Fighter, dist: number, s: Settings, ready: (skill: string) => boolean, info: SkillInfo): string | undefined {
   const usable = (skill: string) => ready(skill) && dist <= info[skill].range;
   const spare = s.healAt ? me.mp - info.e.mp : me.mp; // the next heal must stay affordable
-  return [...s.skills].sort((a, b) => info[b].damage - info[a].damage).find(k => !(k === 'r' && me.weapon === 'Trượng') && usable(k) && spare >= info[k].mp) ?? (usable('normal') ? 'normal' : undefined);
+  const strike = (k: string) => info[k].strike(me.power ?? 0, me.bonus ?? 0);
+  return [...s.skills].sort((a, b) => strike(b) - strike(a)).find(k => !(k === 'r' && me.weapon === 'Trượng') && usable(k) && spare >= info[k].mp) ?? (usable('normal') ? 'normal' : undefined);
 }
 
 /** A pill fills everything, so it is for emergencies and goes first; `e` covers the rest. */
@@ -151,7 +156,7 @@ export class AutoFarm {
     const walk = (goal: Point) => { const to = v.headFor?.(goal) ?? goal, d = gap(to, me) || 1; return { dx: (to.x - me.x) / d, dy: (to.y - me.y) / d }; };
     const target = chooseTarget(me, v.mobs, this.anchor, s, v.bodyOf);
     if (!target) {
-      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => m.id));
+      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => fixedMonsterId(m.id)));
       // A monster we are not sent may be alive: go and look. One we are sent is dead here, so its camp is no reason to walk.
       const unseen = (v.camps ?? []).filter(c => c.map === me.map && !sent.has(c.id));
       // Remember an empty camp even after it leaves view. After exhausting the map,
@@ -167,7 +172,7 @@ export class AutoFarm {
       // Once chosen, a camp is walked to until it is sent: the cleared one left behind goes out of sight too and would call the hero back.
       const camp = camps.find(c => c.id === this.heading) ?? nearest(camps, me);
       this.heading = camp?.id;
-      if (camp) return { ...(gap(camp, me) > STAND_OFF ? walk(camp) : still), noPill, note: 'Đang tới bãi quái' };
+      if (camp) return { ...(gap(camp, me) > CAMP_NEAR ? walk(camp) : still), noPill, note: 'Đang tới bãi quái' };
       if (this.searched.size) this.retryAt ??= now + 20_000;
       const here = [...near, ...unseen];
       const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày' : !here.length ? 'Nơi này không có quái' : 'Đang chờ quái';
@@ -181,7 +186,7 @@ export class AutoFarm {
     const dist = gap(target, me) - (v.bodyOf?.(target) ?? 0), struck = nearest(v.mobs.filter(m => m.alive && !m.hidden && m.map === me.map), me, v.bodyOf);
     if (target.hidden) return { ...walk(target), noPill, note: 'Đang dò quái ẩn' };
     const blocked = !!struck?.boss && !s.boss;
-    const move = dist > (blocked ? 16 : STAND_OFF) ? walk(target) : still, note = 'Đang cày';
+    const move = dist > (blocked ? 16 : this.info.normal.range - STAND_MARGIN) ? walk(target) : still, note = 'Đang cày';
     if (blocked || move !== still || now < this.nextAt) return { ...move, noPill, note };
     const skill = chooseSkill(me, dist, s, ready, this.info);
     return { ...still, noPill, note, action: skill && act(skill) };

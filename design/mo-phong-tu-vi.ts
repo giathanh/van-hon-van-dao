@@ -2,8 +2,8 @@
 // First the real auto-farm (src/client/auto-farm.ts) hunts on the real maps, second by second, to find what an hour is worth
 // at every realm; then two players live through their days with the real needs, caps and odds. Checked by test/pace.test.ts.
 import { AutoFarm, DEFAULTS, type Settings } from '../src/client/auto-farm.ts';
-import { resolveDamage } from '../dist-server/damage-rules.js';
-import { CONTROL, MonsterControl, strikeEffect, BOSS_SHOT, COOLDOWN_MS, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS, SKILL_STATS, TOP_LAYER, bridgeNeed, canShoot, chaseSpeed, healAmount, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, pillDailyCap, activityDailyCap, tribulationReady } from '../dist-server/rules.js';
+import { autoSkills, resolveDamage } from '../dist-server/damage-rules.js';
+import { CONTROL, MonsterControl, strikeEffect, BOSS_SHOT, COOLDOWN_MS, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS, SKILL_STATS, TOP_LAYER, bridgeNeed, canShoot, chaseSpeed, healAmount, healSkill, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, pillDailyCap, STAFF_HEAL, activityDailyCap, tribulationReady } from '../dist-server/rules.js';
 import { seeded } from './mo-phong-roi-do.ts';
 import { DROP_GEAR, GEAR } from '../dist-server/shop-rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
@@ -16,7 +16,7 @@ const COMEBACK = 20_000;
 const HUNTING_MAPS = [...new Set(MONSTERS.map((m) => m.map))];
 
 /** What a player wears at a realm: the best set of the realms before it, since pieces take time to buy or to drop. */
-function gearAt(realm: number) {
+export function gearAt(realm: number) {
   const pieces = Object.values({ ...GEAR, ...DROP_GEAR }).filter((x) => REALMS.indexOf(x.realm) < realm);
   if (!pieces.length) return { weapon: { atk: 5 }, armor: { hp: 20 }, ring: { atk: 2 } }; // withDefaults()
   const best = pieces.reduce((a, b) => (REALMS.indexOf(b.realm) > REALMS.indexOf(a.realm) ? b : a)).realm;
@@ -28,8 +28,8 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
   const stats = derivedStats(REALMS[realm], layer, { equipment: gearAt(realm) });
   const mobs = MONSTERS.filter((m) => m.map === map).map((m) => ({ ...m, control: new MonsterControl(), hp: m.maxHp, alive: true, home: { x: m.x, y: m.y }, returning: false, shotAt: 0, backAt: 0 }));
   const start = nearestGround(map, origin ?? { x: mobs[0].x + 150, y: mobs[0].y });
-  const me = { ...start, map, hp: stats.maxHp, maxHp: stats.maxHp, mp: stats.maxMp };
-  const auto = new AutoFarm(me, 0, SKILL_STATS, COOLDOWN_MS);
+  const me = { ...start, map, hp: stats.maxHp, maxHp: stats.maxHp, mp: stats.maxMp, weapon, power: stats.power, bonus: stats.bonus };
+  const auto = new AutoFarm(me, 0, autoSkills(weapon), COOLDOWN_MS);
   const shots: number[] = [];
   let stones = 0, gained = 0, kills = 0, defeats = 0, foughtAt = -REST, downUntil = 0;
   const hurt = (mob: typeof mobs[number], now: number) => {
@@ -46,7 +46,10 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     }
     for (const m of mobs) if (!m.alive && now >= m.backAt) Object.assign(m, m.home, { control: new MonsterControl(), hp: m.maxHp, alive: true, returning: false });
     const step = auto.step({ me, mobs, pills: 0, now, steering: false, headFor: (to) => headFor(map, me, to) }, settings);
-    if (step.action === 'e') { me.mp -= SKILL_STATS.e.mp; me.hp = Math.min(me.maxHp, me.hp + healAmount(me.maxHp, SKILL_STATS.e.healPct!)); }
+    if (step.action === 'e' || (step.action === 'r' && weapon === 'Trượng')) {
+      me.mp -= SKILL_STATS[step.action].mp;
+      me.hp = Math.min(me.maxHp, me.hp + healAmount(me.maxHp, step.action === 'e' ? healSkill(weapon).healPct : STAFF_HEAL.healPct));
+    }
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
       me.mp -= SKILL_STATS[step.action].mp; foughtAt = now;
