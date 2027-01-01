@@ -4,7 +4,7 @@
 // A later rule (critical hits, armour, damage over time, areas) is one more Strike beside `after`: compare(before, mine) reports it the same way.
 import { resolveDamage } from '../dist-server/damage-rules.js';
 import { arenaStats } from '../dist-server/battlefield.js';
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, mpRegen } from '../dist-server/rules.js';
+import { SKILLS, mpRegen, plainCast } from '../dist-server/rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 import { MONSTERS } from '../dist-server/world.js';
 import { gearAt } from './mo-phong-tu-vi.ts';
@@ -13,7 +13,7 @@ const STEP = 50, REGEN_MS = 1100, RUN = 120_000;
 export const LIMIT_PCT = 12; // how far a weapon may drift from what it was
 
 export type Fighter = { power: number; bonus: number; maxMp: number };
-export type Blow = Fighter & { weapon: string; skill: string; now: number };
+export type Blow = Fighter & { weapon: string; skill: string; now: number; multiplier?: number };
 /** What one cast does to the target: one part that lands at once, or several with `after` ms. Keep no state between casts here:
  *  `pending` holds the parts of earlier casts still to come, and may be changed (a refreshed poison drops its old ticks). */
 export type Part = { damage: number; after?: number; tag?: string };
@@ -26,25 +26,30 @@ const BASE: Record<string, number> = { normal: 16, q: 24, w: 20, r: 52 };
 export const before: Strike = ({ weapon, skill, power, bonus }) => [{ damage: skill === 'r' && weapon === 'Trượng' ? 0 : BASE[skill] + power + bonus }];
 export const after: Strike = (blow) => [{ damage: resolveDamage(blow).finalDamage }];
 
-/** Damage per second against one target. `gap` is the least time between two presses: 0 for a fast player, 500 for the auto-farm. */
-export function damagePerSecond(weapon: string, fighter: Fighter, strike: Strike, gap = 0): number {
-  const worth = (skill: string) => strike({ ...fighter, weapon, skill, now: 0 }, []).reduce((sum, x) => sum + x.damage, 0);
+/** #375: the same with critical hits, as the average of 100 even rolls. That is exact, because the chances are whole percents. */
+export const withCrits: Strike = (blow) => [{ damage: Array.from({ length: 100 }, (_, i) => resolveDamage({ ...blow, roll: (i + 0.5) / 100 }).finalDamage).reduce((a, b) => a + b) / 100 }];
+
+/** Damage per second against one target. `gap` is the least time between two presses: 0 for a fast player, 500 for the auto-farm.
+ *  `cast`: cooldown, spirit power and multiplier of each skill, for a character that grew its skills (mo-phong-dai-canh.ts). */
+export function damagePerSecond(weapon: string, fighter: Fighter, strike: Strike, gap = 0, cast = (skill: string) => plainCast(weapon, skill), run = RUN): number {
+  const casts = Object.fromEntries(SKILLS_TRIED.map((skill) => [skill, cast(skill)]));
+  const worth = (skill: string) => strike({ ...fighter, weapon, skill, now: 0, multiplier: casts[skill].multiplier }, []).reduce((sum, x) => sum + x.damage, 0);
   const order = SKILLS_TRIED.map((skill) => ({ skill, worth: worth(skill) })).filter((x) => x.worth > 0).sort((a, b) => b.worth - a.worth).map((x) => x.skill);
   const ready: Record<string, number> = {};
   let pending: Pending[] = [], mp = fighter.maxMp, next = 0, dealt = 0;
-  for (let now = 0; now < RUN; now += STEP) {
+  for (let now = 0; now < run; now += STEP) {
     if (now % REGEN_MS < STEP) mp = Math.min(fighter.maxMp, mp + mpRegen(fighter.maxMp));
     for (const x of pending) if (x.at <= now) dealt += x.damage;
     pending = pending.filter((x) => x.at > now);
     for (const skill of order) {
-      if (now < next || now < (ready[skill] ?? 0) || mp < SKILL_STATS[skill].mp) continue;
-      mp -= SKILL_STATS[skill].mp; ready[skill] = now + COOLDOWN_MS[skill]; next = now + gap;
-      for (const { damage, after = 0, tag } of strike({ ...fighter, weapon, skill, now }, pending)) {
+      if (now < next || now < (ready[skill] ?? 0) || mp < casts[skill].mp) continue;
+      mp -= casts[skill].mp; ready[skill] = now + casts[skill].cooldown; next = now + gap;
+      for (const { damage, after = 0, tag } of strike({ ...fighter, weapon, skill, now, multiplier: casts[skill].multiplier }, pending)) {
         if (after) pending.push({ at: now + after, damage, tag }); else dealt += damage;
       }
     }
   }
-  return dealt / (RUN / 1000);
+  return dealt / (run / 1000);
 }
 
 /** The first, the middle and the last realm, in the gear of that realm, and the monster closest to its level. */
@@ -71,5 +76,7 @@ if (import.meta.main) {
     'before (s)': x.old.toFixed(2), 'after (s)': x.now.toFixed(2), 'change %': x.percent.toFixed(1) })));
   const worst = rows.reduce((a, b) => (Math.abs(b.percent) > Math.abs(a.percent) ? b : a));
   console.log(`largest change: ${worst.weapon}, ${worst.stage}, ${worst.percent.toFixed(1)}% (limit ${LIMIT_PCT}%)`);
+  const crits = compare(after, withCrits, STAGES).map((x) => x.percent); // not in Huyết Sa
+  console.log(`critical hits change the time by ${Math.min(...crits).toFixed(1)}% to ${Math.max(...crits).toFixed(1)}%`);
   if (Math.abs(worst.percent) > LIMIT_PCT) process.exitCode = 1;
 }

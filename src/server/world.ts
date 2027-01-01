@@ -1,3 +1,4 @@
+import type { Kind } from './monster-kinds.js';
 export const MAPS = {
  "village": {
   "name": "Sương Khẩu",
@@ -1011,6 +1012,9 @@ export const DUNGEON = {
 /** New maps may opt into camps. Existing maps keep their fixed spawns and timers. */
 export type MonsterCamp = {
   id: string; map: string; x: number; y: number; radius: number; count: 5 | 6 | 7;
-  species: readonly [{ name: string; level: number; maxHp: number }, ...{ name: string; level: number; maxHp: number }[]];
+  /** Place i of the camp holds species i, over again from the first. The first ones are always there, the last only with enough hunters. */
+  species: readonly [CampSpecies, ...CampSpecies[]];
 };
+/** `maxHp` is that of an ordinary monster: tier and role multiply it, see monster-kinds.ts. Without them it is an ordinary one that walks up and strikes. */
+export type CampSpecies = Kind & { name: string; level: number; maxHp: number };
 export const MONSTER_CAMPS: readonly MonsterCamp[] = [];

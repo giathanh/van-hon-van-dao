@@ -64,6 +64,7 @@ export async function dev(req: Request, res: Response) {
       const door = PORTALS.find(g => g.to === q.map);
       p.map = q.map === 'nongtrai' ? `nongtrai:${id ?? sid}` : q.map; p.x = door?.tx ?? 800; p.y = door?.ty ?? 620;
     }
+    room.settleChannel(sid, p); // what the commands below place goes into the channel of the character
     if (q.map || q.x || q.y) Object.assign(p, nearestGround(p.map, { x: Number(q.x) || p.x, y: Number(q.y) || p.y }));
     if (q.god) p.god = q.god !== '0';
     if (q.hp) { p.hp = Math.max(0, Math.min(p.maxHp, Number(q.hp) || 0)); if (!p.hp) { const god = p.god; p.god = false; room.defeat(sid, p); p.god = god; } }
@@ -71,7 +72,7 @@ export async function dev(req: Request, res: Response) {
   for (const [key, command] of Object.entries(COMMANDS)) {
     if (q[key] === undefined) continue;
     if (!found) throw new GameError(`${key}: add name=<character in the world>`);
-    command.run(room, found[0], found[1], q[key]);
+    command.run(room, found[0], found[1], q[key], q);
   }
   if (q.hour || q.weather) {
     const now = worldClock.now(), hour = q.hour ? Number(q.hour) : hourAt(now), map = baseMap(q.map || found?.[1].map || 'village');

@@ -1,7 +1,9 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText, weaponSkills } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText } from '../server/rules';
+import { castStats } from '../server/cast-rules';
+import { viNumber } from '../server/vi-format';
 import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { resolveDamage } from '../server/damage-rules';
@@ -10,6 +12,7 @@ import { duelDamage, duelHealPct, duelRecordText, inDuel } from '../server/duel-
 import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
+import type { ChannelEntry } from '../server/map-channels';
 import { LEGEND, mapTransform, mark, type Mark } from './map-sketch';
 import { paintIcon } from './skill-icons';
 import { byDevice, onDevice } from './keys';
@@ -222,13 +225,13 @@ export function mountHud(run: (action: string) => void) {
   };
   onDevice(() => { if (weapon) drawSkills(); });
   /** What a button of the skill bar does, in numbers of this character. */
+  const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats({ weapon, map: now?.map }, action) : undefined;
   const facts = (action: string): [string, string][] => {
-    const s = weapon ? weaponSkills(weapon)[action] : undefined, wait = COOLDOWN_MS[action];
+    const s = castOf(action), wait = s?.cooldown ?? COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
-    const heal = staff ? STAFF_HEAL : e;
     // Among players a skill is worth something else, and does nothing besides.
     const arenaHeal = now?.map === FIELD ? arenaHealPct : inDuel(now) ? duelHealPct : undefined;
     if (s && arenaHeal) {
@@ -236,14 +239,16 @@ export function mountHud(run: (action: string) => void) {
       return [pct === undefined ? ['Sát thương', String(damage)] : ['Hồi khí huyết', `${healAmount(now!.maxHp, pct)} (riêng mình)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn'],
         ['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : [])];
     }
-    const rows: [string, string][] = s ? [heal ? heals(heal.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
+    const heal = staff || !!e;
+    const rows: [string, string][] = s ? [heal ? heals(s.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0, multiplier: s.multiplier }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh${s.multiplier === 1 ? '' : `, × ${viNumber(s.multiplier)}`})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
     if (action === 'artifact' && now && artifactMpPct(now.artifact)) rows.push(['Hồi linh lực', artifactMpPct(now.artifact) + '% tối đa']);
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
       ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
-    const extra = e ? healSkillText(e) : strikeText(weapon, action); if (extra) rows.push(['Thêm', extra]);
+    const extra = e ? healSkillText(e) : strikeText(weapon, action, s?.drainPct); if (extra) rows.push(['Thêm', extra]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
-    if (s?.range) rows.push(['Tầm', String(s.range)]);
+    if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
+    rows.push(...(s?.notes ?? []));
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm
     return rows;
   };
@@ -369,6 +374,7 @@ export function mountHud(run: (action: string) => void) {
       hud.hidden = talk.hidden = sheetBox.hidden = prompt.hidden = $('treo').hidden = $('danduong').hidden = bossBar.hidden = bigMap.hidden = tip.hidden = personBox.hidden = true;
       renderOnboarding(null);
       this.choices([]);
+      this.mapChannel(0);
       quest = undefined; news(false);
       stopCooldowns(); this.effect(0);
       weapon = ''; beads = -1; // the next update() redraws both, which also drops running cooldowns
@@ -395,11 +401,11 @@ export function mountHud(run: (action: string) => void) {
       if (me.weapon !== weapon) { weapon = me.weapon; drawSkills(); }
       if (!sheetBox.hidden) drawSheet(me);
       $('chieu').style.setProperty('--tu', String(p.beads / TOP_LAYER));
-      for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (SKILL_STATS[b.dataset.do!]?.mp ?? 0));
+      for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
     },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
     cooldown(skill: string) {
-      const ms = COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+      const ms = castOf(skill)?.cooldown ?? COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
       if (!ms || !tab) return;
       for (const [cd, run] of running) if (run.cover.parentElement === tab) cd.cancel();
       tab.querySelector('.hoi')?.remove();
@@ -458,6 +464,26 @@ export function mountHud(run: (action: string) => void) {
     },
     /** `realm` is the one to have here, '' where nothing fights. */
     place(name: string, advice: string) { put($('hudmap'), name); put($('banten'), advice ? `${name} · ${advice}` : name); $('hudmap').title = advice && advice[0].toUpperCase() + advice.slice(1); },
+    /** The map channel beside the map's name; 0 where a map has none. */
+    mapChannel(channel: number) {
+      const b = $('hudkenh'); b.hidden = !channel;
+      if (channel) { put(b, `Kênh ${channel}`); b.setAttribute('aria-label', `Kênh ${channel} của bản đồ này, bấm để đổi kênh`); } else this.closeMapChannels();
+    },
+    /** The answer of the server to a press on it: every open channel, to pick one. */
+    mapChannels(list: ChannelEntry[], pick: (channel: number) => void) {
+      const box = $('kenh'), at = $('hudkenh').getBoundingClientRect(); if (!list.length || !at.width) return;
+      $('kenhds').replaceChildren(...list.map(c => {
+        const b = make('button', '', 'phu') as HTMLButtonElement;
+        b.type = 'button'; b.disabled = c.here || c.count >= c.limit;
+        b.append(make('b', `Kênh ${c.channel}`), make('span', `${c.count}/${c.limit} người${c.friends ? ', có đồng đội' : ''}`), make('em', c.here ? 'Đang ở đây' : c.count >= c.limit ? 'Đã đầy' : ''));
+        b.onclick = () => { box.hidePopover(); pick(c.channel); };
+        return b;
+      }));
+      if (!box.matches(':popover-open')) box.showPopover();
+      // Under the name, or as high as the screen needs.
+      Object.assign(box.style, { left: `${Math.max(8, Math.min(at.right, innerWidth - 8) - box.offsetWidth)}px`, top: `${Math.max(8, Math.min(at.bottom + 6, innerHeight - 8 - box.offsetHeight))}px` });
+    },
+    closeMapChannels() { const box = $('kenh'); if (box.matches(':popover-open')) box.hidePopover(); },
     time(text: string, weather: string, events: string) { put($('hudtime'), text); put($('hudtroi'), weather); put($('hudsk'), events); $('hudsk').hidden = !events; },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
@@ -574,7 +600,7 @@ export function mountHud(run: (action: string) => void) {
       const here = (o: any) => o.map === me.map || o.map === baseMap(me.map); // portals and people of the farm carry its bare name
       const all: [Mark, any][] = [];
       const add = (list: any, kind: (o: any) => Mark | undefined) => list.forEach((o: any) => { const k = here(o) && kind(o); if (k) all.push([k, o]); });
-      add(state.portals, () => 'gate'); add(state.monsters, o => o.alive ? o.boss ? 'boss' : 'monster' : undefined); add(state.players, o => o === me ? undefined : 'player'); add(state.npcs, () => 'npc');
+      add(state.portals, () => 'gate'); add(state.monsters, o => o.alive && !o.hidden ? o.boss ? 'boss' : 'monster' : undefined); add(state.players, o => o === me ? undefined : 'player'); add(state.npcs, () => 'npc');
       all.push(['me', me]);
       const draw = (canvas: HTMLCanvasElement, wide: boolean) => {
         const w = Math.round(canvas.clientWidth * devicePixelRatio), h = Math.round(canvas.clientHeight * devicePixelRatio); if (!w || !h) return;

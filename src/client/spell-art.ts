@@ -9,10 +9,11 @@ export type SpellLook = { calm: boolean; sparks: number; colour: number };
 /** A cast that is gathering. `strike()` belongs to the moment of contact and returns the image. */
 export type Spell = { strike(): Img };
 
-/** Plays the eight frames of a skill once, contact on `strike()`, which is due in `lead` ms. The drawing breaks up by itself, so nothing here fades, grows or tints it. `shade`: the smoke and the light that go with it, gone at the same moment. */
-export function playSpell(scene: Phaser.Scene, keys: string[], texture: (key: string) => string | undefined, skill: string, spot: Spot, lead: number, look: SpellLook, warned: () => boolean, shade?: Shade): Spell {
+/** Plays the eight frames of a skill once, contact on `strike()`, which is due in `lead` ms. The drawing breaks up by itself, so nothing here fades, grows or tints it. `shade`: the smoke and the light that go with it, gone at the same moment. `put`: takes the image to its layer. */
+export function playSpell(scene: Phaser.Scene, keys: string[], texture: (key: string) => string | undefined, skill: string, spot: Spot, lead: number, look: SpellLook, warned: () => boolean, shade?: Shade, put?: (img: Img) => void): Spell {
   const step = frameMs(skill), gather = gatherMs(skill, lead);
   const img = scene.add.image(spot.x, spot.y, texture(keys[0])!).setOrigin(0.5, spot.originY).setScale(spot.scale).setFlipX(spot.flip).setDepth(spot.depth).setVisible(false);
+  put?.(img);
   const end = () => { img.destroy(); shade?.end(); };
   /** False once the image is gone: its atlas leaves with the map. */
   const show = (i: number) => {
