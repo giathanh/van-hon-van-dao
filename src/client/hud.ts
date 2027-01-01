@@ -4,11 +4,11 @@ import { mountChat } from './chat';
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText } from '../server/rules';
 import { castStats } from '../server/cast-rules';
 import { viNumber } from '../server/vi-format';
-import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { resolveDamage } from '../server/damage-rules';
+import { FIELD, arenaHealPct, fieldReach } from '../server/battlefield';
+import { duelDamage, duelHealPct, duelRecordText, inDuel } from '../server/duel-rules';
 import { OVER_TIME, overTimeText, splitOverTime, woundOf } from '../server/damage-over-time';
-import { FIELD, fieldReach } from '../server/battlefield';
 import { isTower } from '../server/tower-rules';
 import { baseMap } from '../server/farm-rules';
 import { mapSize } from '../server/map-size';
@@ -88,6 +88,21 @@ export function mountHud(run: (action: string) => void) {
   const destination = $('destination') as HTMLSelectElement, teleport = $('teleport') as HTMLButtonElement;
   teleport.onclick = () => run('teleport');
   let callTimer = 0;
+  type CallKind = 'dungeon' | 'duel';
+  const calls = new Map<CallKind, { text: string; yes: string; until: number; answer: (yes: boolean) => void }>();
+  const drawCall = () => {
+    clearInterval(callTimer);
+    for (const [kind, c] of calls) if (c.until <= performance.now()) calls.delete(kind);
+    const next = calls.entries().next().value; $('ru').hidden = !next; if (!next) return;
+    const [kind, { text, yes, until, answer }] = next, left = Object.assign(make('span'), { id: 'ruconlai' });
+    const tick = () => { const s = Math.ceil((until - performance.now()) / 1000); if (s > 0) put(left, String(s)); else drawCall(); };
+    const close = (agreed: boolean) => { calls.delete(kind); drawCall(); answer(agreed); };
+    $('ruloi').replaceChildren(`${text}. Còn `, left, ' giây.');
+    put($('runhan'), yes);
+    $('runhan').onclick = () => close(true);
+    $('rutu').onclick = () => close(false);
+    callTimer = window.setInterval(tick, 250); tick();
+  };
   let onPick: (index: number) => void = () => {}, choiceKey = '';
   let weapon = '', beads = -1, ground: HTMLCanvasElement | undefined, paperKey = '', now: any;
 
@@ -217,6 +232,13 @@ export function mountHud(run: (action: string) => void) {
     const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
+    // Among players a skill is worth something else, and does nothing besides.
+    const arenaHeal = now?.map === FIELD ? arenaHealPct : inDuel(now) ? duelHealPct : undefined;
+    if (s && arenaHeal) {
+      const pct = arenaHeal(weapon, action), damage = now?.map === FIELD ? resolveDamage({ weapon, skill: action, power: now.power, bonus: now.bonus }).finalDamage : duelDamage(weapon, action, s.multiplier);
+      return [pct === undefined ? ['Sát thương', String(damage)] : ['Hồi khí huyết', `${healAmount(now!.maxHp, pct)} (riêng mình)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn'],
+        ['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : [])];
+    }
     const heal = staff || !!e;
     const rows: [string, string][] = s ? [heal ? heals(s.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0, multiplier: s.multiplier }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh${s.multiplier === 1 ? '' : `, × ${viNumber(s.multiplier)}`})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
@@ -270,7 +292,7 @@ export function mountHud(run: (action: string) => void) {
     const twice = ['Đạo hiệu', 'Cảnh giới', 'Tu vi', 'Độ kiếp cần', 'Khí huyết', 'Linh lực', 'Linh Thạch'];
     for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
-      ['Chiến công', me.honor]]) {
+      ['Chiến công', me.honor], ['Vấn Kiếm Đài', me.duels || duelRecordText(undefined)]]) {
       if (value === '') continue; // no tribulation in the last two realms
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
@@ -469,18 +491,10 @@ export function mountHud(run: (action: string) => void) {
     time(text: string, weather: string, events: string) { put($('hudtime'), text); put($('hudtroi'), weather); put($('hudsk'), events); $('hudsk').hidden = !events; },
     /** `info` drops the F key: there is nothing to press. */
     prompt(text: string, info = false) { prompt.hidden = !text; prompt.classList.toggle('tin', info); if (text) put(prompt.lastElementChild!, text); },
-    /** A friend's call into the secret realm, with the seconds left. Without `c` it goes away. */
-    call(c?: { from: string; ms: number; level: number }, answer: (yes: boolean) => void = () => {}) {
-      const box = $('ru'), until = performance.now() + (c?.ms ?? 0);
-      clearInterval(callTimer); box.hidden = !c; if (!c) return;
-      const tick = () => {
-        const left = Math.ceil((until - performance.now()) / 1000);
-        if (left > 0) put($('ruconlai'), String(left)); else this.call();
-      };
-      $('ruloi').replaceChildren(`${c.from} rủ bạn vào bí cảnh cùng đội. Nếu đủ người: ${dungeonNote(c.level)}. Còn `, Object.assign(make('span'), { id: 'ruconlai' }), ' giây.');
-      $('runhan').onclick = () => { this.call(); answer(true); };
-      $('rutu').onclick = () => { this.call(); answer(false); };
-      callTimer = window.setInterval(tick, 250); tick();
+    /** An invitation with the seconds left. Without `c` it goes away, without `kind` all of them do. One is shown at a time, the next after it. */
+    call(kind?: CallKind, c?: { text: string; yes: string; ms: number }, answer: (yes: boolean) => void = () => {}) {
+      if (!kind) calls.clear(); else if (c) calls.set(kind, { ...c, until: performance.now() + c.ms, answer }); else calls.delete(kind);
+      drawCall();
     },
     /** Buttons above the prompt for places that offer more than one action. */
     choices(list: { label: string }[], pick: (index: number) => void = () => {}) {

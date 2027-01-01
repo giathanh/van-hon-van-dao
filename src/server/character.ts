@@ -36,7 +36,8 @@ export const onlineCharacters = new Map<string, {
   waitForHits(): Promise<void>;
   withLockAndSave<T>(fn: () => Promise<T>): Promise<T>;
   preparePill(id: string): () => boolean;
-  inBattlefield(): boolean;
+  /** The arena the player fights other players in, '' anywhere else. See arenaName(). */
+  arena(): string;
   canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
