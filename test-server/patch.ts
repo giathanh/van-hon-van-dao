@@ -28,10 +28,9 @@ export const testLimits = { real: false };
 for (const [key, ms] of Object.entries(COOLDOWN_MS)) Object.defineProperty(COOLDOWN_MS, key, { enumerable: true, get: () => testLimits.real ? ms : Math.min(ms, 450) });
 for (const stats of [SKILL_STATS, ...Object.values(ALL_SKILLS)].flatMap(skills => Object.values(skills))) { const { mp } = stats; Object.defineProperty(stats, 'mp', { enumerable: true, get: () => testLimits.real ? mp : 0 }); }
 `);
-// Skill growth (#400), on only for a character that /dev?stage= gave one. The room asks training.ts; in the page `mine` is what the server told it.
-sub('cast-rules.ts',
-  ["import { plainCast, type Cast } from './rules.js';", "import { plainCast, type Cast } from './rules.js';\nimport { grownCast, type Growth } from './skill-growth-rules.js';\nexport const testGrowth: { mine?: Growth } = {};"],
-  ['  return plainCast(who.weapon, skill);', '  return testGrowth.mine ? grownCast(who, skill, testGrowth.mine) : plainCast(who.weapon, skill);']);
+// The test stage overrides live progression on the page. The room asks training.ts.
+append('cast-rules.ts', "\nexport const testGrowth: { mine?: Growth } = {};\n");
+sub('cast-rules.ts', ['  if (!who.realm)', '  if (testGrowth.mine) return grownCast(who, skill, testGrowth.mine);\n  if (!who.realm)']);
 // The page asks the server which limits its character has, and hears when /dev changes them.
 sub('../client/main.ts',
   ["    room.onMessage('gain',", "    room.onMessage('testLimits', (real: boolean) => { testLimits.real = real; });\n    room.onMessage('testGrowth', (growth: Growth | null) => { testGrowth.mine = growth ?? undefined; }); room.send('testLimits');\n    room.onMessage('gain',"]);
@@ -57,7 +56,7 @@ sub('extras.ts',
 sub('progression.ts', ['const lack = ch ? storyLack(c, ch) :', "const lack = ch ? '' :"], ['const lack = storyLack(c, ch);', "const lack: string = '';"]);
 sub('life.ts', ['CAVE_GROW_SECONDS = 30', 'CAVE_GROW_SECONDS = 5']);
 sub('shop-rules.ts',
-  ['REALMS.indexOf(realm) >= REALMS.indexOf(need)', 'true || REALMS.indexOf(realm) >= REALMS.indexOf(need)'],
+  ['if (!realmReached(realm, gear.realm) || (realm === gear.realm && layer < gearLayer(gear)))', 'if (false)'],
   ['SUPPLIES[id].daily - (shop.bought[id] ?? 0)', 'SUPPLIES[id].daily'],
   ['(stones < price ?', '(false ?']); // the buttons, as spendStones() above
 sub('farm-rules.ts', ['const MINUTE = 60_000;', 'const MINUTE = 5_000;']);

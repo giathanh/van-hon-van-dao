@@ -205,7 +205,7 @@ export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean;
 export class AutoStrike {
   private nextAt = 0;
   /** Any skill was sent or confirmed, by hand as well. */
-  used(now: number) { this.nextAt = now + ACTION_GAP_MS; }
+  used(now: number, cooldown?: number) { this.nextAt = now + (cooldown === undefined ? ACTION_GAP_MS : cooldown + 50); }
   /** Whether to send the plain attack now. The server strikes whatever stands nearest. */
   due({ me, mobs, now, busy, peaceful, spared, approachingNpc, bodyOf }: StrikeView, reach: number): boolean {
     if (busy || peaceful || me.hp <= 0 || now < this.nextAt) return false;

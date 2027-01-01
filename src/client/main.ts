@@ -85,6 +85,8 @@ import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, staffHealTargets, tribulationReady } from '../server/rules';
+import { stageOf } from '../server/skill-growth-rules';
+import { tierNotice } from './skill-panel';
 import { castStats } from '../server/cast-rules';
 import { autoSkills, type HitTier } from '../server/damage-rules';
 import { AutoFarm, AutoStrike, huntSites, guideTarget, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
@@ -1108,7 +1110,7 @@ class WorldScene extends Phaser.Scene {
     const now = performance.now();
     const staffHeal = skill === 'r' && this.self()?.weapon === 'Trượng';
     if (!auto && skill !== 'e' && !staffHeal) this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
-    this.room?.send('skill', skill); this.autoStrike.used(now); this.lastSkillAt = this.time.now;
+    this.room?.send('skill', skill); this.autoStrike.used(now, skill === 'normal' ? castStats(this.self() ?? { weapon: '' }, skill).cooldown : undefined); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
       this.asked = { ...ask, action: skill, timer: window.setTimeout(() => { this.asked = undefined; }, 1500) };
@@ -1812,7 +1814,7 @@ class WorldScene extends Phaser.Scene {
       this.hud.cooldown(v.skill); this.autoFarm?.used(v.skill, performance.now());
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
       if (v.targetKind === 'monster' && v.targetId === WORLD_BOSS_ID) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
-      // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
+      // From Thông Mạch, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
       if (ult && !this.autoFarm && tierOf(v.vfxTier ?? v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (!mine) this.poseCaster(v);
@@ -2242,6 +2244,7 @@ class WorldScene extends Phaser.Scene {
     for (const key of [...Object.values(HIT_FX[me.weapon] ?? {}), HIT_FX['Quyền'].normal, BOSS_FX, ...SkillFx.ART]) this.ensureTexture(key); // chiêu của mình, đòn quái, tuyệt kỹ boss
     void this.fetchStory(); void this.countPills();
     gameAudio.enter();
+    let lastStage = stageOf(me);
     let lastMap = me.map, lastHp = me.hp, lastLayer = me.layer;
     const refreshHud = () => {
       if (this.room !== room) return; // a last patch after logging out
@@ -2255,7 +2258,19 @@ class WorldScene extends Phaser.Scene {
       }
       if (me.hp <= 0) this.tribulation.stop(); // also while the tab is hidden
       this.hud.mapChannel(me.channel);
-      this.hud.update(maskPlayer(me, this.tribulation.hold)); this.panel.pulse();
+      const visible = maskPlayer(me, this.tribulation.hold);
+      this.hud.update(visible); this.panel.pulse();
+      const stage = stageOf(visible);
+      if (stage.realm > lastStage.realm) {
+        let skills = {};
+        try { skills = JSON.parse(me.skillBook || '{}'); } catch { skills = {}; }
+        const notice = tierNotice(me.weapon, lastStage, stage, skills);
+        if (notice) {
+          (window as any).__sysLog?.(notice);
+          this.showToast('Kỹ năng lên bậc · Xem thay đổi trong nhật ký', 4000);
+        }
+      }
+      lastStage = stage;
       this.onboarding.sync(me.onboardingStep); this.refreshOnboarding();
       const stop = this.autoFarm && this.autoStop(me); if (stop) this.stopAuto(stop); // here and not in update(), which sleeps while the tab is hidden
       this.updateQuestTracker(); this.syncAllMonsters();

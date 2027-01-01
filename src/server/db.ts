@@ -1,3 +1,4 @@
+import { migrateRealms } from './realm-migration.js';
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +29,16 @@ export async function ensureSchema(retries = 10) {
   const sql = fs.readFileSync(file, 'utf8').replace(/create extension[^;]+;/i, '');
   for (let attempt = 1; ; attempt++) {
     try {
-      await pool.query(sql);
+      const db = await pool.connect();
+      try {
+        await db.query('begin');
+        await db.query(sql);
+        await migrateRealms(db);
+        await db.query('commit');
+      } catch (error) {
+        await db.query('rollback');
+        throw error;
+      } finally { db.release(); }
       return { ok: true, attempt };
     } catch (e) {
       if (attempt >= retries) throw e;

@@ -30,10 +30,13 @@ export const arenaName = (map: string) => map === FIELD ? 'Huyết Sa' : isDuelM
 
 /** As in Huyết Sa, everybody reaches as far as the sword. */
 export const duelReach = fieldReach;
-/** What a strike takes. Nothing of the one who strikes counts but the weapon. The effects on monsters (slow, root, stun, drain) stay out. */
+/** What a strike takes. Only the weapon and the first rank of a branch count. The effects on monsters (slow, root, stun, drain) stay out. */
 export const duelDamage = (weapon: string, skill: string, multiplier = 1) =>
   Math.round(resolveDamage({ weapon, skill, multiplier, power: DUEL.stats.power, bonus: DUEL.stats.bonus }).finalDamage * DUEL.damagePct / 100);
-export const duelHealPct = (weapon: string, skill: string) => weapon === 'Trượng' && skill === 'r' ? DUEL.staffUltHealPct : arenaHealPct(weapon, skill);
+export const duelHealPct = (weapon: string, skill: string, multiplier = 1) => {
+  const pct = weapon === 'Trượng' && skill === 'r' ? DUEL.staffUltHealPct : arenaHealPct(weapon, skill);
+  return pct === undefined ? undefined : pct * multiplier;
+};
 /** What a skill heals of the caster, undefined for one that strikes. */
 export const duelHeal = (weapon: string, skill: string) => {
   const pct = duelHealPct(weapon, skill);

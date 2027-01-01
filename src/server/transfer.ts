@@ -10,10 +10,10 @@ export const RECEIVE_DAILY_STONE_CAP = 10_000;
 export async function assertCanTransfer(c: Character, client: PoolClient) {
   if (REALMS.indexOf(c.realm) > 0) return;
   // Nobody can confirm an email then, so the realm is the only way for everyone alike.
-  if (!mailReady()) throw new GameError('Cần đạt Trúc Cơ mới chuyển được Linh Thạch cho người khác (máy chủ chưa bật gửi email nên chưa xác nhận email được)', 403);
+  if (!mailReady()) throw new GameError('Cần đạt Ngưng Hồn mới chuyển được Linh Thạch cho người khác (máy chủ chưa bật gửi email nên chưa xác nhận email được)', 403);
   const user = (await client.query('select email, email_verified_at from users where id=$1', [c.user_id])).rows[0];
-  if (!user?.email) throw new GameError('Cần đạt Trúc Cơ hoặc gắn và xác nhận email (mục Tài khoản) mới chuyển được Linh Thạch cho người khác', 403);
-  if (!user.email_verified_at) throw new GameError('Cần đạt Trúc Cơ hoặc xác nhận email mới chuyển được Linh Thạch cho người khác. Mở liên kết trong thư xác nhận, hoặc gửi lại thư ở mục Tài khoản', 403);
+  if (!user?.email) throw new GameError('Cần đạt Ngưng Hồn hoặc gắn và xác nhận email (mục Tài khoản) mới chuyển được Linh Thạch cho người khác', 403);
+  if (!user.email_verified_at) throw new GameError('Cần đạt Ngưng Hồn hoặc xác nhận email mới chuyển được Linh Thạch cho người khác. Mở liên kết trong thư xác nhận, hoặc gửi lại thư ở mục Tài khoản', 403);
 }
 
 /** Takes `price` from the giver and books `received` on the receiver's daily allowance. Both rows must be locked; the caller delivers the stones. */

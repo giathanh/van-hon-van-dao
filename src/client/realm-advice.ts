@@ -1,5 +1,5 @@
 // What the game says about a map that is too strong. Pure on purpose: test/realm-advice.test.ts loads this file directly.
-// Chapter 2 sends a Ngưng Khí character to Thiên Phong Sơn (`sect`), whose monsters are Kết Đan: nothing there has to be fought.
+// Chapter 2 sends a Khai Hồn character to Thiên Phong Sơn (`sect`), whose monsters are Ngưng Hồn: nothing there has to be fought.
 
 /** Where the realm is that of the monsters, not one a visitor has to have. */
 const talkOnly = (map: string) => map === 'sect';

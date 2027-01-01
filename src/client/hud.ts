@@ -227,19 +227,19 @@ export function mountHud(run: (action: string) => void) {
   };
   onDevice(() => { if (weapon) drawSkills(); });
   /** What a button of the skill bar does, in numbers of this character. */
-  const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats({ weapon, map: now?.map }, action) : undefined;
+  const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats(now ?? { weapon }, action) : undefined;
   const facts = (action: string): [string, string][] => {
     const s = castOf(action), wait = s?.cooldown ?? COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
-    const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
+    const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${viNumber(pct)}% tối đa)` : `${pct}% tối đa`];
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
     // Among players a skill is worth something else, and does nothing besides.
     const arenaHeal = now?.map === FIELD ? arenaHealPct : inDuel(now) ? duelHealPct : undefined;
     if (s && arenaHeal) {
-      const pct = arenaHeal(weapon, action), damage = now?.map === FIELD ? resolveDamage({ weapon, skill: action, power: now.power, bonus: now.bonus }).finalDamage : duelDamage(weapon, action, s.multiplier);
+      const pct = arenaHeal(weapon, action, s.multiplier), damage = now?.map === FIELD ? resolveDamage({ weapon, skill: action, power: now.power, bonus: now.bonus }).finalDamage : duelDamage(weapon, action, s.multiplier);
       return [pct === undefined ? ['Sát thương', String(damage)] : ['Hồi khí huyết', `${healAmount(now!.maxHp, pct)} (riêng mình)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn'],
-        ['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : [])];
+        ['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : []), ...(s.notes ?? [])];
     }
     const heal = staff || !!e;
     const rows: [string, string][] = s ? [heal ? heals(s.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0, multiplier: s.multiplier }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh${s.multiplier === 1 ? '' : `, × ${viNumber(s.multiplier)}`})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
@@ -298,7 +298,7 @@ export function mountHud(run: (action: string) => void) {
     for (const [label, value] of [['Đạo hiệu', me.name], ['Cảnh giới', realmText(me)], ['Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')], ['Độ kiếp cần', tribulationText(me.realm)], ['Binh khí', me.weapon], ['Pháp bảo', me.artifact],
       ['Khí huyết', `${me.hp}/${me.maxHp}`], ['Linh lực', `${me.mp}/${me.maxMp}`], ['Tốc độ', Math.round(me.speed)], ['Linh Thạch', Number(me.spiritStones ?? 0).toLocaleString('vi')],
       ['Chiến công', me.honor], ['Vấn Kiếm Đài', me.duels || duelRecordText(undefined)]]) {
-      if (value === '') continue; // no tribulation in the last two realms
+      if (value === '') continue; // no tribulation in the last stage
       const row = make('div');
       row.classList.toggle('trung', twice.includes(label));
       row.append(make('dt', label), make('dd', String(value)));
@@ -310,7 +310,7 @@ export function mountHud(run: (action: string) => void) {
   const personBox = $('nguoi'), personFacts = make('dl'), personSet = make('div'), personNote = make('p');
   $('nguoithan').append(personFacts, personSet, personNote);
   let factsKey = '', buttonsKey = '', onPerson: (id: string) => void = () => {};
-  const realmText = (me: any) => me.realm === REALMS[0] ? `${me.realm}, tầng ${me.layer}` : me.realm;
+  const realmText = (me: any) => `${me.realm}, tầng ${me.layer}`;
 
   // The admins' announcement: a strip under whatever stands at the top, and one line in the system chat.
   const banner = $('announce'), live = $('announce-live'), body = $('announce-body'), more = $('announce-more');

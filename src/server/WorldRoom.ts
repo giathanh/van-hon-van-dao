@@ -32,13 +32,14 @@ import { pool } from './db.js';
 import { viNumber } from './vi-format.js';
 import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
 import { recordFloor, towerBest } from './tower.js';
+import { REALMS, baseStats } from './realms.js';
 import { BASE_SPEED, computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
 import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
-import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type Cast, type HealSkill } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, layerReward, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type Cast, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
 import { landDamage, resolveDamage, type Damage } from './damage-rules.js';
 import { castStats } from './cast-rules.js';
@@ -87,8 +88,9 @@ export class Player extends Schema implements PlayerFields {
   @type('string') map = 'village';
   @type('number') channel = 0; // of the map, see map-channels.ts; only settleChannel() and switchChannel() set it
   channelMap = '';
-  @type('string') realm = 'Ngưng Khí'; @type('number') layer = 1;
+  @type('string') realm = REALMS[0]; @type('number') layer = 1;
   @type('string') weapon = 'Kiếm';
+  @view(OWNER) @type('string') skillBook = '{}'; // derived from state by applyStats, never saved by the room
   @type('number') hp = 120; @type('number') maxHp = 120;
   @view(OWNER) @type('number') mp = 80; @view(OWNER) @type('number') maxMp = 80;
   @view(OWNER) @type('number') cultivation = 0; @view(OWNER) @type('number') spiritStones = 50;
@@ -442,6 +444,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
   }
   private applyStats(p: Player, state: any) {
+    p.skillBook = JSON.stringify(state?.skills ?? {});
     p.medal = !!state?.battlefield?.medal;
     p.duels = duelRecordText(state?.duel);
     if (arenaName(p.map)) {
@@ -665,7 +668,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const mult = 1 + extraPct / 100;
       const stoneReward = Math.round(stones[i] * mult);
       // An event monster comes a few times a day, so nobody can farm it: it pays every realm in full.
-      const pct = this.scheduledMonster(target.id) ? 100 : levelPct(p.realm, target.level);
+      const pct = this.scheduledMonster(target.id) ? 100 : levelPct(p.realm, target.level, p.layer);
       this.earn(sid, p, stoneReward, Math.round(cultivation[i] * mult * pct / 100), true);
       // The only source of Thú Cốt: one per 3 monsters, a shared monster counts as the fraction of damage dealt.
       p.boneShare += share * pay;
@@ -704,9 +707,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private levelUp(sessionId: string, p: Player) {
     if (arenaName(p.map)) return;
-    while (p.realm === 'Ngưng Khí' && p.layer < TOP_LAYER && p.cultivation >= layerNeed(p.layer)) {
-      p.layer += 1; p.maxHp += 12; p.power += 2; this.refill(p);
-      this.toast(sessionId, '🎉 Đột phá Ngưng Khí tầng ' + p.layer + '!');
+    const index = REALMS.indexOf(p.realm);
+    if (index < 0 || index === REALMS.length - 1) return;
+    while (p.layer < TOP_LAYER && p.cultivation >= layerNeed(p.layer, index)) {
+      const before = baseStats(p.realm, p.layer), after = baseStats(p.realm, ++p.layer);
+      p.maxHp += after.maxHp - before.maxHp;
+      p.maxMp += after.maxMp - before.maxMp;
+      p.power += after.power - before.power;
+      const reward = layerReward(p.layer);
+      p.spiritStones += reward;
+      this.refill(p);
+      this.toast(sessionId, `🎉 ${p.realm} tầng ${p.layer}!${reward ? ' +' + reward + ' Linh Thạch' : ''}`);
     }
   }
   /** Người chơi đang ngã: không đi, không ra chiêu, không ai đánh được, cho tới khi hồi sinh. */
@@ -831,7 +842,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private enterDungeon(sessionIds: string[]) {
     // An id of its own: whoever opened a realm may leave it and open the next one while friends are still inside the first.
     const id = randomUUID(), map = 'bicanh:' + id, crowd = sessionIds.length;
-    const level = dungeonLevel(sessionIds.map(s => this.state.players.get(s)!.realm));
+    const level = dungeonLevel(sessionIds.map(s => this.state.players.get(s)!));
     DUNGEON.monsters.forEach((d, i) => {
       const mob = new Monster(), hp = dungeonHp(level, d.boss) * crowd;
       Object.assign(mob, { ...d, id: `dungeon-${id}-${i}`, map, level, hp, maxHp: hp, crowd, alive: true });
@@ -860,13 +871,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (this.dungeonCalls.has(partyId)) return refuse('Đội đang có lời rủ vào bí cảnh');
     const now = Date.now();
     if (now - this.sessions.cooldownAt(client.sessionId, 'dungeonCall') < DUNGEON_CALL_MS) return refuse('Vừa rủ đội xong, chờ một lát rồi rủ lại');
-    const asked = new Map<string, Client>(), names: string[] = [], absent: string[] = [], realms = [p.realm];
+    const asked = new Map<string, Client>(), names: string[] = [], absent: string[] = [], realms = [p];
     this.state.players.forEach((other, id) => {
       if (id === client.sessionId || other.partyId !== partyId) return;
       const characterId = this.characterIds.get(id), to = this.clients.getById(id);
       const blocked = !characterId || p.blocked.has(characterId) || other.blocked.has(me);
       if (blocked || !to || this.sessions.disconnectedAt.has(id) || this.dungeonRefusal(id, other)) { absent.push(other.name); return; }
-      asked.set(characterId, to); names.push(other.name); realms.push(other.realm);
+      asked.set(characterId, to); names.push(other.name); realms.push(other);
     });
     const missing = absent.length ? ` Chưa vào được lúc này: ${absent.join(', ')}.` : '';
     if (!asked.size) return refuse('Không có đồng đội nào vào được bí cảnh lúc này.' + missing);
@@ -913,7 +924,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const refuse = (text: string) => this.reply(client, 'tower', false, text);
     const refusal = (p: Player) => {
       if (!characterId) return 'Cần có nhân vật để leo tháp';
-      if (p.realm !== TOWER_REALM) return `Tháp Thử Thách mở khi đạt ${TOWER_REALM}`;
+      if (p.realm !== TOWER_REALM || p.layer !== TOP_LAYER) return `Tháp Thử Thách mở khi đạt ${TOWER_REALM} tầng ${TOP_LAYER}`;
       if (this.isDown(p) || p.retryingHit) return 'Đang trọng thương, chờ hồi sinh';
       return p.map.startsWith('bicanh:') && !isTower(p.map) ? 'Đang ở trong bí cảnh' : '';
     };
@@ -1801,7 +1812,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
     });
   }
-  // Cảnh giới chỉ đổi qua API (độ kiếp, cầu Đạp Thiên) nên DB luôn đúng; tầng tăng trong room.
+  // Cảnh giới chỉ đổi qua API (độ kiếp, cầu Chí Tôn) nên DB luôn đúng; tầng tăng trong room.
   private adoptRealm(p: Player, row: { realm: string; layer: number }) {
     if (row.realm === p.realm) { p.layer = Math.max(p.layer, row.layer); return; }
     p.realm = row.realm; p.layer = row.layer;
@@ -2003,6 +2014,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
               return true;
             };
           },
+          skillLocked: () => !!arenaName(p.map) || !!p.hits || !!p.retryingHit || Date.now() - p.lastCombatAt < SWITCH_CALM_MS,
           arena: () => arenaName(p.map),
           canHeal: () => !arenaName(p.map) && !!this.clients.getById(sessionId) && !this.sessions.disconnectedAt.has(sessionId) && !this.isDown(p),
           heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,

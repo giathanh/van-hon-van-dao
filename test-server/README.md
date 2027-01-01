@@ -51,10 +51,10 @@ docker compose -f test-server/docker-compose.yml up -d --build --wait
 
 | Số | Nhân vật | Cảnh giới | Số | Nhân vật | Cảnh giới |
 |---|---|---|---|---|---|
-| 1 | Test Kiếm | Ngưng Khí tầng 5 | 5 | Test Cung | Hóa Thần |
-| 2 | Test Đao | Trúc Cơ | 6 | Test Quạt | Vấn Đỉnh |
-| 3 | Test Trượng | Kết Đan | 7 | Test Thương | Đại Thiên Tôn |
-| 4 | Test Quyền | Nguyên Anh | 8 | Test Bút | Đạp Thiên |
+| 1 | Test Kiếm | Khai Hồn tầng 5 | 5 | Test Cung | Hóa Linh |
+| 2 | Test Đao | Ngưng Hồn | 6 | Test Quạt | Quy Nguyên |
+| 3 | Test Trượng | Luyện Phách | 7 | Test Thương | Thiên Tượng |
+| 4 | Test Quyền | Thông Mạch | 8 | Test Bút | Chí Tôn tầng 9 |
 
 ## Tài khoản demo riêng
 
@@ -76,7 +76,7 @@ unset DEMO_PASSWORD DEMO_ENABLED
 
 Mở <http://localhost:2568> hoặc địa chỉ staging đã mở khóa. Chọn đăng nhập bằng email **demo@test.local** và mật khẩu đã lưu. Mở **Tài khoản** để xem báo cáo và quản lý xử phạt. Mọi thao tác xử phạt đều có nhật ký. Giữ kín cấu hình và thông tin môi trường của container vì chúng có thể chứa mật khẩu.
 
-Nhân vật ở Đạp Thiên tầng 1, đã vượt 9 cầu, Cổ Thần 9 sao, mặc đủ bộ Khởi Nguyên +10, cưỡi Thái Cổ Lôi Long và mang Thất Thải Tiên Dực. Văn Thú đã tiến hóa ở cấp 21. Chỉ số ban đầu là 3.548 máu, 860 linh lực, 572 sức mạnh và 378 công cộng thêm.
+Nhân vật ở Chí Tôn tầng 9, đã vượt 9 cầu, Cổ Thần 9 sao, mặc đủ bộ Khởi Nguyên +10, cưỡi Thái Cổ Lôi Long và mang Thất Thải Tiên Dực. Văn Thú đã tiến hóa ở cấp 21. Chỉ số ban đầu là 3.548 máu, 860 linh lực, 572 sức mạnh và 378 công cộng thêm.
 
 Khởi động lại giữ nguyên nhân vật và mật khẩu. Nếu email hoặc tên thuộc người khác, quá trình khởi động báo lỗi và giữ nguyên dữ liệu. Đặt `DEMO_ENABLED=false` rồi khởi động lại để thu hồi quyền và vô hiệu hóa mật khẩu cùng các phiên đăng nhập. Sau khi bật lại, dùng `grant` để cấp quyền mới.
 
@@ -171,7 +171,7 @@ Cùng một chiêu, đổi đại cảnh là thấy nó khác đi (luật ở `s
 | `domain` | `1` = tính như đang đứng trong Lĩnh Vực, chỉ có tác dụng ở R9 |
 
 - `stage` chỉ đổi kỹ năng, không đổi máu và sức mạnh của nhân vật. Muốn đổi cả hai thì thêm `realm=`.
-- Nhánh hiện chỉ được ghi nhận và hiện trên bảng, chưa có tác dụng: hai nhánh làm gì sẽ quyết định ở #401. Mở rộng vùng trúng ở bậc 3 cũng chưa có, vì chiêu hiện chỉ trúng một con.
+- Nhánh 1 tăng sát thương hoặc lượng máu hồi, nhánh 2 rút ngắn hồi chiêu. Mỗi mốc cấp 3, 6 và 9 thêm 2%. Gửi `stage=0` để dùng lại cấp và nhánh đã học ở Nhân vật → Kỹ năng.
 - Hút máu (Đao) và hồi máu chỉ thấy khi nhân vật đang mất máu: thêm `-d hp=50`.
 - Đòn thường và Q dùng ít lớp hiệu ứng hơn R, nên bậc 3 và 4 của chúng trông giống bậc 2 (W giống bậc 3).
 - Trong Huyết Sa mọi người ngang sức nên đại cảnh, cấp và nhánh không tính.
@@ -187,7 +187,7 @@ Cùng một chiêu, đổi đại cảnh là thấy nó khác đi (luật ở `s
 ```text
 /dev                                              người online và mọi giá trị hợp lệ
 /dev?name=Test Cung&map=tuyetvuc&x=700&y=500      sang bản đồ khác
-/dev?name=Test Cung&realm=Kết Đan&weapon=Đao      đổi cảnh giới, vũ khí
+/dev?name=Test Cung&realm=Luyện Phách&weapon=Đao      đổi cảnh giới, vũ khí
 /dev?name=Test Cung&hour=21&weather=baotuyet      đổi giờ, thời tiết
 /dev?name=Test Cung&hp=0                          ngã xuống rồi hồi sinh
 /dev?name=Test Cung&god=0                         cho phép chết như bình thường

@@ -23,7 +23,7 @@ async function post(path: string, body: object, token?: string) {
   return data;
 }
 // One account per weapon, each at another realm: the first five show the five levels of skill effects.
-const realms = ['Ngưng Khí', 'Trúc Cơ', 'Kết Đan', 'Nguyên Anh', 'Hóa Thần', 'Vấn Đỉnh', 'Đại Thiên Tôn', 'Đạp Thiên'];
+const realms = [...REALMS.slice(0, 7), REALMS[8]];
 const weapons = ['Kiếm', 'Đao', 'Trượng', 'Quyền', 'Cung', 'Quạt', 'Thương', 'Bút'];
 for (const [i, weapon] of weapons.entries()) {
   const email = `test${i + 1}@test.local`, name = 'Test ' + weapon, realm = realms[i];
@@ -32,8 +32,8 @@ for (const [i, weapon] of weapons.entries()) {
   await pool.query('delete from users where email=$1', [email]); // left by a start that stopped halfway
   const { token } = await post('/api/auth/register', { email, password: 'test12345' });
   const { character } = await post('/api/auth/character', { name, gender: i % 2 ? 'nữ' : 'nam', weapon }, token);
-  const state = { ...character.state, ...testLoadout };
+  const state = { ...character.state, ...testLoadout, bridge: i === 7 ? 9 : 0 };
   await pool.query('update characters set realm=$1,layer=$2,cultivation=$3,spirit_stones=999999,state=$4 where id=$5',
-    [realm, i ? 1 : 5, i ? 999999 : 480, JSON.stringify(state), character.id]);
+    [realm, i === 7 ? 9 : i ? 1 : 5, 0, JSON.stringify(state), character.id]);
 }
 console.log('Test accounts ready: test1@test.local to test8@test.local');

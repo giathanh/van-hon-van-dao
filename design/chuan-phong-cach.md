@@ -61,11 +61,11 @@ Từ [issue #51](https://github.com/giathanh/tu-tien-web/issues/51). Mỗi ảnh
 
 | Cảnh giới | Lớp thêm vào |
 |---|---|
-| Ngưng Khí | Một vệt sáng, đòn nổ nhỏ |
-| Trúc Cơ | Trận văn dưới chân |
-| Kết Đan | Hư ảnh vũ khí xòe quạt rồi lao tới, ấn pháp |
-| Nguyên Anh | Nguyên anh hiện sau lưng, vòng pháp luân |
-| Hóa Thần trở lên | Lĩnh vực phủ mặt đất, đá bay, sét |
+| Khai Hồn | Một vệt sáng, đòn nổ nhỏ |
+| Ngưng Hồn | Trận văn dưới chân |
+| Luyện Phách | Hư ảnh vũ khí xòe quạt rồi lao tới, ấn pháp |
+| Thông Mạch | Nguyên anh hiện sau lưng, vòng pháp luân |
+| Hóa Linh trở lên | Lĩnh vực phủ mặt đất, đá bay, sét |
 
 Màu theo hệ của vũ khí: hỏa (Đao, Quyền), băng (Kiếm, Trượng), lôi (Thương, Bút), mộc (Cung, Quạt). Lớp sáng lưu màu trắng trong `src/client/chieu/`, game nhuộm màu lúc vẽ. Vệt, kiếm, ấn, sét, nguyên anh cắt từ `design/mau-chieu-thuc.webp`; trận văn, pháp luân, vòng cảnh báo, đá vẽ bằng script. Mức hiệu ứng (phím N): tự động, đầy đủ, gọn.
 
@@ -99,7 +99,7 @@ Màu theo hệ của vũ khí: hỏa (Đao, Quyền), băng (Kiếm, Trượng),
 - Chất liệu nền (cỏ, tuyết, lá, đất, đá, nước, vách) cắt từ ảnh mẫu của [issue #52](https://github.com/giathanh/tu-tien-web/issues/52) (`design/mau-dia-hinh.webp`). `design/chat_lieu.py` may các mảnh nhỏ thành tấm lớn không thấy đường ghép, và đổi màu theo vùng mà giữ nét vẽ.
 - Không xếp ô vuông trên bản đồ. Bờ nước, mép đường, vách đá và ranh giới cỏ, cát, tuyết đều là mặt nạ có mép sờn theo nhiễu, vẽ một lần bằng `design/dung-nen.py` ra ảnh 1600x1100, dưới 420 KB mỗi bản đồ.
 - Bờ nước gồm bốn dải theo cùng một đường viền: cát khô, cát ướt, bọt trắng, nước sâu dần.
-- Chuyển động riêng từng vùng nằm trong `src/client/accents.ts`: sóng đỏ Huyết Hải, bão tuyết Tuyết Vực, sao rơi ở các bản đồ sao, mây cuộn Cầu Đạp Thiên, bọt dung nham Hỏa Phượng Quốc, hồ sen và thác Sơn Thôn.
+- Chuyển động riêng từng vùng nằm trong `src/client/accents.ts`: sóng đỏ Huyết Hải, bão tuyết Tuyết Vực, sao rơi ở các bản đồ sao, mây cuộn Cầu Chí Tôn, bọt dung nham Hỏa Phượng Quốc, hồ sen và thác Sơn Thôn.
 - Sơn Thôn: sửa `src/client/village.json`, chạy `python design/dung-son-thon.py`, rồi chạy `test/village.test.ts`.
 - Nhà Sơn Thôn đều vẽ quay mặt xuống bên trái. Nhà ở phía tây đường chính thì thêm giá trị thứ năm `true` trong `village.json` để lật ngang, cho hai bên đường quay vào nhau. Cửa và ống khói của nhà nằm trong `src/server/village-life.ts`, dời hoặc lật nhà thì sửa theo.
 
