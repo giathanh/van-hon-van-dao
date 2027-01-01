@@ -3,7 +3,8 @@
 /** 0 Ngưng Khí, 1 Trúc Cơ, 2 Kết Đan, 3 Nguyên Anh, 4 Hóa Thần and every realm above. Monsters send no realm and stay at 0. */
 export type Tier = 0 | 1 | 2 | 3 | 4;
 const TIERS: Record<string, Tier> = { 'Ngưng Khí': 0, 'Trúc Cơ': 1, 'Kết Đan': 2, 'Nguyên Anh': 3 };
-export const tierOf = (realm?: string): Tier => (!realm ? 0 : Object.hasOwn(TIERS, realm) ? TIERS[realm] : 4);
+/** A number is the tier itself: a cast may carry its own (`vfxTier`). */
+export const tierOf = (realm?: string | Tier): Tier => (!realm ? 0 : typeof realm === 'number' ? realm : Object.hasOwn(TIERS, realm) ? TIERS[realm] : 4);
 
 export type Element = 'hoa' | 'bang' | 'loi' | 'moc';
 /** `main` colours the light, `pale` its core. Slightly warm, so they sit in the same palette as the maps. */
@@ -30,7 +31,7 @@ export type Plan = {
 /** Light skills never use the largest layers, or ordinary fighting would hide the monsters. */
 const HIGHEST: Record<string, Tier> = { normal: 1, q: 2, w: 3, e: 3, artifact: 2, r: 4 };
 
-export function planFor(skill: string, realm: string | undefined, lean = false, mine = true): Plan {
+export function planFor(skill: string, realm: string | Tier | undefined, lean = false, mine = true): Plan {
   const own = tierOf(realm), tier = Math.min(own, Object.hasOwn(HIGHEST, skill) ? HIGHEST[skill] : 0) as Tier, ult = skill === 'r';
   const plan: Plan = {
     tier,
@@ -82,7 +83,7 @@ export type ZoomCheck = {
   skill: string;
   mine: boolean;
   bossAoE: boolean;
-  realm?: string;
+  realm?: string | Tier;
   reducedMotion: boolean;
   effectLevel: Level;
   bossWarning: boolean;

@@ -71,7 +71,7 @@ export async function dev(req: Request, res: Response) {
   for (const [key, command] of Object.entries(COMMANDS)) {
     if (q[key] === undefined) continue;
     if (!found) throw new GameError(`${key}: add name=<character in the world>`);
-    command.run(room, found[0], found[1], q[key]);
+    command.run(room, found[0], found[1], q[key], q);
   }
   if (q.hour || q.weather) {
     const now = worldClock.now(), hour = q.hour ? Number(q.hour) : hourAt(now), map = baseMap(q.map || found?.[1].map || 'village');

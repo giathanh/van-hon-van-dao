@@ -75,7 +75,8 @@ import { hitBy, poseTime, pushOf, stops } from './hit-stop';
 import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, huntText, seasonAt, staffHealTargets, tribulationReady, weaponSkills } from '../server/rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, staffHealTargets, tribulationReady } from '../server/rules';
+import { castStats } from '../server/cast-rules';
 import { autoSkills } from '../server/damage-rules';
 import { AutoFarm, AutoStrike, huntSites, guideTarget, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
@@ -575,7 +576,7 @@ class WorldScene extends Phaser.Scene {
         if (this.autoFarm) { this.stopAuto(); say('đã tắt'); break; }
         const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
         this.cancelNpcNav();
-        this.autoFarm = new AutoFarm(me, performance.now(), autoSkills(me.weapon), COOLDOWN_MS); this.nextAutoDraw = 0;
+        this.autoFarm = new AutoFarm(me, performance.now(), ...this.castBook(me)); this.nextAutoDraw = 0;
         this.room.send('autoFarm', true);
         void this.countPills();
         if (ask) say('đã bật'); else (window as any).__sysLog?.(byDevice('Bật treo máy đánh quái (T)', 'Bật treo máy đánh quái'));
@@ -638,6 +639,11 @@ class WorldScene extends Phaser.Scene {
     (window as any).__sysLog?.(`Tắt treo máy${why ? ` vì ${STOP_TEXT[why]}` : ''}. Sau ${clockText(performance.now() - run.startedAt)}: hạ ${n(run.kills)} quái, +${n(run.cultivation)} tu vi, +${n(run.stones)} Linh Thạch`);
     if (why) this.showToast(`Tắt treo máy: ${STOP_TEXT[why]}`);
   }
+  /** The skills and cooldowns of this character as the auto-farm wants them, read again on every step: they may change while it runs. */
+  castBook(me: any): [ReturnType<typeof autoSkills>, Record<string, number>] {
+    const cast = (skill: string) => castStats(me, skill);
+    return [autoSkills(me.weapon, cast), { ...COOLDOWN_MS, ...Object.fromEntries(Object.keys(SKILL_STATS).map(skill => [skill, cast(skill).cooldown])) }];
+  }
   /** One frame of auto-strike, whether the player walks or stands. */
   runStrike(self: any) {
     if (!loadSettings().strike) return;
@@ -648,11 +654,12 @@ class WorldScene extends Phaser.Scene {
     const peaceful = !!this.npcNav.active || (now >= this.manualCombatUntil && npcDist <= NPC_SAFE_RADIUS);
     const approachingNpc = npcDist <= NPC_TALK_RANGE;
     const mobs = [...(this.room!.state as any).monsters.values()];
-    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID }, weaponSkills(self.weapon).normal.range)) this.sendSkill('normal', undefined, true);
+    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true);
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
+    run.learn(...this.castBook(self));
     const staffTargets = () => staffHealTargets(self, state.players.entries()).targets;
     const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], camps: HUNT_SITES, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
@@ -1074,7 +1081,7 @@ class WorldScene extends Phaser.Scene {
       ask.report(ask.label, 'đã ra chiêu', true);
     }
     // The server takes no ordinary blow sooner than this, so a held key must not start a swing that hits nothing.
-    if (skill === 'normal' && !this.selfBody.canBlowNormal(this.time.now, COOLDOWN_MS.normal)) return;
+    if (skill === 'normal' && !this.selfBody.canBlowNormal(this.time.now, castStats(this.self() ?? { weapon: '' }, 'normal').cooldown)) return;
     this.selfBody.pressSkill(staffHeal ? 'e' : skill, this.self()?.weapon ?? '', this.myDirWay(), this.time.now);
   }
   /** Plays a pose once on a player or monster view; the same pose already running only turns around. */
@@ -1711,7 +1718,7 @@ class WorldScene extends Phaser.Scene {
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
       if (v.targetKind === 'monster' && v.targetId === WORLD_BOSS_ID) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
-      if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
+      if (ult && !this.autoFarm && tierOf(v.vfxTier ?? v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (!mine) this.poseCaster(v);
     wait ??= this.releaseIn(v);
@@ -1739,7 +1746,7 @@ class WorldScene extends Phaser.Scene {
       }
       if (v.skill === 'r') return;
     }
-    const plan = planFor(v.skill, v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
+    const plan = planFor(v.skill, v.vfxTier ?? v.realm, this.effects.lean(this.time.now, this.game.loop.actualFps, mine), mine);
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
     this.skillFx.around(cast, plan);
     if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.time.delayedCall(wait, () => {
@@ -1847,7 +1854,7 @@ class WorldScene extends Phaser.Scene {
   /** Everything that belongs to the moment of contact. */
   impact(v: VfxMessage, color: number, scale = 1, art?: Spell) {
     this.playCombatCue(v, 'contact');
-    const tier = tierOf(v.realm);
+    const tier = tierOf(v.vfxTier ?? v.realm);
     const ult = v.skill === 'r', me = this.room && (this.room.state as any).players.get(this.room.sessionId);
     this.burst(v.tx, v.ty - 14, color, ult ? 26 : 12);
     if (v.radius) for (let i = 0; i < 3; i++) this.shockwave(v.tx, v.ty, color, v.radius, i * 110, 1); // phủ đúng vùng đỏ đã báo
@@ -1888,7 +1895,7 @@ class WorldScene extends Phaser.Scene {
         skill: v.skill,
         mine,
         bossAoE: !!v.radius,
-        realm: v.realm,
+        realm: v.vfxTier ?? v.realm,
         reducedMotion: this.reducedMotion.matches,
         effectLevel: this.effects.level,
         bossWarning: this.skillFx.hasWarning,

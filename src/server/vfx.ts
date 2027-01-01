@@ -23,6 +23,7 @@ export interface VfxMessage {
   hpDamage?: number; // what a player's strike really took from the monster, without the overkill
   heals?: { x: number; y: number; amount: number }[];
   realm?: string;
+  vfxTier?: 1 | 2 | 3 | 4; // how grand the cast looks, instead of what the realm gives
   radius?: number;
   guarded?: Record<string, number>; // sessionId to damage, for those in the zone who take less than `dmg`
   warningMs?: number;

@@ -1,10 +1,12 @@
 // Test server only: patch.ts copies this into src/server of the image. The game never contains it.
-// Training dummies, and the real cooldowns and spirit cost for whoever measures damage on them.
+// Training dummies, the real cooldowns and spirit cost for whoever measures damage on them, and a trial of skill growth.
 // It hooks into the methods of the room instead of replacing its lines, so changes of the combat code rarely reach it.
 import { Monster } from './WorldRoom.js';
 import { FIELD } from './battlefield.js';
 import { GameError } from './character.js';
-import { MONSTER_SIGHT, testLimits } from './rules.js';
+import { resolveDamage } from './damage-rules.js';
+import { MONSTER_SIGHT, SKILL_STATS, testLimits } from './rules.js';
+import { breakthroughTier, chooseMutation, grownCast, levelCap, skillDef, stageOf, type Growth, type Stage } from './skill-growth-rules.js';
 import { canStand, type Point } from './terrain.js';
 
 const PREFIX = 'dummy-', NAME = 'Bù Nhìn Khôi Lỗi'; // "Khôi Lỗi" gives it a figure that exists, see client/monster-tex.ts
@@ -15,6 +17,7 @@ const LAYOUT: Point[] = [{ x: 150, y: 0 }, { x: -170, y: 0 }, { x: -235, y: 0 }]
 const isDummy = (id: string) => id.startsWith(PREFIX);
 const realFor = new Set<string>(); // character ids (guests: session ids), so a reloaded page keeps its limits
 const keyOf = (room: any, sessionId: string): string => room.characterIds.get(sessionId) ?? sessionId;
+const growthOf = new Map<string, Growth>(); // same keys; who is not here casts by the rules of the game
 let placed = 0; // every dummy gets a new id: an id deleted and set again before the next patch breaks the views
 
 /** Called first in onCreate(), before the room registers its messages. */
@@ -27,6 +30,12 @@ export function prepareTraining(room: any) {
   // It sees nobody, so it neither walks nor strikes.
   const preyOf = room.preyOf.bind(room);
   room.preyOf = (m: Monster) => isDummy(m.id) ? undefined : preyOf(m);
+
+  const castStats = room.castStats.bind(room);
+  room.castStats = (p: any, skill: string) => {
+    const growth = growthOf.get(keyOf(room, sessionOf(room, p)));
+    return growth ? grownCast(p, skill, growth) : castStats(p, skill);
+  };
 
   const onlyDummies = new WeakMap<object, number>(); // player -> lastCombatAt set by a blow on a dummy
   const onMessage = room.onMessage.bind(room);
@@ -50,7 +59,11 @@ export function prepareTraining(room: any) {
   room.onMessage('testLimits', (client: any) => tell(room, client.sessionId)); // the page asks when it enters
 }
 
-const tell = (room: any, sessionId: string) => room.clients.getById(sessionId)?.send('testLimits', realFor.has(keyOf(room, sessionId)));
+const sessionOf = (room: any, p: any): string => [...room.state.players].find(([, other]: [string, any]) => other === p)?.[0] ?? '';
+function tell(room: any, sessionId: string) {
+  const client = room.clients.getById(sessionId), key = keyOf(room, sessionId);
+  client?.send('testLimits', realFor.has(key)); client?.send('testGrowth', growthOf.get(key) ?? null);
+}
 function setReal(room: any, sessionId: string, on: boolean) {
   if (on) realFor.add(keyOf(room, sessionId)); else realFor.delete(keyOf(room, sessionId));
   tell(room, sessionId);
@@ -85,9 +98,57 @@ function placeDummies(room: any, sessionId: string, p: any) {
   p.hp = p.maxHp; p.mp = p.maxMp; // every measurement starts full
 }
 
+const SLOTS = Object.keys(SKILL_STATS);
+/** stage, skill, level, branch and domain belong together: whichever of them is given, this reads all and changes everything or nothing. */
+function setGrowth(room: any, sessionId: string, p: any, _value: string, q: Query) {
+  const key = keyOf(room, sessionId), old = growthOf.get(key);
+  if (q.stage === '0') { growthOf.delete(key); tell(room, sessionId); return; }
+  const asked = q.stage === undefined ? undefined : /^R([1-9])T([1-9])$/i.exec(q.stage);
+  if (asked === null) throw new GameError('stage: R1T1 to R9T9, or 0 for the rules of the game');
+  const { realm, layer }: Stage = asked ? { realm: Number(asked[1]), layer: Number(asked[2]) } : old ?? stageOf(p);
+  if (q.skill !== undefined && !SLOTS.includes(q.skill)) throw new GameError(`skill: ${SLOTS.join(', ')}`);
+  const skills: Growth['skills'] = {};
+  for (const slot of SLOTS) {
+    const def = skillDef(p.weapon, slot), cap = levelCap(def, { realm, layer, level: 1 }), mine = q.skill === undefined || q.skill === slot;
+    let { level, mutation } = old?.skills[slot] ?? { level: 1 };
+    level = Math.min(level, cap); // back at a lower stage
+    if (mine && q.level !== undefined) {
+      level = Number(q.level);
+      if (!Number.isInteger(level) || level < 1 || level > cap) throw new GameError(`level: 1 to ${cap} at R${realm}T${layer}`);
+    }
+    const branch = mine && q.branch !== undefined ? q.branch : mutation === undefined ? '0' : String(def.mutationOptions.indexOf(mutation) + 1);
+    if (!['0', '1', '2'].includes(branch)) throw new GameError('branch: 1, 2, or 0 for none');
+    skills[slot] = { level };
+    if (branch === '0') continue;
+    const chosen = chooseMutation(def, { realm, layer, level }, def.mutationOptions[Number(branch) - 1]);
+    if (chosen.ok) skills[slot].mutation = chosen.state.mutation;
+    else if (mine && q.branch !== undefined) throw new GameError(`branch of ${slot}: ${chosen.reason}`);
+  }
+  growthOf.set(key, { realm, layer, skills, inDomain: q.domain === undefined ? !!old?.inDomain : q.domain !== '0' });
+  setReal(room, sessionId, true); // tells the page as well
+}
+function growthReport(room: any, sessionId: string, p: any) {
+  const key = keyOf(room, sessionId), growth = growthOf.get(key);
+  if (!growth) return [];
+  testLimits.real = realFor.has(key);
+  try {
+    return [{ name: p.name, weapon: p.weapon, stage: `R${growth.realm}T${growth.layer}`, tier: breakthroughTier(growth.realm), domain: !!growth.inDomain,
+      skills: Object.fromEntries(SLOTS.map(skill => {
+        const { multiplier, cooldown, mp, range, healPct, drainPct } = room.castStats(p, skill);
+        return [skill, { ...growth.skills[skill], damage: resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier }).finalDamage, multiplier, cooldown, mp, range, healPct, drainPct }];
+      })) }];
+  } finally { testLimits.real = false; }
+}
+
 /** Parameters of /dev that act on the named character, in this order. A new one is one more line here. */
-type Command = { help: string; run: (room: any, sessionId: string, p: any, value: string) => void };
+type Query = Record<string, string | undefined>;
+type Command = { help: string; run: (room: any, sessionId: string, p: any, value: string, q: Query) => void };
 export const COMMANDS: Record<string, Command> = {
+  stage: { help: 'R1T1 to R9T9 = skills grow by skill-growth-rules.ts, as at this realm and layer, with the real cooldowns and spirit cost; the strength of the character stays; 0 = the rules of the game again', run: setGrowth },
+  skill: { help: `${SLOTS.join(', ')} = the skill that level and branch are for; without it all five`, run: setGrowth },
+  level: { help: '1-9, at R1 no more than the layer', run: setGrowth },
+  branch: { help: '1 or 2 from level 3, 0 = none; only shown so far, the branches have no effect before #401', run: setGrowth },
+  domain: { help: '1 = as if standing in the Lĩnh Vực, which counts from R9; 0 = not', run: setGrowth },
   dummies: {
     help: '1 = three dummies around the character, moved to the closest open place without monsters, with the real cooldowns and spirit cost; 0 = remove them, no limits again',
     run(room, sessionId, p, value) {
@@ -101,6 +162,7 @@ export const COMMANDS: Record<string, Command> = {
 /** What /dev tells about training. `dealt` is the health the server took since the dummies were placed, by player. */
 export const trainingReport = (room: any) => ({
   real: room ? [...room.state.players].filter(([id]: [string]) => realFor.has(keyOf(room, id))).map(([, p]: [string, any]) => p.name) : [],
+  growth: room ? [...room.state.players].flatMap(([id, p]: [string, any]) => growthReport(room, id, p)) : [],
   dummies: room ? [...room.state.monsters.values()].filter((m: Monster) => isDummy(m.id)).map((m: Monster) => ({
     id: m.id, map: m.map, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp,
     dealt: Object.fromEntries([...room.monsterDamage.get(m.id) ?? []].map(([id, n]: [string, number]) => [room.state.players.get(id)?.name ?? id, n])),

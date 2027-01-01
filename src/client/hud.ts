@@ -1,7 +1,9 @@
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText, weaponSkills } from '../server/rules';
+import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText } from '../server/rules';
+import { castStats } from '../server/cast-rules';
+import { viNumber } from '../server/vi-format';
 import { dungeonNote } from '../server/drops';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { resolveDamage } from '../server/damage-rules';
@@ -206,21 +208,23 @@ export function mountHud(run: (action: string) => void) {
   };
   onDevice(() => { if (weapon) drawSkills(); });
   /** What a button of the skill bar does, in numbers of this character. */
+  const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats({ weapon, map: now?.map }, action) : undefined;
   const facts = (action: string): [string, string][] => {
-    const s = weapon ? weaponSkills(weapon)[action] : undefined, wait = COOLDOWN_MS[action];
+    const s = castOf(action), wait = s?.cooldown ?? COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
-    const heal = staff ? STAFF_HEAL : e;
-    const rows: [string, string][] = s ? [heal ? heals(heal.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
+    const heal = staff || !!e;
+    const rows: [string, string][] = s ? [heal ? heals(s.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0, multiplier: s.multiplier }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh${s.multiplier === 1 ? '' : `, × ${viNumber(s.multiplier)}`})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
     if (action === 'artifact' && now && artifactMpPct(now.artifact)) rows.push(['Hồi linh lực', artifactMpPct(now.artifact) + '% tối đa']);
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
       ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
-    const extra = e ? healSkillText(e) : strikeText(weapon, action); if (extra) rows.push(['Thêm', extra]);
+    const extra = e ? healSkillText(e) : strikeText(weapon, action, s?.drainPct); if (extra) rows.push(['Thêm', extra]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
     if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
+    rows.push(...(s?.notes ?? []));
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm
     return rows;
   };
@@ -372,11 +376,11 @@ export function mountHud(run: (action: string) => void) {
       if (me.weapon !== weapon) { weapon = me.weapon; drawSkills(); }
       if (!sheetBox.hidden) drawSheet(me);
       $('chieu').style.setProperty('--tu', String(p.beads / TOP_LAYER));
-      for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (SKILL_STATS[b.dataset.do!]?.mp ?? 0));
+      for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
     },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
     cooldown(skill: string) {
-      const ms = COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+      const ms = castOf(skill)?.cooldown ?? COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
       if (!ms || !tab) return;
       for (const [cd, run] of running) if (run.cover.parentElement === tab) cd.cancel();
       tab.querySelector('.hoi')?.remove();
