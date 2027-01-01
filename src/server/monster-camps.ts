@@ -102,6 +102,8 @@ export class MonsterCamps<M extends Mob> {
     return gone.flatMap(s => s.mob ? [s.mob] : []);
   }
   has(id: string) { return this.slots.has(id); }
+  /** The camp this monster belongs to, for a pull that must stay inside it. */
+  campOf(id: string) { return this.slots.get(id)?.camp; }
   /** Starts the respawn time. False for a monster of no camp. */
   killed(id: string, now: number) {
     const slot = this.slots.get(id);

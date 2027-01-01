@@ -99,6 +99,7 @@ import type { VfxMessage } from '../server/vfx';
 import type { MeterHit } from './damage-meter';
 import { burstOf, type TicksMessage } from '../server/damage-over-time';
 import { skillArea, strikeZone } from '../server/skill-area';
+import { canOpenDomain, inOwnDomain } from '../server/domain-rules';
 import { dripWounds, markWounds, tickText, woundColour, woundLabel } from './wound-view';
 import { hitStyle } from './damage-text';
 import { isOwnVfx, vfxMonster, vfxPlayer } from './vfx-lookup';
@@ -546,7 +547,7 @@ class WorldScene extends Phaser.Scene {
     this.farm.forget(); this.panel.reset(); this.hud.reset(); this.hud.call();
     this.activityMarkers.clear(); this.activityCooldowns = {};
     this.tribulation.forget(); this.refreshHud = undefined;
-    this.skillFx.endWarning(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
+    this.skillFx.endWarning(); this.skillFx.clearHolds(); this.otherFx.clearHolds(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
     this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     this.mapFade.reset(); this.fadeCurtain = undefined;
@@ -583,7 +584,8 @@ class WorldScene extends Phaser.Scene {
     this.room?.send(type, payload);
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
-    if (m.action === 'teleport') this.showToast(m.text);
+    if (m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
+    if (m.ok && m.action === 'domain') this.hud.cooldown('domain');
     if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
     if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
@@ -595,13 +597,19 @@ class WorldScene extends Phaser.Scene {
     const say = (text: string, ok = true) => ask?.report(ask.label, text, ok);
     if (!this.room) { say('chưa kết nối máy chủ', false); return; }
     const me: any = (this.room.state as any).players.get(this.room.sessionId);
-    if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
+    if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate', 'domain'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
     const arena = arenaName(me?.map ?? '');
-    if (arena && ['farm', 'artifact', 'pill', 'meditate'].includes(action)) {
+    if (arena && ['farm', 'artifact', 'pill', 'meditate', 'domain'].includes(action)) {
       say('Không dùng được trong ' + arena, false);
       return;
     }
     switch (action) {
+      case 'domain': {
+        const why = canOpenDomain(me ?? {});
+        if (why) { say(why, false); this.showToast(why); break; }
+        this.closeDialogue(); this.ask('domain', undefined, ask); this.showToast('Đang mở Lĩnh Vực');
+        break;
+      }
       case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.selfBody.pressSkill('artifact', this.self()?.weapon ?? '', this.myDirWay(), this.time.now); break;
       case 'pill': void this.usePill(ask?.report); break;
       case 'interact': this.interactOrTravel(ask); break;
@@ -827,7 +835,7 @@ class WorldScene extends Phaser.Scene {
     this.loginBg = true; this.loginAt = { ms: 0, now: 0 };
     document.body.classList.add('login-bg');
     document.body.classList.remove('login-ready'); // after a logout elsewhere the art of the village is gone
-    this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
+    this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.skillFx.clearHolds(); this.otherFx.clearHolds(); this.ambient.clear();
     this.resetCameraZoom(); this.switchAtlas('village');
     this.farm.leave(); this.life.leave(); this.bodies.clear();
     const now = this.clock.now();
@@ -881,7 +889,7 @@ class WorldScene extends Phaser.Scene {
     this.fadeCollecting = fade && !this.reducedMotion.matches;
     this.syncFadeCurtain(this.mapFade.alpha);
     try {
-      this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.ambient.clear();
+      this.worldObjects.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); this.worldObjects = []; this.idlers = []; this.animator.clear(); this.skillFx.endWarning(); this.skillFx.clearHolds(); this.otherFx.clearHolds(); this.ambient.clear();
       this.switchAtlas(map);
       this.hud.place(placeName(map), placeAdvice(baseMap(map), this.realmFor(map)));
       this.farm.leave(); this.life.leave(); this.bodies.clear();
@@ -2033,7 +2041,7 @@ class WorldScene extends Phaser.Scene {
     // The last check is for a blow still in the air when we die, change maps or log out.
     const blow: Blow = { own: ult && mine && me?.hp > 0 && v.map === me.map, tier, lean: this.effects.lean(this.time.now, this.game.loop.actualFps, true, this.crowd > 0), calm: this.reducedMotion.matches, warned: this.skillFx.hasWarning };
     if (dims(blow)) this.beat.start(this.time.now, dimFor(this.lighting.now.ambient.map((c, i) => c / 255 * this.lighting.tint[i])), bigFx.depth);
-    if (stops(blow)) this.holdHit(v);
+    if (stops(blow)) this.holdHit(v); // #251 path; off when prefers-reduced-motion
     const radius = v.radius;
     if (words && v.burst) {
       const kind = burstOf(v.weapon, v.skill) ?? 'bleed';
@@ -2049,7 +2057,8 @@ class WorldScene extends Phaser.Scene {
   }
   /** Ground outline of the zone the server struck, so the drawing matches SKILL_AREAS. Decorative frames stay as they were. */
   drawStrikeZone(v: VfxMessage, color: number, look?: OtherLook) {
-    const area = skillArea(v.weapon, v.skill); if (!area || v.heals) return;
+    const caster: any = vfxPlayer(this.sprites, v.fromKind, v.fromId) && (this.room?.state as any)?.players.get(v.fromId);
+    const area = skillArea(v.weapon, v.skill, inOwnDomain(caster ?? {})); if (!area || v.heals) return;
     if (look && !look.art) return;
     const zone = strikeZone(area, { x: v.x, y: v.y }, { x: v.tx, y: v.ty });
     if (zone.shape === 'circle') { this.shockwave(zone.x, zone.y + FOOT, color, zone.radius, 0, 1, look && 'air'); return; }
@@ -2058,6 +2067,28 @@ class WorldScene extends Phaser.Scene {
     if (look) this.crowdLayers.put(band, 'air');
     this.tweens.add({ targets: band, alpha: 0, duration: 520, onComplete: () => band.destroy() });
   }
+  /** Lasting Lĩnh Vực of everybody on this map. Ours never goes through OtherLook. */
+  syncDomains(players: { forEach: (fn: (p: any, id: string) => void) => void }, self: any) {
+    const now = Date.now(), live = new Set<string>();
+    players.forEach((p, id) => {
+      if (!p.inDomain || now >= p.domainUntil || p.map !== self.map || p.hp <= 0) return;
+      live.add(id);
+      const mine = id === this.room!.sessionId, look = mine ? undefined : this.lookNow();
+      const fx = mine ? this.skillFx : this.otherFx;
+      const sprite = this.sprites.get(id), { main, pale } = ELEMENTS[elementOf(p.weapon)];
+      const cast: Cast = { x: sprite?.x ?? p.x, y: sprite?.y ?? p.y, tx: p.x, ty: p.y, main, pale, phantom: '' };
+      const plan = planFor('r', p.realm, !mine && this.effects.lean(this.time.now, this.game.loop.actualFps, false, this.crowd > 0), mine);
+      plan.domain = p.domainRadius * (look?.size ?? 1);
+      if (!mine) { plan.rocks = look && look.size < 0.55 ? 0 : Math.min(plan.rocks, 4); plan.bolts = 0; }
+      else if (this.reducedMotion.matches) { plan.rocks = 0; plan.bolts = 0; }
+      const key = `${id}:${p.domainUntil}`;
+      if (this.domainKeys.get(id) !== key) { this.domainKeys.set(id, key); fx.holdDomain(id, cast, plan, Math.max(400, p.domainUntil - now)); }
+    });
+    for (const id of [...this.domainKeys.keys()]) if (!live.has(id)) { this.domainKeys.delete(id); this.skillFx.dropHold(id); this.otherFx.dropHold(id); }
+    const at = (id: string) => { const s = this.sprites.get(id), p = (this.room?.state as any)?.players.get(id); return s ? { x: s.x, y: s.y } : p ? { x: p.x, y: p.y } : undefined; };
+    this.skillFx.followDomains(at); this.otherFx.followDomains(at);
+  }
+  private domainKeys = new Map<string, string>();
   /** Places a number on its target, then nudges it if another number of this strike would cover it. */
   private stackAt(placed: { x: number; y: number }[], x: number, y: number) {
     let dx = 0, dy = 0;
@@ -2448,6 +2479,7 @@ class WorldScene extends Phaser.Scene {
     this.animateMonsters(now, dt);
     for (const { img, art, from } of this.idlers) if (img.active) this.animator.play(img, art, 'idle', now + from);
     if (now > this.nextCrowdCheck) { this.nextCrowdCheck = now + CLEAR.everyMs; this.watchCrowd(self, me, players); }
+    this.syncDomains(players, self);
     this.crowdLayers.update(this.lookNow().alpha, this.skillFx.hasWarning, dt);
     const ease = 1 - Math.pow(0.65, dt * 60); // cùng độ mượt ở mọi tần số quét
     this.sprites.forEach((c: any, id) => {

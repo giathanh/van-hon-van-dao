@@ -1,4 +1,5 @@
 import { SPLASH, skillArea, splashMayHit, strikeSharePct, strikeTargets } from './skill-area.js';
+import { DOMAIN, canOpenDomain, domainStage, familyOf, FAMILY_TEXT, inOwnDomain, mayPull, pulledTo, r9TruePct, realmOf, strongestHeal, strongestSlow, strikeMultiplier, type OpenDomain } from './domain-rules.js';
 import { monsterDefense } from './defense-rules.js';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaHealPct, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
 import { CHIEF, ChiefDefense } from './chief-defense.js';
@@ -38,7 +39,7 @@ import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
 import { afterHuntPity, isSoulBeast, makeRing, readBag, receiveRing, rollDungeonRing, rollHuntDrop, takeHold, writeBag, type SoulPity, type SoulRing } from './soul-ring-rules.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
-import { clearStep, nearestGround, walk } from './terrain.js';
+import { canStand, clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, layerReward, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type Cast, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
@@ -109,6 +110,11 @@ export class Player extends Schema implements PlayerFields {
   @view(OWNER) @type('number') onboardingStep: number = ONBOARDING_DONE; // private to the owner; 0..5 while active, 6 when done or skipped
   @type('string') partyId = ''; @type('string') guildId: string | null = null; // the client shows who shares a party or guild
   @type('boolean') meditating = false; // everybody sees who sits
+  @type('boolean') inDomain = false; // standing in their own Lĩnh Vực: splash and grownCast read this
+  @type('number') domainUntil = 0;
+  @type('number') domainRadius = 0;
+  @type('string') domainFamily = '';
+  @view(OWNER) @type('string') yiJing = '';
   @type('boolean') guest = false;
   @type('string') banner = ''; // phe tại Huyết Sa
   @type('boolean') medal = false; // huy hiệu ngoại hình
@@ -116,6 +122,8 @@ export class Player extends Schema implements PlayerFields {
   @type('string') staffHealState = 'ready'; // teammates need the marker, never the server timestamp
   // Không có @type nên chỉ tồn tại phía server
   huntDay = '';
+  domainTimer?: { clear(): void };
+  domainHealAt = 0;
   meditatedMs = 0; // towards the next payment
   baseSpeed = 240; // from mount and wings, without the haste of an `e`
   effect?: { until: number; cutMs?: number; guardPct?: number; hastePct?: number; timer: { clear(): void } }; // lasting part of `e`, gone with the visit
@@ -450,6 +458,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   private applyStats(p: Player, state: any) {
     p.skillBook = JSON.stringify(state?.skills ?? {});
+    p.yiJing = typeof state?.yiJing === 'string' ? state.yiJing : '';
     p.medal = !!state?.battlefield?.medal;
     p.duels = duelRecordText(state?.duel);
     if (arenaName(p.map)) {
@@ -472,6 +481,71 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.wounds.dropAttacker(sessionId);
     this.endPartyGuard(sessionId, p);
     this.endSelfEffect(sessionId, p);
+    this.endDomain(p);
+  }
+  private endDomain(p: Player) {
+    p.domainTimer?.clear(); p.domainTimer = undefined;
+    p.inDomain = false; p.domainUntil = 0; p.domainRadius = 0; p.domainFamily = '';
+  }
+  private openDomains(now = Date.now()): OpenDomain[] {
+    const list: OpenDomain[] = [];
+    this.state.players.forEach((p, id) => {
+      if (!p.inDomain || now >= p.domainUntil || this.isDown(p)) return;
+      list.push({ id, x: p.x, y: p.y, map: p.map, channel: p.channel, radius: p.domainRadius, until: p.domainUntil, family: (p.domainFamily || 'slow') as OpenDomain['family'], realm: realmOf(p), partyId: p.partyId });
+    });
+    return list;
+  }
+  private domainMove(m: Monster, now: number) {
+    const slow = strongestSlow(this.openDomains(now), m, now);
+    return slow ? 1 - slow / 100 : 1;
+  }
+  private tickDomains(now = Date.now()) {
+    this.state.players.forEach(p => { if (p.inDomain && now >= p.domainUntil) this.endDomain(p); });
+    const domains = this.openDomains(now);
+    this.state.monsters.forEach(m => {
+      if (!m.alive) return;
+      const slow = strongestSlow(domains, m, now);
+      if (slow && !m.status.includes('Chậm')) m.status = m.status ? m.status + ' · Chậm' : 'Chậm';
+      else if (!slow && m.status === 'Chậm' && !m.control.label(now).includes('Chậm')) m.status = '';
+    });
+    this.state.players.forEach((p, id) => {
+      if (this.isDown(p) || this.sessions.disconnectedAt.has(id)) return;
+      const pct = strongestHeal(domains, { id, x: p.x, y: p.y, map: p.map, channel: p.channel, partyId: p.partyId }, now);
+      if (!pct || now < p.domainHealAt) return;
+      p.domainHealAt = now + DOMAIN.healEveryMs;
+      this.heal(p, pct);
+    });
+  }
+  private pullInDomain(p: Player, now: number) {
+    if (!inOwnDomain(p, now) || realmOf(p) < DOMAIN.pullFrom) return;
+    this.state.monsters.forEach(m => {
+      if (!sameChannel(m, p) || !mayPull(m, realmOf(p))) return;
+      if (Math.hypot(m.x - p.x, m.y - p.y) > p.domainRadius) return;
+      const camp = this.camps.campOf(m.id), spawn = m as Monster & { spawnX?: number; spawnY?: number };
+      const to = pulledTo(m, p, DOMAIN.pullPx, dest => {
+        if (!canStand(m.map, dest) || !clearStep(m.map, m, dest)) return false;
+        if (camp && Math.hypot(dest.x - camp.x, dest.y - camp.y) > camp.radius) return false;
+        if (!camp && typeof spawn.spawnX === 'number' && Math.hypot(dest.x - spawn.spawnX, dest.y - spawn.spawnY!) > MONSTER_LEASH_RANGE) return false;
+        return true;
+      });
+      m.x = to.x; m.y = to.y;
+    });
+  }
+  private tryOpenDomain(client: Client, p: Player) {
+    const now = Date.now(), cooling = now - this.sessions.cooldownAt(client.sessionId, 'domain') < DOMAIN.cooldownMs;
+    const refuse = this.isDown(p) || p.retryingHit ? 'Đang trọng thương, chờ hồi sinh' : canOpenDomain(p) ?? (cooling ? 'Lĩnh Vực đang hồi' : undefined);
+    if (refuse) return this.reply(client, 'domain', false, refuse);
+    const stage = domainStage(realmOf(p))!;
+    this.endDialogue(p);
+    p.meditating = false;
+    this.sessions.setCooldown(client.sessionId, 'domain', now);
+    p.inDomain = true; p.domainUntil = now + stage.durationMs; p.domainRadius = stage.radius; p.domainFamily = familyOf(p.yiJing);
+    p.domainTimer?.clear();
+    p.domainTimer = this.clock.setTimeout(() => { if (this.state.players.get(client.sessionId) === p) this.endDomain(p); }, stage.durationMs);
+    const nature = FAMILY_TEXT[familyOf(p.yiJing)];
+    const hint = p.yiJing ? '' : ' Chưa chọn Ý Cảnh: chọn Ý Cảnh để đổi tính chất.';
+    this.reply(client, 'domain', true, `Lĩnh Vực ${nature}.${hint}`);
+    this.tickDomains(now);
   }
   private endPartyGuard(sessionId: string, p: Player) {
     if (!p.partyGuard) return;
@@ -513,7 +587,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
   }
   /** Cooldown, spirit power, reach, multiplier, heal and drain of a cast: nothing else in the room looks them up. */
-  private castStats(p: Player, skill: string) { return castStats(p, skill); }
+  private castStats(p: Player, skill: string) { p.inDomain = inOwnDomain(p); return castStats(p, skill); }
   /** A hit while Thanh Phong Bất Tuyệt lasts: the other attacks are ready sooner, never sooner than now. */
   private cutCooldowns(client: Client, p: Player, hit: string, now: number) {
     const ms = this.liveEffect(p)?.cutMs; if (!ms) return;
@@ -540,17 +614,18 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   /** The main target is always struck. A splash never starts a boss or event fight. */
   private strikeList(sessionId: string, p: Player, skill: string, main: Monster): Monster[] {
-    if (!skillArea(p.weapon, skill)) return [main];
+    if (!skillArea(p.weapon, skill, inOwnDomain(p))) return [main];
     const near = [...this.state.monsters.values()].filter(m => m.alive && !m.hidden && sameChannel(m, p)
       && splashMayHit({ boss: m.boss, event: !!this.scheduledMonster(m.id) }, !!this.monsterDamage.get(m.id)?.has(sessionId)));
-    return strikeTargets(p.weapon, skill, p, main, near);
+    return strikeTargets(p.weapon, skill, p, main, near, inOwnDomain(p));
   }
   /** The random number behind the tier of a player's strike on a monster, and nothing else: tests put a fixed one here. */
   private roll(): number { return Math.random(); }
   /** What a skill of this player does to this monster from where both stand, for hitMonster(): the only place that works it out. `cast`: from castStats(). `behind`: on the soft back of an armoured one. */
-  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast, sharePct = 100) {
+  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast, sharePct = 100, sessionId = '') {
     const factor = rearFactor(target, p);
-    const strike = { sharePct, weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor, defense: monsterDefense(target) };
+    const now = Date.now();
+    const strike = { sharePct, weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: strikeMultiplier(cast.multiplier, { ...p, id: sessionId }, this.openDomains(now), now), factor, defense: monsterDefense(target), truePct: r9TruePct(skill, p, now) };
     const wound = woundOf(p.weapon, skill);
     const { finalDamage: dmg, tier, reduced, trueShare } = resolveDamage({ ...strike, portionPct: wound ? OVER_TIME.firstPct : 100, roll: this.roll() });
     const ticks = wound ? splitOverTime(resolveDamage(strike).finalDamage).ticks : undefined;
@@ -1149,7 +1224,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           hunters.push({ id, player });
       });
       this.camps.move(now, hunters, MELEE_RANGE, MONSTER_LEASH_RANGE, m => this.monsterDamage.delete(m.id),
-        (m, id, player) => { if (canShoot(m) || roleRules(m).shot) this.shoot(m, id, player); }, m => m.movementFactor(now),
+        (m, id, player) => { if (canShoot(m) || roleRules(m).shot) this.shoot(m, id, player); }, m => m.movementFactor(now) * this.domainMove(m, now),
         (m, target, amount) => this.showMending(m, target, amount));
     }
     this.state.monsters.forEach(m => {
@@ -1172,7 +1247,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         } else m.movementFactor(now);
         return;
       }
-      const factor = m.movementFactor(now);
+      const factor = m.movementFactor(now) * this.domainMove(m, now);
       if (!factor || prey.dist <= MELEE_RANGE) return;
       go(prey.player.x, prey.player.y, prey.dist, Math.min(step * factor, prey.dist - MELEE_RANGE + 8)); // a little inside, so the blow lands
       if (canShoot(m)) this.shoot(m, prey.id, prey.player);
@@ -1422,6 +1497,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.meditating = false;
       }
       p.x = at.x; p.y = at.y;
+      this.tickDomains(nowMs);
     });
     // Only for the play statistics: the server has no other way to tell the auto-farm from playing by hand.
     this.onMessage('autoFarm', (client, on: unknown) => {
@@ -1458,6 +1534,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!portal || !p.visitedMaps.has(portal.to)) return refuse('Bạn chưa tới bản đồ này');
       if (portal.to === baseMap(p.map)) return refuse('Bạn đang ở bản đồ này');
       this.arrive(client, p, portal, 'teleport');
+    });
+    this.onMessage('domain', client => {
+      const p = this.state.players.get(client.sessionId); if (p) this.tryOpenDomain(client, p);
     });
     this.onMessage('skill', (client, skill: string) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
@@ -1499,6 +1578,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         });
         this.reply(client, skill, true, `${skillName}: hồi máu cho ${heals.length} người`);
         this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', heals, x: p.x, y: p.y, tx: p.x, ty: p.y });
+        this.pullInDomain(p, now);
         return;
       }
       // Only monsters: no strike ever lands on another player.
@@ -1512,7 +1592,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
       const targets = this.strikeList(client.sessionId, p, skill, target);
       const [main, ...others] = targets.map((mob, i) => {
-        const { dmg, tier, behind, ticks, reduced, trueShare } = this.strikeOn(p, mob, skill, cast, strikeSharePct(i));
+        const { dmg, tier, behind, ticks, reduced, trueShare } = this.strikeOn(p, mob, skill, cast, strikeSharePct(i), client.sessionId);
         // Splash goes through hitMonster() like a main hit, so a chieftain's shield and thorns count it the same way. Control and drain stay on the main target.
         const { hpDamage, absorbedByShield, finalDamage } = this.hitMonster(client.sessionId, p, mob, dmg, now, i ? undefined : strikeEffect(p.weapon, skill), i ? 0 : cast.drainPct);
         const burst = this.woundMonster(client.sessionId, p, mob, skill, ticks, now, i > 0);
@@ -1522,6 +1602,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', ...main, x: p.x, y: p.y, tx: target.x, ty: target.y,
         ...(others.length && { others: others.map((hit, i) => { const { id, x, y } = targets[i + 1]; return { id, x, y, ...hit }; }) }) });
       for (const mob of targets) if (mob.hp <= 0) this.killMonster(mob, client.sessionId, now);
+      if (skill === 'r') this.pullInDomain(p, now);
     });
     this.onMessage('artifact', (client) => {
       const p = this.state.players.get(client.sessionId); if (!p || p.retryingHit || this.isDown(p)) return;
@@ -1584,6 +1665,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       });
     }, TICK_MS);
     this.clock.setInterval(() => this.moveMonsters(), MONSTER_STEP_MS);
+    this.clock.setInterval(() => this.tickDomains(), MONSTER_STEP_MS);
     this.clock.setInterval(() => this.tickWounds(), WOUND_STEP_MS);
     // Boss báo vùng đỏ rồi mới đánh đúng vùng đó, và giãn nhịp giữa các boss cùng bản đồ
     // để không nổ cùng lúc và chồng lên nhau.
