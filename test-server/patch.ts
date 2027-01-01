@@ -69,7 +69,7 @@ sub('WorldRoom.ts',
   ['DUNGEON_COOLDOWN_MS = 10 * 60_000', 'DUNGEON_COOLDOWN_MS = 0'],
   ['export class WorldRoom extends', 'export const devRoom: { it?: any } = {};\nexport class WorldRoom extends'],
   ["import { assertNotBanned, verifyToken } from './auth.js';", "import { assertNotBanned, verifyToken } from './auth.js';\nimport { admits } from './dev.js';\nimport { testLimits } from './rules.js';\nimport { prepareTraining } from './training.js';"],
-  ['  maxClients = 200;\n', '  maxClients = 200;\n  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) { return admits(context.headers); }\n'],
+  ['  maxClients = WORLD_CAPACITY;\n', '  maxClients = WORLD_CAPACITY;\n  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) { return admits(context.headers); }\n'],
   ['  onCreate() {\n', '  onCreate() {\n    devRoom.it = this;\n    prepareTraining(this);\n'],
   // Nobody dies unless /dev says so (god=0 or hp=0).
   ['  private defeat(sessionId: string, p: Player) {\n', '  private defeat(sessionId: string, p: Player) {\n    if ((p as any).god !== false) { p.hp = p.maxHp; return; }\n'],

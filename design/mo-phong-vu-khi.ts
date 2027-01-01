@@ -26,6 +26,9 @@ const BASE: Record<string, number> = { normal: 16, q: 24, w: 20, r: 52 };
 export const before: Strike = ({ weapon, skill, power, bonus }) => [{ damage: skill === 'r' && weapon === 'Trượng' ? 0 : BASE[skill] + power + bonus }];
 export const after: Strike = (blow) => [{ damage: resolveDamage(blow).finalDamage }];
 
+/** #375: the same with critical hits, as the average of 100 even rolls. That is exact, because the chances are whole percents. */
+export const withCrits: Strike = (blow) => [{ damage: Array.from({ length: 100 }, (_, i) => resolveDamage({ ...blow, roll: (i + 0.5) / 100 }).finalDamage).reduce((a, b) => a + b) / 100 }];
+
 /** Damage per second against one target. `gap` is the least time between two presses: 0 for a fast player, 500 for the auto-farm.
  *  `cast`: cooldown, spirit power and multiplier of each skill, for a character that grew its skills (mo-phong-dai-canh.ts). */
 export function damagePerSecond(weapon: string, fighter: Fighter, strike: Strike, gap = 0, cast = (skill: string) => plainCast(weapon, skill), run = RUN): number {
@@ -73,5 +76,7 @@ if (import.meta.main) {
     'before (s)': x.old.toFixed(2), 'after (s)': x.now.toFixed(2), 'change %': x.percent.toFixed(1) })));
   const worst = rows.reduce((a, b) => (Math.abs(b.percent) > Math.abs(a.percent) ? b : a));
   console.log(`largest change: ${worst.weapon}, ${worst.stage}, ${worst.percent.toFixed(1)}% (limit ${LIMIT_PCT}%)`);
+  const crits = compare(after, withCrits, STAGES).map((x) => x.percent); // not in Huyết Sa
+  console.log(`critical hits change the time by ${Math.min(...crits).toFixed(1)}% to ${Math.max(...crits).toFixed(1)}%`);
   if (Math.abs(worst.percent) > LIMIT_PCT) process.exitCode = 1;
 }

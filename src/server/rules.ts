@@ -1,4 +1,5 @@
 // Pure game rules shared by the room and the client HUD: no imports besides other pure modules.
+import { sameChannel } from './map-channels.js';
 import { REALMS } from './stats.js';
 import { viNumber as vi } from './vi-format.js';
 import { ULT_REACH, WEAPON_RULES, weaponRule } from './weapon-rules.js';
@@ -76,7 +77,7 @@ export class MonsterControl {
 }
 
 export const STAFF_HEAL = { healPct: 25, lockPct: 10, allies: 4, range: ULT_REACH };
-type HealTarget = { staffHealState: string; partyId: string; map: string; x: number; y: number; hp: number; maxHp: number };
+type HealTarget = { staffHealState: string; partyId: string; map: string; channel?: number; x: number; y: number; hp: number; maxHp: number };
 
 export const PARTY_E = { range: 160, allies: 4, lockMs: 5000 };
 
@@ -87,7 +88,7 @@ export function staffHealTargets<T extends HealTarget>(caster: T, players: Itera
   let wait = Infinity;
   const targets: T[] = [], allies: { player: T; distance: number }[] = [];
   for (const [id, player] of players) {
-    if (player.map !== caster.map || player.hp <= 0 || (!area.shield && player.hp >= player.maxHp)) continue;
+    if (!sameChannel(player, caster) || player.hp <= 0 || (!area.shield && player.hp >= player.maxHp)) continue;
     if (player !== caster && (!caster.partyId || player.partyId !== caster.partyId)) continue;
     const distance = Math.hypot(player.x - caster.x, player.y - caster.y);
     if (distance > area.range) continue;

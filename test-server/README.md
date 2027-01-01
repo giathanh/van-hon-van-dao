@@ -158,7 +158,7 @@ Cùng một chiêu, đổi đại cảnh là thấy nó khác đi (luật ở `s
    ```
 
 6. Thử cấp và nhánh của riêng chiêu Q: `dev "Test Kiếm" -d stage=R7T3 -d skill=q -d level=6 -d branch=2`.
-7. Đối chiếu ba con số: sát thương trên bảng thông tin chiêu, số bay ra, và `training.growth[].skills.q.damage` trong kết quả của `/dev`. Máu server đã trừ là `training.dummies[].dealt` (đòn làm bù nhìn hết máu thì chỉ tính phần máu còn lại).
+7. Đối chiếu ba con số: sát thương trên bảng thông tin chiêu, số bay ra, và `training.growth[].skills.q.damage` trong kết quả của `/dev`. Máu server đã trừ là `training.dummies[].dealt` (đòn làm bù nhìn hết máu thì chỉ tính phần máu còn lại). Chỉ so bằng đòn thường: đòn chí mạng được nhân thêm sau đó.
 8. Đổi vũ khí: thêm `--data-urlencode weapon=Đao` hoặc `weapon=Trượng`. Đại cảnh, cấp và nhánh được giữ nguyên.
 9. Trở về luật của game thật: `dev "Test Kiếm" -d stage=0`. Dọn bù nhìn và bỏ giới hạn: `-d dummies=0`.
 
@@ -191,10 +191,22 @@ Cùng một chiêu, đổi đại cảnh là thấy nó khác đi (luật ở `s
 /dev?name=Test Cung&hour=21&weather=baotuyet      đổi giờ, thời tiết
 /dev?name=Test Cung&hp=0                          ngã xuống rồi hồi sinh
 /dev?name=Test Cung&god=0                         cho phép chết như bình thường
+/dev?name=Test Cung&map=cave&camp=1              ba bãi quái mẫu đủ bốn bậc, sáu vai quanh nhân vật
+/dev?name=Test Cung&camp=0                        dọn các bãi mẫu
 /dev?name=Test Cung&dummies=1                     ba bù nhìn để đo sát thương, hồi chiêu và linh lực như game thật (0 = dọn)
 /dev?name=Test Kiếm&stage=R7T3&skill=q&level=6&branch=2   kỹ năng ở một đại cảnh (stage=0 = luật game thật)
 /dev?name=Test Cung&real=1                        chỉ bật hồi chiêu và linh lực như game thật (0 = tắt)
 ```
+
+Bãi quái mẫu (`camp`) chỉ có ở server test, game thật không có cách nào tạo ra. `camp=1` đặt cả ba bãi, hoặc chọn một bãi:
+
+| Giá trị | Có gì |
+|---|---|
+| `tiers` | Boss, đầu lĩnh, tinh anh và thường của cùng một loài đứng cạnh nhau |
+| `pack` | Một con hỗ trợ và ba con bầy đàn |
+| `mixed` | Giáp dày, bắn xa, rình và cận chiến |
+
+Cấp quái theo cảnh giới của nhân vật. Mỗi lúc chỉ có một bộ bãi mẫu. Nên dùng `map=cave` (`&x=800&y=600`), bản đồ không có NPC, cổng hay quái khác: quái không xuất hiện cách NPC và cổng dưới 340 px nên ở nơi khác có thể thiếu con. Tinh anh hồi sinh sau 60 giây, đầu lĩnh 5 phút, boss 30 phút; muốn có lại ngay thì gọi `camp=1` lần nữa.
 
 Boss thế giới ra mỗi giờ trong game ở `sea` và ở lại tới giờ sau. Hạ rồi thì đổi sang giờ chưa hạ (`/dev?hour=15`) để boss ra lại.
 

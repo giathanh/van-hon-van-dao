@@ -64,6 +64,7 @@ export async function dev(req: Request, res: Response) {
       const door = PORTALS.find(g => g.to === q.map);
       p.map = q.map === 'nongtrai' ? `nongtrai:${id ?? sid}` : q.map; p.x = door?.tx ?? 800; p.y = door?.ty ?? 620;
     }
+    room.settleChannel(sid, p); // what the commands below place goes into the channel of the character
     if (q.map || q.x || q.y) Object.assign(p, nearestGround(p.map, { x: Number(q.x) || p.x, y: Number(q.y) || p.y }));
     if (q.god) p.god = q.god !== '0';
     if (q.hp) { p.hp = Math.max(0, Math.min(p.maxHp, Number(q.hp) || 0)); if (!p.hp) { const god = p.god; p.god = false; room.defeat(sid, p); p.god = god; } }

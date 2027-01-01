@@ -1,6 +1,24 @@
 // What a player's strike does to a monster, shared by server and client: no imports besides other pure modules.
 import { SKILL_STATS, plainCast, weaponSkills, type Cast } from './rules.js';
 
+/** How hard a strike lands. Provisional numbers (#375): `chance` in whole percent, all three add up to 100; `damagePct` of an ordinary hit.
+ *  On average 6.2% more damage. After a change run the simulations in design/. */
+export type HitTier = 'normal' | 'crit' | 'super';
+export const HIT_TIERS: Record<HitTier, { chance: number; damagePct: number }> = {
+  normal: { chance: 91, damagePct: 100 },
+  crit: { chance: 8, damagePct: 160 },
+  super: { chance: 1, damagePct: 240 },
+};
+/** The tier of a random number from 0 up to, not including, 1. The lowest numbers are ordinary hits. */
+export function hitTier(roll: number): HitTier {
+  let below = 0;
+  for (const tier of Object.keys(HIT_TIERS) as HitTier[]) {
+    below += HIT_TIERS[tier].chance;
+    if (roll < below / 100) return tier;
+  }
+  return 'normal';
+}
+
 export type Strike = {
   weapon: string;
   skill: string;
@@ -8,6 +26,8 @@ export type Strike = {
   bonus: number; // from gear and the rest, see computeBonus()
   multiplier?: number; // of the whole strike, from castStats()
   hp?: number; // health the monster has left; without a monster (the skill sheet) nothing is cut off
+  factor?: number; // times the whole hit, 1 without: from behind an armoured monster, see rearFactor()
+  roll?: number; // random number for hitTier(); without one the hit is ordinary (the skill sheet, Huyết Sa)
 };
 export type Damage = {
   finalDamage: number; // the whole hit, the number on screen
@@ -21,10 +41,14 @@ export function landDamage(finalDamage: number, hp: number): Damage {
   return { finalDamage, hpDamage, overkill: finalDamage - hpDamage };
 }
 
-export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp = Infinity }: Strike): Damage {
+/** The tier comes before anything that lowers the damage (armour, #396), its multiplier after it, and only the end is rounded. */
+export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp = Infinity, factor = 1, roll = 0 }: Strike): Damage & { tier: HitTier } {
   const { damage, scalePct } = weaponSkills(weapon)[skill];
-  // Percent and not a fraction, so that a half is exact and rounds the same everywhere.
-  return landDamage(scalePct && Math.round((damage + (power + bonus) * scalePct / 100) * multiplier), hp);
+  if (!scalePct) return { ...landDamage(0, hp), tier: 'normal' }; // strikes nobody
+  const tier = hitTier(roll);
+  // Hundredths and percent, not fractions, so that a half is exact and rounds the same everywhere.
+  const hundredths = damage * 100 + (power + bonus) * scalePct;
+  return { ...landDamage(Math.round(hundredths * HIT_TIERS[tier].damagePct * factor * multiplier / 10_000), hp), tier };
 }
 
 /** The skills of a weapon as the auto-farm wants them: `strike` is the damage in the hands of this fighter, by the formula above. */
