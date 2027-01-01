@@ -1,5 +1,6 @@
 // Which skills strike several monsters at once, where, and whom. Shared by server and client: the client draws the very zone the server strikes in.
-// Pure and without imports. Everything to tune is in SPLASH and SKILL_AREAS; after a change run design/mo-phong-roi-do.ts.
+// Pure. Everything to tune is in SPLASH and SKILL_AREAS; after a change run design/mo-phong-roi-do.ts.
+import { DOMAIN } from './domain-rules.js';
 type Point = { x: number; y: number };
 export type Area =
   | { shape: 'circle'; around: 'caster' | 'target'; radius: number }
@@ -19,8 +20,13 @@ export const SKILL_AREAS: Record<string, { w?: Area; r?: Area }> = {
   'Thương': { r: { shape: 'line', length: 320, width: 90 } },
   'Bút': { w: { shape: 'circle', around: 'target', radius: 170 }, r: { shape: 'circle', around: 'target', radius: 170 } },
 };
-export function skillArea(weapon: string, skill: string): Area | undefined {
-  return (skill === 'w' || skill === 'r') && Object.hasOwn(SKILL_AREAS, weapon) ? SKILL_AREAS[weapon][skill] : undefined;
+/** `grow`: the caster stands in their own Lĩnh Vực, so the hit area is DOMAIN.areaPct larger. */
+export const AREA_GROW = 1 + DOMAIN.areaPct / 100;
+export function skillArea(weapon: string, skill: string, grow = false): Area | undefined {
+  const area = (skill === 'w' || skill === 'r') && Object.hasOwn(SKILL_AREAS, weapon) ? SKILL_AREAS[weapon][skill] : undefined;
+  if (!area || !grow) return area;
+  return area.shape === 'circle' ? { ...area, radius: area.radius * AREA_GROW }
+    : { ...area, length: area.length * AREA_GROW, width: area.width * AREA_GROW };
 }
 
 /** An area laid on the map. `x`, `y`: the middle of a circle, or the start of a line, which runs along `angle` (radians). */
@@ -39,8 +45,8 @@ export function inZone(zone: StrikeZone, p: Point): boolean {
 }
 
 /** Everybody one cast strikes: the main target first, in the zone or not, then the others in the zone, those nearest to its middle (or start) first. */
-export function strikeTargets<T extends Point>(weapon: string, skill: string, caster: Point, main: T, others: Iterable<T>): T[] {
-  const area = skillArea(weapon, skill); if (!area) return [main];
+export function strikeTargets<T extends Point>(weapon: string, skill: string, caster: Point, main: T, others: Iterable<T>, grow = false): T[] {
+  const area = skillArea(weapon, skill, grow); if (!area) return [main];
   const zone = strikeZone(area, caster, main), side: { mob: T; distance: number }[] = [];
   for (const mob of new Set(others)) if (mob !== main && inZone(zone, mob)) side.push({ mob, distance: Math.hypot(mob.x - zone.x, mob.y - zone.y) });
   side.sort((a, b) => a.distance - b.distance);
@@ -54,8 +60,9 @@ export const strikeSharePct = (index: number) => index ? SPLASH.sidePct : 100;
 export const splashMayHit = (mob: { boss: boolean; event: boolean }, struckBefore: boolean) => struckBefore || !(mob.boss || mob.event);
 
 /** What the skill sheet says, '' for a skill that strikes one monster. */
-export function areaText(weapon: string, skill: string): string {
-  const area = skillArea(weapon, skill); if (!area) return '';
-  const where = area.shape === 'line' ? `trên đường thẳng dài ${area.length}, rộng ${area.width}` : `trong bán kính ${area.radius} quanh ${area.around === 'caster' ? 'bạn' : 'mục tiêu'}`;
-  return `Tối đa ${SPLASH.targets} quái ${where}, mỗi con ngoài mục tiêu chính chịu ${SPLASH.sidePct}%`;
+export function areaText(weapon: string, skill: string, grow = false): string {
+  const area = skillArea(weapon, skill, grow); if (!area) return '';
+  const n = (x: number) => String(Math.round(x));
+  const where = area.shape === 'line' ? `trên đường thẳng dài ${n(area.length)}, rộng ${n(area.width)}` : `trong bán kính ${n(area.radius)} quanh ${area.around === 'caster' ? 'bạn' : 'mục tiêu'}`;
+  return `Tối đa ${SPLASH.targets} quái ${where}, mỗi con ngoài mục tiêu chính chịu ${SPLASH.sidePct}%${grow ? ', rộng thêm 20% trong Lĩnh Vực' : ''}`;
 }
