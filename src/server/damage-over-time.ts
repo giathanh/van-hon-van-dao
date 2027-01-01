@@ -45,19 +45,19 @@ export function overTimeText(weapon: string, skill: string): string {
 export type TickHit = { side?: boolean; targetId: string; fromId: string; kind: WoundKind; absorbedByShield?: number; dmg: number; hpDamage: number };
 export type TicksMessage = { map: string; hits: TickHit[] };
 
-type Wound = { side?: boolean; kind: WoundKind; ticks: number[]; nextAt: number };
+type Wound = { attacker: string; side?: boolean; kind: WoundKind; ticks: number[]; nextAt: number };
 export type DueTick<M> = { side?: boolean; mob: M; attacker: string; kind: WoundKind; damage: number };
 type Mob = Body & { wounds: string };
 
-/** Who is wounding which monster. Each attacker has one wound on a monster; striking again starts it over.
+/** Who is wounding which monster. Each attacker has one weapon wound and one per soul ring on a monster; striking again starts it over.
  *  Monsters are keys by themselves and not by id: the next one under the same id starts clean. */
 export class Wounds<M extends Mob> {
   private byMob = new Map<M, Map<string, Wound>>();
 
-  start(mob: M, attacker: string, kind: WoundKind, ticks: readonly number[], now: number, side = false) {
+  start(mob: M, attacker: string, kind: WoundKind, ticks: readonly number[], now: number, side = false, soulSlot?: number) {
     let here = this.byMob.get(mob);
     if (!here) this.byMob.set(mob, here = new Map());
-    here.set(attacker, { side: side || undefined, kind, ticks: [...ticks], nextAt: now + OVER_TIME.everyMs });
+    here.set(soulSlot ? attacker + ':' + soulSlot : attacker, { attacker, side: side || undefined, kind, ticks: [...ticks], nextAt: now + OVER_TIME.everyMs });
     this.mark(mob, here);
   }
   /** Takes the attacker's own wound of this kind out of the monster and returns the damage of its remaining ticks, 0 without one. */
@@ -72,13 +72,14 @@ export class Wounds<M extends Mob> {
   due(now: number, lives: (mob: M, attacker: string) => boolean): DueTick<M>[] {
     const out: DueTick<M>[] = [];
     for (const [mob, here] of this.byMob) {
-      for (const [attacker, wound] of here) {
-        if (!lives(mob, attacker)) { here.delete(attacker); continue; }
+      for (const [key, wound] of here) {
+        const { attacker } = wound;
+        if (!lives(mob, attacker)) { here.delete(key); continue; }
         while (wound.ticks.length && wound.nextAt <= now) {
           out.push({ mob, attacker, side: wound.side, kind: wound.kind, damage: tickDamage(wound.ticks.shift()!, mob) });
           wound.nextAt += OVER_TIME.everyMs;
         }
-        if (!wound.ticks.length) here.delete(attacker);
+        if (!wound.ticks.length) here.delete(key);
       }
       this.mark(mob, here);
     }
@@ -86,7 +87,11 @@ export class Wounds<M extends Mob> {
   }
   clear(mob: M) { if (this.byMob.delete(mob)) mob.wounds = ''; }
   dropAttacker(attacker: string) {
-    for (const [mob, here] of this.byMob) if (here.delete(attacker)) this.mark(mob, here);
+    for (const [mob, here] of this.byMob) {
+      const before = here.size;
+      for (const [key, w] of here) if (w.attacker === attacker) here.delete(key);
+      if (before !== here.size) this.mark(mob, here);
+    }
   }
   /** What everybody sees on the monster. */
   private mark(mob: M, here: Map<string, Wound>) {

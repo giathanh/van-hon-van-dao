@@ -11,6 +11,7 @@ import { FIELD, arenaHealPct, fieldReach } from '../server/battlefield';
 import { duelDamage, duelHealPct, duelRecordText, inDuel } from '../server/duel-rules';
 import { OVER_TIME, overTimeText, splitOverTime, woundOf } from '../server/damage-over-time';
 import { areaText } from '../server/skill-area';
+import { soulSlots, type SoulSkill } from '../server/soul-skill-rules';
 import { DOMAIN, FAMILY_TEXT, canOpenDomain, domainStage, familyOf, realmOf } from '../server/domain-rules';
 import { isTower } from '../server/tower-rules';
 import { isTribulation, woundText } from '../server/tribulation-rules';
@@ -234,13 +235,24 @@ export function mountHud(run: (action: string) => void) {
     effectChip.hidden = !labels.size;
     put(effectChip, [...labels.values()].join(' · '));
   }
+  let souls: (SoulSkill | undefined)[] = [];
+  const soulOf = (action: string) => action === 'soul1' ? souls[0] : action === 'soul2' ? souls[1] : undefined;
   const drawSkills = () => {
     stopCooldowns();
     const names = SKILLS[weapon] ?? {};
     const domain = domainReady ? tablet('domain', '5', 'Lĩnh Vực') : undefined;
+    const soulButtons = souls.slice(0, 2).flatMap((s, i) => {
+      if (!s) return [];
+      const button = tablet('soul' + (i + 1), String(6 + i), s.name);
+      const icon = button.querySelector<HTMLElement>('.hinh')!;
+      icon.style.background = ['#3d4b90', '#346432', '#74482e', '#17676b'][s.trait];
+      icon.classList.add('hon-ky');
+      icon.textContent = ['Kích', 'Chậm', 'Hộ', 'Phá'][s.slot - 1];
+      return [button];
+    });
     $('chieu').replaceChildren(
       tablet('normal', 'Space', names.normal), tablet('q', '1', names.q), tablet('w', '2', names.w),
-      tablet('e', '3', names.e), tablet('r', '4', names.r, true), ...(domain ? [domain] : []), effectChip,
+      tablet('e', '3', names.e), tablet('r', '4', names.r, true), ...(domain ? [domain] : []), ...soulButtons, effectChip,
       make('span', '', 'cach'), tablet('artifact', 'G', 'Pháp bảo'), pill);
     if (lastOnboarding) applyHighlights(lastOnboarding.selectors);
   };
@@ -249,6 +261,8 @@ export function mountHud(run: (action: string) => void) {
   const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats(now ?? { weapon }, action) : undefined;
   const facts = (action: string): [string, string][] => {
     const s = castOf(action), wait = action === 'domain' ? DOMAIN.cooldownMs : s?.cooldown ?? COOLDOWN_MS[action];
+    const soul = soulOf(action);
+    if (soul) return [['Vòng', String(soul.slot)], ['Tác dụng', inDuel(now) ? 'Chỉ tính đòn chính, bỏ phẩm hoàn' : soul.text], ['Hồi chiêu', String(soul.cooldown / 1000).replace('.', ',') + ' giây']];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     if (action === 'domain') {
       const stage = domainStage(realmOf(now ?? {}));
@@ -440,14 +454,15 @@ export function mountHud(run: (action: string) => void) {
       }
       if (p.beads !== beads) { beads = p.beads; drawBeads(); }
       const ready = !canOpenDomain(me);
-      if (me.weapon !== weapon || ready !== domainReady) { weapon = me.weapon; domainReady = ready; drawSkills(); }
+      const active = me.soulBook && me.map !== FIELD ? soulSlots(me) : undefined;
+      if (me.weapon !== weapon || ready !== domainReady || (active ? active !== souls : souls.length)) { souls = active ?? []; weapon = me.weapon; domainReady = ready; drawSkills(); }
       if (!sheetBox.hidden) drawSheet(me);
       $('chieu').style.setProperty('--tu', String(p.beads / TOP_LAYER));
       for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
     },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
     cooldown(skill: string) {
-      const ms = skill === 'domain' ? DOMAIN.cooldownMs : castOf(skill)?.cooldown ?? COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+      const ms = skill === 'domain' ? DOMAIN.cooldownMs : soulOf(skill)?.cooldown ?? castOf(skill)?.cooldown ?? COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
       if (!ms || !tab) return;
       for (const [cd, run] of running) if (run.cover.parentElement === tab) cd.cancel();
       tab.querySelector('.hoi')?.remove();

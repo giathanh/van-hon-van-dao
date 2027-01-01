@@ -1,8 +1,10 @@
+import type { SoulSkill } from '../server/soul-skill-rules';
 import { MAX_UNUSED_RINGS, SOUL_DROP, type SoulRing } from '../server/soul-ring-rules';
 import { viNumber as vi } from '../server/vi-format';
 
 type SheetRing = SoulRing & { slotText: string; line: string };
 type Sheet = {
+  equipped: number[]; souls: SoulSkill[];
   cap: number; unused: SheetRing[]; hold: SheetRing[]; nextNeed: string; nextSlot: number;
   pity: { hunt: number; dungeon: number };
 };
@@ -18,6 +20,17 @@ export function soulRingRows(sheet: Sheet) {
     { title: 'Hồn hoàn chưa dùng', tag: `${sheet.unused.length}/${sheet.cap}`,
       text: `${sheet.nextNeed}. Tối đa ${MAX_UNUSED_RINGS} vòng chưa dùng. Không mua bán. Săn hồn thú: chắc chắn rơi sau ${SOUL_DROP.huntPity} lần không rơi. Bí cảnh vòng 6–8: chắc chắn sau ${SOUL_DROP.dungeonPity} rương không rơi.` },
   ];
+  for (const skill of sheet.souls) {
+    const index = sheet.equipped.indexOf(skill.slot);
+    rows.push({
+      title: 'Vòng ' + skill.slot + ' · ' + skill.name,
+      tag: skill.passivePct ? 'Bị động' : index < 0 ? 'Chưa dùng' : 'Ô ' + (index + 1),
+      text: skill.text + (skill.cooldown ? ' Hồi chiêu ' + String(skill.cooldown / 1000).replace('.', ',') + ' giây. Vấn Kiếm Đài bỏ phẩm và hiệu ứng phụ. Huyết Sa khóa hồn kỹ.' : ''),
+      actions: skill.passivePct ? [] : [0, 1].filter(i => i !== index).map(i => ({
+        label: 'Đặt vào ô ' + (i + 1), path: '/progression/soul-rings/equip', body: { index: i, slot: skill.slot },
+      })),
+    });
+  }
   if (sheet.hold.length) {
     rows.push({ title: 'Đang chờ chỗ trống', tag: String(sheet.hold.length),
       text: 'Túi đã đầy nên vòng mới chưa vào túi. Bỏ một vòng chưa dùng bên dưới, máy chủ sẽ nhận vòng đang chờ.',

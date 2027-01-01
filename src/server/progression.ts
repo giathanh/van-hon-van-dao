@@ -1,5 +1,5 @@
 import { skillSheet, trainSkill } from './skill-training.js';
-import { claimHold, discardUnused, soulSheet } from './soul-rings.js';
+import { claimHold, equipSoul, discardUnused, soulSheet } from './soul-rings.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { GameError, pick, spendStones, withMyCharacter, myCharacterId } from './character.js';
@@ -22,6 +22,9 @@ progressionRouter.post('/skills', async (req, res) => {
 });
 progressionRouter.get('/soul-rings', async (req, res) => {
   res.json(await withMyCharacter(req, soulSheet));
+});
+progressionRouter.post('/soul-rings/equip', async (req, res) => {
+  res.json(await withMyCharacter(req, c => equipSoul(c, req.body?.index, req.body?.slot)));
 });
 progressionRouter.post('/soul-rings/discard', async (req, res) => {
   res.json(await withMyCharacter(req, c => discardUnused(c, req.body?.id)));
