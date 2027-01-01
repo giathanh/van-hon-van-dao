@@ -1,3 +1,4 @@
+import { skillSheet, trainSkill } from './skill-training.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
 import { Character, GameError, pick, spendStones, withMyCharacter } from './character.js';
@@ -11,6 +12,12 @@ export { CHAPTERS } from './story.js';
 
 export const progressionRouter: Router = Router();
 progressionRouter.use(authMiddleware);
+progressionRouter.get('/skills', async (req, res) => {
+  res.json(await withMyCharacter(req, skillSheet));
+});
+progressionRouter.post('/skills', async (req, res) => {
+  res.json(await withMyCharacter(req, c => trainSkill(c, req.body)));
+});
 /** Keyed by save id; dao-anh.ts holds the names on screen. price null = unlocked by the story, never for sale. */
 export const DAO_ANH: Record<string, { daoThong: string; outfit: string; price: number | null }> = {
   'Lâm Nghịch': { daoThong: 'Cấm Chế', outfit: 'Thanh Sam Cấm Chế', price: 0 },
