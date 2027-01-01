@@ -105,12 +105,11 @@ test('solo E keeps its self effects and provisional duel maps suppress ally supp
 test('both weapons choose four nearest allies through 160px, skipping invalid targets first', async t => {
   const [a, b] = await party(t, 'Bút', 'Kiếm');
   // The social API caps a party at five. Inject additional members to exercise the targeting limit.
-  const extra = [];
-  for (const dx of [160, 50, 30, 40, 161, 5, 6, 7, 8]) {
-    const h = await enter(t, await player(at));
-    Object.assign(h.p, { ...at, x: at.x + dx, partyId: a.p.partyId, hp: 10, maxHp: 100 });
-    extra.push(h);
-  }
+  const offsets = [160, 50, 30, 40, 161, 5, 6, 7, 8], extra: typeof a[] = [];
+  for (const _ of offsets) extra.push(await enter(t, await player(at)));
+  // Set everyone at once: on a slow machine the first to join would regenerate or be hit while the rest log in.
+  Object.assign(b.p, { ...at, x: at.x + 20, hp: 10, maxHp: 100 });
+  extra.forEach((h, i) => Object.assign(h.p, { ...at, x: at.x + offsets[i], partyId: a.p.partyId, hp: 10, maxHp: 100 }));
   const [edge, fifth, , , far, stranger, away, down, offline] = extra;
   stranger.p.partyId = 'other';
   stranger.p.guildId = a.p.guildId = 'same';
