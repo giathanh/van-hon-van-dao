@@ -1,14 +1,13 @@
 // The damage meter on screen. Loaded only when the page is opened with ?dps=1, so nobody else gets its code or styles.
 import './damage-meter.css';
-import type { VfxMessage } from '../server/vfx';
 import { viNumber } from '../server/vi-format';
-import { addHit, newMeter, report } from './damage-meter';
+import { addHit, newMeter, report, type MeterHit } from './damage-meter';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
 const oneDigit = (n: number) => viNumber(Math.round(n * 10) / 10);
 
-/** Returns what to call with every `vfx` message of one's own. */
-export function mountDamageMeter(): (v: VfxMessage) => void {
+/** Returns what to call with every `vfx` message and every tick of one's own. */
+export function mountDamageMeter(): (v: Omit<MeterHit, 'at'>) => void {
   const box = el('section'), head = el('header'), clear = el('button', 'Xóa', 'phu'), body = el('div');
   box.id = 'do-sat-thuong'; box.setAttribute('aria-label', 'Bảng đo sát thương');
   clear.type = 'button'; clear.title = 'Xóa số liệu để đo lại';
