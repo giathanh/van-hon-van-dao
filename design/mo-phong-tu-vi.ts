@@ -1,3 +1,4 @@
+import { monsterDefense } from '../dist-server/defense-rules.js';
 // How long the road to Đạp Thiên is. Run: pnpm run build:server && node design/mo-phong-tu-vi.ts
 // First the real auto-farm (src/client/auto-farm.ts) hunts on the real maps, second by second, to find what an hour is worth
 // at every realm; then two players live through their days with the real needs, caps and odds. Checked by test/pace.test.ts.
@@ -53,7 +54,7 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
       me.mp -= SKILL_STATS[step.action].mp; foughtAt = now;
-      const dealt = resolveDamage({ weapon, skill: step.action, power: stats.power, bonus: stats.bonus, hp: near.hp, roll: roll() }).hpDamage;
+      const dealt = resolveDamage({ weapon, skill: step.action, power: stats.power, bonus: stats.bonus, hp: near.hp, defense: monsterDefense(near), roll: roll() }).hpDamage;
       near.hp -= dealt;
       if (effects && dealt) {
         const effect = strikeEffect(weapon, step.action);

@@ -1,10 +1,11 @@
+import { weaponDamage } from '../server/defense-rules';
 // What the damage meter (?dps=1) counts. Pure numbers, drawn by damage-meter-panel.ts.
 import type { HitTier } from '../server/damage-rules';
 import type { VfxMessage } from '../server/vfx';
 
 /** Fields of the `vfx` message the meter reads, and when it came. A new breakdown that needs one more (damage type…)
  *  adds it to the Pick: the panel already hands over the whole message. Everything but the skill is optional there. */
-export type MeterHit = { at: number } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'hitTier'>;
+export type MeterHit = { at: number } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'hitTier' | 'trueShare'> & { weapon?: string };
 
 /** One way to split the damage. `part` names the row a hit belongs to, undefined leaves the hit out of this breakdown. */
 type Breakdown = { id: string; rows: readonly string[]; part: (hit: MeterHit) => string | undefined };
@@ -13,6 +14,7 @@ const TIER_ROWS: Record<HitTier, string> = { normal: 'Bậc thường', crit: 'C
 /** `rows` are shown even at zero, others appear with their first hit. One more entry is one more block on the panel. */
 export const BREAKDOWNS: readonly Breakdown[] = [
   { id: 'skill', rows: Object.values(SKILL_ROWS), part: hit => SKILL_ROWS[hit.skill] ?? hit.skill },
+  { id: 'type', rows: ['Vật lý', 'Hồn lực', 'Chân thương'], part: hit => hit.weapon && weaponDamage(hit.weapon).type },
   { id: 'tier', rows: Object.values(TIER_ROWS), part: hit => hit.hitTier && TIER_ROWS[hit.hitTier] },
 ];
 
@@ -34,7 +36,12 @@ export function addHit(meter: Meter, hit: MeterHit) {
   for (const { id, part } of BREAKDOWNS) {
     const row = part(hit); if (row === undefined) continue;
     const sum = meter.parts[id].get(row) ?? { damage: 0, hits: 0 };
-    sum.damage += hpDamage; sum.hits++;
+    const pure = id === 'type' ? Math.round(hpDamage * (hit.trueShare ?? 0)) : 0;
+    if (pure) {
+      const bypass = meter.parts[id].get('Chân thương')!;
+      bypass.damage += pure; bypass.hits++;
+    }
+    sum.damage += hpDamage - pure; sum.hits++;
     meter.parts[id].set(row, sum);
   }
 }

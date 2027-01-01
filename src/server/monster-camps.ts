@@ -1,3 +1,4 @@
+import { defendedHp } from './defense-rules.js';
 // Monster camps: a circle on the map with a few species, filled and emptied by how many people hunt there.
 // Pure rules without the room, so test/monster-camps.test.ts runs them with its own clock and random numbers.
 import { GRUDGE_MS, TIERS, bodyOf, kindHp, roleRules, sizeOf, stanceOf, tierOf, turnTo, type Kind } from './monster-kinds.js';
@@ -162,7 +163,7 @@ export class MonsterCamps<M extends Mob> {
         if (mob?.alive || (diedAt !== undefined && now - diedAt < (TIERS[tier].respawnMs ?? campRespawnMs(nearby)))) continue;
         const point = spawnPoint(ground, players, alive, residents, this.random, MOB_GAP * sizeOf(species));
         if (!point) continue;
-        const hp = kindHp(species);
+        const hp = defendedHp(kindHp(species), { ...species, boss: tier === 'boss' });
         if (!mob) slot.mob = create({ ...point, id, map: camp.map, channel, name: species.name, level: species.level, hp, maxHp: hp, tier: species.tier ?? '', role: species.role ?? '', boss: tier === 'boss' });
         else { mob.clearControl?.(); Object.assign(mob, point, { hp: mob.maxHp, alive: true, returning: false }); }
         this.freshen(slot, slot.mob!);

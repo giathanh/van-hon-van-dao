@@ -1,3 +1,4 @@
+import { monsterDefense } from './defense-rules.js';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
 import { countStoryKill } from './story.js';
 import { advanceDaily } from './daily-quests.js';
@@ -518,10 +519,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** The random number behind the tier of a player's strike on a monster, and nothing else: tests put a fixed one here. */
   private roll(): number { return Math.random(); }
   /** What a skill of this player does to this monster from where both stand, for hitMonster(): the only place that works it out. `cast`: from castStats(). `behind`: on the soft back of an armoured one. */
-  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast): { dmg: number; tier: HitTier; behind?: boolean } {
+  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast): { dmg: number; tier: HitTier; behind?: boolean; reduced?: boolean; trueShare?: number } {
     const factor = rearFactor(target, p);
-    const { finalDamage: dmg, tier } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor, roll: this.roll() });
-    return { dmg, tier, behind: factor > 1 || undefined };
+    const { finalDamage: dmg, tier, reduced, trueShare } = resolveDamage({ defense: monsterDefense(target),  weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor, roll: this.roll() });
+    return { dmg, tier, reduced, trueShare, behind: factor > 1 || undefined };
   }
   /** Lands damage already worked out by strikeOn() or resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
@@ -1358,10 +1359,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const { dmg, tier, behind } = this.strikeOn(p, target, skill, cast);
+      const { dmg, tier, behind, reduced, trueShare } = this.strikeOn(p, target, skill, cast);
       const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill), cast.drainPct);
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, hitTier: tier, behind, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, hitTier: tier, behind, reduced, trueShare, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {

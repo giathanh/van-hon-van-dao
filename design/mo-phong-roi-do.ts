@@ -1,3 +1,4 @@
+import { monsterDefense } from '../dist-server/defense-rules.js';
 // How long one player needs for a full set of each dropped grade. Run: pnpm run build:server && node design/mo-phong-roi-do.ts
 // Then it compares an hour of hunting today with an hour among camps of every tier and role (issue #386): Linh Thạch, cultivation and drops.
 // Rolls the real table of src/server/drops.ts. Checked by test/drops.test.ts.
@@ -27,20 +28,20 @@ export function seeded(seed: number): () => number {
 function strikeOf(realm: string, wornGrade: string) {
   const worn = Object.values({ ...GEAR, ...DROP_GEAR }).filter((x) => x.grade === wornGrade);
   const stats = derivedStats(realm, 1, { equipment: Object.fromEntries(worn.map((x) => [x.slot, { ...x, plus: 0 }])) });
-  return (roll = 0) => resolveDamage({ weapon: 'Kiếm', skill: 'normal', power: stats.power, bonus: stats.bonus, roll }).finalDamage; // no roll: an ordinary hit
+  return (m: typeof MONSTERS[number], roll = 0) => resolveDamage({ defense: monsterDefense(m), weapon: 'Kiếm', skill: 'normal', power: stats.power, bonus: stats.bonus, roll }).finalDamage; // no roll: an ordinary hit
 }
 
 /** Seconds of farming one map, normal strikes only, until the four pieces are owned or can be made from shards. */
 function hunt(grade: string, map: string, random: () => number) {
   const gear = Object.values(DROP_GEAR).filter((x) => x.grade === grade), before = GRADES[GRADES.indexOf(grade) - 1];
   const strike = strikeOf(gear[0].realm, before);
-  const blows = (hp: number) => { let n = 0; for (; hp > 0; n++) hp -= strike(random()); return n; };
+  const blows = (hp: number, m: typeof MONSTERS[number]) => { let n = 0; for (; hp > 0; n++) hp -= strike(m, random()); return n; };
   const mobs = MONSTERS.filter((m) => m.map === map).map((m) => ({ ...m, ready: 0 }));
   const owned = new Set<string>();
   let now = 0, first = 0, spare = 0;
   while (owned.size + Math.floor(spare / SHARDS_PER_PIECE) < 4) {
     const mob = mobs.reduce((a, b) => (b.ready < a.ready ? b : a)); // whichever is back first
-    now = Math.max(now, mob.ready) + WALK + blows(mob.maxHp) * COOLDOWN_MS.normal / 1000;
+    now = Math.max(now, mob.ready) + WALK + blows(mob.maxHp, mob) * COOLDOWN_MS.normal / 1000;
     mob.ready = now + (mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS) / 1000;
     const drop = rollDrop(mob, 1, random);
     if (!drop) continue;
@@ -89,9 +90,9 @@ export function hourly(): Hourly[] {
     const here = MONSTERS.filter((m) => m.map === map), grade = DROP_SOURCES.find((s) => here.some((m) => m.name === s.monster))?.grade;
     const common = here.filter((m) => !m.boss).sort((a, b) => a.maxHp - b.maxHp), base = (common.length ? common : [...here].sort((a, b) => a.maxHp - b.maxHp))[Math.floor((common.length || here.length) / 2)];
     const realm = grade ? Object.values(DROP_GEAR).find((x) => x.grade === grade)!.realm : realmOfLevel(base.level);
-    const strike = strikeOf(realm, grade ? GRADES[GRADES.indexOf(grade) - 1] : ''), blows = (hp: number) => Math.ceil(hp / strike()) * COOLDOWN_MS.normal / 1000;
+    const strike = strikeOf(realm, grade ? GRADES[GRADES.indexOf(grade) - 1] : ''), blows = (hp: number, m = base) => Math.ceil(hp / strike(m)) * COOLDOWN_MS.normal / 1000;
     const earned = (level: number, pay: number) => ({ stones: Math.round(level * 8 * pay), cultivation: Math.round(Math.round(killCultivation(level) * pay) * levelPct(realm, level) / 100) });
-    const now = hourOf(here.map((m) => ({ walk: WALK, kill: blows(m.maxHp), back: (m.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS) / 1000, ...earned(m.level, 1), drops: (DROP_SOURCES.find((s) => s.monster === m.name)?.chance ?? 0) / 100 })));
+    const now = hourOf(here.map((m) => ({ walk: WALK, kill: blows(m.maxHp, m), back: (m.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS) / 1000, ...earned(m.level, 1), drops: (DROP_SOURCES.find((s) => s.monster === m.name)?.chance ?? 0) / 100 })));
     const camp = (kind: Kind): Prey => {
       const rules = roleRules(kind); // always from behind, where that hurts more
       return { walk: WALK * rules.find, kill: blows(kindHp({ ...kind, maxHp: base.maxHp }) / (rules.rear ?? 1)), back: (TIERS[kind.tier as Tier].respawnMs ?? campRespawnMs(1)) / 1000, ...earned(base.level, kindPay(kind)), drops: grade ? campDropChance(kind) / 100 : 0 };

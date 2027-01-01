@@ -1,3 +1,4 @@
+import { monsterDefense } from '../server/defense-rules';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES } from '../server/battlefield';
 import { fieldHud } from './battlefield';
 import { ACTIVITY_SPOTS, ACTIVITY_REACH, encounterAt, inReach, type Activity, type ActivitySpot } from '../server/activity-spots';
@@ -486,6 +487,16 @@ class WorldScene extends Phaser.Scene {
     const me: any = (this.room?.state as any)?.players.get(this.room!.sessionId);
     if (!me || me.hp <= 0 || !this.room!.connection.isOpen) return;
     const at = pageToMap(page, this.game.canvas.getBoundingClientRect(), this.cameras.main.worldView);
+    if (!steering) {
+      for (const [id, v] of this.monsterViews) {
+        if (!v.c.visible || !v.img.visible || v.dyingAt || !v.img.getBounds().contains(at.x, at.y)) continue;
+        const mob = (this.room!.state as any).monsters.get(id);
+        if (!mob?.alive || mob.hidden) continue;
+        const { armor, resistance, element } = monsterDefense(mob);
+        this.showToast(`${mob.name} · ${element} · Giáp ${armor} · Hồn kháng ${resistance}`);
+        break;
+      }
+    }
     this.walkOnMap(me.map, { x: at.x, y: at.y - FOOT }, steering);
   }
   walkOnMap(map: string, point: Point, steering = false) {
@@ -1999,7 +2010,7 @@ class WorldScene extends Phaser.Scene {
     if (dims(blow)) this.beat.start(this.time.now, dimFor(this.lighting.now.ambient.map((c, i) => c / 255 * this.lighting.tint[i])), bigFx.depth);
     if (stops(blow)) this.holdHit(v);
     const radius = v.radius;
-    if (v.hitTier) { if (words) this.hitText(v, v.hitTier, ult && !look, v.behind ? 'Sau lưng ' : ''); }
+    if (v.hitTier) { if (words) this.hitText(v, v.hitTier, ult && !look, (v.reduced ? 'Đỡ ' : '') + (v.behind ? 'Sau lưng ' : '')); }
     else if (!radius) { if (words) this.damageText(v.tx, v.ty, v.dmg, ult && !look); }
     else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
       if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius && !(this.sprites.get(id) as any)?.plain) this.damageText(p.x, p.y, v.guarded?.[id] ?? v.dmg, true);

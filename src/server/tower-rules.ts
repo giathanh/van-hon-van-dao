@@ -1,3 +1,4 @@
+import { defendedHp } from './defense-rules.js';
 // Rules of the trial tower (issue #242), shared by server and client: no imports besides other pure modules.
 import { REALMS } from './stats.js';
 
@@ -8,7 +9,7 @@ export const TOWER_PRIZE_RANKS = 3; // places of a finished season that earn the
 export const TOWER_PRIZE_ITEM = 'quang-thapchu';
 
 /** The one guardian of a floor. Health sets how far a build can climb in TOWER_TIME_MS, `hit` how much it must dodge and heal. */
-export const guardian = (floor: number) => ({ hp: Math.round(40_000 * 1.08 ** (floor - 1)), hit: 30 + 12 * floor });
+export const guardian = (floor: number) => ({ hp: defendedHp(Math.round(40_000 * 1.08 ** (floor - 1)), { name: '', level: floor, boss: true }), hit: 30 + 12 * floor });
 export const isTower = (map: string) => map.startsWith('bicanh:thap-');
 /** A season is one month of Vietnam time; `day` is periodStamps().daily. */
 export const seasonOf = (day: string) => day.slice(0, 7);
