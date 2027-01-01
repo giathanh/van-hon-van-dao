@@ -1,5 +1,5 @@
 // What a player's strike does to a monster, shared by server and client: no imports besides other pure modules.
-import { weaponSkills } from './rules.js';
+import { SKILL_STATS, plainCast, weaponSkills, type Cast } from './rules.js';
 
 /** How hard a strike lands. Provisional numbers (#375): `chance` in whole percent, all three add up to 100; `damagePct` of an ordinary hit.
  *  On average 6.2% more damage. After a change run the simulations in design/. */
@@ -24,6 +24,7 @@ export type Strike = {
   skill: string;
   power: number; // from realm and layer, see derivedStats()
   bonus: number; // from gear and the rest, see computeBonus()
+  multiplier?: number; // of the whole strike, from castStats()
   hp?: number; // health the monster has left; without a monster (the skill sheet) nothing is cut off
   factor?: number; // times the whole hit, 1 without: from behind an armoured monster, see rearFactor()
   roll?: number; // random number for hitTier(); without one the hit is ordinary (the skill sheet, Huyết Sa)
@@ -41,16 +42,19 @@ export function landDamage(finalDamage: number, hp: number): Damage {
 }
 
 /** The tier comes before anything that lowers the damage (armour, #396), its multiplier after it, and only the end is rounded. */
-export function resolveDamage({ weapon, skill, power, bonus, hp = Infinity, factor = 1, roll = 0 }: Strike): Damage & { tier: HitTier } {
+export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp = Infinity, factor = 1, roll = 0 }: Strike): Damage & { tier: HitTier } {
   const { damage, scalePct } = weaponSkills(weapon)[skill];
   if (!scalePct) return { ...landDamage(0, hp), tier: 'normal' }; // strikes nobody
   const tier = hitTier(roll);
   // Hundredths and percent, not fractions, so that a half is exact and rounds the same everywhere.
   const hundredths = damage * 100 + (power + bonus) * scalePct;
-  return { ...landDamage(Math.round(hundredths * HIT_TIERS[tier].damagePct * factor / 10_000), hp), tier };
+  return { ...landDamage(Math.round(hundredths * HIT_TIERS[tier].damagePct * factor * multiplier / 10_000), hp), tier };
 }
 
 /** The skills of a weapon as the auto-farm wants them: `strike` is the damage in the hands of this fighter, by the formula above. */
 export type AutoSkillInfo = { mp: number; range: number; strike: (power: number, bonus: number) => number };
-export const autoSkills = (weapon: string): Record<string, AutoSkillInfo> => Object.fromEntries(Object.entries(weaponSkills(weapon)).map(([skill, { mp, range }]) =>
-  [skill, { mp, range, strike: (power: number, bonus: number) => resolveDamage({ weapon, skill, power, bonus }).finalDamage }]));
+export const autoSkills = (weapon: string, cast: (skill: string) => Cast = skill => plainCast(weapon, skill)): Record<string, AutoSkillInfo> =>
+  Object.fromEntries(Object.keys(SKILL_STATS).map(skill => {
+    const { mp, range, multiplier } = cast(skill);
+    return [skill, { mp, range, strike: (power: number, bonus: number) => resolveDamage({ weapon, skill, power, bonus, multiplier }).finalDamage }];
+  }));

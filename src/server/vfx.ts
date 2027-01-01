@@ -25,6 +25,7 @@ export interface VfxMessage {
   hitTier?: HitTier; // of a player's strike on a monster, nothing else has one
   heals?: { x: number; y: number; amount: number }[];
   realm?: string;
+  vfxTier?: 1 | 2 | 3 | 4; // how grand the cast looks, instead of what the realm gives
   radius?: number;
   guarded?: Record<string, number>; // sessionId to damage, for those in the zone who take less than `dmg`
   behind?: boolean; // struck the soft back of an armoured monster

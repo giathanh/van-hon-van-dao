@@ -1,5 +1,6 @@
-// Standalone skill progression experiment (#399). Nothing in the live game imports it.
-import { COOLDOWN_MS, SKILLS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, tribulationNeed, weaponSkills } from './rules.js';
+// Skill progression (#399). Nothing in the live game imports it: only the test server puts it into castStats(), see test-server/patch.ts (#400).
+import { FIELD } from './battlefield.js';
+import { COOLDOWN_MS, SKILLS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, plainCast, tribulationNeed, weaponSkills, type Cast } from './rules.js';
 import { REALMS } from './stats.js';
 
 export const STAGES = ['Khai Hồn', 'Ngưng Hồn', 'Luyện Phách', 'Thông Mạch', 'Hóa Linh', 'Quy Nguyên', 'Thiên Tượng', 'Động Hư', 'Chí Tôn'] as const;
@@ -92,7 +93,8 @@ export function skillDef(weapon: string, slot: string): SkillDef {
   };
 }
 
-function levelCap(def: SkillDef, p: Progression) {
+/** The highest level this skill may have at this stage, 0 while it is locked. */
+export function levelCap(def: SkillDef, p: Progression) {
   check(p.realm, STAGES.length, 'Đại cảnh không hợp lệ');
   check(p.layer, MAX_LAYER, 'Tầng không hợp lệ');
   check(p.level, MAX_LEVEL, 'Cấp chiêu không hợp lệ');
@@ -139,5 +141,29 @@ export function resolveSkillAtState(def: SkillDef, p: Progression, context: { in
     mp: Math.round(def.mp * (100 - (evolution?.mpCutPct ?? 0)) / 100),
     range: def.range + (evolution?.range ?? 0), area: { radius: def.area, expanded: tier >= 3 },
     vfxTier: tier, effects, mutation: p.mutation,
+  };
+}
+
+/** What a character has made of the five skills, by slot. A missing slot is at level 1 without a branch. */
+export type Growth = Stage & { inDomain?: boolean; skills: Record<string, { level: number; mutation?: string }> };
+/** Fights that give everybody the same strength: growth does not count there. */
+const isEvenFight = (map = '') => map === FIELD || /^(bicanh:)?vankiemdai/.test(map);
+
+/** The cast of a character with this growth, for castStats(). Base damage and its share of power stay those of the weapon. */
+export function grownCast(who: { weapon: string; map?: string }, skill: string, growth: Growth): Cast {
+  const plain = plainCast(who.weapon, skill);
+  if (isEvenFight(who.map)) return plain;
+  const { realm, layer, inDomain } = growth, own = growth.skills[skill] ?? { level: 1 };
+  const def = skillDef(who.weapon, skill), { multiplier, cooldown, mp, range, healPct, vfxTier, effects } = resolveSkillAtState(def, { realm, layer, ...own }, { inDomain });
+  const branch = own.mutation === undefined ? 0 : def.mutationOptions.indexOf(own.mutation) + 1;
+  return {
+    ...plain, multiplier, cooldown, mp, range, healPct, vfxTier: vfxTier as Cast['vfxTier'],
+    drainPct: effects.reduce((sum, e) => e.kind === 'drain' ? sum + e.pct : sum, plain.drainPct),
+    notes: [
+      ['Đại cảnh', `${STAGES[realm - 1]} tầng ${layer} (R${realm}T${layer})`],
+      ['Bậc', `${vfxTier}/${TIERS.length}${vfxTier === TIERS.length && inDomain ? ', trong Lĩnh Vực' : ''}`],
+      ['Cấp chiêu', `${own.level}/${levelCap(def, { realm, layer, level: own.level })}`],
+      ['Nhánh', branch ? `Nhánh ${branch}` : own.level >= MUTATION_LEVELS[0] ? 'chưa chọn' : `mở ở cấp ${MUTATION_LEVELS[0]}`],
+    ],
   };
 }

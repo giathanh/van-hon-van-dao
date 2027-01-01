@@ -33,9 +33,10 @@ import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
-import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, weaponSkills, type HealSkill } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type Cast, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
 import { landDamage, resolveDamage, type Damage, type HitTier } from './damage-rules.js';
+import { castStats } from './cast-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -488,10 +489,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       return { x: pl.x, y: pl.y, amount };
     });
   }
+  /** Cooldown, spirit power, reach, multiplier, heal and drain of a cast: nothing else in the room looks them up. */
+  private castStats(p: Player, skill: string) { return castStats(p, skill); }
   /** A hit while Thanh Phong Bất Tuyệt lasts: the other attacks are ready sooner, never sooner than now. */
   private cutCooldowns(client: Client, p: Player, hit: string, now: number) {
     const ms = this.liveEffect(p)?.cutMs; if (!ms) return;
-    const skills = CUT_SKILLS.filter(k => k !== hit && now - this.sessions.cooldownAt(client.sessionId, k) < COOLDOWN_MS[k]);
+    const skills = CUT_SKILLS.filter(k => k !== hit && now - this.sessions.cooldownAt(client.sessionId, k) < this.castStats(p, k).cooldown);
     for (const k of skills) this.sessions.setCooldown(client.sessionId, k, this.sessions.cooldownAt(client.sessionId, k) - ms);
     if (skills.length) client.send('cooldownCut', { skills, ms });
   }
@@ -514,15 +517,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   /** The random number behind the tier of a player's strike on a monster, and nothing else: tests put a fixed one here. */
   private roll(): number { return Math.random(); }
-  /** What a skill of this player does to this monster from where both stand, for hitMonster(). `behind`: on the soft back of an armoured one. */
-  private strikeOn(p: Player, target: Monster, skill: string): { dmg: number; tier: HitTier; behind?: boolean } {
+  /** What a skill of this player does to this monster from where both stand, for hitMonster(): the only place that works it out. `cast`: from castStats(). `behind`: on the soft back of an armoured one. */
+  private strikeOn(p: Player, target: Monster, skill: string, cast: Cast): { dmg: number; tier: HitTier; behind?: boolean } {
     const factor = rearFactor(target, p);
-    const { finalDamage: dmg, tier } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, factor, roll: this.roll() });
+    const { finalDamage: dmg, tier } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, multiplier: cast.multiplier, factor, roll: this.roll() });
     return { dmg, tier, behind: factor > 1 || undefined };
   }
   /** Lands damage already worked out by strikeOn() or resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
-  private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>): Damage {
+  private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>, drainPct = 0): Damage {
     if (!target.alive || target.hidden) return landDamage(finalDamage, 0);
     this.scheduledMonster(target.id)?.joinFight(target, sessionId); // may add health, so before the damage
     const landed = landDamage(finalDamage, target.hp), { hpDamage } = landed;
@@ -531,9 +534,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     dealt.set(sessionId, (dealt.get(sessionId) || 0) + hpDamage);
     target.hp -= hpDamage;
     this.camps.struck(target.id, sessionId, now); // it and its pack go for whoever struck
-    if (effect === 'drain' && !this.isDown(p)) {
-      p.hp = Math.min(p.maxHp, p.hp + Math.floor(hpDamage * CONTROL.drainPct / 100));
-    } else if (effect && !target.returning && target.hp > 0) {
+    if (drainPct && !this.isDown(p)) p.hp = Math.min(p.maxHp, p.hp + Math.floor(hpDamage * drainPct / 100));
+    if (effect && effect !== 'drain' && !target.returning && target.hp > 0) {
       target.control.apply(effect, target.resistant, now);
       target.status = target.control.label(now);
     }
@@ -1311,9 +1313,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (skill !== 'normal' && skill !== 'q' && skill !== 'w' && skill !== 'e' && skill !== 'r') return;
       this.endDialogue(p);
       const now = Date.now();
-      const cdMs = COOLDOWN_MS[skill];
+      const cast = this.castStats(p, skill), { cooldown: cdMs, mp: mpCost, range, vfxTier } = cast;
       if (now - this.sessions.cooldownAt(client.sessionId, skill) < cdMs) return;
-      const mpCost = SKILL_STATS[skill].mp;
       const skillName = SKILLS[p.weapon]?.[skill] || skill;
       // Chỉ trừ MP + vào cooldown khi chiêu thật sự có mục tiêu (chiêu 'e'
       // tự hồi máu nên mục tiêu là chính mình). Đánh hụt không mất gì.
@@ -1324,11 +1325,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (p.map === FIELD) return this.fieldSkill(client, p, skill, skillName, payCost);
       if (skill === 'e') {
         if (!payCost()) return;
-        const e = healSkill(p.weapon), healed = this.heal(p, e.healPct), mpBefore = p.mp;
+        const e = healSkill(p.weapon), healed = this.heal(p, cast.healPct), mpBefore = p.mp;
         if (e.mpPct) p.mp = Math.min(p.maxMp, p.mp + healAmount(p.maxMp, e.mpPct));
         this.startEffect(client.sessionId, p, e);
         this.reply(client, skill, true, `${skillName}: hồi ${healed} HP${e.mpPct ? `, ${p.mp - mpBefore} linh lực` : ''}`);
-        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, heals: this.supportParty(p, e, now), x: p.x, y: p.y, tx: p.x, ty: p.y });
+        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', dmg: -healed, heals: this.supportParty(p, e, now), x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
       if (skill === 'r' && p.weapon === 'Trượng') {
@@ -1340,15 +1341,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         }
         if (!payCost()) return;
         const heals = targets.map(pl => {
-          const amount = this.heal(pl, STAFF_HEAL.healPct);
+          const amount = this.heal(pl, cast.healPct);
           if (amount * 100 >= pl.maxHp * STAFF_HEAL.lockPct) pl.staffHealUntil = now + cdMs;
           return { x: pl.x, y: pl.y, amount };
         });
         this.reply(client, skill, true, `${skillName}: hồi máu cho ${heals.length} người`);
-        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', heals, x: p.x, y: p.y, tx: p.x, ty: p.y });
+        this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', heals, x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
-      const range = weaponSkills(p.weapon)[skill].range;
       // Only monsters: no strike ever lands on another player.
       let target: Monster | undefined; let best = 1e9;
       this.state.monsters.forEach(m => { if (m.alive && !m.hidden && sameChannel(m, p)) { const d = reachTo(p, m); if (d < best) { best = d; target = m; } } });
@@ -1358,10 +1358,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const { dmg, tier, behind } = this.strikeOn(p, target, skill);
-      const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill));
+      const { dmg, tier, behind } = this.strikeOn(p, target, skill, cast);
+      const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill), cast.drainPct);
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, hitTier: tier, behind, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, hitTier: tier, behind, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {

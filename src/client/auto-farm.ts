@@ -128,6 +128,8 @@ export class AutoFarm {
 
   /** A skill was sent or confirmed by the server: leave it alone until its cooldown is over. */
   used(skill: string, now: number) { this.readyAt.set(skill, now + (this.cooldown[skill] ?? 5000) + 50); }
+  /** The skills got other numbers, or the weapon changed. */
+  learn(info: SkillInfo, cooldown: Record<string, number>) { this.info = info; this.cooldown = cooldown; }
   rejected(skill: string) { this.readyAt.delete(skill); }
   /** The server brought the end of these cooldowns closer. */
   cut(skills: string[], ms: number) { for (const k of skills) { const at = this.readyAt.get(k); if (at !== undefined) this.readyAt.set(k, at - ms); } }

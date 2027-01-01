@@ -38,14 +38,15 @@ export function strikeEffect(weapon: string, skill: string) {
   if (weapon === 'Đao' && skill === 'r') return 'drain';
 }
 
-export function strikeText(weapon: string, skill: string) {
+/** `drainPct`: of this very cast, see Cast. */
+export function strikeText(weapon: string, skill: string, drainPct = strikeEffect(weapon, skill) === 'drain' ? CONTROL.drainPct : 0) {
   const c = CONTROL;
   switch (strikeEffect(weapon, skill)) {
     case 'slow': return `Chậm ${c.slowPct}% trong ${c.slowMs / 1000} giây (boss và Lv${c.resistantLevel}+ chỉ ${c.resistantPct}%)`;
     case 'root': return `Trói ${String(c.rootMs / 1000).replace('.', ',')} giây, quái vẫn đánh được`;
     case 'stun': return `Choáng ${c.stunMs / 1000} giây, quái đứng yên và ngừng đánh`;
-    case 'drain': return `Hồi ${c.drainPct}% máu quái thực mất`;
   }
+  if (drainPct) return `Hồi ${drainPct}% máu quái thực mất`;
 }
 
 export class MonsterControl {
@@ -121,6 +122,21 @@ export const HEAL_SKILLS: Record<string, Omit<HealSkill, 'healPct'>> = {
   'Cung': { ms: 3000, hastePct: 20 },
 };
 export const healSkill = (weapon: string): HealSkill => ({ healPct: weaponRule(weapon).healPct, ...(Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : {}) });
+/** Every number of one cast that may differ between two characters with the same weapon. Read it through castStats() in cast-rules.ts. */
+export type Cast = SkillStat & {
+  cooldown: number; // ms
+  multiplier: number; // of the whole strike, for resolveDamage()
+  healPct: number; // percent of max health, 0 for a strike
+  drainPct: number; // percent of the health really taken that comes back to the caster
+  vfxTier?: 1 | 2 | 3 | 4; // how grand it looks; without it the realm decides
+  notes?: [label: string, value: string][]; // more lines for the skill sheet
+};
+/** A cast by the tables alone, the same for everybody with this weapon. */
+export const plainCast = (weapon: string, skill: string): Cast => ({
+  ...weaponSkills(weapon)[skill], cooldown: COOLDOWN_MS[skill], multiplier: 1,
+  healPct: skill === 'e' ? healSkill(weapon).healPct : skill === 'r' && weapon === 'Trượng' ? STAFF_HEAL.healPct : 0,
+  drainPct: strikeEffect(weapon, skill) === 'drain' ? CONTROL.drainPct : 0,
+});
 /** What the skill sheet says besides the heal, '' when there is nothing. */
 export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct, allyHealPct, partyGuard }: HealSkill): string {
   const seconds = (x: number) => `${vi(x / 1000)} giây`;
