@@ -120,8 +120,9 @@ const campRing = (n: number) => {
 export function hourOfWeapon(weapon: string, splash: boolean, sample: typeof MONSTERS[number], realm: string, wornGrade: string, count = CAMP_COUNT): Hour & { kills: number; ttk: number } {
   const worn = Object.values({ ...GEAR, ...DROP_GEAR }).filter((x) => x.grade === wornGrade);
   const stats = derivedStats(realm, 1, { equipment: Object.fromEntries(worn.map((x) => [x.slot, { ...x, plus: 0 }])) });
-  const defense = monsterDefense(sample), drop = dropChance(sample) / 100, skills = weaponSkills(weapon);
-  const earned = { stones: Math.round(sample.level * 8), cultivation: Math.round(killCultivation(sample.level) * levelPct(realm, sample.level) / 100) };
+  const defense = monsterDefense(sample), skills = weaponSkills(weapon), camp = count > 1 ? SPLASH.campPayPct / 100 : 1;
+  const drop = dropChance(sample) / 100 * camp;
+  const earned = { stones: Math.round(sample.level * 8 * camp), cultivation: Math.round(killCultivation(sample.level) * camp * levelPct(realm, sample.level) / 100) };
   const slots = campRing(count), reach = weaponRule(weapon).reach, respawn = (count > 1 ? campRespawnMs(1) : MOB_RESPAWN_MS) / 1000;
   const spawn = (): CampMob[] => slots.map((p, i) => ({ id: String(i), ...p, hp: sample.maxHp, maxHp: sample.maxHp, alive: true, boss: false, name: sample.name, level: sample.level, back: 0, ticks: [], nextAt: 0 }));
   let mobs = spawn(), now = 0, kills = 0, ttk = 0, firstHit = -1, nextCast = 0, mp = stats.maxMp, regenAt = 0;

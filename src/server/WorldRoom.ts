@@ -1,4 +1,4 @@
-import { skillArea, splashMayHit, strikeSharePct, strikeTargets } from './skill-area.js';
+import { SPLASH, skillArea, splashMayHit, strikeSharePct, strikeTargets } from './skill-area.js';
 import { monsterDefense } from './defense-rules.js';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaHealPct, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
 import { CHIEF, ChiefDefense } from './chief-defense.js';
@@ -646,10 +646,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const total = damages.reduce((a, b) => a + b, 0);
     // Split before the guild and party bonus, so the shares add up to exactly what one player alone would get
     // (times the people a secret realm was opened for, whose monsters have that many times the health).
-    const pay = kindPay(target), worth = target.crowd * pay;
+    const camp = this.camps.has(target.id) ? SPLASH.campPayPct / 100 : 1; // crowded camps with splash stay within 120% of hunting today
+    const pay = kindPay(target) * camp, worth = target.crowd * pay;
     const stones = splitReward(Math.round(target.level * 8 * worth), damages), cultivation = splitReward(Math.round(killCultivation(target.level) * worth), damages);
     const worldBoss = target.id === WORLD_BOSS_ID;
-    const drop = rollDrop(target, target.crowd), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
+    const drop = rollDrop(target, target.crowd, Math.random, camp), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
     team.forEach(({ sid, p, damage }, i) => {
       const share = damage / total;
       p.kills += 1;

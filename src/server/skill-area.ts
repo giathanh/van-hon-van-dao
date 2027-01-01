@@ -5,8 +5,9 @@ export type Area =
   | { shape: 'circle'; around: 'caster' | 'target'; radius: number }
   | { shape: 'line'; length: number; width: number }; // from the caster through the target
 
-/** `targets`: most monsters one cast strikes, the main one included. `sidePct`: what each of the others takes, percent of the same strike. Provisional (#397). */
-export const SPLASH = { targets: 5, sidePct: 60 };
+/** `targets`: most monsters one cast strikes, the main one included. `sidePct`: what each of the others takes, percent of the same strike.
+ *  `campPayPct`: Linh Thạch, cultivation and drop chance of a camp monster, so a crowded camp with splash stays within 120% of hunting today. Provisional (#397). */
+export const SPLASH = { targets: 5, sidePct: 60, campPayPct: 28 };
 /** By weapon and skill. What is not here strikes one monster. R of Kiếm and Đao is one by design, R of Trượng heals. */
 export const SKILL_AREAS: Record<string, { w?: Area; r?: Area }> = {
   'Kiếm': { w: { shape: 'circle', around: 'caster', radius: 140 } },
