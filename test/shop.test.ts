@@ -16,14 +16,14 @@ test('the tables make sense', () => {
   for (const [id, x] of Object.entries(GEAR)) assert.ok(gradeRank(x) > 0 && REALMS.includes(x.realm) && x.price > 0, id);
   assert.equal(Object.keys(GEAR).length + Object.keys(DROP_GEAR).length, (GRADES.length - 1) * 4);
   assert.ok(SUPPLIES['Linh Thảo'].price * 2 > 25, 'or the sect task pays more than the herbs cost');
-  assert.equal(gearRefusal(GEAR['weapon-linh'], 'Ngưng Khí', undefined), '');
+  assert.equal(gearRefusal(GEAR['weapon-linh'], 'Khai Hồn', undefined), '');
   assert.equal(leftToday('Linh Ngư', { day: '', bought: { 'Linh Ngư': 99 } }), 0);
 });
 
 test('shop', async (t) => {
   await t.test('gear needs the stones and the realm, keeps the enhancement and only goes up', async () => {
     const a = await player({ spirit_stones: 1000 });
-    await refused(a.post(BUY, { id: 'weapon-huyen' }), /Trúc Cơ/);
+    await refused(a.post(BUY, { id: 'weapon-huyen' }), /Ngưng Hồn/);
     assert.equal((await a.me()).spirit_stones, 1000);
     await ok(a.post('/api/extras/equipment/enhance', { slot: 'weapon' })); // 50
     await ok(a.post(BUY, { id: 'weapon-linh' }));
@@ -31,7 +31,7 @@ test('shop', async (t) => {
     assert.deepEqual([c.spirit_stones, c.state.equipment.weapon], [800, { name: 'Tiên Kiếm', grade: 'Linh Khí', plus: 1, atk: 15 }]);
     await refused(a.post(BUY, { id: 'weapon-linh' }), /Đã có/);
 
-    const b = await player({ spirit_stones: 3400, realm: 'Kết Đan' });
+    const b = await player({ spirit_stones: 3400, realm: 'Ngưng Hồn', layer: 5 });
     await ok(b.post(BUY, { id: 'armor-dia' }));
     await refused(b.post(BUY, { id: 'armor-huyen' }), /không kém hơn/);
     await refused(b.post(BUY, { id: 'weapon-dia' }), /linh thạch/);
@@ -41,7 +41,7 @@ test('shop', async (t) => {
   });
 
   await t.test('the forge cannot replace a better piece', async () => {
-    const a = await player({ spirit_stones: 1000, realm: 'Trúc Cơ' }, { inventory: { 'Linh Thảo': 3 } });
+    const a = await player({ spirit_stones: 1000, realm: 'Ngưng Hồn' }, { inventory: { 'Linh Thảo': 3 } });
     await ok(a.post(BUY, { id: 'weapon-huyen' }));
     await refused(a.post('/api/extras/equipment/craft', { slot: 'weapon' }));
     let c = await a.me();

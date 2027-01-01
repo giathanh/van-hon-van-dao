@@ -25,10 +25,10 @@ const reached = async (name: string) => (await report()).funnel.find((row: { nam
 
 test('each milestone is recorded once, however often it is reported or the player comes back', async () => {
   const hero = await player(), id = (await hero.me()).id;
-  assert.deepEqual(await names(id), ['realm:Ngưng Khí']);
+  assert.deepEqual(await names(id), ['realm:Khai Hồn']);
   await hero.post('/api/progression/onboarding', { step: 'attack' }); // the two steps before it count too
   const first = await milestones(id);
-  assert.deepEqual(first.map((row: { milestone: string }) => row.milestone), ['realm:Ngưng Khí', 'step:1', 'step:2', 'step:3']);
+  assert.deepEqual(first.map((row: { milestone: string }) => row.milestone), ['realm:Khai Hồn', 'step:1', 'step:2', 'step:3']);
   for (let i = 0; i < 2; i++) {
     const room = await new Client(ws).joinOrCreate('world', { token: hero.token });
     await hero.post('/api/progression/onboarding', { step: 'attack' });
@@ -36,11 +36,11 @@ test('each milestone is recorded once, however often it is reported or the playe
     await sleep(100);
   }
   assert.deepEqual(await milestones(id), first);
-  await pool.query(`update characters set realm='Kết Đan', state=jsonb_set(state,'{story}','{"chapter":3}') where id=$1`, [id]);
-  assert.deepEqual(await names(id), ['chapter:1', 'chapter:2', 'realm:Kết Đan', 'realm:Ngưng Khí', 'step:1', 'step:2', 'step:3']);
+  await pool.query(`update characters set realm='Luyện Phách', state=jsonb_set(state,'{story}','{"chapter":3}') where id=$1`, [id]);
+  assert.deepEqual(await names(id), ['chapter:1', 'chapter:2', 'realm:Khai Hồn', 'realm:Luyện Phách', 'step:1', 'step:2', 'step:3']);
   // Reaching a realm counts for the ones before it, also without a row of their own.
-  assert.equal(await reached('Đạt Trúc Cơ'), 1);
-  assert.equal(await reached('Đạt Nguyên Anh'), 0);
+  assert.equal(await reached('Đạt Ngưng Hồn'), 1);
+  assert.equal(await reached('Đạt Thông Mạch'), 0);
 });
 
 test('a skipped tutorial is told apart from a finished one', async () => {
@@ -110,9 +110,9 @@ test('return after 1 and 7 days, by the Vietnam day the character was made', asy
 
 test('last realm and map come from the saved character', async () => {
   const hero = await player(), id = (await hero.me()).id;
-  await pool.query(`update characters set map='nongtrai:' || id, realm='Hóa Thần' where id=$1`, [id]);
+  await pool.query(`update characters set map='nongtrai:' || id, realm='Hóa Linh' where id=$1`, [id]);
   const { realms, maps } = await report();
-  assert.equal(realms.find((row: { name: string }) => row.name === 'Hóa Thần').count, 1);
+  assert.equal(realms.find((row: { name: string }) => row.name === 'Hóa Linh').count, 1);
   assert.equal(maps.find((row: { name: string }) => row.name === 'Nông trại').count, 1);
 });
 
@@ -121,7 +121,7 @@ test('the schema runs again, dating nothing it did not see', async () => {
   await pool.query('delete from character_milestones where character_id=$1', [id]);
   await ensureSchema();
   await ensureSchema();
-  assert.deepEqual(await milestones(id), [{ milestone: 'realm:Ngưng Khí', reached_at: null }]);
+  assert.deepEqual(await milestones(id), [{ milestone: 'realm:Khai Hồn', reached_at: null }]);
 });
 
 test('deleting the account deletes its milestones and play time', async () => {

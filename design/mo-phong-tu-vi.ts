@@ -2,7 +2,7 @@ import { strikeTargets, strikeSharePct, splashMayHit } from '../dist-server/skil
 import { monsterDefense } from '../dist-server/defense-rules.js';
 // How long the road to Chí Tôn T9 is. Run: pnpm run build:server && node design/mo-phong-tu-vi.ts
 // First the real auto-farm (src/client/auto-farm.ts) hunts on the real maps, second by second, to find what an hour is worth
-// at every realm; then two players live through their days with the real needs, caps and odds. Checked by test/pace.test.ts.
+// at every realm; then two players live through their days with the real needs and caps and an assumed trial survival rate. Checked by test/pace.test.ts.
 import { AutoFarm, DEFAULTS, type Settings } from '../src/client/auto-farm.ts';
 import { autoSkills, resolveDamage } from '../dist-server/damage-rules.js';
 import { OVER_TIME, Wounds, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
@@ -130,7 +130,7 @@ export const HABITS: Habit[] = [
   { name: 'auto-farm 10 h, all daily caps', hoursPerDay: 10, busy: 1, caps: true },
   { name: 'auto-farm 24 h, all daily caps', hoursPerDay: 24, busy: 1, caps: true },
 ];
-/** Success with one Ngưng Khí Đan, which the daily check-in hands out. */
+/** Estimated trial survival with one Ngưng Khí Đan. Actual victories depend on movement. */
 const CHANCE = 0.85;
 
 /** Minutes played when each realm was reached, by index in REALMS. */

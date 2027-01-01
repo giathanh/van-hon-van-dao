@@ -39,6 +39,7 @@ export function soulSheet(c: Character) {
 export function discardUnused(c: Character, id: unknown) {
   if (typeof id !== 'string' || !id || id.length > 80) throw new GameError('Hồn hoàn không hợp lệ');
   const bag = bagOf(c);
+  if (c.state.tribulationTrial?.ringId === id) throw new GameError('Hồn hoàn đang dùng để độ kiếp');
   if (!bag.rings.some((r) => r.id === id)) throw new GameError('Không có hồn hoàn này trong túi chưa dùng');
   storeBag(c, discardRing(bag, id));
   return soulSheet(c);

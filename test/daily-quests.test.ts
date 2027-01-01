@@ -82,7 +82,7 @@ test('sowing the whole herb garden counts every plot toward the daily quest', as
 });
 
 test('room flush counts a regional kill and dungeon entry once, even after changing maps', async () => {
-  const a = await player({ x: 569, y: 817, realm: 'Không Kiếp' }, { quests: rotation('dungeon') });
+  const a = await player({ x: 569, y: 817, realm: 'Thiên Tượng', layer: 7 }, { quests: rotation('dungeon') });
   const room = await new Client(ws).joinOrCreate('world', { token: a.token });
   try {
     for (const type of ['chat', 'chatContacts', 'gain', 'result', 'syncState', 'toast', 'vfx']) room.onMessage(type, () => {});

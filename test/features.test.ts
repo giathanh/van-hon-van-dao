@@ -170,23 +170,22 @@ test('features', async (t) => {
     await ok(a.post('/api/progression/daoanh/activate', { name: 'Tử Mị Nhi' }));
     assert.equal((await a.me()).spirit_stones, 200 + 50 - 160);
     await refused(a.post('/api/progression/tribulation'));
-    const top = await player({ realm: 'Đại Thiên Tôn', cultivation: 1e6 });
+    const top = await player({ realm: 'Chí Tôn', cultivation: 1e6 });
     await refused(top.post('/api/progression/tribulation'));
     assert.equal((await ok(top.get('/api/progression/tribulation'))), null);
   });
 
-  await t.test('the tribulation shows the odds, the pill and the loss the server then uses', async () => {
-    const random = Math.random;
-    for (const [pills, daoTam, chance] of [[0, 0, 65], [2, 0, 85], [1, 4, 89], [1, 40, 95]]) {
-      const a = await player({ layer: 15, cultivation: 60_001 }, { inventory: { 'Ngưng Khí Đan': pills }, daoTam });
+  await t.test('the tribulation shows health, time and loss without rolling the outcome', async () => {
+    for (const [pills, daoTam, trialHp] of [[0, 0, 308], [2, 0, 356], [1, 4, 396], [1, 40, 756]]) {
+      const a = await player({ layer: 9, cultivation: 60_001 }, { inventory: { 'Ngưng Khí Đan': pills }, daoTam });
       const shown = await ok(a.get('/api/progression/tribulation'));
-      assert.deepEqual(shown, { chance, pill: pills > 0, loss: 18_001 });
-      assert.equal((await a.me()).state.inventory['Ngưng Khí Đan'], pills, 'looking costs nothing');
-      Math.random = () => 0.999; // the server runs in this process: force a failure
-      const r = await ok(a.post('/api/progression/tribulation')).finally(() => { Math.random = random; });
+      assert.deepEqual([shown.trialHp, shown.durationMs, shown.loss, shown.pill], [trialHp, 20_000, 18_001, pills > 0]);
+      assert.match(shown.lack, /hồn hoàn/);
+      assert.ok(!('chance' in shown));
+      await refused(a.post('/api/progression/tribulation', { success: true }));
       const c = await a.me();
-      assert.deepEqual([r.success, r.chance, c.cultivation], [false, chance, 60_001 - shown.loss]);
-      assert.equal(c.state.inventory['Ngưng Khí Đan'], pills - (shown.pill ? 1 : 0));
+      assert.equal(c.state.inventory['Ngưng Khí Đan'], pills);
+      assert.equal(c.cultivation, 60_001);
     }
   });
 
@@ -232,7 +231,7 @@ test('features', async (t) => {
   });
 
   await t.test('room: realm and gear decide HP, and damage scales with the realm', async () => {
-    const a = await player({ realm: 'Kết Đan', x: 569, y: 817 });
+    const a = await player({ realm: 'Ngưng Hồn', layer: 5, x: 569, y: 817 });
     const { room, self } = await enter(a.token);
     assert.equal(self().maxHp, 288 + 2 * 80 + 20);
     const mob = () => [...room.state.monsters.values()].find((m) => m.id === 'mob-0');
@@ -242,7 +241,7 @@ test('features', async (t) => {
   });
 
   await t.test('room: dungeon keeps the return point, cleans up and survives a second login', async () => {
-    const a = await player({ map: 'sea', x: 500, y: 500, realm: 'Toái Niết' });
+    const a = await player({ map: 'sea', x: 500, y: 500, realm: 'Quy Nguyên', layer: 4 });
     const one = await enter(a.token);
     one.room.send('dungeon', 'enter');
     await waitFor(() => one.mobs().length === 3, 'dungeon monsters');

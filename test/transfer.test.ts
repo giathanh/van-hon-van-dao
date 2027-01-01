@@ -1,4 +1,4 @@
-// Linh Thạch leaves an account only from Trúc Cơ on or with a confirmed email, and nobody receives more than 10,000 a day by mail and trade.
+// Linh Thạch leaves an account only from Ngưng Hồn on or with a confirmed email, and nobody receives more than 10,000 a day by mail and trade.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { MAIL_ENV, boot, waitFor } from './helpers.ts';
@@ -7,7 +7,7 @@ const { brevo, pool, post, get, player, newcomer, totalStones, close } = await b
 after(close);
 const herbs = (n: number) => ({ inventory: { 'Linh Thảo': n } });
 type Player = Awaited<ReturnType<typeof player>>;
-const NEEDS = /Trúc Cơ hoặc gắn và xác nhận email/;
+const NEEDS = /Ngưng Hồn hoặc gắn và xác nhận email/;
 
 /** Every way to hand Linh Thạch to another player, each ready to be tried by `from`. */
 const paths: Record<string, (from: Player, to: Player) => Promise<{ status: number; data: any }>> = {
@@ -47,7 +47,7 @@ for (const [name, give] of Object.entries(paths)) {
 
   test(`${name}: while the server cannot send mail only the realm counts`, async () => {
     const main = await player({ spirit_stones: 0 }, herbs(9));
-    const [low, confirmed, high] = [await unconfirmed(), await player({ spirit_stones: 250 }), await unconfirmed({ spirit_stones: 250, realm: 'Trúc Cơ' })];
+    const [low, confirmed, high] = [await unconfirmed(), await player({ spirit_stones: 250 }), await unconfirmed({ spirit_stones: 250, realm: 'Ngưng Hồn' })];
     delete process.env.BREVO_API_KEY;
     try {
       for (const from of [low, confirmed]) {
@@ -67,9 +67,9 @@ for (const [name, give] of Object.entries(paths)) {
     assert.equal((await pool.query('select 1 from mails where from_name=$1', [alt.name])).rowCount, 0);
   });
 
-  test(`${name}: Trúc Cơ or a confirmed email is enough`, async () => {
+  test(`${name}: Ngưng Hồn or a confirmed email is enough`, async () => {
     const main = await player({ spirit_stones: 0 }, herbs(5));
-    for (const from of [await newcomer({ spirit_stones: 250, realm: 'Trúc Cơ' }), await player({ spirit_stones: 250 })]) {
+    for (const from of [await newcomer({ spirit_stones: 250, realm: 'Ngưng Hồn' }), await player({ spirit_stones: 250 })]) {
       const r = await give(from, main);
       assert.ok(r.status < 300, JSON.stringify(r));
       assert.equal((await from.me()).spirit_stones, 200);

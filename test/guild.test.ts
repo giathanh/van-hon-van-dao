@@ -43,7 +43,7 @@ test('members leaving at the same moment neither fail nor leave the guild withou
 });
 
 test('a new guild level counts at once for a member who is online', async () => {
-  const [a, b] = [await player({ spirit_stones: 1000 }), await player({ realm: 'Không Kiếp', x: 569, y: 817 })];
+  const [a, b] = [await player({ spirit_stones: 1000 }), await player({ realm: 'Thiên Tượng', layer: 7, x: 569, y: 817 })];
   const id = await found('Bang Lên Cấp', [a, b]);
   await pool.query('update guilds set fund=980 where id=$1', [id]);
   const room = await new Client(ws).joinOrCreate('world', { token: b.token });
@@ -102,7 +102,7 @@ test('two approvals competing for the last guild seat admit one applicant', asyn
 });
 
 test('kicking an online member revokes the guild bonus on the next kill', async () => {
-  const a = await player(), b = await player({ realm: 'Không Kiếp', x: 569, y: 817 });
+  const a = await player(), b = await player({ realm: 'Thiên Tượng', layer: 7, x: 569, y: 817 });
   const id = await found('Bang Thu Hồi', [a, b]);
   await pool.query('update guilds set level=6 where id=$1', [id]);
   const room = await new Client(ws).create('world', { token: b.token });

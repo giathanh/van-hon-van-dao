@@ -29,8 +29,8 @@ const hurt = (over = {}) => ({ vitals: { hp: 10, mp: 0, lastCombatAt: 0, ...over
 test('the rate is 1% of the next tribulation a minute and the cap 10% a day, in whole points at every realm', () => {
   for (const realm of REALMS) {
     const need = tribulationNeed(REALMS.indexOf(realm));
-    assert.equal(meditationGain(realm) * 60_000 / MEDITATE_PAY_MS, need / 100, realm);
-    assert.equal(meditationDailyCap(realm), need / 10, realm);
+    assert.equal(meditationGain(realm) * 60_000 / MEDITATE_PAY_MS, Math.round(need / 500) * 5, realm);
+    assert.equal(meditationDailyCap(realm), Math.floor(need / 10), realm);
     assert.ok(Number.isInteger(meditationGain(realm)));
   }
 });
@@ -84,11 +84,11 @@ test('a hit, a step, a skill, a treasure, a gate and the secret realm end it; on
 });
 
 test('cultivation stops at the daily cap, also after joining again, and the next day starts over', async () => {
-  const hero = await player({ cultivation: 0 }), cap = meditationDailyCap('Ngưng Khí');
+  const hero = await player({ cultivation: 0 }), cap = meditationDailyCap('Khai Hồn');
   const one = await enter(hero);
   await one.sit();
   const pay = (p: any, world: any, id: string) => { p.meditatedMs = MEDITATE_PAY_MS; world.meditate(id, p); };
-  const each = meditationGain('Ngưng Khí');
+  const each = meditationGain('Khai Hồn');
   for (let i = 0; i < cap / each - 1; i++) pay(one.self, one.world, one.room.sessionId);
   assert.equal(one.self.cultivation, cap - each);
   one.self.meditatedMs = MEDITATE_PAY_MS - 1; // the last payment comes from the room's own tick

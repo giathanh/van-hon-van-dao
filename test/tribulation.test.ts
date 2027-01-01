@@ -27,12 +27,12 @@ test('lean effects draw fewer bolts and particles; reduced motion has no bolts, 
   assert.deepEqual([calm.strikes, calm.flash, calm.shake, calm.motes], [[], false, false, 0]);
 });
 
-const before: Held = { realm: 'Ngưng Khí', layer: 15, cultivation: 500, maxHp: 100, maxMp: 50, hp: 60, mp: 20 };
+const before: Held = { realm: 'Khai Hồn', layer: 9, cultivation: 500, maxHp: 100, maxMp: 50, hp: 60, mp: 20 };
 
 test('the HUD keeps the old realm until the reveal', () => {
-  const me = { ...before, realm: 'Trúc Cơ', layer: 1, cultivation: 0, maxHp: 200, maxMp: 90, hp: 200, mp: 90, name: 'A' };
+  const me = { ...before, realm: 'Ngưng Hồn', layer: 1, cultivation: 0, maxHp: 200, maxMp: 90, hp: 200, mp: 90, name: 'A' };
   const shown = maskPlayer(me, holdOf(before));
-  assert.deepEqual([shown.realm, shown.layer, shown.cultivation, shown.maxHp, shown.maxMp], ['Ngưng Khí', 15, 500, 100, 50]);
+  assert.deepEqual([shown.realm, shown.layer, shown.cultivation, shown.maxHp, shown.maxMp], ['Khai Hồn', 9, 500, 100, 50]);
   assert.deepEqual([shown.hp, shown.mp], [60, 20], 'the refill of a new realm would give the result away');
   assert.equal(shown.name, 'A');
   me.hp = 30;

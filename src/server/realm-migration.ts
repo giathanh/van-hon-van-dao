@@ -11,7 +11,7 @@ export async function migrateRealms(db: PoolClient) {
     await db.query(`insert into realm_backup_402 values ($1,$2,$3,$4,$5,$6)`, [c.id, c.realm, c.layer, c.cultivation, name, layer]);
     await db.query('update characters set realm=$2, layer=$3 where id=$1', [c.id, name, layer]);
     await db.query(`insert into mails(from_name,to_name,body) values ('Hệ thống',$1,$2)`,
-      [c.name, `Cảnh giới của bạn đã được quy đổi thành ${name} tầng ${layer}. Tu vi, trang bị và thành tích vẫn được giữ nguyên.`]);
+      [c.name, `Cảnh giới của bạn đã được quy đổi từ ${c.realm} tầng ${c.layer} thành ${name} tầng ${layer}. Tu vi, trang bị và thành tích vẫn được giữ nguyên.`]);
   }
   if (!rows.length) return;
   // Preserve the first known achievement time for the admin dashboard, including unknown dates.

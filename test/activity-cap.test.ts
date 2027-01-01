@@ -31,7 +31,7 @@ async function act(h: Awaited<ReturnType<typeof join>>, route: string) {
 const today = async (h: Hero) => (await h.get('/api/extras/activities')).data;
 
 test('the three activities share one cap, the last one paid in part, and still give fish and herbs after it', async (t) => {
-  const cap = activityDailyCap('Ngưng Khí'), a = await join(t, await player({ cultivation: 0 }, done(cap - 50)));
+  const cap = activityDailyCap('Khai Hồn'), a = await join(t, await player({ cultivation: 0 }, done(cap - 50)));
   assert.equal(cap, 6000);
   const first = await act(a, HERB); // at least 12, so the encounter that follows gets only what is left
   const second = await act(a, ENCOUNTER); // at least 80
@@ -54,12 +54,12 @@ test('only the first encounters of the day pay Linh Thạch', async (t) => {
 });
 
 test('a new day starts both counts over, a new realm does not', async (t) => {
-  const used = activityDailyCap('Ngưng Khí');
+  const used = activityDailyCap('Khai Hồn');
   const a = await join(t, await player({ cultivation: 0 }, done(used - 50)));
   await act(a, ENCOUNTER);
-  await pool.query("update characters set realm='Trúc Cơ' where name=$1", [a.name]);
-  assert.deepEqual(await today(a), { used, cap: activityDailyCap('Trúc Cơ'), stoneLeft: ENCOUNTER_STONE_LIMIT - 1, stoneLimit: ENCOUNTER_STONE_LIMIT });
-  await pool.query("update characters set state=jsonb_set(state, '{activities,gained}', $2) where name=$1", [a.name, JSON.stringify(activityDailyCap('Trúc Cơ') - 30)]);
+  await pool.query("update characters set realm='Ngưng Hồn' where name=$1", [a.name]);
+  assert.deepEqual(await today(a), { used, cap: activityDailyCap('Ngưng Hồn'), stoneLeft: ENCOUNTER_STONE_LIMIT - 1, stoneLimit: ENCOUNTER_STONE_LIMIT });
+  await pool.query("update characters set state=jsonb_set(state, '{activities,gained}', $2) where name=$1", [a.name, JSON.stringify(activityDailyCap('Ngưng Hồn') - 30)]);
   assert.equal((await act(a, ENCOUNTER)).cultivationGain, 30, 'up to the cap of the new realm');
 
   await pool.query("update characters set state=jsonb_set(state, '{activities,day}', '\"2000-01-01\"') where name=$1", [a.name]);
@@ -148,7 +148,7 @@ test('herbs regrow separately for each player and each plant, including after re
 });
 
 test('gathering at the plant advances chapter five and the weekly quest', async (t) => {
-  const a = await player({ realm: 'Khuy Niết' }, {
+  const a = await player({ realm: 'Hóa Linh', layer: 7 }, {
     stats: { herbs: 5 }, story: { chapter: 5, kills: 3 }, npcTalked: ['npc-hongdiep'],
   });
   const { standAt } = await activityRoom(t, ws, a.token);
@@ -178,7 +178,7 @@ test('gathering at the plant advances chapter five and the weekly quest', async 
 
 test('the last weekly herb counts even after reaching the daily cultivation cap', async (t) => {
   const a = await player({ cultivation: 0 }, {
-    ...done(activityDailyCap('Ngưng Khí')),
+    ...done(activityDailyCap('Khai Hồn')),
     stats: { kills: 30, herbs: 14 },
     quests: { weekly: { stamp: periodStamps().weekly, kills: 0, herbs: 0, claimed: false } },
   });

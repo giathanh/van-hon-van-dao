@@ -42,7 +42,7 @@ test('demo login, room stats, moderation, persistent choices, reset and revocati
   assert.equal(isAdmin, true);
   const { state } = character;
   assert.deepEqual([character.name, character.realm, character.layer, state.bridge, state.bodyStar, state.title],
-    [name, 'Đạp Thiên', 1, 9, 9, 'Đạp Thiên Giả']);
+    [name, 'Chí Tôn', 9, 9, 9, 'Đạp Thiên Giả']);
   for (const slot of ['weapon', 'armor', 'boots', 'ring']) {
     assert.match(state.equipment[slot].name, /^Khởi Nguyên /);
     assert.equal(state.equipment[slot].plus, 10);

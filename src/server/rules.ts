@@ -184,8 +184,8 @@ export const dungeonLevel = (realms: (string | { realm: string; layer: number })
 export const dungeonHp = (level: number, guard: boolean) => defendedHp(Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1), { name: '', level, boss: guard });
 /** The chest is worth its stones and pills. Its cultivation stays small: it is outside huntDailyCap(), and a share of the tribulation every ten minutes would undo the pace. */
 export const dungeonChest = (level: number) => ({ stones: 25 * level, cultivation: 25 * level, pills: Math.min(3, 1 + Math.floor(level / 6)) });
-// Each stage asks 1.6 times the one before (#402). Tune the first stage against design/mo-phong-tu-vi.ts so the road to Chí Tôn still lasts 28–42 hours (#428).
-export const tribulationNeed = (realmIndex: number) => Math.round(60_000 * 1.6 ** realmIndex);
+// At 1.6 the journey took 22 h. Keep the 35 min opening and target the old 34.9 h pace (#428) with a steeper curve.
+export const tribulationNeed = (realmIndex: number) => Math.round(60_000 * 1.85 ** realmIndex);
 export const LAYER_CULTIVATION = 500;
 export const layerNeed = (layer: number, index = 0) => index === 0 && layer === 1 ? LAYER_CULTIVATION
   : Math.round(tribulationNeed(index) * layer * (layer + 1) / (TOP_LAYER * (TOP_LAYER + 1)));
@@ -223,7 +223,7 @@ export function tribulationReady(realm: string, layer: number, cultivation: numb
   return index >= 0 && index < REALMS.length - 1 && layer === TOP_LAYER && cultivation >= tribulationNeed(index);
 }
 /** Cultivation that pills may give in one day: a tenth of what the next tribulation needs, so they never buy realm after realm. */
-export const pillDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10; // for pills: a full herb garden alone could brew half a realm a day
+export const pillDailyCap = (realm: string) => Math.floor(tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10); // for pills: a full herb garden alone could brew half a realm a day
 /** Why a pill worth `gain` cultivation cannot be taken after `used` came from pills today, or ''. */
 export function pillRefusal(realm: string, used: number, gain: number): string {
   const cap = pillDailyCap(realm), left = Math.max(0, cap - used);
@@ -235,10 +235,10 @@ export function pillRefusal(realm: string, used: number, gain: number): string {
 export const MEDITATE_REGEN = { hp: 2, mp: 3 };
 /** Every 12 s of meditation pays once: 1% of the next tribulation a minute, at most 10% a day, so a night away from the keyboard is worth ten minutes. */
 export const MEDITATE_PAY_MS = 12_000;
-export const meditationGain = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 500;
-export const meditationDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
+export const meditationGain = (realm: string) => Math.round(tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 500);
+export const meditationDailyCap = (realm: string) => Math.floor(tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10);
 /** Fishing, herb gathering and encounters share this much cultivation a day, apart from the meditation cap. */
-export const activityDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10;
+export const activityDailyCap = (realm: string) => Math.floor(tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10);
 export const ENCOUNTER_STONE_LIMIT = 10; // encounters a day that still pay Linh Thạch
 export const CAVE_SEED_COST = 10; // Linh Thạch per herb garden plot
 /** Splits a whole reward by weight. The parts are whole and add up to exactly `total`: leftovers go to the largest remainders. */

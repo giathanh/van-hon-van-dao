@@ -75,6 +75,8 @@ export function succeedPending(c: Character) {
   const absorbed = readAbsorbed(c.state.absorbedRings ?? c.state.soulAbsorbed);
   if (!absorbed.some((r) => r.id === ring.id)) absorbed.push({ ...ring, slot: absorbed.length + 1 });
   storeAbsorbed(c, absorbed);
+  // A real breakthrough has already paid for this slot. Relog must not grant a second, standard ring.
+  c.state.soulRingGrant = idx + 1;
   c.realm = REALMS[idx + 1];
   c.layer = idx + 2 === REALMS.length ? bridgeLayer(c.state.bridge ?? 0) : 1;
   c.cultivation = 0;

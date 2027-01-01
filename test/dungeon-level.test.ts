@@ -6,9 +6,9 @@ import { matchMaker } from '@colyseus/core';
 import { boot, sleep, waitFor } from './helpers.ts';
 import { DROP_SOURCES, dungeonNote, rollDrop } from '../dist-server/drops.js';
 import { dungeonChest, dungeonHp, dungeonLevel } from '../dist-server/rules.js';
-import { DROP_GEAR, GEAR, GRADES, realmReached } from '../dist-server/shop-rules.js';
-import { REALMS } from '../dist-server/stats.js';
-import { DUNGEON, MONSTERS } from '../dist-server/world.js';
+import { DROP_GEAR, GEAR, GRADES, gearRefusal } from '../dist-server/shop-rules.js';
+import { LEGACY_REALMS } from '../dist-server/realms.js';
+import { DUNGEON, BASE_MONSTERS } from '../dist-server/world.js';
 
 const { player, ws, close } = await boot();
 after(close);
@@ -16,8 +16,8 @@ const GUARD = DUNGEON.monsters.find(m => m.boss)!.name;
 const gradeAt = (level: number) => { const name = rollDrop({ name: GUARD, level }, 1, () => 0); return name && DROP_GEAR[name].grade; };
 
 /** The best set the realm may wear, not enhanced; undefined leaves what a new character starts with. */
-function fitting(realm: string) {
-  const all = [...Object.values(GEAR), ...Object.values(DROP_GEAR)].filter(x => realmReached(realm, x.realm));
+function fitting(realm: string, layer: number) {
+  const all = [...Object.values(GEAR), ...Object.values(DROP_GEAR)].filter(x => !gearRefusal(x, realm, undefined, layer));
   const best = GRADES[Math.max(...all.map(x => GRADES.indexOf(x.grade)))];
   return { equipment: Object.fromEntries(all.filter(x => x.grade === best).map(x => [x.slot, { ...x, plus: 0 }])) };
 }
@@ -32,11 +32,11 @@ async function enter(hero: Awaited<ReturnType<typeof player>>, roomId?: string) 
   return { room, world, said, calls, self, mobs, inside: () => self().map.startsWith('bicanh:') };
 }
 
-test('health stays close to the monsters of the maps, the drop never beats a map of the same level', () => {
-  assert.equal(dungeonLevel(['Đạp Thiên', 'Kết Đan', 'Hóa Thần']), 3);
+test('base health stays close to the monsters of the maps, the drop never beats a map of the same level', () => {
+  assert.equal(dungeonLevel(['Chí Tôn', { realm: 'Ngưng Hồn', layer: 5 }, 'Luyện Phách']), 3);
   assert.equal(dungeonLevel(['no such realm']), 1);
-  for (let level = 1; level <= REALMS.length; level++) {
-    const same = MONSTERS.filter(m => m.level === level), hp = dungeonHp(level, false);
+  for (let level = 1; level <= LEGACY_REALMS.length; level++) {
+    const same = BASE_MONSTERS.filter(m => m.level === level), hp = dungeonHp(level, false);
     for (const m of same.filter(m => !m.boss)) assert.ok(Math.abs(hp / m.maxHp - 1) < .25, `${m.name} ${m.maxHp}, here ${hp}`);
     const grade = gradeAt(level);
     for (const m of same) {
@@ -48,12 +48,12 @@ test('health stays close to the monsters of the maps, the drop never beats a map
   assert.deepEqual([1, 5, 6, 12, 15, 17, 20].map(gradeAt), [undefined, undefined, 'Thiên phẩm', 'Bảo Khí', 'Linh Bảo', 'Thánh Khí', 'Thần Khí']);
 });
 
-for (const [realm, gear] of [['Ngưng Khí', false], ['Kết Đan', true], ['Anh Biến', true], ['Toái Niết', true], ['Đạp Thiên', true]] as const) {
+for (const [realm, layer, gear] of [['Khai Hồn', 1, false], ['Ngưng Hồn', 5, true], ['Thông Mạch', 1, true], ['Quy Nguyên', 4, true], ['Chí Tôn', 9, true]] as const) {
   test(`${realm} alone${gear ? ' in fitting gear' : ', layer 1 with the gear of a new character,'} clears it without pills`, async () => {
-    const h = await enter(await player({ map: 'village', x: 2200, y: 986, realm, layer: 1, spirit_stones: 0, cultivation: 0 }, gear ? fitting(realm) : {}));
+    const h = await enter(await player({ map: 'village', x: 2200, y: 986, realm, layer, spirit_stones: 0, cultivation: 0 }, gear ? fitting(realm, layer) : {}));
     h.room.send('dungeon', 'enter');
     await waitFor(h.inside, 'inside');
-    const level = REALMS.indexOf(realm) + 1;
+    const level = dungeonLevel([{ realm, layer }]);
     assert.deepEqual(h.mobs().map(m => [m.level, m.maxHp, m.boss]), DUNGEON.monsters.map(m => [level, dungeonHp(level, m.boss), m.boss]));
     assert.ok(h.said.some(m => m.includes(dungeonNote(level))));
     const start = Date.now(), full = h.self().maxHp;
@@ -78,7 +78,7 @@ for (const [realm, gear] of [['Ngưng Khí', false], ['Kết Đan', true], ['Anh
 }
 
 test('a party of different realms gets the level and the drop of the lowest one who comes', async () => {
-  const realms = ['Đạp Thiên', 'Anh Biến', 'Ngưng Khí'], heroes: Awaited<ReturnType<typeof player>>[] = [];
+  const realms = ['Chí Tôn', 'Thông Mạch', 'Khai Hồn'], heroes: Awaited<ReturnType<typeof player>>[] = [];
   for (const realm of realms) heroes.push(await player({ map: 'sea', x: 500, y: 500, realm }));
   const { data } = await heroes[0].post('/api/social/party/create');
   for (const h of heroes.slice(1)) {

@@ -8,14 +8,14 @@ import { boot, sleep, waitFor } from './helpers.ts';
 const { player, ws, close } = await boot();
 after(close);
 const { DUNGEON } = await import('../dist-server/world.js'), { dungeonChest, dungeonHp } = await import('../dist-server/rules.js');
-const LEVEL = 16, CHEST = dungeonChest(LEVEL); // everybody here is Không Kiếp
+const LEVEL = 16, CHEST = dungeonChest(LEVEL); // everybody here is Thiên Tượng
 const health = (crowd: number) => DUNGEON.monsters.map(m => dungeonHp(LEVEL, m.boss) * crowd);
 type Hero = Awaited<ReturnType<typeof player>>;
 
 /** `size` heroes of one party in a room of their own; `world` is its server side. */
 async function party(size: number) {
   const heroes: Hero[] = [];
-  for (let i = 0; i < size; i++) heroes.push(await player({ map: 'sea', x: 500 + i * 10, y: 500, realm: 'Không Kiếp', spirit_stones: 0, cultivation: 0 }));
+  for (let i = 0; i < size; i++) heroes.push(await player({ map: 'sea', x: 500 + i * 10, y: 500, realm: 'Thiên Tượng', layer: 7, spirit_stones: 0, cultivation: 0 }));
   if (size > 1) {
     const { data } = await heroes[0].post('/api/social/party/create');
     for (const h of heroes.slice(1)) {

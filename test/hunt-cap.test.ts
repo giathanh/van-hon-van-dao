@@ -11,7 +11,7 @@ after(close);
 const { periodStamps } = await import('../dist-server/character.js'); // after boot(), which names the database
 
 type Hero = Awaited<ReturnType<typeof player>>;
-const CAP = huntDailyCap('Ngưng Khí');
+const CAP = huntDailyCap('Khai Hồn');
 const hunted = (gained: number, day = periodStamps().daily) => ({ hunt: { day, gained } });
 const hero = (gained: number, day?: string, set = {}) => player({ x: 569, y: 817, spirit_stones: 0, cultivation: 0, ...set }, hunted(gained, day));
 async function enter(h: Hero, roomId?: string) {
@@ -48,7 +48,7 @@ test('neither joining again, nor a second login, nor a new realm starts the day 
   await two.room.leave();
   await waitFor(async () => (await h.me()).state.hunt.gained === CAP, 'saved');
 
-  await pool.query("update characters set realm='Trúc Cơ', layer=1 where name=$1", [h.name]);
+  await pool.query("update characters set realm='Ngưng Hồn', layer=1 where name=$1", [h.name]);
   const three = await enter(h), before = three.self.cultivation;
   assert.equal(three.self.huntUsed, CAP);
   three.kill([[three.room.sessionId, 55]]);
@@ -67,7 +67,7 @@ test('a new day in Vietnam starts over, for a player who stays online too', asyn
 
 test('a shared monster is split as before, then each share meets its own cap and level', async () => {
   const a = await enter(await hero(0)), roomId = a.room.roomId;
-  const b = await enter(await hero(CAP), roomId), c = await enter(await hero(0, undefined, { realm: 'Đạp Thiên' }), roomId);
+  const b = await enter(await hero(CAP), roomId), c = await enter(await hero(0, undefined, { realm: 'Chí Tôn', layer: 9 }), roomId);
   a.kill([[a.room.sessionId, 20], [b.room.sessionId, 20], [c.room.sessionId, 15]]);
   // 35 is split 13 + 13 + 9 (or the like) before anything is taken off.
   const [x, y, z] = splitReward(35, [20, 20, 15]);
@@ -79,10 +79,10 @@ test('a shared monster is split as before, then each share meets its own cap and
 });
 
 test('an old character keeps its realm, layer, cultivation and bag', async () => {
-  const h = await player({ realm: 'Ngưng Khí', layer: 9, cultivation: 1000 }, { inventory: { 'Linh Thảo': 7 } });
+  const h = await player({ realm: 'Khai Hồn', layer: 9, cultivation: 1000 }, { inventory: { 'Linh Thảo': 7 } });
   const one = await enter(h);
-  assert.deepEqual([one.self.realm, one.self.layer, one.self.cultivation], ['Ngưng Khí', 9, 1000]);
+  assert.deepEqual([one.self.realm, one.self.layer, one.self.cultivation], ['Khai Hồn', 9, 1000]);
   await one.room.leave();
   const c = await h.me();
-  assert.deepEqual([c.realm, c.layer, c.cultivation, c.state.inventory['Linh Thảo']], ['Ngưng Khí', 9, 1000, 7]);
+  assert.deepEqual([c.realm, c.layer, c.cultivation, c.state.inventory['Linh Thảo']], ['Khai Hồn', 9, 1000, 7]);
 });

@@ -16,8 +16,8 @@ test('every floor is harder, titles come at milestones, only the next floor or t
     assert.ok(guardian(floor).hp > guardian(floor - 1).hp, `hp ${floor}`);
     assert.ok(guardian(floor).hit > guardian(floor - 1).hit, `hit ${floor}`);
   }
-  // Floor 1 is won standing still: the weakest Đạp Thiên (1808 health) takes about 40 blows and needs no healing.
-  assert.ok(guardian(1).hit * 40 < derivedStats('Đạp Thiên', 1, {}).maxHp);
+  // Floor 1 is won standing still: the weakest Chí Tôn (1808 health) takes about 40 blows and needs no healing.
+  assert.ok(guardian(1).hit * 40 < derivedStats('Chí Tôn', 9, {}).maxHp);
   assert.equal(towerTitle(4), '');
   assert.equal(towerTitle(5), 'Đăng Tháp Giả');
   assert.equal(towerTitle(TOWER_TOP), 'Tháp Đỉnh Tôn Giả');
@@ -29,7 +29,7 @@ test('every floor is harder, titles come at milestones, only the next floor or t
 });
 
 test('tower: climb, rewards, ranking and season prize', async (t) => {
-  const hero = await player({ realm: 'Đạp Thiên', x: 300, y: 900 });
+  const hero = await player({ realm: 'Chí Tôn', layer: 9, x: 300, y: 900 });
   const room = await new Client(ws).joinOrCreate('world', { token: hero.token });
   const results: any[] = [], toasts: string[] = [], gains: any[] = [];
   room.onMessage('result', (m) => results.push(m));
@@ -102,7 +102,7 @@ test('tower: climb, rewards, ranking and season prize', async (t) => {
 
 test('boards rank the higher floor, then the earlier; only a finished season pays its first three places', async () => {
   const climbers: Awaited<ReturnType<typeof player>>[] = [];
-  for (let i = 0; i < 4; i++) climbers.push(await player({ realm: 'Đạp Thiên' }));
+  for (let i = 0; i < 4; i++) climbers.push(await player({ realm: 'Chí Tôn', layer: 9 }));
   const record = (name: string, season: string, floor: number, at: string) => pool.query(
     'insert into tower_records(character_id,season,floor,reached_at) select id,$2,$3,$4 from characters where name=$1', [name, season, floor, at]);
   const floors = [30, 40, 30, 20];
@@ -118,8 +118,8 @@ test('boards rank the higher floor, then the earlier; only a finished season pay
   assert.equal((await climbers[0].post('/api/tower/claim')).status, 400);
 });
 
-test('below Đạp Thiên the tower is shut', async () => {
-  const young = await player({ realm: 'Đại Thiên Tôn' });
+test('below Chí Tôn layer 9 the tower is shut', async () => {
+  const young = await player({ realm: 'Chí Tôn' });
   const room = await new Client(ws).joinOrCreate('world', { token: young.token });
   const results: any[] = [];
   room.onMessage('result', (m) => results.push(m));
@@ -128,6 +128,6 @@ test('below Đạp Thiên the tower is shut', async () => {
   room.send('tower', 'next');
   const answer = await waitFor(() => results.find((r) => r.action === 'tower'), 'refusal');
   assert.equal(answer.ok, false);
-  assert.match(answer.text, /Đạp Thiên/);
+  assert.match(answer.text, /Chí Tôn/);
   await room.leave();
 });
