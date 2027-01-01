@@ -46,8 +46,9 @@ test('the patches of the test server still match the game and the patched server
       assert.equal(stage().tier, i + 1);
     }
     const before = stage();
-    for (const q of [{ stage: 'R10T1' }, { level: '10' }, { branch: '1' }, { skill: 'constructor' }]) {
-      assert.throws(() => set(q as Record<string, string>));
+    const invalid: Record<string, string>[] = [{ stage: 'R10T1' }, { level: '10' }, { branch: '1' }, { skill: 'constructor' }];
+    for (const q of invalid) {
+      assert.throws(() => set(q));
       assert.deepEqual(stage(), before);
     }
     set({ stage: 'R7T3', skill: 'q', level: '6', branch: '2' });
