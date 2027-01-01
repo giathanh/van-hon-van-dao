@@ -63,12 +63,12 @@ export function mountHeroPreview(v4: V4Preview): HeroPreview | undefined {
   canvas.height = LOGICAL_H * sharp;
 
   let dir: Dir = 'down';
-  let round = 0;
+  let listed = false;
+  let current: { file: string; pic: HTMLImageElement; decoded: boolean } | undefined;
 
   const selectedWeapon = () => weaponsEl.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.textContent?.trim() || 'Kiếm';
 
   const refresh = () => {
-    const id = ++round;
     const gender = previewGender(genderEl.value);
     const weapon = selectedWeapon();
     const role = document.getElementById("weapon-role");
@@ -80,7 +80,9 @@ export function mountHeroPreview(v4: V4Preview): HeroPreview | undefined {
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const alt = () => {
+    const alt = (message: string) => {
+      note.hidden = false;
+      note.textContent = message;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = 'rgba(230, 235, 255, 0.5)'; ctx.textAlign = 'center';
       ctx.font = `${18 * sharp}px "Alegreya Sans", sans-serif`;
@@ -88,23 +90,42 @@ export function mountHeroPreview(v4: V4Preview): HeroPreview | undefined {
     };
     const set = figureSet(gender, { hair: choices.hair.value, face: choices.face.value, robe: choices.robe.value });
     const file = set + '/idle-0.webp';
-    note.hidden = v4.offers(file);
-    note.textContent = note.hidden ? '' : 'Lựa chọn sẽ được lưu. Chưa có hình cho diện mạo này.';
-    if (!note.hidden) { alt(); return; }
-    const pic = new Image();
-    pic.src = FOLDER + file;
-    void pic.decode().then(() => {
-      if (id !== round) return;
+    if (!listed) { alt('Đang tải danh sách hình…'); return; }
+    if (!v4.offers(file)) {
+      current = undefined;
+      alt('Lựa chọn sẽ được lưu. Chưa có hình cho diện mạo này.');
+      return;
+    }
+    const paint = (pic: HTMLImageElement) => {
+      note.hidden = true;
+      note.textContent = '';
       // The figure stands in the middle of its 940 px wide picture and is about 590 px tall.
       const scale = canvas.height * 0.85 / 590;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.save(); ctx.translate(canvas.width / 2, canvas.height * 0.95); ctx.scale(dir === 'left' ? -scale : scale, scale);
       ctx.drawImage(pic, -pic.width / 2, -pic.height + 5); ctx.restore();
-    }).catch(() => { if (id === round) alt(); });
+    };
+    if (current?.file === file) {
+      if (current.decoded) paint(current.pic);
+      return;
+    }
+    alt('Đang tải hình nhân vật…');
+    const pic = new Image();
+    current = { file, pic, decoded: false };
+    pic.src = FOLDER + file;
+    void pic.decode().then(() => {
+      if (current?.pic !== pic) return;
+      current.decoded = true;
+      paint(pic);
+    }).catch(() => {
+      if (current?.pic !== pic) return;
+      current = undefined;
+      alt('Lựa chọn sẽ được lưu. Không tải được hình nhân vật.');
+    });
   };
 
   controls.addEventListener('change', refresh);
-  void v4.whenListed().then(refresh);
+  void v4.whenListed().then(() => { listed = true; refresh(); });
   genderEl.addEventListener('change', refresh);
   // Weapon buttons set aria-pressed synchronously in index.html; listen on click to repaint right after.
   weaponsEl.addEventListener('click', e => {
