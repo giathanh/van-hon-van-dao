@@ -8,6 +8,7 @@ import type { Animator } from './animator';
 import type { Actor, Pond } from './lighting';
 import { FOOT, depthAt } from './fx';
 import village from './village.json';
+import { BOAT, CRANES } from './village-art';
 import { WATERWHEEL_KEY, WaterwheelFx } from './waterwheel';
 
 type Img = Phaser.GameObjects.Image;
@@ -18,7 +19,7 @@ type Figure = Body & { who: Person; x: number; y: number };
 type Flyer = { box: Phaser.GameObjects.Container; from: number; until: number; path: (t: number) => { x: number; y: number }; height: number; shade: Phaser.GameObjects.Ellipse; act?: (now: number, box: Phaser.GameObjects.Container, t: number) => void };
 
 const SKY_DEPTH = 7.6; // above roofs and riders, below the light layer (8), so dusk colours them too
-const SCALE = 0.34, CRANES = ['life/crane-0', 'life/crane-1', 'life/crane-2', 'life/crane-3'];
+const SCALE = 0.34;
 const PUFF = 'life/puff';
 
 export class VillageView {
@@ -43,7 +44,7 @@ export class VillageView {
       const img = this.keep(scene.lazyImg(0, 0, who.art).setScale(SCALE).setVisible(false));
       this.people.push({ img, who, x: 0, y: 0 });
     }
-    const img = scene.lazyImg(0, 0, 'life/boat').setScale(0.62);
+    const img = scene.lazyImg(0, 0, BOAT).setScale(0.62);
     this.boat = { img, box: this.keep(scene.add.container(0, 0, [scene.add.ellipse(2, 24, 92, 20, 0x0d3b52, 0.35), img])) };
     const wheel = (village.scenery as [string, number, number, number, boolean?][]).find(([key]) => key === WATERWHEEL_KEY);
     if (wheel) {
