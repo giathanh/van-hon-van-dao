@@ -58,6 +58,13 @@ export function v4File(art: string, pose: Pose, elapsed: number, frame: number, 
 /** The key under which a thing of the map is looked up. None: an effect, the interface or the farm, which keep their own art. Figures go through show(). */
 export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|farm\/|nen\/nongtrai|(chieu|trang-suc|v4)\/|aura$|artifact-orb$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
 
+/** Optional 2–4 frame loops share the still picture's canvas and anchor. Reject gaps. */
+export function mountFrames(art: string, flying: boolean, listed: (path: string) => boolean): string[] {
+  const prefix = `map/${art}-${flying ? 'fly' : 'run'}-`;
+  const frames = FOUR.map(i => prefix + i).filter(file => listed(file + '.webp'));
+  return frames.length >= 2 && frames.every((file, i) => file === prefix + i) ? frames : [];
+}
+
 export type Box = { top: number; bottom: number };
 /** Rows between which something is drawn. Soft edges do not count. */
 export function drawnRows({ data, width, height }: { data: Uint8ClampedArray; width: number; height: number }): Box {
@@ -90,6 +97,7 @@ export class V4Preview {
   private pics = new Map<string, HTMLImageElement>();
   private asked = new Map<string, Promise<unknown>>(); // sets and single pictures
   private loading = new Set<string>();
+  private mountClips = new Map<string, string[]>();
   private sizes = new Map<string, { stand: Box; lowest: number }>();
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
@@ -150,6 +158,30 @@ export class V4Preview {
     if (img.texture.key !== key) img.setTexture(key).setOrigin(0.5, fit.originY);
     img.setFlipX(way < 0); // all are drawn facing right
     return true;
+  }
+  /** Keep the static V4 picture until every frame has decoded. Never swap an old mount while its replacement loads. */
+  ride(scene: Host, img: Img, art: string, flying: boolean, phase: number | undefined) {
+    const base = 'map/' + art, still = this.pics.get(base);
+    if (!still || !scene.textures.exists('v4/' + base)) return;
+    if (phase === undefined) {
+      if (img.texture.key.startsWith('v4/' + base + '-')) img.setTexture('v4/' + base);
+      return;
+    }
+    const clip = this.mountClips.get(base);
+    if (!clip) {
+      const files = mountFrames(art, flying, path => this.offers(path));
+      this.mountClips.set(base, []);
+      if (files.length) void Promise.all(files.map(file => this.fetch(file))).then(() => {
+        if (files.every(file => {
+          const pic = this.pics.get(file);
+          return pic && pic.width === still.width && pic.height === still.height;
+        })) this.mountClips.set(base, files);
+      });
+      return;
+    }
+    if (!clip.length || !img.texture.key.startsWith('v4/' + base)) return;
+    const file = clip[Math.floor(phase / (2 * Math.PI) * clip.length) % clip.length];
+    if (img.texture.key !== 'v4/' + file) this.redraw(scene, img, file, art);
   }
   /** After every update: whatever still shows old art of the map gets its V4 picture, or the pending mark. */
   sweep(scene: Host, list: Phaser.GameObjects.GameObject[] = scene.children.list) {
