@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REALMS } from '../dist-server/stats.js';
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, tribulationNeed } from '../dist-server/rules.js';
+import { COOLDOWN_MS, SKILLS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, tribulationNeed, weaponSkills } from '../dist-server/rules.js';
 import {
   attemptBreakthrough, breakthroughTier, canAttemptBreakthrough, chooseMutation, raiseSkill,
   resolveSkillAtState, skillDef, stageOf, type Progression,
@@ -39,7 +39,7 @@ test('all weapons keep their base stats and only their assigned evolutions at ea
   assert.equal(Object.keys(SKILLS).length, 8);
   for (const [index, realm] of [1, 4, 7, 9].entries()) {
     for (const [weapon, slots] of Object.entries(SKILLS)) for (const [slot, name] of Object.entries(slots)) {
-      const def = skillDef(weapon, slot), stats = SKILL_STATS[slot];
+      const def = skillDef(weapon, slot), stats = weaponSkills(weapon)[slot];
       const actual = resolveSkillAtState(def, progress(realm));
       const multiplier = [1, 1.08, 1.16, 1.25][index];
       assert.equal(def.name, name);

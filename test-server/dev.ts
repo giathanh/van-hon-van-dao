@@ -12,6 +12,7 @@ import { nearestGround } from './terrain.js';
 import { baseMap } from './farm-rules.js';
 import { REALMS } from './stats.js';
 import { SKILLS } from './rules.js';
+import { COMMANDS, trainingReport } from './training.js';
 
 const KEY = process.env.TEST_KEY || '', COOKIE = 'vhk_test_key';
 const hash = (s: string) => crypto.createHash('sha256').update(s).digest();
@@ -67,6 +68,11 @@ export async function dev(req: Request, res: Response) {
     if (q.god) p.god = q.god !== '0';
     if (q.hp) { p.hp = Math.max(0, Math.min(p.maxHp, Number(q.hp) || 0)); if (!p.hp) { const god = p.god; p.god = false; room.defeat(sid, p); p.god = god; } }
   }
+  for (const [key, command] of Object.entries(COMMANDS)) {
+    if (q[key] === undefined) continue;
+    if (!found) throw new GameError(`${key}: add name=<character in the world>`);
+    command.run(room, found[0], found[1], q[key]);
+  }
   if (q.hour || q.weather) {
     const now = worldClock.now(), hour = q.hour ? Number(q.hour) : hourAt(now), map = baseMap(q.map || found?.[1].map || 'village');
     if (!(hour >= 0 && hour < 24)) throw new GameError('hour: 0-24');
@@ -86,6 +92,7 @@ export async function dev(req: Request, res: Response) {
   res.json({
     hour: +hourAt(worldClock.now()).toFixed(2),
     players: online.map(([, p]) => ({ name: p.name, map: p.map, x: Math.round(p.x), y: Math.round(p.y), realm: p.realm, layer: p.layer, weapon: p.weapon, hp: p.hp, maxHp: p.maxHp, god: p.god !== false, weather: weatherAt(p.map, worldClock.now()) })),
-    params: { name: 'character name', map: Object.keys(MAPS), x: 'px', y: 'px', realm: REALMS, layer: '1-15', weapon: Object.keys(SKILLS), hp: '0 = die', god: '0|1', hour: '0-24', weather: Object.keys(WEATHER_NAMES) },
+    training: trainingReport(room),
+    params: { ...Object.fromEntries(Object.entries(COMMANDS).map(([key, c]) => [key, c.help])), name: 'character name', map: Object.keys(MAPS), x: 'px', y: 'px', realm: REALMS, layer: '1-15', weapon: Object.keys(SKILLS), hp: '0 = die', god: '0|1', hour: '0-24', weather: Object.keys(WEATHER_NAMES) },
   });
 }

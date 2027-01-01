@@ -1,7 +1,7 @@
 {
   // Everything that runs directly in Node: tests, scripts and design tools. Node only strips the types, so this is the only check they get.
   // The tests import dist-server, so run `pnpm run build:server` first: it writes the declarations read here.
-  // test-server/dev.ts is not here: it needs the patched server and is checked when that image is built.
+  // test-server/dev.ts and training.ts are not here: they need the patched server and are checked when that image is built.
   "compilerOptions": {
     "target": "ES2024",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
