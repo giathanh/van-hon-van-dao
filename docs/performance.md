@@ -83,6 +83,35 @@ MEASURE_CROWD=30 MEASURE_VIDEO=/tmp/vhvd-crowd node test/measure.ts # quay clip,
 
 Muốn có clip trước khi sửa thì build bản cũ ở một thư mục khác rồi thêm `TEST_DIST=<thư mục>/dist-server`. Mức cần đạt: 60 người giữ từ 30 FPS trên điện thoại tầm trung; điện thoại giả lập chỉ để so trước và sau, số chính thức phải đo trên máy thật và ghi rõ tên máy.
 
+### FPS ngày 02/01/2027 trên Apple M2
+
+Mỗi ô ghi FPS trung bình và FPS của 5% khung chậm nhất. Mỗi cảnh đo 30 giây với hiệu ứng tự động, không quay video. Chưa có số đo trên điện thoại thật.
+
+| Thiết bị | Số người | main 4f0094c | Tích hợp |
+| --- | ---: | ---: | ---: |
+| PC | 30 | 59,9 / 58,3 | 59,9 / 57,0 |
+| PC | 60 | 59,9 / 57,0 | 60,0 / 59,5 |
+| Điện thoại (giả lập) | 30 | 57,5 / 32,4 | 59,8 / 55,3 |
+| Điện thoại (giả lập) | 60 | 35,9 / 16,5 | 60,0 / 58,9 |
+
+Khi 10 người cùng mở Lĩnh Vực, cả PC và điện thoại giả lập đều đạt trung bình 60 FPS.
+
+### Tải kết nối và giao tranh ngày 02/01/2027
+
+Đo trên Apple M2, Node 25.8.1 và PostgreSQL 17. Mỗi hàng là một lượt chạy. Thời gian vào tính từ lúc client đầu kết nối tới khi đủ người. Độ trễ gồm cả client và server trong cùng tiến trình.
+
+| Client | Bản | Vào đủ (ms) | Gửi bản cập nhật p95 (ms) | Độ trễ vòng lặp p95 (ms) | Đã lưu khi rời |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 90 | main 4f0094c | 411 | — | — | 90 |
+| 90 | Tích hợp | 452 | 8,6 | 13 | 90 |
+| 200 | Tích hợp | 909 | 19,0 | 23 | 200 |
+| 400 | Tích hợp | 1.850 | 29,8 | 39 | 400 |
+| 500 | Nới trần trong phép đo | 2.365 | 34,5 | 52 | 500 |
+
+Ở 200–500 client, mở đồng loạt gặp lỗi kết nối khi tạo tài khoản. Chạy lại bằng `LOAD_WAVE=40 LOAD_CLIENTS=400 node test/load.ts` và thay số client theo bảng. Từng đợt 40 chỉ áp dụng khi tạo tài khoản và vào phòng. Sau đó toàn bộ client cùng di chuyển và gửi tin. Giữ giới hạn 400 vì ở 500 client, độ trễ vòng lặp p95 vượt 50 ms.
+
+Trong lượt `LOAD_COMBAT=1 node test/load.ts`, 20 client mở 10 Lĩnh Vực và tung 20 chiêu. Máy chủ gom 500 nhịp sát thương thành 5 đợt. Thời gian gửi p95 là 2,3 ms và độ trễ vòng lặp p95 là 11,4 ms.
+
 ## Đọc số thế nào
 
 - **Điện thoại là giả lập trên máy tính**, không phải số đo trên máy thật. Chrome chỉ làm chậm CPU và mạng, không làm chậm card đồ họa, nên điện thoại thật có thể chậm hơn. Đạt ở đây chưa chắc đạt trên máy thật.
