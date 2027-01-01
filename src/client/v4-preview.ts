@@ -39,7 +39,7 @@ export function v4File(art: string, pose: Pose, elapsed: number, frame: number, 
 }
 
 /** The key under which a thing of the map is looked up. None: an effect, the interface or the farm, which keep their own art. Figures go through show(). */
-export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|farm\/|nen\/nongtrai|(chieu|trang-suc|v4)\/|aura$|artifact-orb$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
+export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|farm\/|nen\/nongtrai|(chieu|trang-suc|v4)\/|aura$|artifact-orb$|black-dragon$|rage-face-[0-3]$)/.test(key) ? undefined : 'map/' + key.replace(/^village\//, '');
 
 export type Box = { top: number; bottom: number };
 /** Rows between which something is drawn. Soft edges do not count. */

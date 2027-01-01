@@ -142,7 +142,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .cach{width:4px}
 /* no stand: the map shows between the tablets, and the way to the next realm is a thin line under them */
 .chieu::after{content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:3px;box-shadow:0 0 0 1px #0009;background:linear-gradient(90deg,#4fd0ae,#d8f6a8) 0/calc(var(--tu,0) * 100%) 100% no-repeat #1a0f0a}
-.giai{position:fixed;z-index:7;width:min(320px,100vw - 24px);padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
+.giai{position:fixed;z-index:4;width:min(320px,100vw - 24px);padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
 .giai h3{margin:0 0 4px;font:700 var(--co-22)/1.15 Charm,Alegreya,serif;color:var(--chu-ngoc)}
 .giai dl{margin:0}.giai dl div{display:flex;justify-content:space-between;gap:10px;break-inside:avoid;padding-top:1px}
 .giai dt{flex:none}.giai dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere}
@@ -892,6 +892,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 
 /* New player onboarding guide (issue #238): compact non-intrusive card and pulse ring on the target control. */
 .huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 560px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
+body:has(#giai:not([hidden])) .huong-dan{z-index:3}
 .hd-dau{display:flex;align-items:center;gap:8px}
 .hd-buoc{flex:none;padding:1px 7px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;white-space:nowrap}
 .hd-ten{flex:1;min-width:0;font-family:Charm,Alegreya,serif;font-size:var(--co-18);line-height:1.15;color:var(--chu-ngoc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

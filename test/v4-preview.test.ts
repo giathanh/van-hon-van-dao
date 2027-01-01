@@ -37,7 +37,7 @@ test('a monster shows the picture of what it does', () => {
 
 test('things of the map may have a V4 picture; figures, effects and worn pieces are not looked up there', () => {
   assert.deepEqual(['village/ground', 'nen/sea', 'prop2-0', 'village/prop3-4'].map(mapFile), ['map/ground', 'map/nen/sea', 'map/prop2-0', 'map/prop3-4']);
-  for (const key of ['fx-sword', 'fxdark-15', 'fx3-fire-7', 'critfx-3', 'chieu/slash', 'chieu/warn', 'trang-suc/phap-tran', 'aura', 'artifact-orb', 'ui-coin', 'char-down-1', 'boss4-11', 'v4/map/ground']) assert.equal(mapFile(key), undefined, key);
+  for (const key of ['fx-sword', 'fxdark-15', 'fx3-fire-7', 'critfx-3', 'chieu/slash', 'chieu/warn', 'trang-suc/phap-tran', 'aura', 'artifact-orb', 'black-dragon', 'rage-face-0', 'rage-face-3', 'ui-coin', 'char-down-1', 'boss4-11', 'v4/map/ground']) assert.equal(mapFile(key), undefined, key);
 });
 
 test('without V4 pictures nothing is asked for and every figure is pending, never the old art', async t => {
