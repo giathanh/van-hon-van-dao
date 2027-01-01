@@ -18,3 +18,9 @@ Chọn phương án A, tài khoản và thế giới độc lập. Giữ dữ li
 ## Khi nào xem lại
 
 Nếu cần hơn 200 người trong cùng thế giới hoặc chuyển node không mất phiên, đánh giá B chia theo bản đồ để giữ một chủ sở hữu cho mỗi boss. Cần bàn giao nhân vật nguyên tử, khóa có số thế hệ để loại bỏ ghi từ chủ cũ, định tuyến flush/reload, phát chat liên node và điều phối sweep. Trước khi chuyển phải thử hai tiến trình chung PostgreSQL và Redis, kể cả mất node giữa lúc giao dịch.
+
+## Chọn máy chủ trước khi đăng nhập
+
+Khai báo cùng danh sách trên cả hai máy chủ, ví dụ `CLUSTER_ORIGINS=s1=https://s1.example.com,s2=https://s2.example.com`. Mỗi cụm cần có `CLUSTER_ID` riêng và `APP_URL` khớp đúng địa chỉ của mình. Chỉ dùng HTTPS ở production. Trong môi trường phát triển có thể dùng HTTP cho localhost hoặc 127.0.0.1. Bỏ trống danh sách để ẩn bộ chọn.
+
+Ứng dụng Node phục vụ HTML và `GET /api/cluster/list`. Nó hỏi `/api/cluster/status` từng địa chỉ đã cấu hình, chịu lỗi từng cụm, không theo redirect và dùng chung kết quả 10 giây. Máy chủ cần truy cập được các địa chỉ công khai này. Trình duyệt cập nhật mỗi 15 giây khi trang đăng nhập đang mở. Cụm đầy, bảo trì hoặc chưa rõ tình trạng không có liên kết chuyển sang. Khi vào game, phòng quyết định còn chỗ hay không. Nếu một cụm ngừng phục vụ cả trang đăng nhập, người chơi cần truy cập thẳng địa chỉ cụm còn hoạt động.
