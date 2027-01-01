@@ -1,6 +1,8 @@
 import { defendedHp } from './defense-rules.js';
 // Pure game rules shared by the room and the client HUD: no imports besides other pure modules.
 import { sameChannel } from './map-channels.js';
+import { TOP_LAYER, combatLevel } from './realms.js';
+export { TOP_LAYER } from './realms.js';
 import { REALMS } from './stats.js';
 import { viNumber as vi } from './vi-format.js';
 import { ULT_REACH, WEAPON_RULES, weaponRule } from './weapon-rules.js';
@@ -177,28 +179,26 @@ export const BOSS_SHOT = { everyMs: 2500, flightMs: 500, minLevel: 21 };
 export const canShoot = (mob: { boss: boolean; level: number }) => mob.boss || mob.level >= BOSS_SHOT.minLevel;
 // The secret realm (issue #433). One level, one realm, as realmOfLevel() has it for every other monster.
 /** The level of its monsters: that of the visitor of the lowest realm, so everybody inside can fight them. */
-export const dungeonLevel = (realms: string[]) => Math.max(1, Math.min(...realms.map(r => REALMS.indexOf(r) + 1)));
+export const dungeonLevel = (realms: (string | { realm: string; layer: number })[]) => Math.max(1, Math.min(...realms.map(r => typeof r === 'string' ? combatLevel(r) : combatLevel(r.realm, r.layer))));
 /** Health for one visitor. The curve stays close to the monsters of the maps (test/dungeon-level.test.ts), the guard has twice as much. */
 export const dungeonHp = (level: number, guard: boolean) => defendedHp(Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1), { name: '', level, boss: guard });
 /** The chest is worth its stones and pills. Its cultivation stays small: it is outside huntDailyCap(), and a share of the tribulation every ten minutes would undo the pace. */
 export const dungeonChest = (level: number) => ({ stones: 25 * level, cultivation: 25 * level, pills: Math.min(3, 1 + Math.floor(level / 6)) });
-export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has them
-// The pace: an hour a day reaches Trúc Cơ in the first sitting and Đạp Thiên in 4 to 6 weeks (issue #428).
-// Change a number here, then run design/mo-phong-tu-vi.ts; test/pace.test.ts fails when the pace is lost.
-export const LAYER_CULTIVATION = 500; // the first layer; each later one asks for this much more than the one before
-/** Total cultivation at which `layer` is complete. */
-export const layerNeed = (layer: number) => LAYER_CULTIVATION * layer * (layer + 1) / 2;
-export const tribulationNeed = (realmIndex: number) => 60_000 + realmIndex * 35_000;
-/** Price of one of the nine bridges, counted from 1. */
-export const bridgeNeed = (bridge: number) => bridge * 20_000;
+// Each stage asks 1.6 times the one before (#402). Tune the first stage against design/mo-phong-tu-vi.ts so the road to Chí Tôn still lasts 28–42 hours (#428).
+export const tribulationNeed = (realmIndex: number) => Math.round(60_000 * 1.6 ** realmIndex);
+export const LAYER_CULTIVATION = 500;
+export const layerNeed = (layer: number, index = 0) => index === 0 && layer === 1 ? LAYER_CULTIVATION
+  : Math.round(tribulationNeed(index) * layer * (layer + 1) / (TOP_LAYER * (TOP_LAYER + 1)));
+export const layerReward = (layer: number) => layer % 3 === 0 ? layer * 10 : 0;
+export const bridgeNeed = (bridge: number) => Math.round(tribulationNeed(REALMS.length - 1) * bridge / 45);
 
 /** Cultivation in a monster of this level, before it is shared out. */
 export const killCultivation = (level: number) => 25 + level * 10;
 /** Percent of a monster's cultivation left for somebody who has outgrown it: whole up to 3 levels below, then 20 less for each level, never under 10.
- *  The first realm is level 1, the second level 2 and so on, as in realmOfLevel(). */
-export const levelPct = (realm: string, level: number) => Math.max(10, Math.min(100, 100 - (REALMS.indexOf(realm) + 1 - level - 3) * 20));
+ *  Use the same monster level bands as dungeonLevel(). */
+export const levelPct = (realm: string, level: number, layer = 1) => Math.max(10, Math.min(100, 100 - (combatLevel(realm, layer) - level - 3) * 20));
 /** Cultivation a day from fighting that is paid in full: about two hours of hunting monsters of the own realm. */
-export const huntDailyCap = (realm: string) => 260_000 + 20_000 * Math.max(0, REALMS.indexOf(realm));
+export const huntDailyCap = (realm: string) => 260_000 + 20_000 * (combatLevel(realm) - 1);
 export const HUNT_OVER_PCT = 25; // what is still paid past the cap
 /** What `gain` is worth after `used` was paid in full today, and the new `used`. */
 export function huntPay(realm: string, used: number, gain: number): { paid: number; used: number } {
@@ -211,16 +211,16 @@ export function huntText(realm: string, used: number): string {
   const cap = huntDailyCap(realm), left = Math.max(0, cap - used);
   return left ? `còn ${vi(left)}/${vi(cap)} tu vi` : `đã hết, tu vi còn ${HUNT_OVER_PCT}%`;
 }
-/** What the next tribulation asks for, in words. Empty in the last two realms, which have none. */
+/** What the next tribulation asks for, in words. Empty in the last realm, which has none. */
 export function tribulationText(realm: string): string {
   const index = REALMS.indexOf(realm);
-  if (index < 0 || index >= REALMS.length - 2) return '';
-  return `${index === 0 ? `tầng ${TOP_LAYER}, ` : ''}${vi(tribulationNeed(index))} tu vi`;
+  if (index < 0 || index >= REALMS.length - 1) return '';
+  return `tầng ${TOP_LAYER}, ${vi(tribulationNeed(index))} tu vi`;
 }
-/** Enough layers and cultivation to attempt the tribulation. The last two realms have none. */
+/** Enough layers and cultivation to attempt the tribulation. The last realm has none. */
 export function tribulationReady(realm: string, layer: number, cultivation: number): boolean {
   const index = REALMS.indexOf(realm);
-  return index >= 0 && index < REALMS.length - 2 && (index > 0 || layer >= TOP_LAYER) && cultivation >= tribulationNeed(index);
+  return index >= 0 && index < REALMS.length - 1 && layer === TOP_LAYER && cultivation >= tribulationNeed(index);
 }
 /** Cultivation that pills may give in one day: a tenth of what the next tribulation needs, so they never buy realm after realm. */
 export const pillDailyCap = (realm: string) => tribulationNeed(Math.max(0, REALMS.indexOf(realm))) / 10; // for pills: a full herb garden alone could brew half a realm a day
@@ -256,8 +256,7 @@ export function splitReward(total: number, weights: number[]): number[] {
 export function tribulationLack(realm: string, layer: number, cultivation: number): string {
   const index = REALMS.indexOf(realm);
   if (index < 0 || index >= REALMS.length - 1) return 'Đã ở đỉnh cảnh giới';
-  if (index === REALMS.length - 2) return 'Muốn Đạp Thiên phải vượt đủ 9 cầu';
-  if (index === 0 && layer < TOP_LAYER) return `Ngưng Khí cần đủ ${TOP_LAYER} tầng (hiện ${layer})`;
+  if (layer !== TOP_LAYER) return `${realm} cần đủ ${TOP_LAYER} tầng (hiện ${layer})`;
   const need = tribulationNeed(index);
   return cultivation >= need ? '' : `Cần ${vi(need)} tu vi (hiện ${vi(cultivation)})`;
 }
@@ -278,16 +277,16 @@ export function bodyLack(star: number, stones: number, bones: number): string {
 export function cultivationShown(realm: string, state: { yiJing?: string; origins?: string[]; originsUsed?: boolean; bridge?: number }) {
   const from = (first: string) => REALMS.indexOf(realm) >= REALMS.indexOf(first);
   return {
-    yiJing: !!state.yiJing || from('Trúc Cơ'),
-    origins: !!state.originsUsed || !!state.origins?.length || from('Kết Đan'), // the flag outlives the last one dropped
-    bridge: !!state.bridge || from('Thiên Tôn'), // one realm ahead of the first bridge
+    yiJing: !!state.yiJing || from('Ngưng Hồn'),
+    origins: !!state.originsUsed || !!state.origins?.length || from('Ngưng Hồn'), // the flag outlives the last one dropped
+    bridge: !!state.bridge || from('Động Hư'), // one realm ahead of the first bridge
   };
 }
 
-/** What is still missing to cross the next of the nine bridges, or ''. They lead from Đại Thiên Tôn to Đạp Thiên. */
+/** What is still missing to cross the next of the nine bridges, or ''. The final stage has bridges instead of tribulation. */
 export function bridgeLack(realm: string, crossed: number, cultivation: number): string {
-  const top = REALMS[REALMS.length - 2], need = bridgeNeed(crossed + 1);
-  if (crossed >= 9) return 'Đã vượt đủ 9 cầu Đạp Thiên';
+  const top = REALMS[REALMS.length - 1], need = bridgeNeed(crossed + 1);
+  if (crossed >= 9) return 'Đã vượt đủ 9 cầu';
   if (realm !== top) return `Cần cảnh giới ${top} (hiện ${realm})`;
   return cultivation >= need ? '' : `Cần ${vi(need)} tu vi để vượt cầu ${crossed + 1} (hiện ${vi(cultivation)})`;
 }
@@ -295,15 +294,11 @@ export function bridgeLack(realm: string, crossed: number, cultivation: number):
 /** What the character is working towards: `beads` out of TOP_LAYER for the ring, `goal` in words. */
 export function realmProgress(realm: string, layer: number, cultivation: number): { beads: number; goal: string } {
   const index = REALMS.indexOf(realm);
-  if (index < 0 || index === REALMS.length - 1) return { beads: TOP_LAYER, goal: 'Đỉnh cảnh giới' };
-  if (index === REALMS.length - 2) return { beads: TOP_LAYER, goal: 'Vượt đủ 9 cầu' };
-  if (index === 0 && layer < TOP_LAYER) {
-    const from = layerNeed(layer - 1), part = (cultivation - from) / (layerNeed(layer) - from);
-    return { beads: layer - 1 + Math.max(0, Math.min(1, part)), goal: `${vi(cultivation)}/${vi(layerNeed(layer))} tu vi` };
-  }
-  const need = tribulationNeed(index);
-  if (cultivation >= need) return { beads: TOP_LAYER, goal: 'Đủ tu vi độ kiếp' };
-  return { beads: index === 0 ? TOP_LAYER - 1 : TOP_LAYER * Math.max(0, cultivation) / need, goal: `${vi(cultivation)}/${vi(need)} tu vi` };
+  if (index === REALMS.length - 1 || index < 0) return layer >= TOP_LAYER
+    ? { beads: TOP_LAYER, goal: 'Đỉnh cảnh giới' } : { beads: layer - 1, goal: 'Vượt đủ 9 cầu' };
+  const from = layerNeed(layer - 1, index), need = layerNeed(layer, index);
+  if (layer === TOP_LAYER && cultivation >= need) return { beads: TOP_LAYER, goal: 'Đủ tu vi độ kiếp' };
+  return { beads: layer - 1 + Math.max(0, Math.min(1, (cultivation - from) / (need - from))), goal: `${vi(cultivation)}/${vi(need)} tu vi` };
 }
 
 /** One season a week, the same for every player: gathering bonuses on the server, light and petals on the client. */

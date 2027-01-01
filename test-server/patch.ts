@@ -56,7 +56,7 @@ sub('extras.ts',
 sub('progression.ts', ['const lack = ch ? storyLack(c, ch) :', "const lack = ch ? '' :"], ['const lack = storyLack(c, ch);', "const lack: string = '';"]);
 sub('life.ts', ['CAVE_GROW_SECONDS = 30', 'CAVE_GROW_SECONDS = 5']);
 sub('shop-rules.ts',
-  ['REALMS.indexOf(realm) >= REALMS.indexOf(need)', 'true || REALMS.indexOf(realm) >= REALMS.indexOf(need)'],
+  ['if (!realmReached(realm, gear.realm) || (realm === gear.realm && layer < gearLayer(gear)))', 'if (false)'],
   ['SUPPLIES[id].daily - (shop.bought[id] ?? 0)', 'SUPPLIES[id].daily'],
   ['(stones < price ?', '(false ?']); // the buttons, as spendStones() above
 sub('farm-rules.ts', ['const MINUTE = 60_000;', 'const MINUTE = 5_000;']);

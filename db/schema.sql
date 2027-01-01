@@ -9,7 +9,7 @@ create table if not exists characters (
   user_id uuid not null references users(id) on delete cascade,
   name text not null unique, gender text not null, weapon text not null,
   map text not null default 'village', x double precision not null default 800, y double precision not null default 620,
-  realm text not null default 'Ngưng Khí', layer int not null default 1,
+  realm text not null default 'Khai Hồn', layer int not null default 1,
   cultivation bigint not null default 0, spirit_stones bigint not null default 50 check (spirit_stones >= 0),
   state jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
@@ -348,3 +348,11 @@ create table if not exists market_prices (
 -- Tụ Linh Trận reuses ordinary guild contributions. Reset on first contribution of a week.
 alter table guilds add column if not exists ritual_week text;
 alter table guilds add column if not exists ritual_count integer not null default 0;
+
+-- #402. The server converts legacy rows in one transaction before accepting connections.
+alter table characters alter column realm set default 'Khai Hồn';
+create table if not exists realm_backup_402 (
+  character_id uuid primary key references characters(id) on delete cascade,
+  old_realm text not null, old_layer integer not null, old_cultivation bigint not null,
+  new_realm text not null, new_layer integer not null
+);

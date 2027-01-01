@@ -17,7 +17,7 @@ Chưa có bước nào ở đây được chạy thử. Bản này mới chạy 
 | `MAIL_FROM` | Địa chỉ người gửi đã xác minh trong Brevo |
 | `APP_URL` | Địa chỉ người chơi mở game, ví dụ `https://game.example.com`. Trên Render không cần đặt |
 
-Thiếu một trong ba biến cuối thì game vẫn chạy, nhưng nút "Quên mật khẩu?" báo chưa bật gửi email, và chỉ nhân vật từ Trúc Cơ trở lên chuyển được Linh Thạch cho người khác vì không ai xác nhận được email. Không có tên miền riêng vẫn gửi được sau khi xác minh một địa chỉ người gửi, nhưng thư dễ vào spam.
+Thiếu một trong ba biến cuối thì game vẫn chạy, nhưng nút "Quên mật khẩu?" báo chưa bật gửi email, và chỉ nhân vật từ Ngưng Hồn trở lên chuyển được Linh Thạch cho người khác vì không ai xác nhận được email. Không có tên miền riêng vẫn gửi được sau khi xác minh một địa chỉ người gửi, nhưng thư dễ vào spam.
 
 ## Cách 1: Render
 
@@ -186,6 +186,10 @@ cluster_compose s2 exec backup node backup.ts once
 ```
 
 Postgres khởi tạo trên volume trống, không mở cổng ra host. Tài khoản game chỉ sở hữu DB cùng tên. Server xác minh tên DB, role và dòng duy nhất của `public.cluster_identity` rồi giữ advisory lock trước lần sửa schema đầu tiên. Khóa dùng phiên PostgreSQL riêng nên không đặt transaction pooler phía trước. Mất kết nối giữ khóa thì server thoát. Khi đổi phiên bản, dừng nhận người mới, dừng server cũ rồi mới bật server mới.
+
+### Đổi 20 cảnh giới sang 9 đại cảnh
+
+Lúc khởi động, server đổi mỗi nhân vật còn tên cảnh giới cũ đúng một lần, giữ tu vi, sao lưu hàng cũ trong `realm_backup_402` và gửi thư cho người chơi. Chạy lại không đổi thêm. Muốn quay lại bản cũ: dừng game, chạy `DATABASE_URL=... node scripts/restore-realms.ts`, rồi mới bật code cũ.
 
 Đưa dữ liệu cũ vào S1 bằng cách dừng ghi bản cũ, dump và phục hồi vào DB mới do `cluster_compose s1 up -d postgres` tạo trước khi bật server. Dùng `pg_restore --no-owner` bằng role cuutieu_s1, giữ bảng cluster_identity đã tạo sẵn, kiểm tra tổng tiền và nhân vật trước khi chuyển DNS. Giữ DB cũ ngoại tuyến để quay lại nếu cần. Không đưa dữ liệu S1 vào S2.
 

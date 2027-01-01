@@ -1,10 +1,11 @@
 // Skill progression (#399, #401). Shared by the game, preview and test server.
 import { isDuelMap } from './duel-rules.js';
 import { FIELD } from './battlefield.js';
-import { COOLDOWN_MS, SKILLS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, plainCast, tribulationNeed, weaponSkills, type Cast } from './rules.js';
-import { REALMS } from './stats.js';
+import { COOLDOWN_MS, SKILLS, STAFF_HEAL, healSkill, plainCast, weaponSkills, type Cast } from './rules.js';
+import { STAGES } from './realms.js';
+export { STAGES, stageOf } from './realms.js';
 
-export const STAGES = ['Khai Hồn', 'Ngưng Hồn', 'Luyện Phách', 'Thông Mạch', 'Hóa Linh', 'Quy Nguyên', 'Thiên Tượng', 'Động Hư', 'Chí Tôn'] as const;
+
 export type Stage = { realm: number; layer: number };
 export type Progression = Stage & { level: number; mutation?: string };
 type Evolution = { cooldownCutPct?: number; drainPct?: number; healPct?: number; range?: number; mpCutPct?: number };
@@ -31,30 +32,6 @@ const EVOLUTIONS: Record<string, Record<string, Evolution>> = {
   'Thương': { r: { cooldownCutPct: 10 } },
   'Bút': { w: { cooldownCutPct: 12 } },
 };
-
-// In REALMS order, [new realm, first layer, last layer]. Ngưng Khí and the two final realms have special counters.
-const BANDS = [
-  [1, 1, 9],
-  [2, 1, 4], [2, 5, 9], [3, 1, 4], [3, 5, 9], [4, 1, 4], [4, 5, 9],
-  [5, 1, 3], [5, 4, 6], [5, 7, 9], [6, 1, 3], [6, 4, 6], [6, 7, 9],
-  [7, 1, 3], [7, 4, 6], [7, 7, 9], [8, 1, 4], [8, 5, 9], [9, 1, 8], [9, 9, 9],
-] as const;
-
-export function stageOf(old: { realm: string; cultivation?: number; layer?: number; bridge?: number }): Stage {
-  const i = REALMS.indexOf(old.realm);
-  if (!BANDS[i]) throw new RangeError('Cảnh giới không hợp lệ');
-  const [realm, first, last] = BANDS[i];
-  const cultivation = Math.max(0, old.cultivation ?? 0);
-  let fraction = cultivation / tribulationNeed(i);
-  if (i === 0) {
-    let layer = old.layer ?? 1;
-    if (old.layer === undefined) while (layer < TOP_LAYER && cultivation >= layerNeed(layer)) layer++;
-    fraction = (layer - 1) / TOP_LAYER;
-  } else if (old.realm === 'Đại Thiên Tôn') {
-    return { realm, layer: Math.min(last, first + Math.max(0, Math.floor(old.bridge ?? 0))) };
-  }
-  return { realm, layer: Math.min(last, first + Math.floor(Math.max(0, fraction) * (last - first + 1))) };
-}
 
 function check(value: number, max: number, what: string) {
   if (!Number.isInteger(value) || value < 1 || value > max) throw new RangeError(what);

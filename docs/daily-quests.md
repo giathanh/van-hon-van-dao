@@ -4,7 +4,7 @@ Mỗi ngày, server chọn ba nhiệm vụ liên tiếp trong vòng năm hoạt 
 
 | Hoạt động | Điều kiện |
 | --- | --- |
-| Hạ quái | Hạ 5 quái ở Sương Khẩu nếu đang Ngưng Khí, Thiên Phong Sơn nếu đang Trúc Cơ hoặc Kết Đan, Xích Sa Mạc từ Nguyên Anh trở lên |
+| Hạ quái | Hạ 5 quái ở Sương Khẩu nếu đang Khai Hồn, Thiên Phong Sơn nếu đang Ngưng Hồn, Xích Sa Mạc từ Luyện Phách trở lên |
 | Câu cá | Câu thành công 3 lần |
 | Trồng trọt | Gieo 2 ô, tính cả nông trại và dược viên |
 | Luyện đan | Luyện thành công 1 viên đan bất kỳ |

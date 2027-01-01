@@ -2,7 +2,8 @@
 import { DUNGEON, MAPS, MONSTERS, MONSTER_CAMPS } from './world.js';
 import { declared, kindPay, kindText, tierOf, type Kind } from './monster-kinds.js';
 import { DROP_GEAR, GRADES } from './shop-rules.js';
-import { REALMS, realmOfLevel } from './stats.js';
+import { BANDS } from './realms.js';
+import { realmOfLevel } from './stats.js';
 import { WORLD_BOSS } from './world-boss.js';
 
 /** Sơn Thôn and the sect are for beginners, whose gear the shop sells. */
@@ -24,7 +25,7 @@ const species = new Map(MONSTERS.filter((m) => Object.hasOwn(MAP_GRADE, m.map)).
  *  Otherwise a strong player could take a weak one along to get strong gear from easy monsters. */
 const dungeonGrades = () => {
   const guard = DUNGEON.monsters.find((m) => m.boss)!.name, rows: (DropSource & { levels: [number, number] })[] = [];
-  for (let level = 1; level <= REALMS.length; level++) {
+  for (let level = 1; level <= BANDS.length; level++) {
     const ranks = MONSTERS.filter((m) => m.level === level).map((m) => GRADES.indexOf(MAP_GRADE[m.map]));
     const grade = GRADES[Math.min(...ranks)], last = rows.at(-1); // undefined on a level without monsters or on the maps for beginners
     if (!grade) continue;

@@ -1,8 +1,8 @@
 // How a skill looks at each realm (issue #53). Numbers only, no Phaser import: test/skill-tiers.test.ts loads this file directly.
 
-/** 0 Ngưng Khí, 1 Trúc Cơ, 2 Kết Đan, 3 Nguyên Anh, 4 Hóa Thần and every realm above. Monsters send no realm and stay at 0. */
+/** 0 Khai Hồn, 1 Ngưng Hồn, 2 Luyện Phách, 3 Thông Mạch, 4 Hóa Linh and every realm above. Monsters send no realm and stay at 0. */
 export type Tier = 0 | 1 | 2 | 3 | 4;
-const TIERS: Record<string, Tier> = { 'Ngưng Khí': 0, 'Trúc Cơ': 1, 'Kết Đan': 2, 'Nguyên Anh': 3 };
+const TIERS: Record<string, Tier> = { 'Khai Hồn': 0, 'Ngưng Hồn': 1, 'Luyện Phách': 2, 'Thông Mạch': 3 };
 /** A number is the tier itself: a cast may carry its own (`vfxTier`). */
 export const tierOf = (realm?: string | Tier): Tier => (!realm ? 0 : typeof realm === 'number' ? realm : Object.hasOwn(TIERS, realm) ? TIERS[realm] : 4);
 

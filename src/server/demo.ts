@@ -37,7 +37,7 @@ async function resetCharacter(db: PoolClient, id: string) {
     activeBeast: 'Văn Thú', activeMount: 'Thái Cổ Lôi Long Cưỡi', activeWing: 'Thất Thải Tiên Dực',
   };
   // Keep social links consistent with other players and the guild leader record.
-  await db.query(`update characters set realm='Đạp Thiên', layer=1, cultivation=999999, spirit_stones=999999,
+  await db.query(`update characters set realm='Chí Tôn', layer=9, cultivation=999999, spirit_stones=999999,
     weapon='Kiếm', gender='nam', map=default, x=default, y=default, updated_at=now(),
     state=$2::jsonb || jsonb_strip_nulls(jsonb_build_object('guildId', state->'guildId', 'friends', state->'friends'))
     where id=$1`, [id, state]);

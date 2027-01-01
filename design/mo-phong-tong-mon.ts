@@ -13,8 +13,8 @@ const veteran = {
 export function simulateSects(sectContribution: number) {
   return SECTS.map((sect) => {
     const state = { sect, sectContribution };
-    const stats = derivedStats('Ngưng Khí', 1, state);
-    const endgame = derivedStats('Đạp Thiên', 1, { ...veteran, ...state });
+    const stats = derivedStats('Khai Hồn', 1, state);
+    const endgame = derivedStats('Chí Tôn', 9, { ...veteran, ...state });
     const burst = (fighter: typeof stats) => ['q', 'w', 'r'].reduce((sum, skill) =>
       sum + resolveDamage({ weapon: 'Kiếm', skill, ...fighter }).finalDamage, 0);
     // Separate trials from full HP/MP, with no regeneration, potions or healing.
