@@ -1,4 +1,4 @@
-// Skill progression (#399). Nothing in the live game imports it: only the test server puts it into castStats(), see test-server/patch.ts (#400).
+// Skill progression (#399, #401). Shared by the game, preview and test server.
 import { FIELD } from './battlefield.js';
 import { COOLDOWN_MS, SKILLS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, plainCast, tribulationNeed, weaponSkills, type Cast } from './rules.js';
 import { REALMS } from './stats.js';
@@ -10,7 +10,9 @@ type Evolution = { cooldownCutPct?: number; drainPct?: number; healPct?: number;
 
 // Provisional tuning only. The extra domain bonus is a trial value on top of the R9 coefficient.
 const MAX_LAYER = 9, MAX_LEVEL = 9, LEVEL_PCT = 1, DOMAIN_PCT = 5;
-const MUTATION_LEVELS = [3, 6, 9];
+export const MUTATION_LEVELS = [3, 6, 9];
+const BRANCH_PCT = 2; // per rank. The fastest normal attack still fits the 420 ms animation.
+const STONES_PER_STEP = 20, HERBS_PER_STEP = 1;
 const TIERS = [
   { through: 3, multiplier: 1 }, { through: 6, multiplier: 1.08 },
   { through: 8, multiplier: 1.16 }, { through: 9, multiplier: 1.25 },
@@ -127,7 +129,7 @@ export function resolveSkillAtState(def: SkillDef, p: Progression, context: { in
   const tier = breakthroughTier(p.realm);
   const evolution = tier >= 2 ? def.realmEvolutions : undefined;
   const domain = tier === 4 && context.inDomain;
-  const multiplier = TIERS[tier - 1].multiplier * (1 + (p.level - 1) * LEVEL_PCT / 100) * (domain ? 1 + DOMAIN_PCT / 100 : 1);
+  const tierMultiplier = TIERS[tier - 1].multiplier * (1 + (p.level - 1) * LEVEL_PCT / 100) * (domain ? 1 + DOMAIN_PCT / 100 : 1);
   const effects: SideEffect[] = [];
   const rank = MUTATION_LEVELS.filter(level => level <= p.level).length;
   if (p.mutation !== undefined && (!rank || !def.mutationOptions.includes(p.mutation))) throw new RangeError('Nhánh không hợp lệ');
@@ -135,9 +137,12 @@ export function resolveSkillAtState(def: SkillDef, p: Progression, context: { in
     if (evolution?.drainPct) effects.push({ kind: 'drain', pct: evolution.drainPct, noProc: true });
     if (p.mutation !== undefined) effects.push({ kind: 'mutation', branch: p.mutation, rank, noProc: true });
   }
+  const bonus = mutationBonus(p.mutation, rank);
+  const multiplier = tierMultiplier * bonus.strength;
   return {
-    multiplier, damage: def.damage * multiplier, healPct: (def.healPct ?? 0) + (evolution?.healPct ?? 0),
-    cooldown: Math.round(def.cooldown * (100 - (evolution?.cooldownCutPct ?? 0)) / 100),
+    multiplier, damage: def.damage * multiplier,
+    healPct: scaledHeal((def.healPct ?? 0) + (evolution?.healPct ?? 0), (1 + (p.level - 1) * LEVEL_PCT / 100) * bonus.strength),
+    cooldown: Math.round(def.cooldown * (100 - (evolution?.cooldownCutPct ?? 0)) / 100 * bonus.wait),
     mp: Math.round(def.mp * (100 - (evolution?.mpCutPct ?? 0)) / 100),
     range: def.range + (evolution?.range ?? 0), area: { radius: def.area, expanded: tier >= 3 },
     vfxTier: tier, effects, mutation: p.mutation,
@@ -146,16 +151,27 @@ export function resolveSkillAtState(def: SkillDef, p: Progression, context: { in
 
 /** What a character has made of the five skills, by slot. A missing slot is at level 1 without a branch. */
 export type Growth = Stage & { inDomain?: boolean; skills: Record<string, { level: number; mutation?: string }> };
-/** Fights that give everybody the same strength: growth does not count there. */
-const isEvenFight = (map = '') => map === FIELD || /^(bicanh:)?vankiemdai/.test(map);
+const scaledHeal = (pct: number, strength: number) => Math.round(pct * strength * 100) / 100;
+function mutationBonus(branch: string | undefined, rank: number) {
+  const fraction = rank * BRANCH_PCT / 100;
+  return { strength: branch === 'A' ? 1 + fraction : 1, wait: branch === 'B' ? 1 - fraction : 1 };
+}
+export const branchName = (healing: boolean, branch?: string) =>
+  branch === 'A' ? (healing ? 'Hồi nhiều' : 'Đánh mạnh') : branch === 'B' ? (healing ? 'Hồi nhanh' : 'Đánh nhanh') : 'Chưa chọn';
+export const inDuel = (map = '') => /^(bicanh:)?vankiemdai/.test(map);
 
 /** The cast of a character with this growth, for castStats(). Base damage and its share of power stay those of the weapon. */
 export function grownCast(who: { weapon: string; map?: string }, skill: string, growth: Growth): Cast {
   const plain = plainCast(who.weapon, skill);
-  if (isEvenFight(who.map)) return plain;
+  if (who.map === FIELD) return plain;
   const { realm, layer, inDomain } = growth, own = growth.skills[skill] ?? { level: 1 };
+  if (inDuel(who.map)) {
+    if (!own.mutation) return plain;
+    const { strength, wait } = mutationBonus(own.mutation, 1);
+    return { ...plain, multiplier: strength, cooldown: Math.round(plain.cooldown * wait), healPct: scaledHeal(plain.healPct, strength),
+      notes: [['Nhánh', branchName(!!plain.healPct, own.mutation) + ' · không tính cấp và bậc']] };
+  }
   const def = skillDef(who.weapon, skill), { multiplier, cooldown, mp, range, healPct, vfxTier, effects } = resolveSkillAtState(def, { realm, layer, ...own }, { inDomain });
-  const branch = own.mutation === undefined ? 0 : def.mutationOptions.indexOf(own.mutation) + 1;
   return {
     ...plain, multiplier, cooldown, mp, range, healPct, vfxTier: vfxTier as Cast['vfxTier'],
     drainPct: effects.reduce((sum, e) => e.kind === 'drain' ? sum + e.pct : sum, plain.drainPct),
@@ -163,7 +179,26 @@ export function grownCast(who: { weapon: string; map?: string }, skill: string, 
       ['Đại cảnh', `${STAGES[realm - 1]} tầng ${layer} (R${realm}T${layer})`],
       ['Bậc', `${vfxTier}/${TIERS.length}${vfxTier === TIERS.length && inDomain ? ', trong Lĩnh Vực' : ''}`],
       ['Cấp chiêu', `${own.level}/${levelCap(def, { realm, layer, level: own.level })}`],
-      ['Nhánh', branch ? `Nhánh ${branch}` : own.level >= MUTATION_LEVELS[0] ? 'chưa chọn' : `mở ở cấp ${MUTATION_LEVELS[0]}`],
+      ['Nhánh', own.mutation ? branchName(!!healPct, own.mutation) : own.level >= MUTATION_LEVELS[0] ? 'chưa chọn' : `mở ở cấp ${MUTATION_LEVELS[0]}`],
     ],
   };
+}
+
+/** Each quote is for a single revision of a single slot. Neither price nor target level comes from the client. */
+export type Learned = { level: number; mutation?: string; revision?: number };
+export type SkillChange = {
+  action: 'raise' | 'choose'; branch?: string; next: Learned; stones: number; herbs: number;
+};
+export function skillChanges(def: SkillDef, stage: Stage, own: Learned): SkillChange[] {
+  const p = { ...stage, ...own }, raise = raiseSkill(def, p);
+  const changes: SkillChange[] = [];
+  const revision = (own.revision ?? 0) + 1;
+  const price = (steps: number) => ({ stones: steps * STONES_PER_STEP, herbs: steps * HERBS_PER_STEP });
+  if (raise.ok) changes.push({ action: 'raise', ...price(own.level), next: { ...own, level: raise.state.level, revision } });
+  for (const branch of def.mutationOptions) {
+    if (branch === own.mutation || !chooseMutation(def, p, branch).ok) continue;
+    const steps = own.mutation ? (MUTATION_LEVELS[0] - 1) / 2 : 0;
+    changes.push({ action: 'choose', branch, ...price(steps), next: { ...own, mutation: branch, revision } });
+  }
+  return changes;
 }

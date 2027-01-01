@@ -36,6 +36,7 @@ import { NearGrid } from './view-range.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type Cast, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
 import { landDamage, resolveDamage, type Damage, type HitTier } from './damage-rules.js';
+import { inDuel } from './skill-growth-rules.js';
 import { castStats } from './cast-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
@@ -82,6 +83,7 @@ export class Player extends Schema implements PlayerFields {
   channelMap = '';
   @type('string') realm = 'Ngưng Khí'; @type('number') layer = 1;
   @type('string') weapon = 'Kiếm';
+  @view(OWNER) @type('string') skillBook = '{}'; // derived from state by applyStats, never saved by the room
   @type('number') hp = 120; @type('number') maxHp = 120;
   @view(OWNER) @type('number') mp = 80; @view(OWNER) @type('number') maxMp = 80;
   @view(OWNER) @type('number') cultivation = 0; @view(OWNER) @type('number') spiritStones = 50;
@@ -429,6 +431,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
   }
   private applyStats(p: Player, state: any) {
+    p.skillBook = JSON.stringify(state?.skills ?? {});
     p.medal = !!state?.battlefield?.medal;
     if (p.map === FIELD) {
       Object.assign(p, arenaStats, { speed: BASE_SPEED });
@@ -1870,6 +1873,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
               return true;
             };
           },
+          skillLocked: () => p.map === FIELD || inDuel(p.map) || !!p.hits || !!p.retryingHit || Date.now() - p.lastCombatAt < SWITCH_CALM_MS,
           inBattlefield: () => p.map === FIELD,
           canHeal: () => p.map !== FIELD && !!this.clients.getById(sessionId) && !this.sessions.disconnectedAt.has(sessionId) && !this.isDown(p),
           heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,

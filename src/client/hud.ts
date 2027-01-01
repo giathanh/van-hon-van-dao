@@ -209,11 +209,11 @@ export function mountHud(run: (action: string) => void) {
   };
   onDevice(() => { if (weapon) drawSkills(); });
   /** What a button of the skill bar does, in numbers of this character. */
-  const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats({ weapon, map: now?.map }, action) : undefined;
+  const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats(now ?? { weapon }, action) : undefined;
   const facts = (action: string): [string, string][] => {
     const s = castOf(action), wait = s?.cooldown ?? COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
-    const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${pct}% tối đa)` : `${pct}% tối đa`];
+    const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${viNumber(pct)}% tối đa)` : `${pct}% tối đa`];
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
     const heal = staff || !!e;

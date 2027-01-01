@@ -37,6 +37,7 @@ export const onlineCharacters = new Map<string, {
   withLockAndSave<T>(fn: () => Promise<T>): Promise<T>;
   preparePill(id: string): () => boolean;
   inBattlefield(): boolean;
+  skillLocked?(): boolean;
   canHeal(): boolean;
   heal(): void;
   isFull(): boolean;
