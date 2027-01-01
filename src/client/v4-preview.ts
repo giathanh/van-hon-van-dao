@@ -39,7 +39,7 @@ export function v4File(art: string, pose: Pose, elapsed: number, frame: number, 
       while (count < 4 && has(prefix + count)) count++;
       return prefix + (pose === 'idle' || pose === 'walk' ? frame % count : Math.min(frame, count - 1));
     }
-    return [`${set}/${files[pose]}`, `${set}/idle`].find(has);
+    return [`${set}/${files[pose]}`, `${set}/idle-0`, `${set}/idle`].find(has);
   }
   // Use the clip index shared by local and remote actors (including the weapon beat).
   // A partial cast must never flash an attack between two casting frames.
@@ -89,6 +89,7 @@ export const altText = (art: string) => ALT.find(([re]) => re.test(art.replace(/
 export class V4Preview {
   private pics = new Map<string, HTMLImageElement>();
   private asked = new Map<string, Promise<unknown>>(); // sets and single pictures
+  private loading = new Set<string>();
   private sizes = new Map<string, { stand: Box; lowest: number }>();
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
@@ -115,10 +116,17 @@ export class V4Preview {
     else for (const clip of MOB_FILES) {
       for (let i = 0; i < 4; i++) files.push(set + '/' + clip + '-' + i);
     }
+    this.loading.add(set);
     const done = Promise.all(files.map(file => this.fetch(file))).then(() => {
-      const rows = files.filter(this.has).map(f => rowsOf(this.pics.get(f)!));
-      if (rows.length && rows[0].bottom > rows[0].top) this.sizes.set(set, { stand: rows[0], lowest: Math.max(...rows.map(r => r.bottom)) });
-    });
+      // Both generations of mob poses can coexist. Anchor the set on the idle frame we actually show.
+      const idle = v4File(set, 'idle', 0, 0, this.has, set);
+      if (!idle) return;
+      const stand = rowsOf(this.pics.get(idle)!);
+      if (stand.bottom <= stand.top) return;
+      let lowest = stand.bottom;
+      for (const file of files) if (file !== idle && this.has(file)) lowest = Math.max(lowest, rowsOf(this.pics.get(file)!).bottom);
+      this.sizes.set(set, { stand, lowest });
+    }).finally(() => { this.loading.delete(set); });
     this.asked.set(set, done);
     return done;
   }
@@ -131,7 +139,9 @@ export class V4Preview {
     const file = v4File(art, pose, elapsed, frame, this.has, set);
     const fit = file && set && this.fitOf(set);
     if (!file || !fit) {
-      if (set && (!this.ready || (isPlayerSet(set) ? this.offers(set + '/idle-0.webp') : filesOf(set).some(f => this.offers(f + '.webp'))))) { if (!img.texture.key.startsWith('v4/')) img.setTexture('__clear'); }
+      if (set && this.loading.has(set) && (!this.ready || this.offers(set + '/idle-0.webp') || (!isPlayerSet(set) && this.offers(set + '/idle.webp')))) {
+        if (!img.texture.key.startsWith('v4/' + set + '/')) img.setTexture('__clear');
+      }
       else this.pend(scene, img, FIGURE.height, FIGURE.height, art);
       return true;
     }
