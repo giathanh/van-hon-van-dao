@@ -60,7 +60,9 @@ export const mapFile = (key: string) => setOf(key) || /^(fx|critfx|ui|farm\/|nen
 
 /** Optional 2–4 frame loops share the still picture's canvas and anchor. Reject gaps. */
 export function mountFrames(art: string, flying: boolean, listed: (path: string) => boolean): string[] {
-  const prefix = `map/${art}-${flying ? 'fly' : 'run'}-`;
+  return mapFrames(`map/${art}-${flying ? 'fly' : 'run'}-`, listed);
+}
+function mapFrames(prefix: string, listed: (path: string) => boolean): string[] {
   const frames = FOUR.map(i => prefix + i).filter(file => listed(file + '.webp'));
   return frames.length >= 2 && frames.every((file, i) => file === prefix + i) ? frames : [];
 }
@@ -97,7 +99,7 @@ export class V4Preview {
   private pics = new Map<string, HTMLImageElement>();
   private asked = new Map<string, Promise<unknown>>(); // sets and single pictures
   private loading = new Set<string>();
-  private mountClips = new Map<string, string[]>();
+  private mapClips = new Map<string, string[]>();
   private sizes = new Map<string, { stand: Box; lowest: number }>();
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
@@ -161,26 +163,37 @@ export class V4Preview {
   }
   /** Keep the static V4 picture until every frame has decoded. Never swap an old mount while its replacement loads. */
   ride(scene: Host, img: Img, art: string, flying: boolean, phase: number | undefined) {
-    const base = 'map/' + art, still = this.pics.get(base);
-    if (!still || !scene.textures.exists('v4/' + base)) return;
-    if (phase === undefined) {
-      if (img.texture.key.startsWith('v4/' + base + '-')) img.setTexture('v4/' + base);
-      return;
-    }
-    const clip = this.mountClips.get(base);
-    if (!clip) {
-      const files = mountFrames(art, flying, path => this.offers(path));
-      this.mountClips.set(base, []);
+    this.mapLoop(scene, img, art, flying ? 'fly' : 'run', phase === undefined ? undefined : phase / (2 * Math.PI));
+  }
+  /** NPCs share the map image loaded by sweep. Only decoded art, never a placeholder, may turn left. */
+  npc(scene: Host, img: Img, art: string, pose: 'idle' | 'walk', elapsed: number | undefined, way: 1 | -1) {
+    const step = elapsed === undefined ? undefined : Math.floor(elapsed / (pose === 'idle' ? 260 : 130));
+    this.mapLoop(scene, img, art, pose, step);
+    if (img.texture.key.startsWith('v4/map/')) img.setFlipX(way < 0);
+  }
+  private mapLoop(scene: Host, img: Img, art: string, action: 'idle' | 'walk' | 'fly' | 'run', time: number | undefined) {
+    const base = 'map/' + art, key = 'v4/' + base;
+    if (img.texture.key !== key && !img.texture.key.startsWith(key + '-')) return;
+    const still = this.pics.get(base);
+    if (!still || !scene.textures.exists(key)) return;
+    const prefix = base + '-' + action + '-';
+    const clip = this.mapClips.get(prefix);
+    if (time !== undefined && !clip) {
+      const files = mapFrames(prefix, path => this.offers(path));
+      this.mapClips.set(prefix, []);
       if (files.length) void Promise.all(files.map(file => this.fetch(file))).then(() => {
         if (files.every(file => {
           const pic = this.pics.get(file);
           return pic && pic.width === still.width && pic.height === still.height;
-        })) this.mountClips.set(base, files);
+        })) this.mapClips.set(prefix, files);
       });
+    }
+    if (time === undefined || !clip?.length) {
+      if (img.texture.key !== key) img.setTexture(key);
       return;
     }
-    if (!clip.length || !img.texture.key.startsWith('v4/' + base)) return;
-    const file = clip[Math.floor(phase / (2 * Math.PI) * clip.length) % clip.length];
+    const step = action === 'fly' || action === 'run' ? Math.floor(time * clip.length) : time;
+    const file = clip[step % clip.length];
     if (img.texture.key !== 'v4/' + file) this.redraw(scene, img, file, art);
   }
   /** After every update: whatever still shows old art of the map gets its V4 picture, or the pending mark. */
