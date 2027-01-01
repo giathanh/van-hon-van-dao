@@ -65,7 +65,7 @@ import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
 import { Ambient, treeSway } from './motion';
 import { cull, IDLE_TWEEN } from './offscreen';
-import { SkillFx, type Cast } from './skill-fx';
+import { SkillFx, WARN_EDGE_DEPTH, type Cast } from './skill-fx';
 import { TribulationFx } from './tribulation-fx';
 import { maskPlayer } from './tribulation';
 import { HEAL_LEAD, spellSpot } from './skill-frames';
@@ -76,7 +76,7 @@ import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
 import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, huntText, seasonAt, staffHealTargets, tribulationReady, weaponSkills } from '../server/rules';
-import { autoSkills } from '../server/damage-rules';
+import { autoSkills, type HitTier } from '../server/damage-rules';
 import { AutoFarm, AutoStrike, huntSites, guideTarget, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
@@ -84,6 +84,7 @@ import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
 import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, fixedView, sharpness, viewWidth, ZOOM_LEVELS, zoomLevel } from './view';
 import type { VfxMessage } from '../server/vfx';
+import { hitStyle } from './damage-text';
 import { isOwnVfx, vfxMonster, vfxPlayer } from './vfx-lookup';
 
 // The sign-in form keeps its donate link hidden until the server says the page is open.
@@ -121,6 +122,7 @@ const GLIDE_MS = MONSTER_STEP_MS * 1.3; // the client spreads each step of a mon
 const TYPE = { fontFamily: '"Alegreya Sans"', fontStyle: '500' };
 const TAG_DEPTH = 8.4; // just under the names of people and gates (8.5), above roofs and the light layer (8)
 const TAG_TOP = -63, TAG_BOTTOM = -14; // a monster's name, bar and numbers, measured from its centre
+const HIT_TEXT_Y = -43; // lower edge of the damage number, just above the health bar
 const EFFECTS_KEY = 'cuutieu-hieu-ung';
 const loading = mountLoading();
 let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has made it
@@ -1899,7 +1901,8 @@ class WorldScene extends Phaser.Scene {
     if (dims(blow)) this.beat.start(this.time.now, dimFor(this.lighting.now.ambient.map((c, i) => c / 255 * this.lighting.tint[i])), bigFx.depth);
     if (stops(blow)) this.holdHit(v);
     const radius = v.radius;
-    if (!radius) this.damageText(v.tx, v.ty, v.dmg, ult);
+    if (v.hitTier) this.hitText(v, v.hitTier, ult);
+    else if (!radius) this.damageText(v.tx, v.ty, v.dmg, ult);
     else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
       if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius) this.damageText(p.x, p.y, v.guarded?.[id] ?? v.dmg, true);
     });
@@ -1915,6 +1918,15 @@ class WorldScene extends Phaser.Scene {
     const text = this.add.text(x, y - 56, dmg < 0 ? '+' + -dmg : '-' + dmg,
       { fontSize: big ? '28px' : '20px', color: dmg < 0 ? '#8affb0' : '#ffd24a', stroke: '#5a2a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(21);
     this.tweens.add({ targets: text, y: y - 96, alpha: 0, duration: 950, delay: 220, onComplete: () => text.destroy() });
+  }
+  /** The number of a player's strike on a monster. It starts above the health bar, which may have moved up to make room for other tags,
+   *  and while a boss warning is shown it stays under the edge of the zone. */
+  hitText(v: VfxMessage, tier: HitTier, big: boolean) {
+    if (!v.dmg) return;
+    const view = vfxMonster(this.monsterViews, v.targetKind, v.targetId), at = view?.c.visible ? view.c : { x: v.tx, y: v.ty };
+    const y = at.y + Math.min(0, view?.shift ?? 0) + HIT_TEXT_Y;
+    const text = this.add.text(at.x, y, '-' + v.dmg, hitStyle(tier, big)).setOrigin(0.5, 1).setDepth(this.skillFx.hasWarning ? WARN_EDGE_DEPTH - 0.05 : 21);
+    this.tweens.add({ targets: text, y: y - 40, alpha: 0, duration: 950, delay: 220, onComplete: () => text.destroy() });
   }
   /** Remembers the latest hit on each monster: syncMonster() waits for it to land and drops the loot if it was the player's own. */
   recordMonsterHit(v: VfxMessage, wait: number) {

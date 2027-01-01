@@ -5,6 +5,7 @@ import type { Plan, WarnRoom } from './skill-tiers';
 
 type Img = Phaser.GameObjects.Image;
 export type Cast = { x: number; y: number; tx: number; ty: number; main: number; pale: number; phantom: string };
+export const WARN_EDGE_DEPTH = 8.2; // the edge of a boss zone
 const ADD = 1; // Phaser.BlendModes.ADD
 const SWORD = 'chieu/sword'; // hangs point down, unlike the weapon icons
 
@@ -115,7 +116,7 @@ export class SkillFx {
     keep(scene.add.circle(x, y, radius, 0xd8231f, 0.2).setDepth(2.4));
     const fill = keep(scene.add.circle(x, y, radius, 0xff4a2a, 0.36).setDepth(2.5).setScale(0.05));
     const seal = keep(this.img(x, y, 'chieu/warn').setDepth(2.6).setTint(0xff8a5a).setScale(radius * 2 / 420));
-    const edge = keep(scene.add.graphics({ x, y }).setDepth(8.2)); // above the night, so the warning is as bright as by day
+    const edge = keep(scene.add.graphics({ x, y }).setDepth(WARN_EDGE_DEPTH)); // above the night, so the warning is as bright as by day
     edge.lineStyle(7, 0x3a0808, 0.7).strokeCircle(0, 0, radius).lineStyle(3, 0xff5a3c, 1).strokeCircle(0, 0, radius);
     const count = keep(scene.add.text(x, y + radius * 0.52, String(secondsLeft(ms)), { fontFamily: '"Alegreya Sans"', fontSize: '38px', fontStyle: '700', color: '#fff1d6', stroke: '#7a1010', strokeThickness: 7 }).setOrigin(0.5).setDepth(20));
     const name = keep(scene.add.text(x, y - radius - 20, title, { fontFamily: '"Alegreya Sans"', fontStyle: '500', fontSize: '18px', color: '#ffd0c9', stroke: '#5a1010', strokeThickness: 4 }).setOrigin(0.5).setDepth(20));
