@@ -9,6 +9,7 @@ import { newFarm } from './farm-rules.js';
 import { GEAR } from './shop-rules.js';
 import { currentSect } from './sects.js';
 import { normalizeOnboardingStep } from './onboarding-rules.js';
+import { grantPassed, readBag, writeBag } from './soul-ring-rules.js';
 
 /** An error whose message is safe to show to the player. Everything else becomes a generic 500. */
 export class GameError extends Error {
@@ -123,6 +124,7 @@ export function withDefaults(c: Character): Character {
   // A legacy claim already paid the full daily budget.
   daily.tasks ??= dailyQuests(stamps.daily, c.realm, daily.claimed);
   c.onboarding_step = normalizeOnboardingStep(c.onboarding_step);
+  writeBag(s, grantPassed(c.realm, readBag(s))); // passed rings once; soulRingGrant stops a second grant
   return c;
 }
 

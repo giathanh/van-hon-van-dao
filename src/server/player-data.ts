@@ -1,4 +1,5 @@
 import type { Character } from './character.js';
+import { readBag, type SoulPity, type SoulRing } from './soul-ring-rules.js';
 import { baseMap } from './farm-rules.js';
 import { VILLAGE_SPAWN } from './map-size.js';
 import { normalizeOnboardingStep } from './onboarding-rules.js';
@@ -50,6 +51,10 @@ export interface PlayerFields {
   appliedPill?: string;
   pendingPill?: { id: string; defeats: number };
   defeats: number;
+  soulRings: SoulRing[];
+  soulRingHold: SoulRing[];
+  soulPity: SoulPity;
+  pendingRings: SoulRing[];
 }
 
 export type LoadContext = {
@@ -205,6 +210,22 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
   appliedPill: { takeover: 'copy' },
   pendingPill: { takeover: 'copy' },
   defeats: { takeover: 'copy' },
+  soulRings: {
+    takeover: 'copy',
+    load: (p, c) => { p.soulRings = readBag(c.state).rings; },
+    save: (snap, c) => { c.state.soulRings = snap.soulRings; },
+  },
+  soulRingHold: {
+    takeover: 'copy',
+    load: (p, c) => { p.soulRingHold = readBag(c.state).hold; },
+    save: (snap, c) => { c.state.soulRingHold = snap.soulRingHold; },
+  },
+  soulPity: {
+    takeover: 'copy',
+    load: (p, c) => { p.soulPity = readBag(c.state).pity; },
+    save: (snap, c) => { c.state.soulPity = snap.soulPity; },
+  },
+  pendingRings: { takeover: 'copy' },
 };
 
 export const PLAYER_FIELDS = Object.entries(PLAYER_RULES).map(([key, rule]) => ({ key: key as keyof PlayerFields, ...rule }));

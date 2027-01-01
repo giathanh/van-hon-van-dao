@@ -71,6 +71,10 @@ test('every declared Player field survives save + rejoin and session takeover', 
     appliedPill: 'pill-applied-1',
     pendingPill: { id: 'pill-pending-1', defeats: 1 },
     defeats: 2,
+    soulRings: [],
+    soulRingHold: [],
+    soulPity: { hunt: 0, dungeon: 0 },
+    pendingRings: [],
   };
 
   // Ensure the test covers every field declared in PLAYER_FIELDS.

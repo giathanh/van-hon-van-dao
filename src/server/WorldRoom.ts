@@ -35,6 +35,7 @@ import { recordFloor, towerBest } from './tower.js';
 import { REALMS, baseStats } from './realms.js';
 import { BASE_SPEED, computeBonus, derivedStats, guildBonusPct, partyBonusPct, realmOfMap } from './stats.js';
 import { dungeonNote, pickByWeight, rollDrop } from './drops.js';
+import { afterHuntPity, isSoulBeast, makeRing, readBag, receiveRing, rollDungeonRing, rollHuntDrop, takeHold, writeBag, type SoulPity, type SoulRing } from './soul-ring-rules.js';
 import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
@@ -142,6 +143,10 @@ export class Player extends Schema implements PlayerFields {
   pendingDaily: { stamp: string; id: 'hunt' | 'dungeon'; map?: string }[] = [];
   boneShare = 0; // monsters counted towards the next Thú Cốt
   pendingItems: Record<string, number> = {}; // vật phẩm nhặt trong room, chưa ghi xuống DB
+  soulRings: SoulRing[] = [];
+  soulRingHold: SoulRing[] = [];
+  soulPity: SoulPity = { hunt: 0, dungeon: 0 };
+  pendingRings: SoulRing[] = [];
 }
 export class Npc extends Schema {
   @type('string') id = ''; @type('string') name = ''; @type('string') role = '';
@@ -637,6 +642,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (typeof (mob as any).spawnX === 'number') { mob.x = (mob as any).spawnX; mob.y = (mob as any).spawnY; }
     }, mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS);
   }
+  /** Puts a new unused ring on the player. A full bag keeps it waiting; the panel lets them discard one. */
+  private keepRing(p: Player, ring: SoulRing): string {
+    const unused = p.soulRings.length + p.pendingRings.length;
+    p.pendingRings.push(ring);
+    if (unused >= 12) return `, túi hồn hoàn đã đủ 12 vòng chưa dùng. Mở Nhân vật → Hồn hoàn, bỏ một vòng rồi nhận ${ring.quality} hoàn ${ring.years} năm`;
+    return `, nhặt được ${ring.quality} hoàn ${ring.years} năm (${ring.element}, ${ring.trait})`;
+  }
   /** Shares the reward of a dead monster by damage. Every contributor gets the kill for their quests, in a party or not. */
   private payKill(target: Monster, finisherId: string, dealt?: Map<string, number>) {
     const damageMap = dealt ?? this.monsterDamage.get(target.id);
@@ -654,6 +666,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const stones = splitReward(Math.round(target.level * 8 * worth), damages), cultivation = splitReward(Math.round(killCultivation(target.level) * worth), damages);
     const worldBoss = target.id === WORLD_BOSS_ID;
     const drop = rollDrop(target, target.crowd, Math.random, camp), finder = drop ? pickByWeight(damages) : -1; // one piece for one player
+    const hunt = isSoulBeast(target.name) ? rollHuntDrop(target, team.map(({ p, damage }) => ({ pity: p.soulPity.hunt, damage })), () => this.roll()) : { finder: -1 as number, pityForced: false, ring: undefined };
+    const huntRing = hunt.ring ? makeRing({ ...hunt.ring, id: randomUUID() }) : undefined;
     team.forEach(({ sid, p, damage }, i) => {
       const share = damage / total;
       p.kills += 1;
@@ -678,12 +692,18 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.pendingItems['Thú Cốt'] = (p.pendingItems['Thú Cốt'] || 0) + bone;
       }
       if (drop && i === finder) p.pendingItems[drop] = (p.pendingItems[drop] || 0) + 1;
+      let ringNote = '';
+      if (isSoulBeast(target.name) && this.characterIds.has(sid)) {
+        const got = Boolean(huntRing && i === hunt.finder);
+        p.soulPity = { ...p.soulPity, hunt: afterHuntPity(p.soulPity.hunt, got) };
+        if (got && huntRing) ringNote = this.keepRing(p, huntRing);
+      }
       const bossHonor = target.boss && !worldBoss && sid === finisherId ? BOSS_HONOR : 0;
       p.honor += bossHonor;
       this.toast(sid, 'Hạ ' + target.name + ': +' + stoneReward + ' Linh Thạch'
         + (extraPct ? ` (+${extraPct}% bang/đội)` : '')
         + (pct < 100 ? `, tu vi còn ${pct}% vì quái thấp hơn bạn nhiều cấp` : '')
-        + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? `, +${bone} Thú Cốt` : '') + (drop && i === finder ? `, nhặt được ${drop}!` : ''));
+        + (bossHonor ? `, +${bossHonor} chiến công` : '') + (bone ? `, +${bone} Thú Cốt` : '') + (drop && i === finder ? `, nhặt được ${drop}!` : '') + ringNote);
       if (worldBoss) { // thưởng 600/300 chỉ dành riêng cho boss thế giới
         this.earn(sid, p, Math.round(600 * share), Math.round(300 * share), false);
         p.honor += Math.max(1, Math.round(WORLD_BOSS_HONOR * share));
@@ -1624,8 +1644,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const { stones, cultivation, pills } = dungeonChest(level);
         p.spiritStones += stones; p.cultivation += cultivation; this.levelUp(client.sessionId, p);
         p.pendingItems['Ngưng Khí Đan'] = (p.pendingItems['Ngưng Khí Đan'] || 0) + pills;
+        const offered = this.characterIds.has(client.sessionId) ? rollDungeonRing(p.realm, p.soulPity.dungeon, () => this.roll()) : { pity: p.soulPity.dungeon };
+        p.soulPity = { ...p.soulPity, dungeon: offered.pity };
+        const ringNote = offered.ring ? this.keepRing(p, makeRing({ ...offered.ring, id: randomUUID() })) : '';
         void this.savePlayer(client.sessionId);
-        this.reply(client, 'dungeon', true, `Mở rương bí cảnh: +${stones} Linh Thạch, +${cultivation} tu vi, +${pills} Ngưng Khí Đan`);
+        this.reply(client, 'dungeon', true, `Mở rương bí cảnh: +${stones} Linh Thạch, +${cultivation} tu vi, +${pills} Ngưng Khí Đan${ringNote}`);
       } else if (action === 'leave') {
         if (!p.map.startsWith('bicanh:')) { this.reply(client, 'dungeon', false, 'Bạn không ở trong bí cảnh'); return; }
         const back = this.sessions.dungeonReturn.get(client.sessionId) ?? { map: 'village', ...VILLAGE_SPAWN };
@@ -1803,6 +1826,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const client = this.clients.getById(sessionId);
         if (client) this.sendContacts(client, p);
         this.applyStats(p, state);
+        const bag = readBag(state);
+        p.soulRings = bag.rings; p.soulRingHold = bag.hold; p.soulPity = bag.pity;
         p.onboardingStep = normalizeOnboardingStep(c.onboarding_step);
         this.levelUp(sessionId, p);
         this.clients.getById(sessionId)?.send('syncState', { spiritStones: p.spiritStones, cultivation: p.cultivation, bonus: p.bonus, realm: p.realm, layer: p.layer, onboardingStep: p.onboardingStep, synced: true });
@@ -1837,6 +1862,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const deltaCultivation = p.cultivation - base.cultivation;
     const events = p.pendingDaily.slice();
     const items = { ...p.pendingItems };
+    const rings = p.pendingRings.slice();
     const snap = snapshotPlayerFields(p);
     const talked = [...(this.sessions.npcTalked.get(sessionId) || [])];
     const dungeonExit = this.sessions.dungeonReturn.get(sessionId);
@@ -1845,6 +1871,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // A failed departure can retry after the match is over and the player has left the room.
     const departedField = leaving ? beforeMatch() : undefined;
     let savedHit: string | undefined;
+    let savedBag: { rings: SoulRing[]; hold: SoulRing[] } | undefined;
     const write = () => tx(async (client) => {
       const c = (await lockCharacters(client, [characterId])).get(characterId)!;
       this.adoptRealm(p, c);
@@ -1866,6 +1893,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       savePlayerFields(snap, c, { live: p, towerBefore, fieldBefore: beforeField });
       c.state.npcTalked = [...new Set([...(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []), ...talked])];
       for (const [item, n] of Object.entries(items)) giveItem(c, item, n);
+      let bag = takeHold({ rings: snap.soulRings, hold: snap.soulRingHold, pity: snap.soulPity, grant: readBag(c.state).grant });
+      for (const ring of rings) bag = receiveRing(bag, ring).bag;
+      writeBag(c.state, bag);
+      savedBag = { rings: bag.rings, hold: bag.hold };
       await client.query(
         `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8
           and (map,x,y,layer,cultivation,spirit_stones,state) is distinct from ($1,$2,$3,$4,$5,$6,$7)`, // every API call flushes, mostly with nothing new
@@ -1882,9 +1913,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       // Keep the checkpoint and pill receipt on the player captured by the retry.
       this.sessions.savedBase.set(sessionId, { spiritStones: base.spiritStones + deltaStones, cultivation: base.cultivation + deltaCultivation });
       for (const [item, n] of Object.entries(items)) p.pendingItems[item] -= n;
+      p.pendingRings.splice(0, rings.length);
       return;
     }
     p.pendingDaily.splice(0, events.length);
+    p.pendingRings.splice(0, rings.length);
+    if (savedBag) { p.soulRings = savedBag.rings; p.soulRingHold = savedBag.hold; }
     p.appliedPill = undefined;
     if (p.hitId === savedHit) p.hitId = undefined;
     // Session khác không thể tiếp quản giữa chừng vì tiếp quản cũng dùng withCharacterLock.
