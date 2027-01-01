@@ -35,6 +35,7 @@ import { NearGrid } from './view-range.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, weaponSkills, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
 import { landDamage, resolveDamage, type Damage } from './damage-rules.js';
+import { splashMayHit, strikeSharePct, strikeTargets } from './skill-area.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -503,6 +504,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private startHuntDay(p: Player) {
     const day = periodStamps().daily;
     if (p.huntDay !== day) { p.huntDay = day; p.huntUsed = 0; }
+  }
+  /** Everybody this cast strikes, the main target first. */
+  private strikeList(sessionId: string, p: Player, skill: string, main: Monster): Monster[] {
+    const near = [...this.state.monsters.values()].filter(m => m.alive && sameChannel(m, p)
+      && splashMayHit({ boss: m.boss, event: m.id === WORLD_BOSS_ID || m.id === STORM_BEAST.id }, !!this.monsterDamage.get(m.id)?.has(sessionId)));
+    return strikeTargets(p.weapon, skill, p, main, near);
   }
   /** Lands damage already worked out by resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
@@ -1334,11 +1341,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const { finalDamage: dmg } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus });
-      const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill));
-      this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, x: p.x, y: p.y, tx: target.x, ty: target.y });
-      if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
+      const [main, ...others] = this.strikeList(client.sessionId, p, skill, target).map((mob, i) => {
+        const { finalDamage: dmg } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, sharePct: strikeSharePct(i) });
+        const { hpDamage } = this.hitMonster(client.sessionId, p, mob, dmg, now, i ? undefined : strikeEffect(p.weapon, skill)); // only the main target is stunned, slowed or drained
+        return { mob, dmg, hpDamage };
+      });
+      this.cutCooldowns(client, p, skill, now); // once for the cast, however many it struck
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg: main.dmg, hpDamage: main.hpDamage, x: p.x, y: p.y, tx: target.x, ty: target.y,
+        ...(others.length > 0 && { others: others.map(({ mob, dmg, hpDamage }) => ({ id: mob.id, x: mob.x, y: mob.y, dmg, hpDamage })) }) });
+      for (const { mob } of [main, ...others]) if (mob.hp <= 0) this.killMonster(mob, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {
       if (this.state.players.get(client.sessionId)?.map === FIELD) return this.reply(client, 'artifact', false, 'Không dùng được trong Huyết Sa');
