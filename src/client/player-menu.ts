@@ -40,7 +40,7 @@ export class PlayerPress {
   waits(now: number) { return !!this.held && now < this.held.until; }
 }
 
-export type MenuAction = 'info' | 'friend' | 'party' | 'trade' | 'chat' | 'mail' | 'report';
+export type MenuAction = 'info' | 'friend' | 'party' | 'duel' | 'trade' | 'chat' | 'mail' | 'report';
 export type MenuItem = { action: MenuAction; label: string; off?: boolean };
 type Person = { guest: boolean; partyId: string };
 
@@ -54,6 +54,7 @@ export function menuFor(me: Person, other: Person, friend: boolean): { items: Me
     friend ? { action: 'friend', label: 'Đã là bạn', off: true } : { action: 'friend', label: 'Kết bạn' },
     other.partyId ? { action: 'party', label: other.partyId === me.partyId ? 'Cùng đội' : 'Đã có đội', off: true }
       : { action: 'party', label: me.partyId ? 'Mời vào đội' : 'Lập đội và mời' },
+    { action: 'duel', label: 'Thách đấu' },
     { action: 'trade', label: 'Giao dịch' },
     friend ? { action: 'chat', label: 'Nhắn tin' } : { action: 'mail', label: 'Gửi thư' }, // private chat is for friends only
     { action: 'report', label: 'Chặn, báo cáo' },
