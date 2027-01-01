@@ -41,7 +41,7 @@ export function inZone(zone: StrikeZone, p: Point): boolean {
 export function strikeTargets<T extends Point>(weapon: string, skill: string, caster: Point, main: T, others: Iterable<T>): T[] {
   const area = skillArea(weapon, skill); if (!area) return [main];
   const zone = strikeZone(area, caster, main), side: { mob: T; distance: number }[] = [];
-  for (const mob of others) if (mob !== main && inZone(zone, mob)) side.push({ mob, distance: Math.hypot(mob.x - zone.x, mob.y - zone.y) });
+  for (const mob of new Set(others)) if (mob !== main && inZone(zone, mob)) side.push({ mob, distance: Math.hypot(mob.x - zone.x, mob.y - zone.y) });
   side.sort((a, b) => a.distance - b.distance);
   return [main, ...side.slice(0, SPLASH.targets - 1).map(s => s.mob)];
 }

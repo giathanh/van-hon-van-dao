@@ -129,6 +129,54 @@ Chạy từ đầu tới cuối, ở thư mục gốc của repo:
 - Bảng chỉ cộng đòn của chính mình, tính phần máu thật sự mất, không tính phần đánh dư. Nghỉ quá 3 giây thì khoảng nghỉ không tính vào thời gian đánh. Đánh chưa đủ 1 giây thì tính là 1 giây.
 - `?dps=1` cũng mở được bảng ở game thật, nhưng ở đó không có bù nhìn.
 
+## Thử kỹ năng ở từng đại cảnh
+
+Cùng một chiêu, đổi đại cảnh là thấy nó khác đi (luật ở `src/server/skill-growth-rules.ts`). Chỉ server test có phần này. Đổi được ngay khi đang chơi, không cần nhân vật mới. Chạy từ đầu tới cuối, ở thư mục gốc của repo:
+
+1. Mở server:
+
+   ```bash
+   docker compose -f test-server/docker-compose.yml up -d --build --wait
+   ```
+
+2. Mở <http://localhost:2568/?dps=1>, đăng nhập `test1@test.local`, mật khẩu `test12345` (nhân vật Test Kiếm). Muốn hiệu ứng không tự giảm thì chạy `localStorage.setItem('cuutieu-hieu-ung','full')` trong console rồi tải lại trang.
+3. Đặt bù nhìn và chọn bậc 1. Hồi chiêu và linh lực tự chuyển sang như game thật:
+
+   ```bash
+   dev() { curl -sG http://localhost:2568/dev --data-urlencode "name=$1" "${@:2}"; }
+   dev "Test Kiếm" -d map=village -d dummies=1 -d stage=R1T1
+   ```
+
+4. Di chuột vào một ô chiêu (điện thoại: giữ ngón tay) để xem đại cảnh và tầng, bậc, cấp, nhánh và các số. Bấm **Xóa** trên bảng đo rồi đánh.
+5. Lên bậc 2, 3, 4 rồi đánh lại cùng chiêu đó. Dễ thấy nhất là chiêu R:
+
+   ```bash
+   dev "Test Kiếm" -d stage=R4T1
+   dev "Test Kiếm" -d stage=R7T1
+   dev "Test Kiếm" -d stage=R9T1
+   dev "Test Kiếm" -d stage=R9T1 -d domain=1   # như đang đứng trong Lĩnh Vực
+   ```
+
+6. Thử cấp và nhánh của riêng chiêu Q: `dev "Test Kiếm" -d stage=R7T3 -d skill=q -d level=6 -d branch=2`.
+7. Đối chiếu ba con số: sát thương trên bảng thông tin chiêu, số bay ra, và `training.growth[].skills.q.damage` trong kết quả của `/dev`. Máu server đã trừ là `training.dummies[].dealt` (đòn làm bù nhìn hết máu thì chỉ tính phần máu còn lại). Chỉ so bằng đòn thường: đòn chí mạng được nhân thêm sau đó.
+8. Đổi vũ khí: thêm `--data-urlencode weapon=Đao` hoặc `weapon=Trượng`. Đại cảnh, cấp và nhánh được giữ nguyên.
+9. Trở về luật của game thật: `dev "Test Kiếm" -d stage=0`. Dọn bù nhìn và bỏ giới hạn: `-d dummies=0`.
+
+| Tham số | Giá trị |
+|---|---|
+| `stage` | `R1T1` đến `R9T9`, `0` = luật của game thật. Chưa đặt mà dùng tham số khác thì lấy theo cảnh giới của nhân vật |
+| `skill` | `normal`, `q`, `w`, `e`, `r`: chiêu mà `level` và `branch` áp vào. Bỏ trống là cả năm chiêu |
+| `level` | 1–9. Ở R1 không quá số tầng. Xuống đại cảnh thấp thì cấp vượt trần tự hạ |
+| `branch` | `1` hoặc `2`, cần cấp 3. `0` = bỏ chọn |
+| `domain` | `1` = tính như đang đứng trong Lĩnh Vực, chỉ có tác dụng ở R9 |
+
+- `stage` chỉ đổi kỹ năng, không đổi máu và sức mạnh của nhân vật. Muốn đổi cả hai thì thêm `realm=`.
+- Nhánh hiện chỉ được ghi nhận và hiện trên bảng, chưa có tác dụng: hai nhánh làm gì sẽ quyết định ở #401. Mở rộng vùng trúng ở bậc 3 cũng chưa có, vì chiêu hiện chỉ trúng một con.
+- Hút máu (Đao) và hồi máu chỉ thấy khi nhân vật đang mất máu: thêm `-d hp=50`.
+- Đòn thường và Q dùng ít lớp hiệu ứng hơn R, nên bậc 3 và 4 của chúng trông giống bậc 2 (W giống bậc 3).
+- Trong Huyết Sa mọi người ngang sức nên đại cảnh, cấp và nhánh không tính.
+- Bảng tính sẵn cho 8 vũ khí ở R1, R4, R7, R9: `pnpm run build:server && node design/mo-phong-dai-canh.ts`.
+
 ## Hướng dẫn cho agent
 
 - Mỗi agent dùng một tài khoản riêng: đăng nhập trùng thì phiên cũ bị đá ra.
@@ -143,9 +191,22 @@ Chạy từ đầu tới cuối, ở thư mục gốc của repo:
 /dev?name=Test Cung&hour=21&weather=baotuyet      đổi giờ, thời tiết
 /dev?name=Test Cung&hp=0                          ngã xuống rồi hồi sinh
 /dev?name=Test Cung&god=0                         cho phép chết như bình thường
+/dev?name=Test Cung&map=cave&camp=1              ba bãi quái mẫu đủ bốn bậc, sáu vai quanh nhân vật
+/dev?name=Test Cung&camp=0                        dọn các bãi mẫu
 /dev?name=Test Cung&dummies=1                     ba bù nhìn để đo sát thương, hồi chiêu và linh lực như game thật (0 = dọn)
+/dev?name=Test Kiếm&stage=R7T3&skill=q&level=6&branch=2   kỹ năng ở một đại cảnh (stage=0 = luật game thật)
 /dev?name=Test Cung&real=1                        chỉ bật hồi chiêu và linh lực như game thật (0 = tắt)
 ```
+
+Bãi quái mẫu (`camp`) chỉ có ở server test, game thật không có cách nào tạo ra. `camp=1` đặt cả ba bãi, hoặc chọn một bãi:
+
+| Giá trị | Có gì |
+|---|---|
+| `tiers` | Boss, đầu lĩnh, tinh anh và thường của cùng một loài đứng cạnh nhau |
+| `pack` | Một con hỗ trợ và ba con bầy đàn |
+| `mixed` | Giáp dày, bắn xa, rình và cận chiến |
+
+Cấp quái theo cảnh giới của nhân vật. Mỗi lúc chỉ có một bộ bãi mẫu. Nên dùng `map=cave` (`&x=800&y=600`), bản đồ không có NPC, cổng hay quái khác: quái không xuất hiện cách NPC và cổng dưới 340 px nên ở nơi khác có thể thiếu con. Tinh anh hồi sinh sau 60 giây, đầu lĩnh 5 phút, boss 30 phút; muốn có lại ngay thì gọi `camp=1` lần nữa.
 
 Boss thế giới ra mỗi giờ trong game ở `sea` và ở lại tới giờ sau. Hạ rồi thì đổi sang giờ chưa hạ (`/dev?hour=15`) để boss ra lại.
 
@@ -155,4 +216,4 @@ Giờ và thời tiết chung cho cả server, nên khi nhiều agent chạy cù
 
 Giới hạn được gỡ lúc build image bằng `patch.ts`, trong code game không có công tắc nào. Nếu `test/test-server.test.ts` báo lỗi thì một dòng mà `patch.ts` thay đã đổi: sửa lại dòng đó trong `patch.ts`.
 
-Bù nhìn nằm ở `training.ts`, chỉ được chép vào image. Nó bọc các hàm `scheduledMonster`, `preyOf` và `onMessage` của phòng chơi thay vì sửa từng dòng: đường nào hạ quái cũng phải hỏi `scheduledMonster(id)` trước khi trả thưởng thì bù nhìn mới không cho gì. Thêm tham số cho `/dev` thì thêm một dòng vào `COMMANDS` trong file đó.
+Bù nhìn nằm ở `training.ts`, chỉ được chép vào image. Nó bọc các hàm `scheduledMonster`, `preyOf` và `onMessage` của phòng chơi thay vì sửa từng dòng: đường nào hạ quái cũng phải hỏi `scheduledMonster(id)` trước khi trả thưởng thì bù nhìn mới không cho gì. Kỹ năng theo đại cảnh cũng vậy: `training.ts` bọc `castStats` của phòng chơi, còn trang web đọc `castStats` trong `cast-rules.ts` đã được `patch.ts` nối với luật mới. Thêm tham số cho `/dev` thì thêm một dòng vào `COMMANDS` trong file đó.

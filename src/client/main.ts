@@ -1,5 +1,9 @@
+import { monsterDefense } from '../server/defense-rules';
 import { CAMPS, FIELD, POINT, RADIUS, SIDES } from '../server/battlefield';
+import { arenaName, duelRecordText, inDuel, isDuelMap, type DuelCall, type DuelStatus } from '../server/duel-rules';
+import { dungeonNote } from '../server/drops';
 import { fieldHud } from './battlefield';
+import { mountDuelHud } from './duel';
 import { ACTIVITY_SPOTS, ACTIVITY_REACH, encounterAt, inReach, type Activity, type ActivitySpot } from '../server/activity-spots';
 import type { FarmSpot } from './interact';
 import { gameAudio } from './game-audio';
@@ -26,7 +30,9 @@ import { HeldKeys } from './held-keys';
 import { PlayerPress, figuresAt, menuFor, type Figure, type MenuAction } from './player-menu';
 import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from './walk-target';
 import { spreadTags, type Memory, type Tag } from './labels';
-import { monsterScale, monsterTexKey } from './monster-tex';
+import { monsterLook, monsterTexKey } from './monster-tex';
+import { drawMarks, kindLine, lookOf as monsterColours, markKey, signOf } from './monster-marks';
+import { bodyOf, sizeOf } from '../server/monster-kinds';
 import { isTower } from '../server/tower-rules';
 import { artUrl, hasArtFile } from './repo-art';
 import { Atlases, COMMON } from './atlas';
@@ -66,7 +72,7 @@ import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
 import { Ambient, treeSway } from './motion';
 import { cull, IDLE_TWEEN } from './offscreen';
-import { SkillFx, type Cast } from './skill-fx';
+import { SkillFx, WARN_EDGE_DEPTH, type Cast } from './skill-fx';
 import { CLEAR, castInView, clearPeople, crowdStep, inView, otherLook, otherPlan, touchPoint, type Neighbour, type OtherLook, type Step } from './crowd-view';
 import { CrowdLayers, type Band } from './crowd-layers';
 import { TribulationFx } from './tribulation-fx';
@@ -78,8 +84,9 @@ import { hitBy, poseTime, pushOf, stops } from './hit-stop';
 import { SmokeField } from './skill-smoke';
 import { UltBeat, dimFor, dims, type Blow } from './ult-beat';
 import village from './village.json';
-import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, huntText, seasonAt, staffHealTargets, tribulationReady, weaponSkills } from '../server/rules';
-import { autoSkills } from '../server/damage-rules';
+import { BOSS_SHOT, COOLDOWN_MS, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, SKILLS, SKILL_STATS, huntText, seasonAt, staffHealTargets, tribulationReady } from '../server/rules';
+import { castStats } from '../server/cast-rules';
+import { autoSkills, type HitTier } from '../server/damage-rules';
 import { AutoFarm, AutoStrike, huntSites, guideTarget, STOP_TEXT, clockText, loadSettings, stopReason, type StopReason } from './auto-farm';
 import { arrivalWarning, gateAdvice, placeAdvice } from './realm-advice';
 import { isBelow, realmOfLevel, realmOfMap } from '../server/stats';
@@ -87,6 +94,10 @@ import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
 import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, fixedView, sharpness, viewWidth, ZOOM_LEVELS, zoomLevel } from './view';
 import type { VfxMessage } from '../server/vfx';
+import type { MeterHit } from './damage-meter';
+import { burstOf, type TicksMessage } from '../server/damage-over-time';
+import { dripWounds, markWounds, tickText, woundColour, woundLabel } from './wound-view';
+import { hitStyle } from './damage-text';
 import { isOwnVfx, vfxMonster, vfxPlayer } from './vfx-lookup';
 
 // The sign-in form keeps its donate link hidden until the server says the page is open.
@@ -124,11 +135,12 @@ const GLIDE_MS = MONSTER_STEP_MS * 1.3; // the client spreads each step of a mon
 const TYPE = { fontFamily: '"Alegreya Sans"', fontStyle: '500' };
 const TAG_DEPTH = 8.4; // just under the names of people and gates (8.5), above roofs and the light layer (8)
 const TAG_TOP = -63, TAG_BOTTOM = -14; // a monster's name, bar and numbers, measured from its centre
+const HIT_TEXT_Y = -43; // lower edge of the damage number, just above the health bar
 const EFFECTS_KEY = 'cuutieu-hieu-ung';
 const loading = mountLoading();
 let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has made it
 const ENTERING = 'Đang vào tiên cảnh…';
-const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
+const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : isDuelMap(map) ? 'Vấn Kiếm Đài' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
 /** Covers the world from the sign-in until connect() knows where we are. */
 const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
 window.addEventListener('cuutieu-login', coverEntry);
@@ -186,7 +198,8 @@ class WorldScene extends Phaser.Scene {
   selfBody = new SelfBody();
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
-  damageMeter?: (v: VfxMessage) => void; // only with ?dps=1
+  damageMeter?: (v: Omit<MeterHit, 'at'>) => void; // only with ?dps=1
+  private duel?: ReturnType<typeof mountDuelHud>;
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   lastMoveAt = 0; pendingSyncState = false;
   private storyReader = new StoryReader();
@@ -430,10 +443,14 @@ class WorldScene extends Phaser.Scene {
   }
   /** The other players drawn under a point of the page. */
   playersUnder(page: Point, finger: boolean): string[] {
-    if (!this.room) return [];
+    if (!this.room || inDuel(this.self())) return []; // in a duel a press on the opponent is a step, not a menu
     const box = this.game.canvas.getBoundingClientRect(), view = this.cameras.main.worldView, figures: Figure[] = [];
     this.sprites.forEach((c: any, id) => { if (id !== this.room!.sessionId && c.visible) figures.push({ id, x: c.x, y: c.y, lift: c.lift }); });
     return figuresAt(pageToMap(page, box, view), figures, box.width / view.width, finger);
+  }
+  private drawDuel() {
+    const me = this.self(); if (!me || !this.duel) return;
+    this.duel.draw(me, (this.room?.state as any)?.players.get(this.duel.foeId));
   }
   closePerson() { this.person = undefined; this.hud.person(); }
   /** Draws the open menu from what is known right now, and closes it when the player has left. */
@@ -450,7 +467,7 @@ class WorldScene extends Phaser.Scene {
     const other: any = players.get(person.id), { items, note } = menuFor(me, other, this.hud.channels.isFriend(other.name));
     if (person.info) {
       const ties = [other.partyId && other.partyId === me.partyId && 'cùng đội', other.guildId && other.guildId === me.guildId && 'cùng bang', this.hud.channels.isFriend(other.name) && 'bạn bè'].filter(Boolean).join(', ');
-      this.hud.person({ title: other.name, buttons: [{ id: 'back', label: 'Quay lại' }], facts: [['Cảnh giới', this.hud.realm(other)], ['Binh khí', other.weapon],
+      this.hud.person({ title: other.name, buttons: [{ id: 'back', label: 'Quay lại' }], facts: [['Cảnh giới', this.hud.realm(other)], ['Binh khí', other.weapon], ['Vấn Kiếm Đài', other.duels || duelRecordText(undefined)],
         ['Khí huyết', `${Math.max(0, Math.ceil(other.hp))}/${other.maxHp}`], ...(ties ? [['Quan hệ', ties] as [string, string]] : [])] },
         person.at, () => { person.info = false; this.drawPerson(); });
       return;
@@ -458,11 +475,11 @@ class WorldScene extends Phaser.Scene {
     this.hud.person({ title: other.name, buttons: items.map(({ action, label, off }) => ({ id: action, label, off })), note }, person.at, action => {
       if (action === 'info') { person.info = true; this.drawPerson(); return; }
       this.closePerson();
-      void this.meet(other.name, action as MenuAction);
+      void this.meet(other.name, action as MenuAction, person.id);
     });
   }
   /** Runs an entry of the menu through the same API and panels that take a typed name. */
-  async meet(name: string, action: MenuAction) {
+  async meet(name: string, action: MenuAction, sessionId: string) {
     const report: Report = (label, text, ok) => { logReport(label, text, ok); this.showToast(`${label}: ${text}`); };
     const mine = () => (this.room?.state as any)?.players.get(this.room!.sessionId);
     switch (action) {
@@ -470,6 +487,7 @@ class WorldScene extends Phaser.Scene {
       case 'party': // only a party can invite, so the first invitation makes one
         if (!mine()?.partyId && !await runAction('Lập đội', '/social/party/create', {}, (label, text, ok) => (ok ? logReport : report)(label, text, ok))) return;
         await runAction(`Mời ${name} vào đội`, '/social/party/invite', { name }, report); break;
+      case 'duel': this.ask('duel', { action: 'invite', to: sessionId }, { label: 'Thách đấu', report }); break;
       case 'trade': this.panel.writeTo(name, 'trade'); break;
       case 'mail': this.panel.writeTo(name, 'mail'); break;
       case 'chat': this.hud.chatWith(name); break;
@@ -481,6 +499,16 @@ class WorldScene extends Phaser.Scene {
     const me: any = (this.room?.state as any)?.players.get(this.room!.sessionId);
     if (!me || me.hp <= 0 || !this.room!.connection.isOpen) return;
     const at = pageToMap(page, this.game.canvas.getBoundingClientRect(), this.cameras.main.worldView);
+    if (!steering) {
+      for (const [id, v] of this.monsterViews) {
+        if (!v.c.visible || !v.img.visible || v.dyingAt || !v.img.getBounds().contains(at.x, at.y)) continue;
+        const mob = (this.room!.state as any).monsters.get(id);
+        if (!mob?.alive || mob.hidden) continue;
+        const { armor, resistance, element } = monsterDefense(mob);
+        this.showToast(`${mob.name} · ${element} · Giáp ${armor} · Hồn kháng ${resistance}`);
+        break;
+      }
+    }
     this.walkOnMap(me.map, { x: at.x, y: at.y - FOOT }, steering);
   }
   walkOnMap(map: string, point: Point, steering = false) {
@@ -565,8 +593,9 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) { say('chưa kết nối máy chủ', false); return; }
     const me: any = (this.room.state as any).players.get(this.room.sessionId);
     if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
-    if (me?.map === FIELD && ['farm', 'artifact', 'pill', 'meditate'].includes(action)) {
-      say('Không dùng được trong Huyết Sa', false);
+    const arena = arenaName(me?.map ?? '');
+    if (arena && ['farm', 'artifact', 'pill', 'meditate'].includes(action)) {
+      say('Không dùng được trong ' + arena, false);
       return;
     }
     switch (action) {
@@ -579,7 +608,7 @@ class WorldScene extends Phaser.Scene {
         if (this.autoFarm) { this.stopAuto(); say('đã tắt'); break; }
         const no = this.autoStop(me); if (no) { const text = `chưa bật được, ${STOP_TEXT[no]}`; if (ask) say(text, false); else { (window as any).__sysLog?.('Treo máy: ' + text); this.showToast('Treo máy: ' + text); } break; }
         this.cancelNpcNav();
-        this.autoFarm = new AutoFarm(me, performance.now(), autoSkills(me.weapon), COOLDOWN_MS); this.nextAutoDraw = 0;
+        this.autoFarm = new AutoFarm(me, performance.now(), ...this.castBook(me)); this.nextAutoDraw = 0;
         this.room.send('autoFarm', true);
         void this.countPills();
         if (ask) say('đã bật'); else (window as any).__sysLog?.(byDevice('Bật treo máy đánh quái (T)', 'Bật treo máy đánh quái'));
@@ -643,6 +672,11 @@ class WorldScene extends Phaser.Scene {
     (window as any).__sysLog?.(`Tắt treo máy${why ? ` vì ${STOP_TEXT[why]}` : ''}. Sau ${clockText(performance.now() - run.startedAt)}: hạ ${n(run.kills)} quái, +${n(run.cultivation)} tu vi, +${n(run.stones)} Linh Thạch`);
     if (why) this.showToast(`Tắt treo máy: ${STOP_TEXT[why]}`);
   }
+  /** The skills and cooldowns of this character as the auto-farm wants them, read again on every step: they may change while it runs. */
+  castBook(me: any): [ReturnType<typeof autoSkills>, Record<string, number>] {
+    const cast = (skill: string) => castStats(me, skill);
+    return [autoSkills(me.weapon, cast), { ...COOLDOWN_MS, ...Object.fromEntries(Object.keys(SKILL_STATS).map(skill => [skill, cast(skill).cooldown])) }];
+  }
   /** One frame of auto-strike, whether the player walks or stands. */
   runStrike(self: any) {
     if (!loadSettings().strike) return;
@@ -653,13 +687,14 @@ class WorldScene extends Phaser.Scene {
     const peaceful = !!this.npcNav.active || (now >= this.manualCombatUntil && npcDist <= NPC_SAFE_RADIUS);
     const approachingNpc = npcDist <= NPC_TALK_RANGE;
     const mobs = [...(this.room!.state as any).monsters.values()];
-    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID }, weaponSkills(self.weapon).normal.range)) this.sendSkill('normal', undefined, true);
+    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID, bodyOf }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true);
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
     const run = this.autoFarm!, now = performance.now(), state = this.room!.state as any;
+    run.learn(...this.castBook(self));
     const staffTargets = () => staffHealTargets(self, state.players.entries()).targets;
-    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], camps: HUNT_SITES, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to) }, loadSettings());
+    const step = run.step({ me: self, staffTargets, mobs: [...state.monsters.values()], camps: HUNT_SITES, pills: this.pills, now, steering, headFor: to => headFor(self.map, this.pos, to), bodyOf }, loadSettings());
     if (step.noPill) (window as any).__sysLog?.('Treo máy: đã hết Hồi Xuân Đan, luyện thêm ở mục Túi đồ');
     if (step.action === 'pill') void this.usePill(); else if (step.action) this.sendSkill(step.action);
     if (now >= this.nextAutoDraw) {
@@ -903,7 +938,7 @@ class WorldScene extends Phaser.Scene {
   followShadows(me: Phaser.GameObjects.Container) {
     const actors = new Map<object, Actor>(), left = (since: number) => since ? Math.max(0, 1 - (this.time.now - since) / clipMs('death')) : 1; // a dying body turns into light
     this.sprites.forEach((c: any) => { const lift = c.sword.visible ? c.lift : 0; actors.set(c, { body: c.mountArt ? c.mount : c.figure, x: c.x, feet: c.y + FOOT, visible: c.visible, lift, weight: left(c.deadAt) * (lift ? 0.6 : 1), plain: c.plain }); });
-    for (const v of this.monsterViews.values()) actors.set(v, { body: v.img, x: v.c.x, feet: v.c.y + v.img.displayHeight * (1 - v.img.originY), visible: v.c.visible, weight: left(v.dyingAt) });
+    for (const v of this.monsterViews.values()) actors.set(v, { body: v.img, x: v.c.x, feet: this.feetOf(v), visible: v.c.visible && v.img.visible, weight: left(v.dyingAt) });
     for (const o of this.worldObjects as Phaser.GameObjects.Image[]) if (o.getData?.('shadow')) actors.set(o, { body: o, x: o.x, feet: o.y + o.displayHeight * (1 - o.originY), visible: o.visible });
     this.life.addActors(actors);
     this.lighting.follow(actors, me);
@@ -1079,9 +1114,11 @@ class WorldScene extends Phaser.Scene {
       ask.report(ask.label, 'đã ra chiêu', true);
     }
     // The server takes no ordinary blow sooner than this, so a held key must not start a swing that hits nothing.
-    if (skill === 'normal' && !this.selfBody.canBlowNormal(this.time.now, COOLDOWN_MS.normal)) return;
+    if (skill === 'normal' && !this.selfBody.canBlowNormal(this.time.now, castStats(this.self() ?? { weapon: '' }, 'normal').cooldown)) return;
     this.selfBody.pressSkill(staffHeal ? 'e' : skill, this.self()?.weapon ?? '', this.myDirWay(), this.time.now);
   }
+  /** Where the soles of a monster are. Its picture is lifted when its tier makes it larger, see monsterLook(). */
+  feetOf(v: any): number { return v.c.y - v.look.rise + v.img.displayHeight * (1 - v.img.originY); }
   /** Plays a pose once on a player or monster view; the same pose already running only turns around. */
   pose(who: { act?: Act; figure?: any; barW?: number }, pose: Pose, way?: 1 | -1, ms = clipMs(pose, (who.barW ?? 0) > 100 ? BOSS_SLOW : 1), still = false, beat?: Beat) {
     const { now } = this.time, running = who.act && who.act.pose === pose && now < (who.act.beat && !beat ? who.act.start + ms : who.act.until); // a skill may cut the end of an ordinary blow, which lasts longer
@@ -1126,21 +1163,22 @@ class WorldScene extends Phaser.Scene {
   // Server push quái mới rồi mới gán name/map/hp/boss nên texture/thanh HP phải refresh trong syncMonster.
   createMonsterView(m: any, callbacks: any) {
     if (!m?.id || this.monsterViews.has(m.id)) return;
-    const barW = m.boss ? 116 : 68;
-    const mobKey = monsterTexKey(m);
-    const img = this.add.image(0, 0, '__clear').setScale(monsterScale(mobKey, m.boss)); // syncMonster() dresses it once we share its map
+    const { barW } = monsterColours(m);
+    const look = this.lookOfMonster(m), marks = this.add.graphics();
+    const img = this.add.image(0, 0, '__clear').setScale(look.scale); // syncMonster() dresses it once we share its map
     const label = this.add.text(0, -53, '', { ...TYPE, fontSize: '16px', color: '#ffd0ca', stroke: '#3a1010', strokeThickness: 3 }).setOrigin(0.5);
     const hpBg = this.add.rectangle(0, -36, barW, 9, 0x2a0f0f, 0.9).setStrokeStyle(1, 0x000000, 0.6);
     const hpBar = this.add.rectangle(-barW / 2 + 1, -36, barW - 2, 6, 0x6bd96b).setOrigin(0, 0.5);
     const hpText = this.add.text(0, -23, '', { ...TYPE, fontSize: '13px', color: '#ffe9a8', stroke: '#3a1010', strokeThickness: 3 }).setOrigin(0.5);
-    const c = this.add.container(m.x, m.y, [img]).setDepth(3).setVisible(false);
+    const c = this.add.container(m.x, m.y, [marks, img]).setDepth(3).setVisible(false);
     // The tag is apart from the body so that it can move away from other tags, and no other monster stands in front of it.
     const stem = this.add.rectangle(0, 0, 2, 1, 0xffd0ca, 0.75).setOrigin(0.5, 0).setVisible(false);
     const tag = this.add.container(m.x, m.y, [stem, label, hpBg, hpBar, hpText]).setDepth(TAG_DEPTH).setVisible(false);
-    this.monsterViews.set(m.id, { c, tag, stem, shift: 0, wantShift: 0, img, label, hpBg, hpBar, hpText, barW, mobKey: '', lastHp: m.hp, lastAlive: m.alive, tx: m.x, ty: m.y, speed: 0, way: 1, float: 0, from: Math.abs(m.x) % 1000, dyingAt: 0 });
+    this.monsterViews.set(m.id, { c, tag, stem, shift: 0, wantShift: 0, look, marks, markKey: '', tint: 0xffffff, img, label, hpBg, hpBar, hpText, barW, mobKey: '', lastHp: m.hp, lastAlive: m.alive, tx: m.x, ty: m.y, speed: 0, way: 1, float: 0, from: Math.abs(m.x) % 1000, dyingAt: 0 });
     this.syncMonster(m);
     callbacks.onChange(m, () => this.syncMonster(m)); // HP/alive/pos/name/boss đổi là cập nhật ngay
   }
+  lookOfMonster(m: any) { return monsterLook(monsterTexKey(m), m.boss, m.tier ? sizeOf(m) : 0); }
   removeMonsterView(m: any) {
     const v = this.monsterViews.get(m?.id); if (!v) return;
     this.tweens.killTweensOf(v.img); v.c.destroy(); v.tag.destroy();
@@ -1164,26 +1202,35 @@ class WorldScene extends Phaser.Scene {
     }
     if (m.alive || m.map !== me?.map) v.dyingAt = 0;
     const mobKey = monsterTexKey(m); // quái spawn động: name/boss gán sau khi push
-    if (visible && mobKey !== v.mobKey) { v.mobKey = mobKey; this.applyTexture(v.img, mobKey, monsterScale(mobKey, m.boss)); }
-    v.barW = m.boss ? 116 : 68; v.hpBg.width = v.barW; v.hpBar.x = -v.barW / 2 + 1;
+    if (visible && mobKey !== v.mobKey) { v.mobKey = mobKey; v.look = this.lookOfMonster(m); this.applyTexture(v.img, mobKey, v.look.scale); }
+    const colours = monsterColours(m), marks = m.alive ? markKey(m) : '';
+    if (v.tint !== colours.tint) { v.tint = colours.tint; v.img.setTint(v.tint); }
+    if (v.markKey !== marks) { v.markKey = marks; if (marks) drawMarks(v.marks, m); else v.marks.clear(); }
+    if (v.img.visible === !!m.hidden) { // under its mark, or just out of it
+      v.img.setVisible(!m.hidden);
+      if (!m.hidden && shown && visible) { this.animator.motes(v.c.x, v.c.y + FOOT, 16, { spread: 30 }); this.pose(v, 'charge', v.way, 600); }
+    }
+    v.barW = colours.barW; v.hpBg.width = v.barW; v.hpBar.x = -v.barW / 2 + 1;
     const ratio = Math.max(0, Math.min(1, m.maxHp ? m.hp / m.maxHp : 0));
     v.hpBar.width = Math.max(0, (v.barW - 2) * ratio);
     v.hpBar.fillColor = ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a;
-    v.hpText.setText(`${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
-    v.label.setText(`${m.boss ? '👑 ' : ''}${m.name} Lv${m.level}${m.status ? ' · ' + m.status : ''}`);
+    v.hpText.setText(`${kindLine(m)}${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
+    v.label.setColor(colours.name).setText(`${signOf(m)}${m.name} Lv${m.level}${[m.status, woundLabel(m.wounds)].filter(Boolean).map(x => ' · ' + x).join('')}`);
+    markWounds(this, v, m.alive ? m.wounds : '');
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
     if (m.x !== v.tx || m.y !== v.ty) v.speed = far / GLIDE_MS;
     v.tx = m.x; v.ty = m.y;
     v.c.setDepth(monsterDepth(v.c.y)); v.c.setVisible(visible || !!v.dyingAt); // chết: diễn xong mới ẩn, khác map: ẩn ngay
     if (!v.c.visible) v.act = undefined;
-    if (visible && !v.tag.visible) { this.layoutTags(); v.shift = v.wantShift; } // appears in its free place instead of sliding there
-    v.tag.setVisible(visible); this.placeTag(v);
+    if (visible && !m.hidden && !v.tag.visible) { this.layoutTags(); v.shift = v.wantShift; } // appears in its free place instead of sliding there
+    v.tag.setVisible(visible && !m.hidden); this.placeTag(v);
     this.nextTagLayout = 0; // it may have stepped into another tag
     if (shown && visible && m.hp < v.lastHp) { // giật mình; đang ra đòn hoặc gồng tuyệt kỹ thì chỉ chớp đỏ, không ngắt động tác
-      if (v.act && v.act.pose !== 'hurt' && this.time.now < v.act.until) {
+      // So does a tick of damage over time: a flinch every second would look like a stun.
+      if ((v.act && v.act.pose !== 'hurt' && this.time.now < v.act.until) || this.time.now - (v.tickedAt ?? -1e9) < 250) {
         v.img.setTint(0xff7a6b);
-        this.time.delayedCall(130, () => { if (v.img.active) v.img.clearTint(); });
+        this.time.delayedCall(130, () => { if (v.img.active) v.img.setTint(v.tint); });
       } else this.pose(v, 'hurt', v.way);
     }
     v.lastHp = m.hp; v.lastAlive = m.alive;
@@ -1194,13 +1241,14 @@ class WorldScene extends Phaser.Scene {
       if (!v.c.visible) continue;
       const slow = v.barW > 100 ? BOSS_SLOW : 1, push = pushOf(v.hit, now), t = poseTime(now, v.hit, v.act);
       if (!v.dyingAt) v.float = FLOATS.has(v.mobKey) && !this.reducedMotion.matches ? Math.sin((now + v.from) / 420) * 5 - 5 : 0;
-      v.img.setPosition(push.x, v.float + push.y);
+      v.img.setPosition(push.x, v.float + push.y - v.look.rise);
       if (v.dyingAt) {
         if (now - v.dyingAt < clipMs('death', slow)) { this.animator.play(v.img, v.mobKey, 'death', now - v.dyingAt, v.way, slow); continue; }
         v.dyingAt = 0; v.c.setVisible(false);
         if (v.loot) this.collect(v.c.x, v.c.y);
         continue;
       }
+      if (v.wounds?.length && !this.reducedMotion.matches && !this.effects.lean(now, this.game.loop.actualFps, true)) dripWounds(this, v, now);
       const dx = v.tx - v.c.x, dy = v.ty - v.c.y, left = Math.hypot(dx, dy), acting = v.act && t < v.act.until;
       if (left > 0.3) {
         const k = Math.min(1, v.speed * dt * 1000 / left);
@@ -1369,14 +1417,14 @@ class WorldScene extends Phaser.Scene {
   /** Finds a free place for every tag on this map; update() then glides the tags there. */
   layoutTags() {
     const tags: Tag[] = [];
-    for (const [id, v] of this.monsterViews) if (v.c.visible && !v.dyingAt)
-      tags.push({ id, x: v.c.x, top: v.c.y + TAG_TOP, w: Math.max(v.label.width, v.barW, v.hpText.width), h: TAG_BOTTOM - TAG_TOP });
+    for (const [id, v] of this.monsterViews) if (v.c.visible && v.img.visible && !v.dyingAt)
+      tags.push({ id, x: v.c.x, top: v.c.y + TAG_TOP - v.look.tagUp, w: Math.max(v.label.width, v.barW, v.hpText.width), h: TAG_BOTTOM - TAG_TOP });
     for (const [id, shift] of spreadTags(tags, this.tagMemory)) this.monsterViews.get(id).wantShift = shift;
   }
   placeTag(v: any) {
-    v.tag.setPosition(v.c.x, v.c.y + v.shift);
+    v.tag.setPosition(v.c.x, v.c.y + v.shift - v.look.tagUp);
     // A tag that had to leave is tied to its monster by a thin line.
-    const line = v.shift < 0 ? -v.shift : v.shift + TAG_TOP - 20; // up to the tag's lower edge, or from the feet down to its upper edge
+    const line = v.shift < 0 ? -v.shift : v.shift + TAG_TOP - v.look.tagUp - 20; // up to the tag's lower edge, or from the feet down to its upper edge
     v.stem.setVisible(line > 12);
     if (line > 12) v.stem.setPosition(0, v.shift < 0 ? TAG_BOTTOM : TAG_TOP - line).setSize(2, line);
   }
@@ -1764,11 +1812,12 @@ class WorldScene extends Phaser.Scene {
       if ((v.dmg ?? 0) > 0 && v.target) this.advanceOnboarding('attack');
       if (v.targetKind === 'monster' && v.targetId === WORLD_BOSS_ID) this.bossJoined = bossTurn(this.clock.now())?.at ?? 0;
       // From Nguyên Anh, so the early realms stay small. Full screen, so only for a hit the player asked for, and after the skill itself has been seen.
-      if (ult && !this.autoFarm && tierOf(v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
+      if (ult && !this.autoFarm && tierOf(v.vfxTier ?? v.realm) >= 3) this.time.delayedCall(1900, () => { if (this.room) this.rageMode(); });
     }
     if (!mine) this.poseCaster(v);
     wait ??= this.releaseIn(v);
     if ((v.dmg ?? 0) > 0 && v.target) this.recordMonsterHit(v, wait);
+    if (v.skill === 'mend') { this.mendLight(v); return; }
     if (v.skill === 'telegraph') {
       gameAudio.play('warning');
       this.resetCameraZoom();
@@ -1795,7 +1844,7 @@ class WorldScene extends Phaser.Scene {
       }
       if (v.skill === 'r') return;
     }
-    const whole = planFor(v.skill, v.realm, !look && this.effects.lean(this.time.now, this.game.loop.actualFps, mine, this.crowd > 0), mine), plan = look ? otherPlan(whole, look) : whole;
+    const whole = planFor(v.skill, v.vfxTier ?? v.realm, !look && this.effects.lean(this.time.now, this.game.loop.actualFps, mine, this.crowd > 0), mine), plan = look ? otherPlan(whole, look) : whole;
     const cast: Cast = { x: v.x, y: v.y, tx: v.tx, ty: v.ty, main: color, pale, phantom: v.weapon === 'Kiếm' ? 'chieu/sword' : weaponIcons(v.weapon)[2] };
     fx.around(cast, plan);
     if (v.skill !== 'e' && v.skill !== 'artifact' && !v.radius) this.time.delayedCall(wait, () => {
@@ -1840,11 +1889,19 @@ class WorldScene extends Phaser.Scene {
     if (!name || v.fromKind === 'monster' || (look && !look.art)) return undefined;
     const keys = spellFrames(name), ready = keys.filter(key => this.art.has(key));
     if (ready.length < keys.length) { for (const key of keys) this.ensureTexture(key); return undefined; }
-    const target = vfxMonster(this.monsterViews, v.targetKind, v.targetId), ground = v.ty + (target ? target.img.displayHeight * (1 - target.img.originY) : FOOT);
+    const target = vfxMonster(this.monsterViews, v.targetKind, v.targetId), ground = v.ty + (target ? this.feetOf(target) - target.c.y : FOOT);
     const spot = spellSpot(name, v.skill, v, plan.scale, ground, target?.barW > 100);
     if (look) return playSpell(this, keys, key => this.art.get(key), v.skill, spot, lead, { calm: this.reducedMotion.matches, sparks: 0, colour }, () => false, undefined, img => this.crowdLayers.put(img, this.bandOf(look, spot.depth)));
     return playSpell(this, keys, key => this.art.get(key), v.skill, spot, lead,
       { calm: this.reducedMotion.matches, sparks: plan.trail ? (v.skill === 'normal' ? 3 : 6) : 0, colour }, () => this.skillFx.hasWarning, plan.trail ? this.smoke.over(spot) : undefined); // reduced effects: the drawing alone
+  }
+  /** A support monster heals its neighbour: a green thread between them, and the health it gives. */
+  mendLight(v: VfxMessage) {
+    const thread = this.add.graphics().setDepth(15);
+    thread.lineStyle(6, 0x2f9c5c, 0.5).lineBetween(v.x, v.y, v.tx, v.ty).lineStyle(2, 0xc8ffd8, 1).lineBetween(v.x, v.y, v.tx, v.ty);
+    this.tweens.add({ targets: thread, alpha: 0, duration: 700, delay: 150, onComplete: () => thread.destroy() });
+    this.shockwave(v.x, v.y + FOOT, 0x7dffa6, 60); this.shockwave(v.tx, v.ty + FOOT, 0x7dffa6, 48, 120);
+    this.damageText(v.tx, v.ty, v.dmg, false);
   }
   /** The picture of a skill cast by somebody else lies over the figures only where our own would, and only while few people are around. */
   private bandOf(look: OtherLook, depth: number): Band { return look.over && depth > 8 ? 'air' : 'ground'; }
@@ -1916,7 +1973,7 @@ class WorldScene extends Phaser.Scene {
     this.playCombatCue(v, 'contact');
     const words = !look || look.words || (v.targetKind === 'player' && v.targetId === this.room?.sessionId); // a blow at us is always told
     if (look && !look.art) { this.touch(v, color, look.size); if (words) this.damageText(v.tx, v.ty, v.dmg, false); return; }
-    const tier = tierOf(v.realm), band: Band | undefined = look && 'air';
+    const tier = tierOf(v.vfxTier ?? v.realm), band: Band | undefined = look && 'air';
     const ult = v.skill === 'r', me = this.room && (this.room.state as any).players.get(this.room.sessionId);
     this.burst(v.tx, v.ty - 14, color, Math.ceil((ult ? 26 : 12) * (look?.sparks ?? 1)), look && this.toAir);
     if (v.radius) for (let i = 0; i < 3; i++) this.shockwave(v.tx, v.ty, color, v.radius, i * 110, 1); // phủ đúng vùng đỏ đã báo
@@ -1958,7 +2015,7 @@ class WorldScene extends Phaser.Scene {
         skill: v.skill,
         mine,
         bossAoE: !!v.radius,
-        realm: v.realm,
+        realm: v.vfxTier ?? v.realm,
         reducedMotion: this.reducedMotion.matches,
         effectLevel: this.effects.level,
         bossWarning: this.skillFx.hasWarning,
@@ -1969,7 +2026,13 @@ class WorldScene extends Phaser.Scene {
     if (dims(blow)) this.beat.start(this.time.now, dimFor(this.lighting.now.ambient.map((c, i) => c / 255 * this.lighting.tint[i])), bigFx.depth);
     if (stops(blow)) this.holdHit(v);
     const radius = v.radius;
-    if (!radius) { if (words) this.damageText(v.tx, v.ty, v.dmg, ult && !look); }
+    if (words && v.burst) {
+      const kind = burstOf(v.weapon, v.skill) ?? 'bleed';
+      this.burst(v.tx, v.ty - 14, woundColour(kind), 18);
+      tickText(this, TYPE, v.tx, v.ty, v.burst.dmg, kind, true);
+    }
+    if (v.hitTier) { if (words) this.hitText(v, v.hitTier, ult && !look, (v.reduced ? 'Đỡ ' : '') + (v.behind ? 'Sau lưng ' : '')); }
+    else if (!radius) { if (words) this.damageText(v.tx, v.ty, v.dmg, ult && !look); }
     else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
       if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius && !(this.sprites.get(id) as any)?.plain) this.damageText(p.x, p.y, v.guarded?.[id] ?? v.dmg, true);
     });
@@ -1986,6 +2049,26 @@ class WorldScene extends Phaser.Scene {
     const text = this.add.text(x, y - 56, dmg < 0 ? '+' + -dmg : '-' + dmg,
       { fontSize: big ? '28px' : '20px', color: dmg < 0 ? '#8affb0' : '#ffd24a', stroke: '#5a2a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(21);
     this.tweens.add({ targets: text, y: y - 96, alpha: 0, duration: 950, delay: 220, onComplete: () => text.destroy() });
+  }
+  /** Damage over time, as much of it as landed together. */
+  playTicks({ map, hits }: TicksMessage) {
+    for (const { targetId, fromId, kind, dmg, hpDamage } of hits) {
+      const mine = fromId === this.room?.sessionId, now = this.time.now, v = this.monsterViews.get(targetId);
+      if (mine) this.damageMeter?.({ weapon: this.self()?.weapon, skill: 'w', hpDamage, overTime: true });
+      if (!v?.c.visible || map !== this.self()?.map) continue;
+      v.tickedAt = now;
+      this.lastHitByMonster.set(targetId, { fromMe: mine, at: now, landAt: Math.max(now, this.lastHitByMonster.get(targetId)?.landAt ?? 0) }); // the loot is ours if this was the end of it
+      if (mine || !this.effects.lean(now, this.game.loop.actualFps, true)) tickText(this, TYPE, v.c.x, v.c.y, dmg, kind);
+    }
+  }
+  /** The number of a player's strike on a monster. It starts above the health bar, which may have moved up to make room for other tags,
+   *  and while a boss warning is shown it stays under the edge of the zone. */
+  hitText(v: VfxMessage, tier: HitTier, big: boolean, note = '') {
+    if (!v.dmg) return;
+    const view = vfxMonster(this.monsterViews, v.targetKind, v.targetId), at = view?.c.visible ? view.c : { x: v.tx, y: v.ty };
+    const y = at.y + Math.min(0, view?.shift ?? 0) + HIT_TEXT_Y;
+    const text = this.add.text(at.x, y, note + '-' + v.dmg, hitStyle(tier, big)).setOrigin(0.5, 1).setDepth(this.skillFx.hasWarning ? WARN_EDGE_DEPTH - 0.05 : 21);
+    this.tweens.add({ targets: text, y: y - 40, alpha: 0, duration: 950, delay: 220, onComplete: () => text.destroy() });
   }
   /** Remembers the latest hit on each monster: syncMonster() waits for it to land and drops the loot if it was the player's own. */
   recordMonsterHit(v: VfxMessage, wait: number) {
@@ -2038,7 +2121,16 @@ class WorldScene extends Phaser.Scene {
       deliver();
     });
     room.onMessage('battlefield', fieldHud(signal, join => room.send('battlefield', join)));
+    const duel = this.duel = mountDuelHud(signal);
+    room.onMessage('duel', (m: DuelStatus) => { if (this.room === room) { duel.receive(m); this.drawDuel(); } });
+    room.onMessage('duelNote', (text: string) => { logReport('Thách đấu', text, true); if (this.room === room) this.showToast(text, 4000); });
+    room.onMessage('duelCall', (m: DuelCall) => {
+      if (this.room !== room) return;
+      this.hud.call('duel', m ? { ms: m.ms, text: `${m.from} (${m.realm}) mời bạn đấu 1 chọi 1 ở Vấn Kiếm Đài. Hai bên ngang sức, thua không mất gì`, yes: 'Nhận lời' } : undefined,
+        yes => this.ask('duel', { action: yes ? 'accept' : 'refuse', id: m!.id }, { label: 'Thách đấu', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
+    });
     room.onMessage('vfx', (v: VfxMessage) => { if (isOwnVfx(v, room.sessionId)) this.damageMeter?.(v); this.playVfx(v); });
+    room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
       const target = this.sprites.get(hit.targetId);
       if (room === this.room && hit.map === this.posMap && target?.active) this.damageText(target.x, target.y, hit.dmg, false);
@@ -2050,7 +2142,7 @@ class WorldScene extends Phaser.Scene {
       if (this.room === room) this.hud.mapChannels(list, channel => this.ask('switchChannel', channel, { label: 'Kênh bản đồ', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
     room.onMessage('dungeonCall', (m: { from: string; ms: number; level: number } | null) => {
-      if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
+      if (this.room === room) this.hud.call('dungeon', m ? { ms: m.ms, text: `${m.from} rủ bạn vào bí cảnh cùng đội. Nếu đủ người: ${dungeonNote(m.level)}`, yes: 'Vào cùng' } : undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
     room.onMessage('effect', (m: { ms: number; party?: boolean }) => this.hud.effect(m.ms, !!m.party));
@@ -2253,12 +2345,13 @@ class WorldScene extends Phaser.Scene {
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); this.drawActivities(); }
+    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawDuel(); this.drawNightHerb(); this.drawActivities(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
     const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
     if (steer) { this.press.drop(); this.cancelNpcNav(); this.walkTo(steer, true); }
     if (dx || dy) { this.cancelNpcNav(); this.stopWalk(); } // keys win over a clicked spot or auto-navigation
-    if (self.map === FIELD && this.autoFarm) this.stopAuto();
+    const inArena = !!arenaName(self.map);
+    if (inArena && this.autoFarm) this.stopAuto();
     if (self.map !== this.posMap) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     this.tickNpcNav(self, now);
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
@@ -2270,7 +2363,7 @@ class WorldScene extends Phaser.Scene {
       const step = this.runAuto(self, Math.hypot(dx, dy) > 0.05); // no walking of its own while the player steers
       dx += step.dx; dy += step.dy;
     }
-    if (!this.autoFarm && self.map !== FIELD) this.runStrike(self); // the auto-farm strikes for itself
+    if (!this.autoFarm && !inArena) this.runStrike(self); // the auto-farm strikes for itself
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
@@ -2319,7 +2412,7 @@ class WorldScene extends Phaser.Scene {
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
     if (this.selfBody.syncMeditation(self.meditating, now)) this.stopMeditate(true);
     if (movingInput) { this.lastMoveAt = now; if (this.selfBody.meditating) this.stopMeditate(false); }
-    else if (self.map !== FIELD && this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
+    else if (!inArena && this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
       && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {

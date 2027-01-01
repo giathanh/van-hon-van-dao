@@ -1,3 +1,5 @@
+import { defendedHp } from './defense-rules.js';
+import type { Kind } from './monster-kinds.js';
 export const MAPS = {
  "village": {
   "name": "Sương Khẩu",
@@ -994,10 +996,14 @@ const extraSpawns: [id: string, source: string, x: number, y: number][] = [
  ['mob-73', 'mob-31', 560, 580],
 ];
 const spawnById = new Map(originalSpawns.map((mob) => [mob.id, mob]));
-export const MONSTERS = [
+export const BASE_MONSTERS = [
  ...originalSpawns,
  ...extraSpawns.map(([id, source, x, y]) => ({ ...spawnById.get(source)!, id, x, y })),
 ];
+export const MONSTERS = BASE_MONSTERS.map(m => {
+  const hp = defendedHp(m.maxHp, m);
+  return { ...m, hp, maxHp: hp };
+});
 
 /** The secret realm: where the visitor arrives and who waits there. Their level and health follow the visitors, see dungeonLevel() in rules.ts. */
 export const DUNGEON = {
@@ -1011,6 +1017,9 @@ export const DUNGEON = {
 /** New maps may opt into camps. Existing maps keep their fixed spawns and timers. */
 export type MonsterCamp = {
   id: string; map: string; x: number; y: number; radius: number; count: 5 | 6 | 7;
-  species: readonly [{ name: string; level: number; maxHp: number }, ...{ name: string; level: number; maxHp: number }[]];
+  /** Place i of the camp holds species i, over again from the first. The first ones are always there, the last only with enough hunters. */
+  species: readonly [CampSpecies, ...CampSpecies[]];
 };
+/** `maxHp` is that of an ordinary monster: tier and role multiply it, see monster-kinds.ts. Without them it is an ordinary one that walks up and strikes. */
+export type CampSpecies = Kind & { name: string; level: number; maxHp: number };
 export const MONSTER_CAMPS: readonly MonsterCamp[] = [];

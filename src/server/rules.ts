@@ -1,3 +1,4 @@
+import { defendedHp } from './defense-rules.js';
 // Pure game rules shared by the room and the client HUD: no imports besides other pure modules.
 import { sameChannel } from './map-channels.js';
 import { REALMS } from './stats.js';
@@ -38,14 +39,15 @@ export function strikeEffect(weapon: string, skill: string) {
   if (weapon === 'Đao' && skill === 'r') return 'drain';
 }
 
-export function strikeText(weapon: string, skill: string) {
+/** `drainPct`: of this very cast, see Cast. */
+export function strikeText(weapon: string, skill: string, drainPct = strikeEffect(weapon, skill) === 'drain' ? CONTROL.drainPct : 0) {
   const c = CONTROL;
   switch (strikeEffect(weapon, skill)) {
     case 'slow': return `Chậm ${c.slowPct}% trong ${c.slowMs / 1000} giây (boss và Lv${c.resistantLevel}+ chỉ ${c.resistantPct}%)`;
     case 'root': return `Trói ${String(c.rootMs / 1000).replace('.', ',')} giây, quái vẫn đánh được`;
     case 'stun': return `Choáng ${c.stunMs / 1000} giây, quái đứng yên và ngừng đánh`;
-    case 'drain': return `Hồi ${c.drainPct}% máu quái thực mất`;
   }
+  if (drainPct) return `Hồi ${drainPct}% máu quái thực mất`;
 }
 
 export class MonsterControl {
@@ -121,6 +123,21 @@ export const HEAL_SKILLS: Record<string, Omit<HealSkill, 'healPct'>> = {
   'Cung': { ms: 3000, hastePct: 20 },
 };
 export const healSkill = (weapon: string): HealSkill => ({ healPct: weaponRule(weapon).healPct, ...(Object.hasOwn(HEAL_SKILLS, weapon) ? HEAL_SKILLS[weapon] : {}) });
+/** Every number of one cast that may differ between two characters with the same weapon. Read it through castStats() in cast-rules.ts. */
+export type Cast = SkillStat & {
+  cooldown: number; // ms
+  multiplier: number; // of the whole strike, for resolveDamage()
+  healPct: number; // percent of max health, 0 for a strike
+  drainPct: number; // percent of the health really taken that comes back to the caster
+  vfxTier?: 1 | 2 | 3 | 4; // how grand it looks; without it the realm decides
+  notes?: [label: string, value: string][]; // more lines for the skill sheet
+};
+/** A cast by the tables alone, the same for everybody with this weapon. */
+export const plainCast = (weapon: string, skill: string): Cast => ({
+  ...weaponSkills(weapon)[skill], cooldown: COOLDOWN_MS[skill], multiplier: 1,
+  healPct: skill === 'e' ? healSkill(weapon).healPct : skill === 'r' && weapon === 'Trượng' ? STAFF_HEAL.healPct : 0,
+  drainPct: strikeEffect(weapon, skill) === 'drain' ? CONTROL.drainPct : 0,
+});
 /** What the skill sheet says besides the heal, '' when there is nothing. */
 export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct, allyHealPct, partyGuard }: HealSkill): string {
   const seconds = (x: number) => `${vi(x / 1000)} giây`;
@@ -162,7 +179,7 @@ export const canShoot = (mob: { boss: boolean; level: number }) => mob.boss || m
 /** The level of its monsters: that of the visitor of the lowest realm, so everybody inside can fight them. */
 export const dungeonLevel = (realms: string[]) => Math.max(1, Math.min(...realms.map(r => REALMS.indexOf(r) + 1)));
 /** Health for one visitor. The curve stays close to the monsters of the maps (test/dungeon-level.test.ts), the guard has twice as much. */
-export const dungeonHp = (level: number, guard: boolean) => Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1);
+export const dungeonHp = (level: number, guard: boolean) => defendedHp(Math.round(50 + 5 * level + 4.5 * level * level) * (guard ? 2 : 1), { name: '', level, boss: guard });
 /** The chest is worth its stones and pills. Its cultivation stays small: it is outside huntDailyCap(), and a share of the tribulation every ten minutes would undo the pace. */
 export const dungeonChest = (level: number) => ({ stones: 25 * level, cultivation: 25 * level, pills: Math.min(3, 1 + Math.floor(level / 6)) });
 export const TOP_LAYER = 15; // layers of Ngưng Khí, the only realm that has them
