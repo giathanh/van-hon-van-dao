@@ -35,7 +35,7 @@ import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, weaponSkills, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
-import { landDamage, resolveDamage, type Damage } from './damage-rules.js';
+import { landDamage, resolveDamage, type Damage, type HitTier } from './damage-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -512,10 +512,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const day = periodStamps().daily;
     if (p.huntDay !== day) { p.huntDay = day; p.huntUsed = 0; }
   }
+  /** The random number behind the tier of a player's strike on a monster, and nothing else: tests put a fixed one here. */
+  private roll(): number { return Math.random(); }
   /** What a skill of this player does to this monster from where both stand, for hitMonster(). `behind`: on the soft back of an armoured one. */
-  private strikeOn(p: Player, target: Monster, skill: string): { dmg: number; behind?: boolean } {
+  private strikeOn(p: Player, target: Monster, skill: string): { dmg: number; tier: HitTier; behind?: boolean } {
     const factor = rearFactor(target, p);
-    return { dmg: resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, factor }).finalDamage, behind: factor > 1 || undefined };
+    const { finalDamage: dmg, tier } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, factor, roll: this.roll() });
+    return { dmg, tier, behind: factor > 1 || undefined };
   }
   /** Lands damage already worked out by strikeOn() or resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
    *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
@@ -1355,10 +1358,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const { dmg, behind } = this.strikeOn(p, target, skill);
+      const { dmg, tier, behind } = this.strikeOn(p, target, skill);
       const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill));
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, behind, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, hitTier: tier, behind, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {
