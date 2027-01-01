@@ -1822,7 +1822,7 @@ class WorldScene extends Phaser.Scene {
       this.tweens.add({ targets: ghost, alpha: 0, scale: 0.2, duration: 420, onComplete: () => ghost.destroy() });
     }, onComplete: () => {
       ball.destroy();
-      if (this.room && this.posMap === map) { const { x, y } = aim(); this.impact({ ...v, tx: x, ty: y }, color); }
+      if (this.room && this.posMap === map) { const { x, y } = aim(); this.impact({ ...v, tx: x, ty: y, dmg: undefined }, color); }
     } });
   }
   /** Ms until the blow leaves the hand. Our own body started to move at the key press, before the server answered. Monsters strike at once. */
@@ -1983,6 +1983,10 @@ class WorldScene extends Phaser.Scene {
     });
     room.onMessage('battlefield', fieldHud(signal, join => room.send('battlefield', join)));
     room.onMessage('vfx', (v: VfxMessage) => this.playVfx(v));
+    room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
+      const target = this.sprites.get(hit.targetId);
+      if (room === this.room && hit.map === this.posMap && target?.active) this.damageText(target.x, target.y, hit.dmg, false);
+    });
     room.onMessage('destinations', (maps: { id: string; name: string }[]) => {
       if (this.room === room) this.hud.destinations(maps.map(m => ({ ...m, realm: this.realmFor(m.id) })));
     });

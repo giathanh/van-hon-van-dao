@@ -196,3 +196,22 @@ test('a guarded ally takes 15% less from melee, shot and boss blast, then full d
     if (guarded) await waitFor(() => Date.now() >= p.partyGuard.until, 'guard expired');
   }
 });
+
+test('a shield raised in flight changes the shot damage shown on both screens', async t => {
+  const [spear, ally] = await party(t, 'Thương', 'Kiếm');
+  const { world, p, id } = ally;
+  const hits: number[][] = [[], []];
+  for (const [i, h] of [spear, ally].entries()) {
+    h.room.onMessage('shotHit', m => { if (m.targetId === id && m.map === at.map) hits[i].push(m.dmg); });
+  }
+  p.hp = p.maxHp = 1000;
+  const boss = { ...at, id: 'test-shot', name: 'Tháp Linh', hit: 100 };
+  world.shoot(boss, id, p);
+  // Put the shield up synchronously after launch, without relying on the client's network latency.
+  world.supportParty(spear.p, healSkill('Thương'), Date.now());
+  await waitFor(() => p.hp < 1000, 'shot landed');
+  assert.equal(p.hp, 915);
+  assert.equal(ally.vfx.find(v => v.skill === 'shot' && v.targetId === id)?.dmg, 100);
+  await waitFor(() => hits.every(list => list.length), 'confirmed shot damage on both screens', 1500);
+  assert.deepEqual(hits, [[85], [85]]);
+});
