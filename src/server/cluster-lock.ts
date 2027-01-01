@@ -3,7 +3,12 @@ import pg from 'pg';
 /** A separate connection owns the lock until process exit, including the last shutdown writes. */
 export async function lockCluster(env: NodeJS.ProcessEnv) {
   const id = env.CLUSTER_ID;
-  if (!id) return;
+  if (!id) {
+    // An omitted cluster setting must not let a second server skip the lock.
+    const database = env.DATABASE_URL && new pg.Client(env.DATABASE_URL).database;
+    if (database && /^cuutieu_s[12](_|$)/.test(database)) throw new Error('CLUSTER_ID required for cluster databases');
+    return;
+  }
   if (!/^s[12]$/.test(id) || !env.DATABASE_URL) throw new Error('Invalid CLUSTER_ID or missing DATABASE_URL');
   if (!env.APP_URL || new URL(env.APP_URL).origin !== env.APP_URL) throw new Error('APP_URL must be the cluster origin');
   if ((env.AUTH_SECRET?.length ?? 0) < 32 || env.AUTH_SECRET === env.METRICS_TOKEN) throw new Error('Set a separate cluster signing secret');
