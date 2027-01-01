@@ -91,6 +91,9 @@ import { mapPoint, sketch, type Thing } from './map-sketch';
 import { MapFade } from './map-fade';
 import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, fixedView, sharpness, viewWidth, ZOOM_LEVELS, zoomLevel } from './view';
 import type { VfxMessage } from '../server/vfx';
+import type { MeterHit } from './damage-meter';
+import { burstOf, type TicksMessage } from '../server/damage-over-time';
+import { dripWounds, markWounds, tickText, woundColour, woundLabel } from './wound-view';
 import { hitStyle } from './damage-text';
 import { isOwnVfx, vfxMonster, vfxPlayer } from './vfx-lookup';
 
@@ -192,7 +195,7 @@ class WorldScene extends Phaser.Scene {
   selfBody = new SelfBody();
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
-  damageMeter?: (v: VfxMessage) => void; // only with ?dps=1
+  damageMeter?: (v: Omit<MeterHit, 'at'>) => void; // only with ?dps=1
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   lastMoveAt = 0; pendingSyncState = false;
   private storyReader = new StoryReader();
@@ -1202,7 +1205,8 @@ class WorldScene extends Phaser.Scene {
     v.hpBar.width = Math.max(0, (v.barW - 2) * ratio);
     v.hpBar.fillColor = ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a;
     v.hpText.setText(`${kindLine(m)}${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
-    v.label.setColor(colours.name).setText(`${signOf(m)}${m.name} Lv${m.level}${m.status ? ' · ' + m.status : ''}`);
+    v.label.setColor(colours.name).setText(`${signOf(m)}${m.name} Lv${m.level}${[m.status, woundLabel(m.wounds)].filter(Boolean).map(x => ' · ' + x).join('')}`);
+    markWounds(this, v, m.alive ? m.wounds : '');
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
     if (m.x !== v.tx || m.y !== v.ty) v.speed = far / GLIDE_MS;
@@ -1213,7 +1217,8 @@ class WorldScene extends Phaser.Scene {
     v.tag.setVisible(visible && !m.hidden); this.placeTag(v);
     this.nextTagLayout = 0; // it may have stepped into another tag
     if (shown && visible && m.hp < v.lastHp) { // giật mình; đang ra đòn hoặc gồng tuyệt kỹ thì chỉ chớp đỏ, không ngắt động tác
-      if (v.act && v.act.pose !== 'hurt' && this.time.now < v.act.until) {
+      // So does a tick of damage over time: a flinch every second would look like a stun.
+      if ((v.act && v.act.pose !== 'hurt' && this.time.now < v.act.until) || this.time.now - (v.tickedAt ?? -1e9) < 250) {
         v.img.setTint(0xff7a6b);
         this.time.delayedCall(130, () => { if (v.img.active) v.img.setTint(v.tint); });
       } else this.pose(v, 'hurt', v.way);
@@ -1233,6 +1238,7 @@ class WorldScene extends Phaser.Scene {
         if (v.loot) this.collect(v.c.x, v.c.y);
         continue;
       }
+      if (v.wounds?.length && !this.reducedMotion.matches && !this.effects.lean(now, this.game.loop.actualFps, true)) dripWounds(this, v, now);
       const dx = v.tx - v.c.x, dy = v.ty - v.c.y, left = Math.hypot(dx, dy), acting = v.act && t < v.act.until;
       if (left > 0.3) {
         const k = Math.min(1, v.speed * dt * 1000 / left);
@@ -2010,6 +2016,11 @@ class WorldScene extends Phaser.Scene {
     if (dims(blow)) this.beat.start(this.time.now, dimFor(this.lighting.now.ambient.map((c, i) => c / 255 * this.lighting.tint[i])), bigFx.depth);
     if (stops(blow)) this.holdHit(v);
     const radius = v.radius;
+    if (words && v.burst) {
+      const kind = burstOf(v.weapon, v.skill) ?? 'bleed';
+      this.burst(v.tx, v.ty - 14, woundColour(kind), 18);
+      tickText(this, TYPE, v.tx, v.ty, v.burst.dmg, kind, true);
+    }
     if (v.hitTier) { if (words) this.hitText(v, v.hitTier, ult && !look, (v.reduced ? 'Đỡ ' : '') + (v.behind ? 'Sau lưng ' : '')); }
     else if (!radius) { if (words) this.damageText(v.tx, v.ty, v.dmg, ult && !look); }
     else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
@@ -2028,6 +2039,17 @@ class WorldScene extends Phaser.Scene {
     const text = this.add.text(x, y - 56, dmg < 0 ? '+' + -dmg : '-' + dmg,
       { fontSize: big ? '28px' : '20px', color: dmg < 0 ? '#8affb0' : '#ffd24a', stroke: '#5a2a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(21);
     this.tweens.add({ targets: text, y: y - 96, alpha: 0, duration: 950, delay: 220, onComplete: () => text.destroy() });
+  }
+  /** Damage over time, as much of it as landed together. */
+  playTicks({ map, hits }: TicksMessage) {
+    for (const { targetId, fromId, kind, dmg, hpDamage } of hits) {
+      const mine = fromId === this.room?.sessionId, now = this.time.now, v = this.monsterViews.get(targetId);
+      if (mine) this.damageMeter?.({ weapon: this.self()?.weapon, skill: 'w', hpDamage, overTime: true });
+      if (!v?.c.visible || map !== this.self()?.map) continue;
+      v.tickedAt = now;
+      this.lastHitByMonster.set(targetId, { fromMe: mine, at: now, landAt: Math.max(now, this.lastHitByMonster.get(targetId)?.landAt ?? 0) }); // the loot is ours if this was the end of it
+      if (mine || !this.effects.lean(now, this.game.loop.actualFps, true)) tickText(this, TYPE, v.c.x, v.c.y, dmg, kind);
+    }
   }
   /** The number of a player's strike on a monster. It starts above the health bar, which may have moved up to make room for other tags,
    *  and while a boss warning is shown it stays under the edge of the zone. */
@@ -2090,6 +2112,7 @@ class WorldScene extends Phaser.Scene {
     });
     room.onMessage('battlefield', fieldHud(signal, join => room.send('battlefield', join)));
     room.onMessage('vfx', (v: VfxMessage) => { if (isOwnVfx(v, room.sessionId)) this.damageMeter?.(v); this.playVfx(v); });
+    room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
       const target = this.sprites.get(hit.targetId);
       if (room === this.room && hit.map === this.posMap && target?.active) this.damageText(target.x, target.y, hit.dmg, false);

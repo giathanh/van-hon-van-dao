@@ -29,6 +29,7 @@ export type Strike = {
   hp?: number; // health the monster has left; without a monster (the skill sheet) nothing is cut off
   factor?: number; // times the whole hit, 1 without: from behind an armoured monster, see rearFactor()
   defense?: Defense;
+  portionPct?: number; // direct part of a wound
   roll?: number; // random number for hitTier(); without one the hit is ordinary (the skill sheet, Huyết Sa)
 };
 export type Damage = {
@@ -44,7 +45,7 @@ export function landDamage(finalDamage: number, hp: number): Damage {
 }
 
 /** The tier comes before anything that lowers the damage (armour, #396), its multiplier after it, and only the end is rounded. */
-export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp = Infinity, factor = 1, roll = 0, defense }: Strike): Damage & { tier: HitTier; reduced?: boolean; trueShare?: number } {
+export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp = Infinity, factor = 1, roll = 0, defense, portionPct = 100 }: Strike): Damage & { tier: HitTier; reduced?: boolean; trueShare?: number } {
   const { damage, scalePct } = weaponSkills(weapon)[skill];
   if (!scalePct) return { ...landDamage(0, hp), tier: 'normal' }; // strikes nobody
   const tier = hitTier(roll);
@@ -52,7 +53,7 @@ export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, hp 
   const hundredths = damage * 100 + (power + bonus) * scalePct;
   const adjusted = defense && mitigation(weapon, skill, power, tier === 'super', defense);
   const ratio = adjusted?.factor ?? 1;
-  const total = Math.max(1, Math.round(hundredths * ratio * HIT_TIERS[tier].damagePct * factor * multiplier / 10_000));
+  const total = Math.max(1, Math.round(hundredths * ratio * HIT_TIERS[tier].damagePct * factor * multiplier * portionPct / 1_000_000));
   return { ...landDamage(total, hp), tier, ...(ratio <= 0.85 && { reduced: true }), ...(adjusted?.trueShare && { trueShare: adjusted.trueShare }) };
 }
 
