@@ -3,18 +3,19 @@
 // One player, one target in reach for RUN: the strongest strike that is ready and affordable goes out first, no healing.
 // A later rule (critical hits, armour, damage over time, areas) is one more Strike beside `after`: compare(before, mine) reports it the same way.
 import { HIT_TIERS, resolveDamage } from '../dist-server/damage-rules.js';
-import { OVER_TIME, burstDamage, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
+import { OVER_TIME, tickDamage, burstDamage, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
 import { arenaStats } from '../dist-server/battlefield.js';
 import { SKILLS, mpRegen, plainCast } from '../dist-server/rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
-import { MONSTERS } from '../dist-server/world.js';
+import { monsterDefense, type Defense } from '../dist-server/defense-rules.js';
+import { BASE_MONSTERS, MONSTERS } from '../dist-server/world.js';
 import { gearAt } from './mo-phong-tu-vi.ts';
 
 const STEP = 50, REGEN_MS = 1100, RUN = 120_000;
 export const LIMIT_PCT = 12; // how far a weapon may drift from what it was
 
 /** `player`: the target is a player, whom damage over time never touches. */
-export type Fighter = { power: number; bonus: number; maxMp: number; player?: boolean };
+export type Fighter = { power: number; bonus: number; maxMp: number; player?: boolean; defense?: Defense; body?: { boss: boolean; maxHp: number } };
 export type Blow = Fighter & { weapon: string; skill: string; now: number; multiplier?: number };
 /** What one cast does to the target: one part that lands at once, or several with `after` ms. Keep no state between casts here:
  *  `pending` holds the parts of earlier casts still to come, and may be changed (a refreshed poison drops its old ticks). */
@@ -35,11 +36,11 @@ export const after: Strike = (blow, pending) => {
     pending.splice(0, pending.length, ...pending.filter((x) => x.tag !== tag));
     return left;
   };
-  if (burst) return [{ damage: damage + burstDamage(take(burst), { boss: false, maxHp: 0 }) }];
+  if (burst) return [{ damage: damage + burstDamage(take(burst), blow.body ?? { boss: false, maxHp: 0 }) }];
   if (!wound) return [{ damage }];
   take(wound);
   const { first, ticks } = splitOverTime(damage);
-  return [{ damage: first }, ...ticks.map((tick, i) => ({ damage: tick, after: (i + 1) * OVER_TIME.everyMs, tag: wound }))];
+  return [{ damage: first }, ...ticks.map((tick, i) => ({ damage: blow.body ? tickDamage(tick, blow.body) : tick, after: (i + 1) * OVER_TIME.everyMs, tag: wound }))];
 };
 
 /** Weight only direct damage by each tier's chance. */
@@ -51,7 +52,7 @@ export const withCrits: Strike = (blow, pending) => {
   const direct = wound ? parts[0].damage : whole;
   let roll = 0;
   parts[0].damage += Object.values(HIT_TIERS).reduce((sum, tier) => {
-    const damage = wound ? Math.round(direct * tier.damagePct / 100) : resolveDamage({ ...blow, roll: (roll + 0.5) / 100 }).finalDamage;
+    const damage = resolveDamage({ ...blow, portionPct: wound ? OVER_TIME.firstPct : 100, roll: (roll + 0.5) / 100 }).finalDamage;
     roll += tier.chance;
     return sum + (damage - direct) * tier.chance / 100;
   }, 0);
@@ -115,4 +116,38 @@ if (import.meta.main) {
   const crits = compare(after, withCrits, STAGES).map((x) => x.percent); // not in Huyết Sa
   console.log(`critical hits change the time by ${Math.min(...crits).toFixed(1)}% to ${Math.max(...crits).toFixed(1)}%`);
   if (Math.abs(worst.percent) > LIMIT_PCT) process.exitCode = 1;
+}
+
+/** #396. One round through the actual spawns, in the gear of the map's entry realm.
+ *  Both sides include the boss cap on ticks, each at its own max health. */
+export function mapTimes() {
+  return [...new Set(MONSTERS.map(m => m.map))].flatMap(map => {
+    const here = MONSTERS.filter(m => m.map === map);
+    const realm = Math.min(REALMS.length, ...here.map(m => m.level)) - 1;
+    const stats = derivedStats(REALMS[realm], 1, { equipment: gearAt(realm) });
+    return [0, 500].map(gap => {
+      const times = Object.keys(SKILLS).map(weapon => {
+        const cache = new Map<string, number>();
+        const run = (m: typeof MONSTERS[number], defended: boolean) => {
+          const key = m.name + defended;
+          if (!cache.has(key)) {
+            const fighter = { ...stats, body: m, defense: defended ? monsterDefense(m) : undefined };
+            cache.set(key, m.maxHp / damagePerSecond(weapon, fighter, withCrits, gap));
+          }
+          return cache.get(key)!;
+        };
+        const old = BASE_MONSTERS.filter(m => m.map === map).reduce((sum, m) => sum + run(m, false), 0);
+        const now = here.reduce((sum, m) => sum + run(m, true), 0);
+        return { weapon, old, now };
+      }).sort((a, b) => a.now - b.now);
+      const fastest = times[0], slowest = times[times.length - 1];
+      const change = times.reduce((sum, t) => sum + t.now, 0) / times.reduce((sum, t) => sum + t.old, 0) - 1;
+      return { map, gap, fastest: fastest.weapon, slowest: slowest.weapon, spread: slowest.now / fastest.now - 1, change };
+    });
+  });
+}
+if (import.meta.main) {
+  const maps = mapTimes();
+  console.table(maps.map(x => ({ ...x, spread: (100 * x.spread).toFixed(2) + '%', change: (100 * x.change).toFixed(2) + '%' })));
+  if (maps.some(x => x.spread > 0.25 || Math.abs(x.change) > 0.05)) process.exitCode = 1;
 }

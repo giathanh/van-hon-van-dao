@@ -1,3 +1,4 @@
+import { weaponDamageText, truePct, piercePct } from '../server/defense-rules';
 import { mountChat } from './chat';
 // Game HUD over the canvas. Markup is in index.html, looks are in hud.css.
 // Every value goes through textContent, because names and talk come from other players and the server.
@@ -243,6 +244,9 @@ export function mountHud(run: (action: string) => void) {
     const rows: [string, string][] = s ? [heal ? heals(s.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0, multiplier: s.multiplier }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh${s.multiplier === 1 ? '' : `, × ${viNumber(s.multiplier)}`})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
       : [['Tác dụng', `dùng ${now?.artifact ?? 'pháp bảo'}`], ...(now ? [heals(artifactHealPct(now.artifact))] : [])];
     if (action === 'artifact' && now && artifactMpPct(now.artifact)) rows.push(['Hồi linh lực', artifactMpPct(now.artifact) + '% tối đa']);
+    if (s) rows.push(['Vũ khí', weaponDamageText(weapon)]);
+    if (truePct(weapon, action)) rows.push(['Chân thương', truePct(weapon, action) + '% bỏ qua phòng thủ']);
+    if (piercePct(weapon, action)) rows.push(['Xuyên giáp', piercePct(weapon, action) + '%']);
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
       ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
     if (s && woundOf(weapon, action)) {

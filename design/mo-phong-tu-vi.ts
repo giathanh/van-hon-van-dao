@@ -1,9 +1,10 @@
+import { monsterDefense } from '../dist-server/defense-rules.js';
 // How long the road to Đạp Thiên is. Run: pnpm run build:server && node design/mo-phong-tu-vi.ts
 // First the real auto-farm (src/client/auto-farm.ts) hunts on the real maps, second by second, to find what an hour is worth
 // at every realm; then two players live through their days with the real needs, caps and odds. Checked by test/pace.test.ts.
 import { AutoFarm, DEFAULTS, type Settings } from '../src/client/auto-farm.ts';
-import { autoSkills, resolveDamage, HIT_TIERS, hitTier } from '../dist-server/damage-rules.js';
-import { Wounds, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
+import { autoSkills, resolveDamage } from '../dist-server/damage-rules.js';
+import { OVER_TIME, Wounds, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
 import { CONTROL, MonsterControl, strikeEffect, BOSS_SHOT, COOLDOWN_MS, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS, SKILL_STATS, TOP_LAYER, bridgeNeed, canShoot, chaseSpeed, healAmount, plainCast, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, pillDailyCap, activityDailyCap, tribulationReady } from '../dist-server/rules.js';
 import { seeded } from './mo-phong-roi-do.ts';
 import { DROP_GEAR, GEAR } from '../dist-server/shop-rules.js';
@@ -63,10 +64,10 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
       me.mp -= casts[step.action].mp; foughtAt = now;
-      const strike = { weapon, skill: step.action, multiplier: casts[step.action].multiplier, power: stats.power, bonus: stats.bonus };
+      const strike = { defense: monsterDefense(near), weapon, skill: step.action, multiplier: casts[step.action].multiplier, power: stats.power, bonus: stats.bonus };
       const whole = resolveDamage(strike).finalDamage;
       const wound = woundOf(weapon, step.action), burst = burstOf(weapon, step.action), parts = wound && splitOverTime(whole);
-      const dealt = Math.min(parts ? Math.round(parts.first * HIT_TIERS[hitTier(roll())].damagePct / 100) : resolveDamage({ ...strike, roll: roll() }).finalDamage, near.hp);
+      const dealt = resolveDamage({ ...strike, portionPct: wound ? OVER_TIME.firstPct : 100, roll: roll(), hp: near.hp }).hpDamage;
       near.hp -= dealt;
       if (near.hp > 0 && !near.returning) {
         if (wound && parts) wounds.start(near, 'me', wound, parts.ticks, now);

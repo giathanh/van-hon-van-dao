@@ -22,6 +22,8 @@ export interface VfxMessage {
   targetKind?: VfxActorKind;
   dmg?: number; // the whole hit, the number on screen
   hpDamage?: number; // what a player's strike really took from the monster, without the overkill
+  reduced?: boolean; // defense and element together prevented at least 15%
+  trueShare?: number; // fraction of damage bypassing defense, after mitigation
   burst?: { dmg: number; hpDamage: number }; // ticks of one's own that this strike set off, apart from `dmg`
   hitTier?: HitTier; // of a player's strike on a monster, nothing else has one
   heals?: { x: number; y: number; amount: number }[];

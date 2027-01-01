@@ -1,3 +1,4 @@
+import { defendedHp } from './defense-rules.js';
 import type { Kind } from './monster-kinds.js';
 export const MAPS = {
  "village": {
@@ -995,10 +996,14 @@ const extraSpawns: [id: string, source: string, x: number, y: number][] = [
  ['mob-73', 'mob-31', 560, 580],
 ];
 const spawnById = new Map(originalSpawns.map((mob) => [mob.id, mob]));
-export const MONSTERS = [
+export const BASE_MONSTERS = [
  ...originalSpawns,
  ...extraSpawns.map(([id, source, x, y]) => ({ ...spawnById.get(source)!, id, x, y })),
 ];
+export const MONSTERS = BASE_MONSTERS.map(m => {
+  const hp = defendedHp(m.maxHp, m);
+  return { ...m, hp, maxHp: hp };
+});
 
 /** The secret realm: where the visitor arrives and who waits there. Their level and health follow the visitors, see dungeonLevel() in rules.ts. */
 export const DUNGEON = {
