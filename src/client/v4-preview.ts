@@ -83,6 +83,23 @@ export function fitTo(v3: Box & { height: number }, stand: Box, lowest: number) 
   return { scale, height, originY: (stand.bottom * scale - (v3.bottom - v3.height / 2)) / height };
 }
 
+export type Drawing = { box: Box; width: number; height: number };
+export type Place = { size: number; down: number };
+/** Puts every picture of a set on the soles of the standing one. Pictures on the canvas of the standing one are already placed, leaps included.
+ *  The poses of a monster are each cut to their own outline, so their lowest row goes on that line instead.
+ *  A pose over twice as tall as the standing one was saved at another resolution (Sa Hạt when hurt: three times): it gets the height of the standing one.
+ *  `down`: rows of the standing picture the resized pose moves. `soles` and `lowest`: the ground line and the last drawn row of the whole set. */
+export function placeSet(stand: Drawing, pics: ReadonlyMap<string, Drawing>): { soles: number; lowest: number; places: Map<string, Place> } {
+  const tall = stand.box.bottom - stand.box.top;
+  const placed = [...pics].map(([file, { box, width, height }]) => {
+    if (width === stand.width && height === stand.height) return { file, size: 1, feet: stand.box.bottom, bottom: box.bottom };
+    const own = box.bottom - box.top, size = own > tall * 2 ? tall / own : 1;
+    return { file, size, feet: box.bottom * size, bottom: box.bottom * size };
+  });
+  const soles = Math.max(stand.box.bottom, ...placed.map(p => p.feet));
+  return { soles, lowest: Math.max(soles, ...placed.map(p => soles + p.bottom - p.feet)), places: new Map(placed.map(p => [p.file, { size: p.size, down: soles - p.feet }])) };
+}
+
 function rowsOf(src: Source): Box {
   const canvas = document.createElement('canvas'); canvas.width = src.width; canvas.height = src.height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(src, 0, 0);
@@ -101,6 +118,7 @@ export class V4Preview {
   private loading = new Set<string>();
   private mapClips = new Map<string, string[]>();
   private sizes = new Map<string, { stand: Box; lowest: number }>();
+  private places = new Map<string, Place>();
   private fits = new Map<string, ReturnType<typeof fitTo>>();
   private has = (file: string) => this.pics.has(file);
   private listed = new Set<string>(); private ready = false;
@@ -131,11 +149,12 @@ export class V4Preview {
       // Both generations of mob poses can coexist. Anchor the set on the idle frame we actually show.
       const idle = v4File(set, 'idle', 0, 0, this.has, set);
       if (!idle) return;
-      const stand = rowsOf(this.pics.get(idle)!);
-      if (stand.bottom <= stand.top) return;
-      let lowest = stand.bottom;
-      for (const file of files) if (file !== idle && this.has(file)) lowest = Math.max(lowest, rowsOf(this.pics.get(file)!).bottom);
-      this.sizes.set(set, { stand, lowest });
+      const pics = new Map(files.filter(this.has).map(file => { const pic = this.pics.get(file)!; return [file, { box: rowsOf(pic), width: pic.width, height: pic.height }]; }));
+      const stand = pics.get(idle)!, { top, bottom } = stand.box;
+      if (bottom <= top) return;
+      const { soles, lowest, places } = placeSet(stand, pics);
+      for (const [file, place] of places) this.places.set(file, place);
+      this.sizes.set(set, { stand: { top: top + soles - bottom, bottom: soles }, lowest });
     }).finally(() => { this.loading.delete(set); });
     this.asked.set(set, done);
     return done;
@@ -156,7 +175,10 @@ export class V4Preview {
       return true;
     }
     const key = `v4/${file}`, pic = this.pics.get(file)!;
-    if (!scene.textures.exists(key)) this.paint(scene, key, pic, Math.ceil(pic.width * fit.scale), fit.height, fit.scale, Math.abs(img.scaleX) * scene.cameras.main.zoom); // the camera's zoom holds the sharpness of the canvas
+    if (!scene.textures.exists(key)) {
+      const { size, down } = this.places.get(file)!, scale = fit.scale * size;
+      this.paint(scene, key, pic, Math.ceil(pic.width * scale), fit.height, scale, Math.abs(img.scaleX) * scene.cameras.main.zoom, down * fit.scale); // the camera's zoom holds the sharpness of the canvas
+    }
     if (img.texture.key !== key) img.setTexture(key).setOrigin(0.5, fit.originY);
     img.setFlipX(way < 0); // all are drawn facing right
     return true;
@@ -256,12 +278,12 @@ export class V4Preview {
   }
   /** Painted with as many pixels as the map shows (`drawn`: the image's scale), straight from the original: a larger picture would be shrunk again
    *  through mipmaps, which blurs fine lines. The frame still says it is as large as the V3 one, so nothing else has to know. */
-  private paint(scene: Host, key: string, pic: HTMLImageElement, width: number, height: number, scale: number, drawn: number) {
+  private paint(scene: Host, key: string, pic: HTMLImageElement, width: number, height: number, scale: number, drawn: number, down = 0) {
     const side = (n: number) => 2 ** Math.ceil(Math.log2(n * drawn)); // mipmaps, for shadows, need powers of two
     const tex = scene.textures.createCanvas(key, side(width), side(height))!, ctx = tex.context, frame = tex.get();
     ctx.imageSmoothingQuality = 'high';
     ctx.beginPath(); ctx.rect(0, 0, width * drawn, height * drawn); ctx.clip();
-    ctx.drawImage(pic, 0, 0, pic.width * scale * drawn, pic.height * scale * drawn);
+    ctx.drawImage(pic, 0, down * drawn, pic.width * scale * drawn, pic.height * scale * drawn);
     tex.refresh(); frame.setSize(width, height);
     frame.u1 = width * drawn / tex.width; frame.v1 = 1 - height * drawn / tex.height;
   }

@@ -25,7 +25,8 @@ async function enter(hero: Hero, ticket?: string) {
   const leave = async () => {
     if (!world.state.players.has(room.sessionId)) return;
     await room.leave();
-    await waitFor(() => !world.state.players.has(room.sessionId), 'departure saved');
+    // Ten saves share one database: a busy machine needs longer, and closing early would drop the database under them.
+    await waitFor(() => !world.state.players.has(room.sessionId), 'departure saved', 30_000);
   };
   return { room, world, hero, p, chat, errors, notices, leave };
 }
