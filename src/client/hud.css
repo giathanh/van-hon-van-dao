@@ -142,7 +142,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .cach{width:4px}
 /* no stand: the map shows between the tablets, and the way to the next realm is a thin line under them */
 .chieu::after{content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:3px;box-shadow:0 0 0 1px #0009;background:linear-gradient(90deg,#4fd0ae,#d8f6a8) 0/calc(var(--tu,0) * 100%) 100% no-repeat #1a0f0a}
-.giai{position:fixed;z-index:4;width:min(320px,100vw - 24px);padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
+.giai{position:fixed;z-index:7;width:min(320px,100vw - 24px);padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
 .giai h3{margin:0 0 4px;font:700 var(--co-22)/1.15 Charm,Alegreya,serif;color:var(--chu-ngoc)}
 .giai dl{margin:0}.giai dl div{display:flex;justify-content:space-between;gap:10px;break-inside:avoid;padding-top:1px}
 .giai dt{flex:none}.giai dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere}

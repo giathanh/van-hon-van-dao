@@ -14,7 +14,10 @@ const tooltips: Scene = async ({ me, room, run, shot, problem }) => {
         if (!button.getBoundingClientRect().width) continue;
         button.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
         const rect = tip.getBoundingClientRect();
-        if (!rect.height || rect.top < 0 || rect.left < 0 || rect.right > innerWidth || rect.bottom > innerHeight || tip.scrollWidth > tip.clientWidth)
+        const guide = document.getElementById('onboarding');
+        const covered = guide.checkVisibility() && Number(getComputedStyle(guide).zIndex) >= Number(getComputedStyle(tip).zIndex)
+          && guide.getBoundingClientRect().bottom > rect.top;
+        if (covered || !rect.height || rect.top < 0 || rect.left < 0 || rect.right > innerWidth || rect.bottom > innerHeight || tip.scrollWidth > tip.clientWidth)
           failures.push(button.dataset.do);
       }
       return failures;

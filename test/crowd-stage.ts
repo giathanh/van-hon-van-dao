@@ -4,6 +4,7 @@
 import { SKILLS } from '../dist-server/rules.js';
 import { domainStage } from '../dist-server/domain-rules.js';
 
+const PARTY_ID = '00000000-0000-4000-8000-000000000387';
 const BOSS = { id: 'crowd-boss', name: 'Cổ Lôi Giao', level: 18 };
 /** West of the village gate: open ground away from every NPC. */
 export const STAGE = { map: 'village', x: 520, y: 1000 };
@@ -16,7 +17,7 @@ export function stageCrowd(room: any, me: any, people: number, { party = 2, doma
   const mySession = [...room.state.players.entries()].find(([, p]: [string, unknown]) => p === me)![0] as string;
   const before = { x: me.x, y: me.y, realm: me.realm, partyId: me.partyId };
   room.moveMonsters = () => {}; room.damage = async () => {}; // on this room only: they hide the methods of its class
-  Object.assign(me, { map, x: x + 70, y: y + 90, realm, partyId: 'crowd-party' });
+  Object.assign(me, { map, x: x + 70, y: y + 90, realm, partyId: PARTY_ID });
   const boss = Object.assign(new Beast(), { ...BOSS, map, x, y, boss: true, alive: true, hp: 1e9, maxHp: 1e9 });
   room.bossUltReadyAt.set(BOSS.id, Infinity); // the warnings below keep their own time
   room.addMonster(boss);
@@ -26,7 +27,7 @@ export function stageCrowd(room: any, me: any, people: number, { party = 2, doma
   const weapons = Object.keys(SKILLS), crowd = Array.from({ length: people }, (_, i) => {
     const turn = i * 2.39996, reach = 90 + 300 * Math.sqrt((i + 0.5) / people); // a sunflower: even, and the same in every run
     const home = { x: x + Math.cos(turn) * reach, y: y + Math.sin(turn) * reach * 0.8 }, id = `crowd-${i}`;
-    const p = Object.assign(new Person(), { name: `Đạo hữu ${i + 1}`, map, channel: me.channel, ...home, realm, weapon: weapons[i % weapons.length], hp: 1e6, maxHp: 1e6, partyId: i < party ? 'crowd-party' : '' });
+    const p = Object.assign(new Person(), { name: `Đạo hữu ${i + 1}`, map, channel: me.channel, ...home, realm, weapon: weapons[i % weapons.length], hp: 1e6, maxHp: 1e6, partyId: i < party ? PARTY_ID : '' });
     if (i < domains) Object.assign(p, { realm: 'Chí Tôn', inDomain: true, domainUntil, domainRadius: domainStage(9)!.radius, domainFamily: 'slow' });
     room.state.players.set(id, p); ids.push(id);
     return { id, p, home };
