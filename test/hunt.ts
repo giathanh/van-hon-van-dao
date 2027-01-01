@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
 import { AutoFarm, DEFAULTS } from '../src/client/auto-farm.ts';
-import { COOLDOWN_MS, SKILLS, SKILL_STATS } from '../dist-server/rules.js';
+import { autoSkills } from '../dist-server/damage-rules.js';
+import { COOLDOWN_MS, SKILLS } from '../dist-server/rules.js';
 import { headFor, walk } from '../dist-server/terrain.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
@@ -29,7 +30,7 @@ const world: any = matchMaker.getLocalRoomById(room.roomId), self = () => (room.
 await waitFor(() => self()?.mp !== undefined, 'join');
 
 const started = Date.now();
-const run = new AutoFarm(self(), started, SKILL_STATS, COOLDOWN_MS);
+const run = new AutoFarm(self(), started, autoSkills(only), COOLDOWN_MS);
 room.onMessage('gain', (m) => run.gain(m));
 room.onMessage('vfx', (v) => { if (v.fromId === room.sessionId) run.used(v.skill, Date.now()); });
 room.onMessage('cooldownCut', (m) => run.cut(m.skills, m.ms));

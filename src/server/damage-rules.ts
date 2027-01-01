@@ -1,5 +1,5 @@
 // What a player's strike does to a monster, shared by server and client: no imports besides other pure modules.
-import { SKILL_STATS } from './rules.js';
+import { weaponSkills } from './rules.js';
 
 export type Strike = {
   weapon: string;
@@ -14,11 +14,19 @@ export type Damage = {
   overkill: number; // the rest
 };
 
-/** `e` of every weapon and `r` of the staff heal and strike nobody. */
-const heals = (weapon: string, skill: string) => skill === 'e' || (skill === 'r' && weapon === 'Trượng');
-
-export function resolveDamage({ weapon, skill, power, bonus, hp = Infinity }: Strike): Damage {
-  const finalDamage = heals(weapon, skill) ? 0 : SKILL_STATS[skill].damage + power + bonus;
+/** Splits a hit into what the health bar loses and the rest. For damage that is already worked out. */
+export function landDamage(finalDamage: number, hp: number): Damage {
   const hpDamage = Math.min(finalDamage, hp);
   return { finalDamage, hpDamage, overkill: finalDamage - hpDamage };
 }
+
+export function resolveDamage({ weapon, skill, power, bonus, hp = Infinity }: Strike): Damage {
+  const { damage, scalePct } = weaponSkills(weapon)[skill];
+  // Percent and not a fraction, so that a half is exact and rounds the same everywhere.
+  return landDamage(scalePct && Math.round(damage + (power + bonus) * scalePct / 100), hp);
+}
+
+/** The skills of a weapon as the auto-farm wants them: `strike` is the damage in the hands of this fighter, by the formula above. */
+export type AutoSkillInfo = { mp: number; range: number; strike: (power: number, bonus: number) => number };
+export const autoSkills = (weapon: string): Record<string, AutoSkillInfo> => Object.fromEntries(Object.entries(weaponSkills(weapon)).map(([skill, { mp, range }]) =>
+  [skill, { mp, range, strike: (power: number, bonus: number) => resolveDamage({ weapon, skill, power, bonus }).finalDamage }]));
