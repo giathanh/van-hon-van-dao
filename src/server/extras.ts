@@ -17,7 +17,7 @@ import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodySt
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
 import {
-  Character, GameError, amount, cooldown, giveItem, myCharacterId, onlineCharacters, periodStamps, pick, season, spendStones, takeItem, text, uuid, withCharacters, withMyCharacter,
+  Character, GameError, amount, cooldown, giveItem, myCharacterId, onlineCharacters, periodStamps, pick, season, spendStones, takeItem, text, uuid, withCharacters, withDefaults, withMyCharacter,
 } from './character.js';
 
 export const extrasRouter: Router = Router();
@@ -173,6 +173,17 @@ extrasRouter.get('/quests', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => ({
     stamp: c.state.quests.daily.stamp, daily: c.state.quests.daily.tasks, weekly: weeklyProgress(c),
   })));
+});
+/** What waits for the player, for the numbers on the menu bar. Asked every minute, so it reads the last save and locks nothing. */
+extrasRouter.get('/waiting', async (req, res) => {
+  const id = await myCharacterId((req as any).userId);
+  const { rows: [row] } = await pool.query(`select c.*,
+      (select count(*)::int from friendships f where f.receiver_id=c.id and not f.accepted) as invites,
+      (select count(*)::int from mails m where m.to_name=c.name and m.spirit_stones > 0 and m.claimed_at is null) as letters
+    from characters c where c.id=$1`, [id]);
+  const { invites, letters, ...saved } = row, c = withDefaults(saved), week = weeklyProgress(c);
+  const daily = (c.state.quests.daily.tasks as DailyQuest[]).filter(t => !t.claimed && t.done >= t.goal).length;
+  res.json({ friends: invites, mail: letters, quests: daily + Number(!week.claimed && week.doneKills >= week.kills && week.doneHerbs >= week.herbs) });
 });
 extrasRouter.post('/quests/claim', async (req, res) => {
   const kind = req.body?.kind;

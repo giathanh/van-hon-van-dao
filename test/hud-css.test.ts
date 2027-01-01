@@ -27,7 +27,7 @@ const OWN_CORNER: Record<string, string> = {
   // the portrait mount and its gold corners
   '.mat': '5px', '.mat::before': '6px 0 0', '.mat::after': '0 0 6px', '.mat span': '2px',
   // pills; on a phone held sideways 4px of the chip is a clear border
-  '.boss p': '12px', '.chip': '14px 22px', '#system .chip': '8px', '.chu em': '9px', '.hoso-hinh em': '9px',
+  '.boss p': '12px', '.chip': '14px 22px', '#system .chip': '8px', '.chu em': '9px', '.hoso-hinh em': '9px', '.cho-nhan': '9px', '.the.con button': '14px',
   // tags, key caps and lines of the chat
   '.ban-do i': '3px', '.canh': '2px', '.phim kbd': '3px', '.announce b': '2px', '#chatlog': '4px', '#chatlog>.moi': '4px', '#chatlog .tin-he b': '4px',
   // on a phone the picture inside draws the tablet

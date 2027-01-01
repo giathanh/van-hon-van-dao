@@ -12,6 +12,6 @@ export const placeAdvice = (map: string, need: string) => need && `${talkOnly(ma
 /** Said on arrival to somebody below `need`. `chapter` is the story chapter being worked on, undefined while unknown. */
 export function arrivalWarning(map: string, need: string, realm: string, chapter?: number): string {
   if (talkOnly(map) && chapter !== undefined && chapter <= 2)
-    return `Quái ở đây mạnh, nên có ${need}.\nỞ đây không cần đánh: cứ tới gặp người,\nbái nhập ở Cộng đồng > Tông & bang.`;
+    return `Quái ở đây mạnh, nên có ${need}.\nỞ đây không cần đánh: cứ tới gặp người,\nbái nhập ở Tông bang > Tông môn.`;
   return `Vùng này quá sức: nên có ${need}, bạn đang ở ${realm}`;
 }

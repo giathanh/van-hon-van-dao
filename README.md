@@ -164,7 +164,7 @@ Test dùng PostgreSQL thật vì khóa hàng và transaction là phần dễ sai
 
 ## Chặn, báo cáo và quản trị
 
-Trong mục **Thư & bạn → Bạn bè**, hoặc bấm vào tên người khác trong khung chat, người chơi chặn hoặc báo cáo được. Người bị chặn không còn gửi được chat, thư, lời mời kết bạn và đề nghị giao dịch cho người đã chặn.
+Trong mục **Khác → Bạn bè**, hoặc bấm vào tên người khác trong khung chat, người chơi chặn hoặc báo cáo được. Người bị chặn không còn gửi được chat, thư, lời mời kết bạn và đề nghị giao dịch cho người đã chặn.
 
 Quyền quản trị do người vận hành cấp thẳng trong cơ sở dữ liệu, cho một tài khoản đã gắn email:
 

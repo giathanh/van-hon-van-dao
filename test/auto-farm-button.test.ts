@@ -5,10 +5,22 @@ import fs from 'node:fs';
 
 const source = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('the menu bar has an auto-farm toggle right after Nhiệm vụ', () => {
-  const bar = source('index.html').match(/<nav class="muc men"[\s\S]*?<\/nav>/)![0];
-  assert.deepEqual([...bar.matchAll(/data-do="(\w+)"/g)].map(m => m[1]), ['char', 'bag', 'quest', 'farm']);
-  assert.match(bar, /data-do="farm" aria-pressed="false"/);
+const bar = () => source('index.html').match(/<nav class="muc"[\s\S]*?<\/nav>/)![0];
+const actions = (html: string) => [...html.matchAll(/data-do="(\w+)"/g)].map(m => m[1]);
+
+test('only the bag, the auto-farm toggle and the menu stand on the map', () => {
+  const [outside, inside] = bar().split('id="menu"');
+  assert.deepEqual(actions(outside), ['bag', 'farm']);
+  assert.match(outside, /data-do="farm" aria-pressed="false"/);
+  assert.match(outside, /id="menu-nut" type="button" popovertarget="menu"/);
+  assert.deepEqual(actions(inside), ['char', 'quest', 'shop', 'guild', 'settings', 'more']);
+});
+
+test('the buttons without words keep a name for screen readers, and show it to a mouse and the keyboard', () => {
+  const css = source('src/client/hud.css');
+  assert.deepEqual([...bar().matchAll(/class="nhan">([^<]+)</g)].map(m => m[1]), ['Túi đồ (B)', 'Treo máy (T)', 'Menu']);
+  assert.match(css, /\.muc \.nhan\{[^}]*opacity:0/); // display:none would take the name away as well
+  assert.match(css, /\.muc :focus-visible>\.nhan\{opacity:1\}/);
 });
 
 test('the button follows the auto-farm strip, which every start and stop goes through', () => {
@@ -28,13 +40,7 @@ test('a refused start says why on screen, not only in the chat', () => {
   assert.match(source('src/client/main.ts'), /this\.showToast\('Treo máy: ' \+ text\)/);
 });
 
-test('on a phone the menu folds behind a tab on its left, and full screen sits by the minimap', () => {
-  const html = source('index.html'), css = source('src/client/hud.css');
-  assert.doesNotMatch(html.match(/<nav class="muc men"[\s\S]*?<\/nav>/)![0], /id="toan"/);
-  assert.match(html, /<aside class="phai"><button class="toan men" id="toan"/);
-  assert.match(css, /\.muc\.gon>:not\(\.thu\)\{display:none\}/);
-});
-
-test('a phone held sideways fits the four buttons on one row', () => {
-  assert.match(source('src/client/hud.css'), /\.muc\{left:auto;right:8px;bottom:8px;display:grid;grid-template-columns:repeat\(4,34px\)/);
+test('full screen sits by the minimap, not in the menu', () => {
+  assert.doesNotMatch(bar(), /id="toan"/);
+  assert.match(source('index.html'), /<aside class="phai"><button class="toan men" id="toan"/);
 });

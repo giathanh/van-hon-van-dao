@@ -15,7 +15,7 @@ interface Chapter {
 export const CHAPTERS: Chapter[] = [
   { name: 'Phế Hồn', giver: 'npc-truong', map: 'village', kills: 1, realm: 'Khai Hồn', reward: 50 },
   { name: 'Tiền Triệu', giver: 'npc-tudo', map: 'village', kills: 2, realm: 'Khai Hồn', reward: 80, unlock: 'Nam Cung Liệt',
-    extra: c => c.state.sect ? '' : 'Bái nhập một tông môn ở Cộng đồng > Tông & bang' },
+    extra: c => c.state.sect ? '' : 'Bái nhập một tông môn ở Tông bang > Tông môn' },
   { name: 'Cổ Thành Huyết Sa', giver: 'npc-liumi', map: 'battlefield', kills: 5, realm: 'Thông Mạch', reward: 120, unlock: 'Thanh Lôi' },
   { name: 'Chiêu Kinh Phong Vân', giver: 'npc-thienvan', map: 'sea', kills: 3, realm: 'Hóa Linh', reward: 180, unlock: 'Thiên Cơ Tử' },
   { name: 'Vạn Linh Chi Ước', giver: 'npc-hongdiep', map: 'chutuoc', kills: 3, realm: 'Hóa Linh', reward: 250, unlock: 'Điệp Vũ',

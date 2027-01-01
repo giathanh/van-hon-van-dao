@@ -24,7 +24,7 @@ import { Cooldown } from './motion';
 import { MOOD_WORDS, portraitUrl } from './portraits';
 import type { Mood } from './story-lines';
 import { PARTS, loadFolded, questMoved, saveFolded, type Part, type Quest } from './hud-fold';
-import { CHAT_REST_MS, loadChatOpen, mayRest, placePicker, saveChatOpen } from './chat-state';
+import { CHAT_LINES_MS, CHAT_REST_MS, loadChatOpen, mayRest, placePicker, saveChatOpen } from './chat-state';
 import { keepFocus } from './keep-focus';
 import { mapAdvice } from './realm-advice';
 import { placeMenu } from './player-menu';
@@ -117,7 +117,6 @@ export function mountHud(run: (action: string) => void) {
   }, 1000);
 
   const folded = loadFolded(), foldButton = (part: Part) => hud.querySelector<HTMLElement>(`[data-thu="${part}"]`)!;
-  const chieuFold = foldButton('chieu'); // drawSkills() puts it back after every redraw
   // A closing panel is still drawn for a moment (hud.css), so it has to let go of the keyboard itself.
   for (const panel of [$('system'), sheetBox, talk, bigMap]) new MutationObserver(() => {
     if (panel.hidden && panel.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -143,12 +142,21 @@ export function mountHud(run: (action: string) => void) {
   hud.addEventListener('pointerdown', e => { const b = press(e); if (b && instant(b) && e.button === 0) use(b); });
   hud.addEventListener('click', e => { const b = press(e); if (b && (!instant(b) || e.detail === 0)) use(b); });
 
+  const menu = $('menu');
+  menu.addEventListener('click', e => { if (press(e)) menu.hidePopover(); });
+
   // The chat button keeps its place in both states. A hidden chat still receives lines, so the button says when one arrived.
   const chat = $('chat'), chatBtn = $('chattoggle'), emoBox = $('emo');
-  const channels = mountChat();
-  let chatOpen = true, restTimer = 0;
+  let chatOpen = true, restTimer = 0, quietTimer = 0;
   // An open chat nobody uses rests: only its last lines stay (no .mo, see hud.css). A press on them brings the whole frame back.
-  const restChat = () => { clearTimeout(restTimer); chat.classList.remove('mo'); $('chatlog').scrollTop = $('chatlog').scrollHeight; };
+  // A while after the newest line they leave the map as well (.lang) and only the button is left.
+  const showLines = () => { chat.classList.remove('lang'); clearTimeout(quietTimer); quietTimer = window.setTimeout(() => chat.classList.add('lang'), CHAT_LINES_MS); };
+  const restChat = () => {
+    clearTimeout(restTimer);
+    if (chat.classList.contains('mo')) showLines();
+    chat.classList.remove('mo'); $('chatlog').scrollTop = $('chatlog').scrollHeight;
+  };
+  const channels = mountChat(showLines);
   const waitToRest = () => {
     clearTimeout(restTimer);
     restTimer = window.setTimeout(() => {
@@ -170,7 +178,8 @@ export function mountHud(run: (action: string) => void) {
     channels.toggle(open);
     if (save) saveChatOpen(store(), open);
   };
-  chatBtn.addEventListener('click', () => { setChat(!chatOpen); if (chatOpen) wakeChat(); });
+  // Resting, the button brings the whole chat back; open, it puts the chat away.
+  chatBtn.addEventListener('click', () => { setChat(!chatOpen || !chat.classList.contains('mo')); if (chatOpen) wakeChat(); });
   // On click and not on pointerdown: the input appears under the finger, and the same tap would raise the keyboard.
   chat.addEventListener('click', () => {
     if (chat.classList.contains('mo')) return;
@@ -182,6 +191,7 @@ export function mountHud(run: (action: string) => void) {
   // Back to the map, back to playing. A half-written line waits in the box.
   document.addEventListener('pointerdown', e => { if (e.target instanceof HTMLCanvasElement && !emoBox.matches(':popover-open')) restChat(); });
   setChat(loadChatOpen(store()), false);
+  chat.classList.add('lang');
   // Runs after the listener in index.html, which first brings the chat back down on touch screens.
   emoBox.addEventListener('beforetoggle', e => {
     if ((e as ToggleEvent).newState !== 'open') return;
@@ -231,7 +241,7 @@ export function mountHud(run: (action: string) => void) {
     $('chieu').replaceChildren(
       tablet('normal', 'Space', names.normal), tablet('q', '1', names.q), tablet('w', '2', names.w),
       tablet('e', '3', names.e), tablet('r', '4', names.r, true), ...(domain ? [domain] : []), effectChip,
-      make('span', '', 'cach'), tablet('artifact', 'G', 'Pháp bảo'), pill, chieuFold);
+      make('span', '', 'cach'), tablet('artifact', 'G', 'Pháp bảo'), pill);
     if (lastOnboarding) applyHighlights(lastOnboarding.selectors);
   };
   onDevice(() => { if (weapon) drawSkills(); });
@@ -412,7 +422,6 @@ export function mountHud(run: (action: string) => void) {
       announcer.reset();
     },
     onboarding(view: OnboardingView | null) { renderOnboarding(view); },
-    isFolded(part: Part) { return folded[part]; },
     /** WorldState.announcement: shows a new one, takes down one that ended. */
     announce(raw: string | undefined) { announcer.update(raw); },
     warning(on: boolean) { announcer.warning(on); },
