@@ -16,6 +16,7 @@ const HOUR = 60 * MINUTE;
 const DUMP = /^cuutieu-\d{8}T\d{6}Z\.dump$/;
 
 export interface Config {
+  cluster?: string;
   databaseUrl: string;
   dir: string;
   /** rclone destination such as `r2:my-bucket/cuutieu`. A backup that stays on the game server is not one. */
@@ -35,10 +36,14 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     if (!Number.isInteger(n) || n < min || n > max) throw new Error(`expected a whole number from ${min} to ${max}, got "${v}"`);
     return n;
   };
+  const cluster = env.CLUSTER_ID;
+  if (cluster && !/^s[12]$/.test(cluster)) throw new Error('Invalid CLUSTER_ID');
+  const remote = env.BACKUP_REMOTE || '';
   return {
+    ...(cluster ? { cluster } : {}),
     databaseUrl: env.DATABASE_URL || '',
-    dir: env.BACKUP_DIR || '/backups',
-    remote: env.BACKUP_REMOTE || '',
+    dir: path.join(env.BACKUP_DIR || '/backups', cluster || ''),
+    remote: cluster && remote ? remotePath(remote, cluster) : remote,
     webhook: env.BACKUP_ALERT_WEBHOOK || '',
     keep: whole(env.BACKUP_KEEP, 14, 1, 1000),
     hour: whole(env.BACKUP_HOUR, 3, 0, 23),
@@ -109,6 +114,13 @@ export const due = (last: number, now: number, hour: number) => last < slot(now,
 
 let partial = ''; // the file pg_dump is writing, removed if the process is stopped
 
+async function verifyCluster(cfg: Config, url: string, database: string) {
+  if (!cfg.cluster) return;
+  const result = await tool(cfg, 'psql', ['-X', '--dbname', url, '--tuples-only', '--no-align', '--set=ON_ERROR_STOP=1', '--command',
+    'select current_database(), current_user, cluster_id from public.cluster_identity']);
+  if (result.stdout.trim() !== [database, 'cuutieu_' + cfg.cluster, cfg.cluster].join('|')) throw new Error('Cluster identity mismatch');
+}
+
 /** Left by a dump cut off without a chance to clean up. Younger ones may belong to a run that is still going. */
 function dropStaleParts(cfg: Config) {
   for (const name of fs.readdirSync(cfg.dir)) {
@@ -142,6 +154,7 @@ async function dump(cfg: Config, now: Date) {
 export async function backup(cfg: Config, now = new Date(), retry = false) {
   if (!cfg.databaseUrl) throw new Error('DATABASE_URL is not set');
   fs.mkdirSync(cfg.dir, { recursive: true });
+  await verifyCluster(cfg, cfg.databaseUrl, 'cuutieu_' + cfg.cluster);
   dropStaleParts(cfg);
   const waiting = retry ? pending(cfg) : '';
   const name = waiting && takenAt(waiting) >= slot(now.getTime(), cfg.hour) ? waiting : await dump(cfg, now);
@@ -169,12 +182,16 @@ export async function attempt(cfg: Config, retry = false) {
 export async function restore(cfg: Config, name: string, database: string) {
   if (!DUMP.test(name)) throw new Error(`not a dump name: ${name}`);
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(database)) throw new Error('the database name may use a-z, 0-9 and _ only');
+  if (cfg.cluster && !database.startsWith('cuutieu_' + cfg.cluster + '_')) throw new Error('Expected restore target within this cluster');
+  await verifyCluster(cfg, cfg.databaseUrl, 'cuutieu_' + cfg.cluster);
+  fs.mkdirSync(cfg.dir, { recursive: true });
   const file = path.join(cfg.dir, name);
   if (!fs.existsSync(file)) await tool(cfg, 'rclone', ['copyto', remotePath(cfg.remote, name), file]);
   await tool(cfg, 'psql', ['--dbname', cfg.databaseUrl, '--set=ON_ERROR_STOP=1', '--command', `create database ${database}`]);
   const target = new URL(cfg.databaseUrl);
   target.pathname = '/' + database;
   await tool(cfg, 'pg_restore', ['--exit-on-error', '--no-owner', '--dbname', target.href, file]);
+  await verifyCluster(cfg, target.href, database);
   const counts = await tool(cfg, 'psql', ['--dbname', target.href, '--tuples-only', '--no-align', '--command',
     "select 'users=' || (select count(*) from users) || ' characters=' || (select count(*) from characters) || ' spirit_stones=' || (select coalesce(sum(spirit_stones), 0) from characters)"]);
   return counts.stdout.trim();

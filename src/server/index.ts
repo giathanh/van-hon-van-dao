@@ -1,3 +1,4 @@
+import { lockCluster } from './cluster-lock.js';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { createHash } from 'node:crypto';
@@ -139,6 +140,7 @@ gameServer.define('world', WorldRoom);
 // (Vite proxies in development), so no CORS headers are sent.
 Object.assign(matchMaker.controller, { DEFAULT_CORS_HEADERS: {}, getCorsHeaders: () => ({}) });
 const port = Number(process.env.PORT || 2567);
+await lockCluster(process.env);
 await ensureSchema();
 if (process.env.DATABASE_URL) {
   await provisionDemo(process.env);
