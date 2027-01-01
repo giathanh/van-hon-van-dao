@@ -1,10 +1,37 @@
+import { schoolOf, sectTier } from './sects.js';
+
 export const REALMS = ['Ngưng Khí', 'Trúc Cơ', 'Kết Đan', 'Nguyên Anh', 'Hóa Thần', 'Anh Biến', 'Vấn Đỉnh', 'Âm Hư', 'Dương Thực', 'Khuy Niết', 'Tịnh Niết', 'Toái Niết', 'Không Niết', 'Không Linh', 'Không Huyền', 'Không Kiếp', 'Kim Tôn', 'Thiên Tôn', 'Đại Thiên Tôn', 'Đạp Thiên'];
 export const BONUS_CAP = 120; // attack from everything except gear
 export const PIECE_ATK_CAP = 120; // the best piece in shop-rules.ts; anything above it is bad data
 export const PIECE_HP_CAP = 900; // the same for armor
 export const BASE_SPEED = 240; // px per second
-export const VALID_YI_JING = ['Sinh Tử', 'Nhân Quả', 'Chân Giả', 'Luân Hồi', 'Sát Lục', 'Cấm Chế', 'Thời Gian', 'Không Gian'];
-export const VALID_ORIGINS = ['Kim', 'Mộc', 'Thủy', 'Hỏa', 'Thổ', 'Lôi', 'Sinh Tử', 'Nhân Quả', 'Thái Sơ'];
+export type CultivationBonus = { atk: number; hp: number; mp: number };
+const points = (atk: number, hp: number, mp: number): CultivationBonus => ({ atk, hp, mp });
+// One attack point trades for 10 HP or 5 MP, see docs/choices.md.
+export const YI_JING: Record<string, CultivationBonus> = {
+  'Sinh Tử': points(8, 0, 0), 'Nhân Quả': points(4, 20, 10), 'Chân Giả': points(2, 0, 30), 'Luân Hồi': points(2, 60, 0),
+  'Sát Lục': points(7, 10, 0), 'Cấm Chế': points(0, 80, 0), 'Thời Gian': points(0, 0, 40), 'Không Gian': points(0, 40, 20),
+};
+export const ORIGINS: Record<string, CultivationBonus> = {
+  'Kim': points(5, 10, 0), 'Mộc': points(0, 60, 0), 'Thủy': points(0, 0, 30), 'Hỏa': points(5, 0, 5),
+  'Thổ': points(2, 40, 0), 'Lôi': points(5, 4, 3), 'Sinh Tử': points(0, 30, 15), 'Nhân Quả': points(2, 0, 20), 'Thái Sơ': points(2, 20, 10),
+};
+export const VALID_YI_JING = Object.keys(YI_JING);
+export const VALID_ORIGINS = Object.keys(ORIGINS);
+export const MOUNT_SPEED_PCT = 50;
+
+export function cultivationBonus(state: any): CultivationBonus {
+  const result = points(0, 0, 0);
+  if (VALID_YI_JING.includes(state?.yiJing)) Object.assign(result, YI_JING[state.yiJing]);
+  if (Array.isArray(state?.origins)) {
+    const valid = new Set<string>(state.origins.filter((o: string) => VALID_ORIGINS.includes(o)));
+    for (const name of [...valid].slice(0, 3)) {
+      const origin = ORIGINS[name];
+      result.atk += origin.atk; result.hp += origin.hp; result.mp += origin.mp;
+    }
+  }
+  return result;
+}
 export const BEAST_MAX_LEVEL = 21;
 
 const clamp = (value: unknown, max: number) => Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
@@ -51,11 +78,10 @@ export function gearBonus(state: any): number {
 
 /** Damage bonus computed on the server: gear, plus yi jing, origins, body stars, active beast and title up to BONUS_CAP. */
 export function computeBonus(state: any): number {
-  let bonus = 0;
-  if (VALID_YI_JING.includes(state?.yiJing)) bonus += 8;
-  if (Array.isArray(state?.origins)) bonus += [...new Set(state.origins.filter((o: any) => VALID_ORIGINS.includes(o)))].slice(0, 3).length * 5;
+  let bonus = cultivationBonus(state).atk;
   bonus += clamp(state?.bodyStar, 9) * 4;
   bonus += titleBonus(state).atk;
+  bonus += (schoolOf(state?.sect)?.atk ?? 0) * sectTier(state?.sectContribution);
   bonus += beastBonus(state).atk;
   return gearBonus(state) + Math.min(BONUS_CAP, bonus);
 }
@@ -66,13 +92,14 @@ export function derivedStats(realm: string, layer: number, state: any) {
   // Ngưng Khí grows 12 HP per layer up to 288; later realms continue from there with 80 each.
   const realmHp = r === 0 ? 120 + (layer - 1) * 12 : 288 + r * 80;
   const title = titleBonus(state);
-  const beast = beastBonus(state);
+  const beast = beastBonus(state), cultivation = cultivationBonus(state);
+  const school = schoolOf(state?.sect), tier = sectTier(state?.sectContribution);
   return {
-    maxHp: realmHp + clamp(state?.equipment?.armor?.hp, PIECE_HP_CAP) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp,
-    maxMp: 80 + r * 40 + title.mp,
+    maxHp: realmHp + clamp(state?.equipment?.armor?.hp, PIECE_HP_CAP) + clamp(state?.bodyStar, 9) * 50 + title.hp + beast.hp + cultivation.hp + (school?.hp ?? 0) * tier,
+    maxMp: 80 + r * 40 + title.mp + cultivation.mp + (school?.mp ?? 0) * tier,
     power: r * 30 + layer * 2,
     bonus: computeBonus(state),
-    speed: BASE_SPEED * (1 + (state?.activeMount ? 0.5 : 0) + (state?.activeWing ? 0.15 : 0)),
+    speed: BASE_SPEED * (1 + (state?.activeMount ? MOUNT_SPEED_PCT / 100 : 0) + (state?.activeWing ? 0.15 : 0)),
   };
 }
 

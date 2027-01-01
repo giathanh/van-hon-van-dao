@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
+import { FIELD, SIDES } from '../dist-server/battlefield.js';
 import { boot, sleep, waitFor } from './helpers.ts';
 
 const { ws, player, pool, close } = await boot();
@@ -59,6 +60,7 @@ test('every declared Player field survives save + rejoin and session takeover', 
     dialogueBlockedUntil: now + 15_000,
     npcSafeBlockedUntil: now + 20_000,
     staffHealUntil: now + 9_000,
+    brushHealUntil: now + 5_000,
     hitId: crypto.randomUUID(),
     portalSafeUntil: now + 3_500,
     portalSafeMap: 'sect',
@@ -151,6 +153,18 @@ test('every declared Player field survives save + rejoin and session takeover', 
   assert.equal(c4.world.sessions.dungeonReturn.has(newSessionId), false);
   assert.equal(c4.world.sessions.dungeonClaimed.has(newSessionId), false);
   assert.equal(c4.world.sessions.monsterDamage.has('mob-0'), false);
+});
+
+test('a banner follows a takeover only inside Huyết Sa', async () => {
+  const hero = await player();
+  const first = await enter(hero.token);
+  Object.assign(first.self(), { map: FIELD, banner: SIDES[1] });
+  const second = await enter(hero.token);
+  assert.equal(second.self().banner, SIDES[1]);
+  second.self().map = 'village';
+  const third = await enter(hero.token);
+  assert.equal(third.self().banner, '');
+  await third.room.leave();
 });
 
 test('portalSafeUntil and portalSafeMap carry over to a new session on takeover', async () => {

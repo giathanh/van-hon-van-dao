@@ -13,6 +13,7 @@ export interface NextNpcTarget {
   map: string;
   mapName: string;
   chapter: number;
+  reach?: number;
 }
 
 /** Distance at which we stop walking and open dialogue (inside the 115px prompt range and server talk range). */
@@ -35,8 +36,7 @@ const bareMap = (map: string) => (map.startsWith('nongtrai:') ? 'nongtrai' : map
 
 /**
  * Resolves the next story NPC to walk toward.
- * - If the player is finishing a conversation with the current chapter's giver, or the current chapter is ready to claim,
- *   point to the next chapter's giver when one exists.
+ * - A talk is only one step. Do not skip the hunt and send someone to the next map.
  * - Never point back at `currentNpcId`.
  */
 export function nextNpcFor(input: {
@@ -50,9 +50,8 @@ export function nextNpcFor(input: {
   const { chapter, claimable, currentNpcId, scenes, npcs, mapNames } = input;
   if (!Number.isFinite(chapter) || chapter < 1) return undefined;
   const curIdx = chapter - 1;
-  const cur = scenes[curIdx];
   const next = scenes[curIdx + 1];
-  const advance = !!next && ((cur?.giver && cur.giver === currentNpcId) || !!claimable);
+  const advance = !!next && !!claimable;
   const chosenIdx = advance ? curIdx + 1 : curIdx;
   const scene = scenes[chosenIdx];
   if (!scene || scene.giver === currentNpcId) return undefined;
@@ -208,8 +207,8 @@ export class NpcNavigator {
       this.cancel();
       return { kind: 'error', reason: 'missing_npc' };
     }
-    if (Math.hypot(npc.x - input.pos.x, npc.y - input.pos.y) <= NPC_ARRIVE_DIST) {
-      const synced = !input.serverPos || Math.hypot(npc.x - input.serverPos.x, npc.y - input.serverPos.y) <= NPC_ARRIVE_SYNC_DIST;
+    if (Math.hypot(npc.x - input.pos.x, npc.y - input.pos.y) <= (target.reach ?? NPC_ARRIVE_DIST)) {
+      const synced = !input.serverPos || Math.hypot(npc.x - input.serverPos.x, npc.y - input.serverPos.y) <= (target.reach ?? NPC_ARRIVE_SYNC_DIST);
       if (!synced) {
         this.arriveWaitAt ??= input.now;
         if (input.now - this.arriveWaitAt < ARRIVE_SYNC_TIMEOUT_MS) return { kind: 'wait' };

@@ -8,6 +8,7 @@ import { hourAt } from '../server/world-clock';
 import { mapSize } from '../server/map-size';
 import { HOUSES } from '../server/village-life';
 import type { Ambient } from './motion';
+import { IDLE_TWEEN } from './offscreen';
 import { daylight, lampsOf, shearAsRotations, type Daylight } from './daylight';
 
 const VILLAGE = mapSize('village');
@@ -132,7 +133,7 @@ export class WorldLighting {
     for (const l of this.lamps.slice(this.glows.length)) {
       const g = this.glow(l.x, l.y, l.reach * 0.9, l.colour).setDepth(GLOW_DEPTH);
       this.glows.push(g); scene.worldObjects.push(g);
-      scene.ambient.add({ targets: g, scale: g.scale * 1.12, duration: 900 + this.glows.length * 137 % 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      g.setData(IDLE_TWEEN, scene.ambient.add({ targets: g, scale: g.scale * 1.12, duration: 900 + this.glows.length * 137 % 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' }));
     }
     this.glows.forEach((g, i) => {
       const l = this.lamps[i]; g.setVisible(!!l);
@@ -185,12 +186,12 @@ export class WorldLighting {
       const t = i * 2.399, r = Math.sqrt((i + 0.5) / 16) * 0.82;
       const streak = this.glow(px + Math.cos(t) * a * r, py + Math.sin(t) * b * r, 10, i % 4 ? 0xcfe4ff : 0xffb060).setDisplaySize(44 + i % 5 * 12, 9).setDepth(-1.3);
       add(streak, 1);
-      scene.ambient.add({ targets: streak, x: streak.x + 12, scaleX: streak.scaleX * 0.35, duration: 1300 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      streak.setData(IDLE_TWEEN, scene.ambient.add({ targets: streak, x: streak.x + 12, scaleX: streak.scaleX * 0.35, duration: 1300 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.InOut' }));
     }
     for (let i = 0; i < 34; i++) {
       const fly = this.glow(rnd(130, VILLAGE.width - 130), rnd(230, VILLAGE.height - 90), 15, 0xffe35a).setDepth(GLOW_DEPTH);
       add(fly, 1);
-      scene.ambient.add({ targets: fly, x: fly.x + rnd(-70, 70), y: fly.y + rnd(-50, 30), scale: fly.scale * 0.25, duration: rnd(1800, 3600), yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: rnd(0, 1500) });
+      fly.setData(IDLE_TWEEN, scene.ambient.add({ targets: fly, x: fly.x + rnd(-70, 70), y: fly.y + rnd(-50, 30), scale: fly.scale * 0.25, duration: rnd(1800, 3600), yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: rnd(0, 1500) }));
     }
   }
 }

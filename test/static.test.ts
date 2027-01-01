@@ -31,7 +31,7 @@ test('static files of the client', { skip }, async (t) => {
   const gameFiles = assets(html), adminFiles = assets(admin);
 
   await t.test('HTML and API responses carry security headers over HTTP', async () => {
-    for (const [route, status] of [['/', 200], ['/admin', 200], ['/donate', 200], ['/api/donate', 200], ['/api/missing', 404]] as const) {
+    for (const [route, status] of [['/', 200], ['/admin', 200], ['/donate', 200], ['/api/donate', 200], ['/api/cluster/list', 404], ['/api/missing', 404]] as const) {
       const response = await fetch(`http://127.0.0.1:${port}${route}`, { headers: { Origin: 'https://example.test' } });
       assert.equal(response.status, status, route);
       assert.equal(response.headers.get('x-frame-options'), 'DENY', route);

@@ -146,3 +146,63 @@ test('party invitations are personal, single use and controlled by the leader', 
   await waitFor(async () => (await b.get('/api/social/parties')).data.leader, 'successor');
   assert.equal((await b.get('/api/social/parties')).data.members.length, 1);
 });
+
+test('a shared ritual requires personal contribution and pays once per week even under simultaneous claims', async () => {
+  const a = await player({ spirit_stones: 2000 }), b = await player(), c = await player();
+  const id = await found('Tụ Linh', [a, b, c]);
+  const claim = (h: Hero) => h.post('/api/social/guild/ritual');
+  for (const h of [a, b, a, b]) assert.equal((await h.post('/api/social/guild/contribute')).status, 200);
+  assert.ok((await claim(a)).status >= 400);
+  assert.equal((await a.post('/api/social/guild/contribute')).status, 200);
+  assert.ok((await claim(c)).status >= 400);
+  const results = await Promise.all([claim(a), claim(a)]);
+  assert.equal(results.filter(r => r.status === 200).length, 1);
+  assert.equal((await claim(b)).data.received, 'Hồi Xuân Đan');
+  await pool.query("update guilds set ritual_week='old' where id=$1", [id]);
+  const next = await c.post('/api/social/guild/contribute');
+  assert.equal(next.data.guild.ritual_count, 1);
+  assert.ok((await claim(c)).status >= 400);
+});
+
+test('honor purchases preserve lifetime rank and reject duplicate charges', async () => {
+  const h = await player({}, { honor: 100 });
+  const buy = (id: string) => h.post('/api/extras/fashion/honor', { id });
+  assert.ok((await buy('constructor')).status >= 400);
+  const results = await Promise.all([buy('dau-hoa'), buy('dau-hoa')]);
+  assert.equal(results.filter(r => r.status === 200).length, 1);
+  assert.equal((await buy('quang-hoa')).data.left, 10);
+  const { state } = await h.me();
+  assert.deepEqual([state.honor, state.honorSpent], [100, 90]);
+});
+
+test('leaving for another guild cannot pay a second ritual in the same Vietnam week', async () => {
+  const { periodStamps } = await import('../dist-server/character.js');
+  const monday = Date.parse('2027-01-04T00:00+07:00');
+  assert.notEqual(periodStamps(monday - 1).weekly, periodStamps(monday).weekly);
+  const a = await player({ spirit_stones: 2000 });
+  for (const name of ['Linh Sơn', 'Thanh Sơn']) {
+    await found(name, [a]);
+    for (let i = 1; i <= 5; i++) {
+      const { data: { guild } } = await a.post('/api/social/guild/contribute');
+      assert.deepEqual([Number(guild.fund), guild.level, guild.ritual_count], [20 * i, 1, i]);
+    }
+    const claim = await a.post('/api/social/guild/ritual');
+    assert.equal(claim.status, name === 'Linh Sơn' ? 200 : 400, JSON.stringify(claim.data));
+    assert.equal((await leave(a)).status, 200);
+  }
+});
+
+test('an online buyer cannot spend honor on previously bought items or overdraw the balance', async () => {
+  const h = await player({ spirit_stones: 2000 }, { honor: 100, honorSpent: 41, story: { chapter: 6 } });
+  const room = await new Client(ws).joinOrCreate('world', { token: h.token });
+  room.onMessage('*', () => {});
+  try {
+    const me = () => room.state?.players?.get(room.sessionId);
+    await waitFor(() => me()?.honor === 100, 'initial honor');
+    assert.equal((await h.post('/api/extras/fashion/buy', { id: 'dau-hoa' })).status, 200);
+    for (const id of ['dau-hoa', 'quang-hoa']) assert.equal((await h.post('/api/extras/fashion/honor', { id })).status, 400);
+    assert.equal(me().honor, 100);
+  } finally { await room.leave(); }
+  const { state } = await h.me();
+  assert.deepEqual([state.honor, state.honorSpent, state.story.chapter], [100, 41, 6]);
+});

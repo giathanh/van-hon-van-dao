@@ -36,6 +36,7 @@ export interface PlayerFields {
   dialogueBlockedUntil: number;
   npcSafeBlockedUntil: number;
   staffHealUntil: number;
+  brushHealUntil: number;
   hitId?: string;
   // Kept across a session takeover: a tab reload within 4s of arriving through a portal keeps the remaining grace.
   portalSafeUntil: number;
@@ -59,7 +60,8 @@ export type TakeoverContext = {
 
 export type SaveContext = {
   /** Fields read after the row lock: a hit, a fight or a portal may change them while the save waits for it. */
-  live: Pick<PlayerFields, 'map' | 'hp' | 'mp' | 'lastCombatAt' | 'dialogueBlockedUntil' | 'npcSafeBlockedUntil' | 'staffHealUntil' | 'visitedMaps'>;
+  fieldBefore?: { hp: number; mp: number };
+  live: Pick<PlayerFields, 'map' | 'hp' | 'mp' | 'lastCombatAt' | 'dialogueBlockedUntil' | 'npcSafeBlockedUntil' | 'staffHealUntil' | 'brushHealUntil' | 'visitedMaps'>;
   towerBefore?: { hp: number; mp: number };
 };
 
@@ -154,6 +156,11 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     load: (p, c) => { p.staffHealUntil = c.state.vitals?.staffHealUntil ?? 0; },
     save: (_snap, c, ctx) => { c.state.vitals.staffHealUntil = ctx.live.staffHealUntil; },
   },
+  brushHealUntil: {
+    takeover: 'copy',
+    load: (p, c) => { p.brushHealUntil = c.state.vitals?.brushHealUntil ?? 0; },
+    save: (_snap, c, ctx) => { c.state.vitals.brushHealUntil = ctx.live.brushHealUntil; },
+  },
   npcSafeBlockedUntil: {
     takeover: 'copy',
     load: (p, c) => { p.npcSafeBlockedUntil = c.state.vitals?.npcSafeBlockedUntil ?? 0; },
@@ -167,7 +174,7 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     },
     takeover: (p, old, ctx) => { p.hp = ctx.isDown ? 0 : Math.min(old.hp, p.maxHp); },
     save: (_snap, c, ctx) => {
-      const vitals = (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
+      const vitals = ctx.fieldBefore || (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
       c.state.vitals.hp = vitals.hp;
     },
   },
@@ -179,7 +186,7 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     },
     takeover: (p, old) => { p.mp = Math.min(old.mp, p.maxMp); },
     save: (_snap, c, ctx) => {
-      const vitals = (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
+      const vitals = ctx.fieldBefore || (isTower(ctx.live.map) && ctx.towerBefore) || ctx.live;
       c.state.vitals.mp = vitals.mp;
     },
   },

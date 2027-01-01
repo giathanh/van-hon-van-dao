@@ -156,3 +156,48 @@ Client và server phải chung một địa chỉ. Server không gửi header CO
 ## Ảnh nguồn
 
 `Dockerfile` và CI tải `public/assets` bằng `scripts/fetch-assets.sh`, theo bản phát hành ghim trong `scripts/assets.lock` và kiểm tra SHA-256. Khi phát hành bộ ảnh mới, sửa `ASSET_TAG` và `ASSET_SHA256` trong file đó (lấy mã bằng `shasum -a 256 assets-<tag>.tar.gz`). Image luôn dùng ảnh của bản phát hành đó, không lấy `public/assets` trên máy build, nên ảnh tự sửa phải được phát hành trước. Docker chỉ tải lại khi `scripts/assets.lock` đổi hoặc bộ đệm build đã bị xóa. Cách tạo lại và kiểm tra ảnh chuyển động: mục "Tạo lại ảnh chuyển động và atlas" trong `README.md`.
+
+## Triển khai hai cụm độc lập (#500)
+
+Dùng `docker-compose.cluster.yml` riêng cho mỗi cụm. Compose mặc định vẫn dành cho một máy chủ. Tệp `.env.s1` và `.env.s2` đặt quyền 600, không commit. Điền riêng từng dòng dưới, dùng `openssl rand -hex 32` **một lần cho mỗi khóa và mỗi mật khẩu**. Dùng ký tự hex để mật khẩu an toàn trong URL. Không export biến cùng tên ở shell vì chúng sẽ ghi đè env-file.
+
+```dotenv
+CLUSTER_ID=s1
+GAME_PORT=2567
+APP_URL=https://s1.example.com
+CLUSTER_ORIGINS=s1=https://s1.example.com,s2=https://s2.example.com
+AUTH_SECRET=
+METRICS_TOKEN=
+POSTGRES_PASSWORD=
+GAME_DB_PASSWORD=
+BACKUP_HOUR=3
+```
+
+S2 thay ID bằng s2, cổng 2569, APP_URL bằng origin S2, giờ sao lưu 4. Reverse proxy từng tên miền vào cổng tương ứng, cả REST và WS. Cấu hình rclone, BACKUP_REMOTE và webhook riêng trong `.env.backup.s1`, `.env.backup.s2` theo phần sao lưu ở trên. Script tự thêm s1 hoặc s2 vào thư mục local và remote. Không dùng chung project name hoặc gắn chung volume.
+
+```sh
+cluster_compose() {
+  local id="$1"
+  shift
+  docker compose --env-file ".env.$id" -f docker-compose.cluster.yml "$@"
+}
+cluster_compose s2 --profile backup up -d --build
+cluster_compose s2 exec backup node backup.ts once
+```
+
+Postgres khởi tạo trên volume trống, không mở cổng ra host. Tài khoản game chỉ sở hữu DB cùng tên. Server xác minh tên DB, role và dòng duy nhất của `public.cluster_identity` rồi giữ advisory lock trước lần sửa schema đầu tiên. Khóa dùng phiên PostgreSQL riêng nên không đặt transaction pooler phía trước. Mất kết nối giữ khóa thì server thoát. Khi đổi phiên bản, dừng nhận người mới, dừng server cũ rồi mới bật server mới.
+
+Đưa dữ liệu cũ vào S1 bằng cách dừng ghi bản cũ, dump và phục hồi vào DB mới do `cluster_compose s1 up -d postgres` tạo trước khi bật server. Dùng `pg_restore --no-owner` bằng role cuutieu_s1, giữ bảng cluster_identity đã tạo sẵn, kiểm tra tổng tiền và nhân vật trước khi chuyển DNS. Giữ DB cũ ngoại tuyến để quay lại nếu cần. Không đưa dữ liệu S1 vào S2.
+
+### Diễn tập phục hồi riêng S2
+
+Chọn tên dump trong lệnh list. Chỉ cấp quyền tạo DB trong lúc phục hồi. Dùng tên mới có tiền tố cuutieu_s2_. Không chép đè DB đang phục vụ.
+
+```sh
+cluster_compose s2 exec backup node backup.ts list
+cluster_compose s2 exec postgres psql -U postgres -c 'alter role cuutieu_s2 createdb'
+cluster_compose s2 exec backup node backup.ts restore "$DUMP" cuutieu_s2_trial
+cluster_compose s2 exec postgres psql -U postgres -c 'alter role cuutieu_s2 nocreatedb'
+```
+
+Thu hồi quyền cả khi lệnh restore lỗi. Đối chiếu thống kê in ra, kiểm tra giao dịch S1 trong lúc phục hồi. Nếu cần chuyển sang DB đã phục hồi, dừng riêng server và backup S2, ngắt kết nối DB cũ, đổi tên cuutieu_s2 thành tên lưu trữ rồi đổi tên bản phục hồi thành cuutieu_s2. Khởi động lại S2 và kiểm tra /health. Bản phục hồi khác cụm sẽ bị từ chối vì marker không khớp.

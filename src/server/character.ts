@@ -30,11 +30,13 @@ export const onlineCharacters = new Map<string, {
   sessionId: string;
   readonly contacts: { friends: string[]; guildId: string | null; blocked: Set<string>; mutedUntil: number };
   chatClient(): Client | undefined;
+  activityPosition?(): { map: string; x: number; y: number } | undefined;
   flush(): Promise<void>;
   reload(): Promise<void>;
   waitForHits(): Promise<void>;
   withLockAndSave<T>(fn: () => Promise<T>): Promise<T>;
   preparePill(id: string): () => boolean;
+  inBattlefield(): boolean;
   canHeal(): boolean;
   heal(): void;
   isFull(): boolean;

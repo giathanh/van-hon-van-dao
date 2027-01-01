@@ -1,3 +1,4 @@
+import { activityRoom } from './activity-room.ts';
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
@@ -59,9 +60,11 @@ function rotation(first: DailyId) {
   throw new Error('Missing rotation');
 }
 
-test('only successful fishing, sowing and crafting advance the assigned counters', async () => {
+test('only successful fishing, sowing and crafting advance the assigned counters', async (t) => {
   const a = await player({}, { quests: rotation('fish'), inventory: { 'Linh Thảo': 3 } });
   const progress = async () => (await a.get(route)).data.daily.map((t: DailyQuest) => t.done);
+  const fisher = await activityRoom(t, ws, a.token);
+  fisher.standAt('bank');
   assert.equal((await a.post('/api/extras/gather/fish')).status, 200);
   assert.equal((await a.post('/api/extras/gather/fish')).status, 429);
   assert.equal((await a.post('/api/life/cave/plant')).status, 200);
@@ -94,4 +97,19 @@ test('room flush counts a regional kill and dungeon entry once, even after chang
       assert.deepEqual(tasks.map(t => t.done), [1, 1, 0]);
     }
   } finally { await room.leave(); }
+});
+
+test('the last catch unlocks a single daily payout after reconnecting', async t => {
+  const quests = rotation('fish');
+  const task = quests.daily.tasks[0];
+  task.done = task.goal - 1;
+  const a = await player({}, { quests });
+  const fisher = await activityRoom(t, ws, a.token);
+  const claim = () => a.post(route + '/claim', { kind: 'daily', id: task.id, stamp });
+  assert.equal((await claim()).status, 400);
+  fisher.standAt('bank');
+  assert.equal((await a.post('/api/extras/gather/fish')).status, 200);
+  await fisher.reconnect();
+  assert.equal((await claim()).data.reward, task.reward);
+  assert.equal((await claim()).status, 400);
 });

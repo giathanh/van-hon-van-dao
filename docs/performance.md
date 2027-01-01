@@ -57,6 +57,19 @@ JS và CSS được nén gzip lúc build, file có mã băm nằm trong `dist/bu
 | Tải tới màn đăng nhập | 9,50 MB | 7,86 MB |
 | Tải tới khi vào Sương Khẩu (cộng dồn) | 10,54 MB | 8,91 MB |
 
+## Bỏ qua vật cảnh ngoài khung nhìn
+
+Đo ngày 2027-01-01, điện thoại giả lập, cảnh FPS 20 giây, sáu vòng xen kẽ bản trước (`a2f176f`) và bản sau. Máy đo đang bận (tải trung bình 6–29) nên từng vòng lệch nhiều; bảng lấy trung vị của FPS trung bình.
+
+|  | Trước | Sau |
+| --- | --- | --- |
+| Đứng yên ở Sương Khẩu | 53,1 FPS | 59,9 FPS |
+| Đánh quái liên tục | 43,8 FPS | 49,5 FPS |
+
+FPS của 5% khung chậm nhất khi đánh quái vẫn chưa đạt 30 ở đa số vòng. Cần đo lại trên máy rảnh và máy thật.
+
+Trong làng, khoảng 400–440 trên 547 vật không phải vẽ và khoảng 290 tween đung đưa, nhấp nháy được dừng (`src/client/offscreen.ts`).
+
 ## Đọc số thế nào
 
 - **Điện thoại là giả lập trên máy tính**, không phải số đo trên máy thật. Chrome chỉ làm chậm CPU và mạng, không làm chậm card đồ họa, nên điện thoại thật có thể chậm hơn. Đạt ở đây chưa chắc đạt trên máy thật.

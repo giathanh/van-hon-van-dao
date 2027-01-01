@@ -1,10 +1,14 @@
-// Conversations: every face exists, matches the sprite on the map, and changes with the words of the main story.
+// Conversations and travel between chapter givers in the shared world.
+import { NpcNavigator, nextNpcFor } from '../src/client/npc-nav.ts';
+import { VILLAGE_SPAWN } from '../dist-server/map-size.js';
+import { canTake } from '../dist-server/passages.js';
+import { headFor, walk } from '../dist-server/terrain.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { MOODS, SCENES, TALKS, linesFor, sceneOf } from '../src/client/story-lines.ts';
 import { LOOKS, lookOfSpeaker } from '../src/client/looks.ts';
-import { DAO_ANH } from '../dist-server/progression.js';
+import { CHAPTERS, DAO_ANH } from '../dist-server/progression.js';
 import { DAO_ANH_NAMES, daoAnhName } from '../dist-server/dao-anh.js';
 import { MAPS, NPCS, PORTALS } from '../dist-server/world.js';
 
@@ -35,9 +39,12 @@ test('all 12 Đạo Ảnh and the village cast have six expressions', () => {
     for (const mood of MOODS) assert.ok(portrait(face, mood), `${face}-${mood}`);
 });
 
-test('each of the 6 chapters has a scene whose speakers exist and whose moods change', () => {
-  assert.equal(SCENES.length, 6);
-  for (const scene of SCENES) {
+test('each of the 10 chapters has a scene whose speakers exist and whose moods change', () => {
+  assert.equal(SCENES.length, 10);
+  assert.equal(CHAPTERS.length, SCENES.length);
+  for (const [i, scene] of SCENES.entries()) {
+    assert.equal(scene.giver, CHAPTERS[i].giver);
+    assert.deepEqual(linesFor(scene.giver, 'Chào', i + 1).slice(1), scene.lines);
     assert.ok(npc(scene.giver), scene.giver);
     assert.ok(new Set(scene.lines.map((l) => l.mood)).size >= 3, scene.where);
     for (const l of scene.lines) {
@@ -78,4 +85,32 @@ test('renaming a Đạo Ảnh changes the screen only: every save key is kept an
   assert.deepEqual(Object.keys(DAO_ANH_NAMES).sort(), Object.keys(DAO_ANH).sort());
   assert.equal(new Set(Object.values(DAO_ANH_NAMES)).size, 12);
   assert.equal(daoAnhName('constructor'), 'constructor');
+});
+
+test('the ten chapter givers are reachable in order through real portals and walkable terrain', () => {
+  let map = 'village', pos = { ...VILLAGE_SPAWN };
+  const nav = new NpcNavigator();
+  for (const [i, chapter] of CHAPTERS.entries()) {
+    const target = nextNpcFor({ chapter: i + 1, scenes: SCENES, npcs: NPCS });
+    assert.equal(target?.npcId, chapter.giver);
+    assert.ok(target && nav.start(target, map, PORTALS).ok, chapter.name);
+    for (let tick = 0; ; tick++) {
+      assert.ok(tick < 2000, `${chapter.name} stuck at ${map} (${pos.x}, ${pos.y})`);
+      const step = nav.step({ map, pos, serverPos: pos, now: tick * 100, npcs: NPCS,
+        portals: nav.needsPortals(map) ? PORTALS : [], canTakePortal: canTake });
+      if (step.kind === 'arrive') {
+        assert.equal(step.npc.id, chapter.giver);
+        assert.equal(map, step.npc.map);
+        break;
+      }
+      if (step.kind === 'portal') {
+        assert.equal(step.portal.map, map);
+        map = step.portal.to;
+        pos = { x: step.portal.tx, y: step.portal.ty };
+      } else {
+        assert.equal(step.kind, 'walk', chapter.name);
+        pos = walk(map, pos, headFor(map, pos, step.to), 24);
+      }
+    }
+  }
 });

@@ -1,5 +1,7 @@
+import { ACTIVITY_SPOTS, HERB_REGROW_MS, encounterAt, inReach, type Activity } from './activity-spots.js';
 import { advanceDaily, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
+import { HONOR_PRICES, honorLeft } from './guild-rules.js';
 import { FASHION, notForSale } from './fashion-rules.js';
 import { DROP_GEAR, GEAR, SHARDS_PER_PIECE, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
 import { DROP_SOURCES } from './drops.js';
@@ -9,7 +11,7 @@ import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
 import { sendStones } from './transfer.js';
-import { REALMS, VALID_ORIGINS, VALID_YI_JING } from './stats.js';
+import { REALMS, VALID_ORIGINS, VALID_YI_JING, cultivationBonus, MOUNT_SPEED_PCT } from './stats.js';
 import { BODY_BONES, BODY_STARS, ENCOUNTER_STONE_LIMIT, activityDailyCap, bodyStoneCost, bridgeLack, bridgeNeed } from './rules.js';
 import { worldClock } from './clock.js';
 import { WEATHER_NAMES, fishingBonus, weatherAt } from './weather.js';
@@ -76,6 +78,14 @@ extrasRouter.post('/equipment/exchange', async (req, res) => {
   }));
 });
 
+function requireSpot(c: Character, kind: Activity) {
+  const player = onlineCharacters.get(c.id)?.activityPosition?.();
+  const spot = player && ACTIVITY_SPOTS.find(s => s.kind === kind && inReach(s, player));
+  if (!spot) throw new GameError('Hãy tới đúng địa điểm ở Sương Khẩu');
+  if (kind === 'encounter' && encounterAt(worldClock.now()) !== spot.id) throw new GameError('Kỳ ngộ đã khép lại');
+  return spot;
+}
+
 // Gathering
 /** Pays as much of `gain` as today's shared cap still allows and returns what was paid. */
 function payActivity(c: Character, gain: number): number {
@@ -92,6 +102,7 @@ extrasRouter.get('/activities', async (req, res) => {
 });
 extrasRouter.post('/gather/fish', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
+    requireSpot(c, 'fish');
     cooldown(c, 'fish', GATHER_COOLDOWN_MS);
     advanceDaily(c, 'fish');
     giveItem(c, 'Linh Ngư');
@@ -101,6 +112,8 @@ extrasRouter.post('/gather/fish', async (req, res) => {
 });
 extrasRouter.post('/gather/herb', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
+    const spot = requireSpot(c, 'herb');
+    cooldown(c, spot.id, HERB_REGROW_MS);
     cooldown(c, 'herb', GATHER_COOLDOWN_MS);
     giveItem(c, 'Linh Thảo');
     c.state.stats.herbs++;
@@ -203,7 +216,7 @@ extrasRouter.post('/mounts/buy', async (req, res) => {
       c.state[owned].push(name);
     }
     c.state[active] = c.state[active] === name ? null : name;
-    return { activeMount: c.state.activeMount, activeWing: c.state.activeWing, speedBonus: (c.state.activeMount ? 50 : 0) + (c.state.activeWing ? 15 : 0) };
+    return { activeMount: c.state.activeMount, activeWing: c.state.activeWing, speedBonus: (c.state.activeMount ? MOUNT_SPEED_PCT : 0) + (c.state.activeWing ? 15 : 0) };
   }));
 });
 
@@ -217,6 +230,18 @@ extrasRouter.post('/fashion/buy', async (req, res) => {
     c.state.fashion.owned.push(id);
     c.state.fashion.worn[item.slot] = id;
     return { bought: item.name, fashion: c.state.fashion };
+  }));
+});
+extrasRouter.post('/fashion/honor', async (req, res) => {
+  const id = req.body?.id, cost = pick(HONOR_PRICES, id, 'Quầy chiến công');
+  const item = pick(FASHION, id, 'Thời trang');
+  res.json(await withMyCharacter(req, c => {
+    if (c.state.fashion.owned.includes(id)) throw new GameError('Đã có ' + item.name);
+    if (honorLeft(c.state) < cost) throw new GameError('Không đủ chiến công');
+    // The leaderboard, titles and story continue to read lifetime honor.
+    c.state.honorSpent = (c.state.honorSpent ?? 0) + cost;
+    c.state.fashion.owned.push(id);
+    return { bought: item.name, left: honorLeft(c.state) };
   }));
 });
 extrasRouter.post('/fashion/wear', async (req, res) => {
@@ -234,7 +259,7 @@ extrasRouter.post('/cultivation/yijing', async (req, res) => {
   if (!VALID_YI_JING.includes(req.body?.name)) throw new GameError('Ý Cảnh: ' + VALID_YI_JING.join(', '));
   res.json(await withMyCharacter(req, (c) => {
     c.state.yiJing = req.body.name;
-    return { yiJing: c.state.yiJing, skillDamageBonus: 8 };
+    return { yiJing: c.state.yiJing, skillDamageBonus: cultivationBonus({ yiJing: c.state.yiJing }).atk };
   }));
 });
 extrasRouter.post('/cultivation/origin', async (req, res) => {
@@ -245,7 +270,7 @@ extrasRouter.post('/cultivation/origin', async (req, res) => {
     else if (c.state.origins.length >= 3) throw new GameError('Tối đa 3 Bản Nguyên');
     else c.state.origins.push(req.body.name);
     c.state.originsUsed = true; // keeps the section on the panel after the last one is dropped, see cultivationShown()
-    return { origins: c.state.origins, skillDamageBonus: c.state.origins.length * 5 };
+    return { origins: c.state.origins, skillDamageBonus: cultivationBonus({ origins: c.state.origins }).atk };
   }));
 });
 extrasRouter.post('/cultivation/body', async (req, res) => {
@@ -274,21 +299,34 @@ extrasRouter.post('/cultivation/hoapham', async (req, res) => {
 });
 const ENCOUNTERS = [
   { text: 'Lão nhân đánh cờ chỉ một nước ngộ đạo', stones: 50, cultivation: 150 },
-  { text: 'Tiên khư mở cửa, nhặt túi trữ vật cổ', stones: 200, cultivation: 80 },
+  { text: 'Mở túi trữ vật dưới bàn cờ', stones: 200, cultivation: 80 },
   { text: 'Linh tuyền ẩn hồi đầy HP/MP', stones: 0, cultivation: 120, heal: true },
   { text: 'Thiên ngoại vẫn thạch chứa tinh hoa cổ thần', stones: 100, cultivation: 200 },
 ];
 extrasRouter.post('/cultivation/encounter', async (req, res) => {
-  const { id, ...out } = await withMyCharacter(req, (c) => {
+  const { id, sessionId, spot, ...out } = await withMyCharacter(req, (c) => {
+    const spot = requireSpot(c, 'encounter');
+    const choice = req.body?.choice;
+    if (choice !== 0 && choice !== 1) throw new GameError('Hãy chọn cách ứng xử');
     cooldown(c, 'encounter', ENCOUNTER_COOLDOWN_MS);
-    const e = ENCOUNTERS[Math.floor(Math.random() * ENCOUNTERS.length)];
+    const e = ENCOUNTERS[(spot.id === 'chess' ? 0 : 2) + choice];
     const stones = c.state.activities.encounters < ENCOUNTER_STONE_LIMIT ? e.stones : 0;
     c.state.activities.encounters++;
     c.spirit_stones += stones;
     const { cultivation, ...found } = e; // the result line reads cultivationGain, as for the other two activities
-    return { ...found, stones, cultivationGain: payActivity(c, cultivation), id: c.id, cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000 };
+    return { ...found, stones, cultivationGain: payActivity(c, cultivation), cooldownSec: ENCOUNTER_COOLDOWN_MS / 1000,
+      id: c.id, sessionId: onlineCharacters.get(c.id)?.sessionId, spot };
   });
-  if (out.heal) onlineCharacters.get(id)?.heal();
+  if (out.heal) {
+    // A map change or session takeover can finish during commit and reload.
+    const current = onlineCharacters.get(id);
+    const position = current?.activityPosition?.();
+    if (current && current.sessionId === sessionId && position && inReach(spot, position)) current.heal();
+    else {
+      out.heal = false;
+      out.text = 'Đã rời suối hoặc gián đoạn phiên chơi, chưa hồi HP/MP';
+    }
+  }
   res.json(out);
 });
 // Nine bridges are the only way from Đại Thiên Tôn to the final realm Đạp Thiên.
