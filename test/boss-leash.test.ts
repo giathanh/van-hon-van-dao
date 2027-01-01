@@ -44,9 +44,9 @@ test('a boss drawn too far runs home, heals and leaves people alone on the way',
   const { room, self, mob } = await enter({ map: 'village', x: 2200, y: 986 }), shots: any[] = [];
   room.onMessage('vfx', (v) => { if (v.skill === 'shot') shots.push(v); });
   const world = matchMaker.getLocalRoomById(room.roomId) as any, boss = [...world.state.monsters.values()].find((m) => m.id === 'mob-8'), map = 'arena-leash';
-  Object.assign(boss, { map, x: 1000, y: 550, spawnX: 480, spawnY: 550, hp: 10 });
+  Object.assign(boss, { map, channel: 0, x: 1000, y: 550, spawnX: 480, spawnY: 550, hp: 10 });
   Object.assign(world.state.players.get(room.sessionId), { map, x: 1200, y: 550 });
-  await waitFor(() => self().map === map && mob('mob-8').x < 520, 'the boss at home', 6000);
+  await waitFor(() => self().map === map && mob('mob-8')?.x < 520, 'the boss at home', 6000);
   await waitFor(() => mob('mob-8').hp === mob('mob-8').maxHp, 'full health');
   assert.deepEqual([shots.length, self().hp], [0, self().maxHp]);
 
@@ -61,11 +61,11 @@ test('a boss drawn too far runs home, heals and leaves people alone on the way',
 
 test('every map names the realm of its weakest monster, and a client learns it for maps whose monsters it never receives', async () => {
   const { room } = await enter({ map: 'village', x: 2200, y: 986 });
-  assert.equal([...(room.state as any).portals].find((p) => p.to === 'dapthien').realm, 'Đạp Thiên');
+  assert.equal([...(room.state as any).portals].find((p) => p.to === 'dapthien').realm, 'Chí Tôn');
   await room.leave();
-  assert.equal(realmOfMap('village', MONSTERS), 'Ngưng Khí');
-  assert.equal(realmOfMap('sect', MONSTERS), 'Kết Đan');
-  assert.equal(realmOfMap('dapthien', MONSTERS), 'Đạp Thiên');
+  assert.equal(realmOfMap('village', MONSTERS), 'Khai Hồn');
+  assert.equal(realmOfMap('sect', MONSTERS), 'Ngưng Hồn');
+  assert.equal(realmOfMap('dapthien', MONSTERS), 'Chí Tôn');
   assert.equal(realmOfMap('nongtrai', MONSTERS), '');
-  assert.ok(isBelow('Ngưng Khí', 'Kết Đan') && !isBelow('Kết Đan', 'Kết Đan'));
+  assert.ok(isBelow('Khai Hồn', 'Ngưng Hồn') && !isBelow('Ngưng Hồn', 'Ngưng Hồn'));
 });

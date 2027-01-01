@@ -32,3 +32,19 @@ test('three seconds count, one millisecond longer does not, and shares include s
   assert.equal(row('Chân thương')?.damage, 18);
   assert.equal(row('Vật lý')?.damage, 72);
 });
+
+test('tier, weapon, time and splash rows attribute only HP removed by each part of a burst', () => {
+  const meter = newMeter();
+  const totals = (id: string) => report(meter).parts.find(p => p.id === id)!.rows.map(row => row.damage);
+  assert.deepEqual(totals('tier'), [0, 0, 0]);
+  addHit(meter, { at: 0, skill: 'w', weapon: 'Quạt', hpDamage: 10, hitTier: 'crit' });
+  addHit(meter, { at: 1000, skill: 'w', weapon: 'Quạt', hpDamage: 3, side: true, overTime: true });
+  addHit(meter, { at: 1100, skill: 'r', weapon: 'Quạt', hpDamage: 50, hitTier: 'super', side: true, burst: { dmg: 60, hpDamage: 2 } });
+  addHit(meter, { at: 1800, skill: 'r', weapon: 'Kiếm', hpDamage: 35, hitTier: 'normal', trueShare: .2 });
+  assert.equal(meter.total, 100);
+  assert.deepEqual(totals('skill'), [0, 0, 13, 87]);
+  assert.deepEqual(totals('tier'), [35, 10, 50]);
+  assert.deepEqual(totals('type'), [28, 65, 7]);
+  assert.deepEqual(totals('time'), [95, 5]);
+  assert.deepEqual(totals('splash'), [45, 55]);
+});

@@ -117,7 +117,7 @@ test('the midnight herb: everybody sees it at the same time and picks it once a 
 
 test('the storm beast: comes with the storm, pays once even across a restart, gone when the sky clears', async () => {
   setClock(STORM - 60_000);
-  const a = await player({ realm: 'Đạp Thiên', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
+  const a = await player({ realm: 'Chí Tôn', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
   const one = await enter(a.token), guest = await enter(undefined, one.room.roomId);
   await waitFor(() => guest.room.state.events.includes(`${STORM_BEAST.name} sau 1 phút`), 'announced on screen');
   assert.equal(one.beast(), undefined);
@@ -126,7 +126,9 @@ test('the storm beast: comes with the storm, pays once even across a restart, go
   await waitFor(() => one.toasts.some(t => t.includes('xuất hiện ở')), 'told');
   assert.equal(one.beast().hp, STORM_BEAST.hp);
   one.beast().hp = 1;
-  await one.strike();
+  one.world.wounds.start(one.beast(), one.room.sessionId, 'poison', [900, 900], Date.now() - 2100);
+  one.world.tickWounds();
+  one.world.killMonster(one.beast(), one.room.sessionId, Date.now());
   await waitFor(async () => (await a.me()).spirit_stones === STORM_BEAST.level * 8 * STORM_BEAST.crowd, 'paid and saved');
   assert.equal((await a.me()).cultivation, (25 + STORM_BEAST.level * 10) * STORM_BEAST.crowd);
   await sleep(1200);
@@ -157,7 +159,7 @@ test('the storm beast: comes with the storm, pays once even across a restart, go
 test('killing the storm beast right before the sky clears while the database is slow still pays in full', async () => {
   const nextStorm = firstSpell(at => at > STORM + SPELL_MS && inHours(at) && !wet(at - SPELL_MS) && wet(at) && !wet(at + SPELL_MS));
   setClock(nextStorm);
-  const a = await player({ realm: 'Đạp Thiên', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
+  const a = await player({ realm: 'Chí Tôn', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
   const one = await enter(a.token);
   await waitFor(() => one.beast()?.alive, 'beast');
   one.beast().hp = 1;
@@ -186,7 +188,7 @@ test('killing the storm beast right before the sky clears while the database is 
 test('a wounded storm beast stays across consecutive storms with its lost HP intact', async () => {
   const doubleStorm = firstSpell(at => inHours(at) && wet(at) && wet(at + SPELL_MS));
   setClock(doubleStorm);
-  const a = await player({ realm: 'Đạp Thiên', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
+  const a = await player({ realm: 'Chí Tôn', map: STORM_BEAST.map, x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
   const one = await enter(a.token);
   await waitFor(() => one.beast()?.alive, 'beast');
   await one.strike();

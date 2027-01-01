@@ -35,7 +35,7 @@ test('a plain blow is over in 0.4 s, before the next one', () => {
 
 test('Huyết Nguyệt Đương Không touches the ground under the target at every size', () => {
   const name = 'Huyết Nguyệt Đương Không', v = { x: 300, y: 500, tx: 420, ty: 480 }, ground = 517;
-  for (const realm of ['Ngưng Khí', 'Kết Đan', 'Hóa Thần']) {
+  for (const realm of ['Khai Hồn', 'Ngưng Hồn', 'Luyện Phách']) {
     const { y, originY, scale } = spellSpot(name, 'r', v, planFor('r', realm).scale, ground);
     assert.ok(Math.abs(y + (214 / 256 - originY) * 256 * scale - ground) < 0.01, realm);
   }

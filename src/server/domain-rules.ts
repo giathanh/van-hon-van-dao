@@ -100,7 +100,7 @@ export function strongestHeal(domains: Iterable<OpenDomain>, who: Point & { id?:
 export function familyDamagePct(domains: Iterable<OpenDomain>, who: Point & { id?: string; map: string; channel?: number }, now: number) {
   let best = 0;
   for (const d of domains) {
-    if (now >= d.until || d.family !== 'damage' || d.id !== who.id || d.map !== who.map) continue;
+    if (now >= d.until || d.family !== 'damage' || d.id !== who.id || !sameChannel(d, who)) continue;
     if (!covers(d, d.radius, who)) continue;
     best = Math.max(best, DOMAIN.familyDamagePct);
   }

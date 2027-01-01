@@ -108,7 +108,7 @@ test('five casters cannot stack rescues and another source still heals', async t
   }
   assert.deepEqual(team.map(h => h.p.hp), [35, 35, 35, 35, 35]);
   b.room.send('skill', 'e');
-  await waitFor(() => b.p.hp === 53, 'staff E still works');
+  await waitFor(() => b.p.hp === 59, 'staff E still works');
   assert.equal(a.p.hp, 35);
 });
 

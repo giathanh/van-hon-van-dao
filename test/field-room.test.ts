@@ -37,7 +37,7 @@ test('Huyết Sa signs up, fights, restores players and settles each result once
   const roster: Awaited<ReturnType<typeof enter>>[] = [];
   t.after(async () => { await Promise.all(roster.map(h => h.leave())); });
   for (let i = 0; i < 10; i++) {
-    const hero = await player(i ? {} : { weapon: 'Trượng', realm: 'Đạp Thiên' },
+    const hero = await player(i ? {} : { weapon: 'Trượng', realm: 'Chí Tôn' },
       { honor: 17, inventory: { 'Hồi Xuân Đan': 1, 'Ngưng Khí Đan': 1 } });
     roster.push(await enter(hero));
   }
@@ -119,7 +119,15 @@ test('Huyết Sa signs up, fights, restores players and settles each result once
   tick(5000);
   assert.deepEqual(score(), [1, 0]);
   Object.assign(ally.p, POINT);
-  Object.assign(foe.p, POINT, { x: POINT.x + 10, hp: 1 });
+  Object.assign(foe.p, POINT, { x: POINT.x + 10 });
+  // Huyết Sa uses the unsplit W, without monster defences, tiers or ticks.
+  world.roll = () => .999;
+  const casts: { skill: string; dmg: number; hitTier?: string }[] = [];
+  a.room.onMessage('vfx', v => { if (v.fromId === a.room.sessionId) casts.push(v); });
+  a.room.send('skill', 'w');
+  const strike = await waitFor(() => casts.find(v => v.skill === 'w'), 'staff W');
+  assert.deepEqual([strike.dmg, strike.hitTier, foe.p.hp], [155, undefined, 7845]);
+  foe.p.hp = 1;
   tick(10000);
   assert.deepEqual(score(), [1, 0]);
   a.room.send('skill', 'normal');

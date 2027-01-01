@@ -16,8 +16,8 @@ export const WEAPON_RULES: Record<string, WeaponRule> = {
   'Trượng': { reach: 200, healPct: 24, scalePct: { normal: 86, q: 110, w: 135, r: 0 }, role: 'Hồi máu tốt nhất. W gây độc. R hồi máu cả đội, không gây sát thương.' },
   'Quyền': { reach: 150, healPct: 20, scalePct: { normal: 90, q: 105, w: 100, r: 270 }, role: 'Trâu, tầm ngắn nhất. Q làm chậm, W choáng, E giảm sát thương.' },
   'Cung': { reach: 240, healPct: 16, scalePct: { normal: 82, q: 95, w: 95, r: 260 }, role: 'Tầm xa nhất, đánh nhẹ hơn. E chạy nhanh.' },
-  'Quạt': { reach: 200, healPct: 14, scalePct: { normal: 78, q: 95, w: 140, r: 250 }, role: 'W gây chảy máu, R kích nổ. E hồi linh lực, hồi ít máu nhất.' },
+  'Quạt': { reach: 200, healPct: 14, scalePct: { normal: 85, q: 95, w: 140, r: 250 }, role: 'W gây chảy máu, R kích nổ. E hồi linh lực, hồi ít máu nhất.' },
   'Thương': { reach: 220, healPct: 16, scalePct: { normal: 79, q: 105, w: 100, r: 290 }, role: 'Tầm dài, R mạnh. W làm chậm, E che cả đội.' },
-  'Bút': { reach: 210, healPct: 18, scalePct: { normal: 82, q: 105, w: 130, r: 270 }, role: 'Q trói, W đánh dính tử khí, E hồi máu cho đồng đội.' },
+  'Bút': { reach: 210, healPct: 18, scalePct: { normal: 85, q: 105, w: 130, r: 270 }, role: 'Q trói, W đánh dính tử khí, E hồi máu cho đồng đội.' },
 };
 export const weaponRule = (weapon: string): WeaponRule => Object.hasOwn(WEAPON_RULES, weapon) ? WEAPON_RULES[weapon] : WEAPON_RULES['Kiếm'];

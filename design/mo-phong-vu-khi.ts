@@ -1,3 +1,4 @@
+import { BANDS, combatLevel } from '../dist-server/realms.js';
 // How fast each weapon kills, before and after the coefficients of src/server/weapon-rules.ts (#374).
 // Run: pnpm run build:server && node design/mo-phong-vu-khi.ts
 // One player, one target in reach for RUN: the strongest strike that is ready and affordable goes out first, no healing.
@@ -92,7 +93,7 @@ export function damagePerSecond(weapon: string, fighter: Fighter, strike: Strike
 /** The first, the middle and the last realm, in the gear of that realm, and the monster closest to its level. */
 export const STAGES = [0, Math.floor(REALMS.length / 2), REALMS.length - 1].map((realm) => {
   const { power, bonus, maxMp } = derivedStats(REALMS[realm], 1, { equipment: gearAt(realm) });
-  const far = (m: { level: number }) => Math.abs(m.level - realm - 1);
+  const far = (m: { level: number }) => Math.abs(m.level - combatLevel(REALMS[realm]));
   const mob = MONSTERS.filter((m) => !m.boss).reduce((a, b) => (far(b) < far(a) ? b : a));
   return { stage: REALMS[realm], target: mob.name, hp: mob.maxHp, fighter: { power, bonus, maxMp } };
 });
@@ -123,8 +124,8 @@ if (import.meta.main) {
 export function mapTimes() {
   return [...new Set(MONSTERS.map(m => m.map))].flatMap(map => {
     const here = MONSTERS.filter(m => m.map === map);
-    const realm = Math.min(REALMS.length, ...here.map(m => m.level)) - 1;
-    const stats = derivedStats(REALMS[realm], 1, { equipment: gearAt(realm) });
+    const [stage, layer] = BANDS[Math.min(BANDS.length, ...here.map(m => m.level)) - 1], realm = stage - 1;
+    const stats = derivedStats(REALMS[realm], layer, { equipment: gearAt(realm) });
     return [0, 500].map(gap => {
       const times = Object.keys(SKILLS).map(weapon => {
         const cache = new Map<string, number>();

@@ -21,8 +21,8 @@ async function arena(t: TestContext, weapon: string) {
   const hero = world.state.players.get(room.sessionId)!;
   const mob = world.state.monsters.get('mob-0')!;
   const map = 'arena-control';
-  Object.assign(mob, { map, x: 800, y: 550, spawnX: 800, spawnY: 550, hp: 500, maxHp: 500 });
-  Object.assign(hero, { map, x: 960, y: 550 });
+  Object.assign(mob, { map, channel: 0, x: 800, y: 550, spawnX: 800, spawnY: 550, hp: 500, maxHp: 500 });
+  Object.assign(hero, { map, x: 940, y: 550 });
   const seen = () => room.state.monsters.get(mob.id);
   await waitFor(() => self().map === map && seen()?.map === map, 'arena');
   const strike = async (skill: string) => {
@@ -84,7 +84,7 @@ test('death and respawn clear control and allow a new hold', async t => {
   assert.equal(seen().alive, false);
   assert.equal(seen().status, '');
   assert.equal(mob.control.immuneUntil, 0);
-  hero.x = 960;
+  hero.x = 940;
   await waitFor(() => seen().alive, 'respawn', 8000);
   assert.equal(seen().status, '');
   await strike('w');

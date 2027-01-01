@@ -66,15 +66,15 @@ test('renaming preserves rank and online stats reload on promotion and switching
   const self = await waitFor(() => room.state?.players?.get(room.sessionId), 'join');
   const stats = (bonus: number, hp: number, mp: number) =>
     waitFor(() => self.bonus === bonus && self.maxHp === hp && self.maxMp === mp, 'sect stats ' + [bonus, hp, mp]);
-  await stats(0, 120, 96);
+  await stats(0, 132, 96);
   assert.deepEqual((await a.post(join, { sect: SECTS[8] })).data, { sect: SECTS[8], contribution: 80 });
   assert.equal((await a.post(task)).data.rank, 'Chân truyền');
-  await stats(0, 120, 112);
+  await stats(0, 132, 112);
   assert.deepEqual((await a.post(join, { sect: SECTS[4] })).data, { sect: SECTS[4], contribution: 0 });
-  await stats(0, 120, 80);
+  await stats(0, 132, 80);
   assert.equal((await a.post(task)).data.rank, 'Ngoại môn');
   assert.equal((await a.post(task)).data.rank, 'Nội môn');
-  await stats(1, 132, 84);
+  await stats(1, 144, 84);
 });
 
 test('rank thresholds apply the agreed point allocation for all nine sects', () => {
@@ -83,8 +83,8 @@ test('rank thresholds apply the agreed point allocation for all nine sects', () 
     assert.equal(sectRank(credit), rank);
     for (const [i, sect] of SECTS.entries()) {
       const [atk, hp, mp] = points[i];
-      const stats = derivedStats('Ngưng Khí', 1, { sect, sectContribution: credit });
-      assert.deepEqual([stats.bonus, stats.maxHp, stats.maxMp], [atk * tier, 120 + hp * 6 * tier, 80 + mp * 4 * tier], sect);
+      const stats = derivedStats('Khai Hồn', 1, { sect, sectContribution: credit });
+      assert.deepEqual([stats.bonus, stats.maxHp, stats.maxMp], [atk * tier, 132 + hp * 6 * tier, 80 + mp * 4 * tier], sect);
     }
   }
 });

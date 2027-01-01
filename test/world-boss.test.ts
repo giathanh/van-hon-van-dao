@@ -13,7 +13,7 @@ const { forgetSlain, slainTurn } = await import('../dist-server/scheduled-monste
 
 const at = (time: string) => Date.parse(`2026-12-${time}:00+07:00`);
 const setClock = (time: string) => { const start = at(time), boot = Date.now(); worldClock.now = () => start + Date.now() - boot; };
-const fighter = () => player({ realm: 'Đạp Thiên', map: 'sea', x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
+const fighter = () => player({ realm: 'Chí Tôn', map: 'sea', x: 800, y: 560, spirit_stones: 0, cultivation: 0 });
 
 async function enter(token?: string, roomId?: string) {
   const options = { token: token ?? (await player()).token };
@@ -63,7 +63,7 @@ test('it is announced, comes, and leaves by the clock; nobody can call it', asyn
   await waitFor(() => late.toasts.some(t => t.includes('sau 10 phút')), 'told on joining');
   setClock('01T12:00');
   await waitFor(() => guest.boss()?.alive, 'boss');
-  assert.deepEqual([guest.boss().hp, guest.boss().maxHp], [20_000, 20_000]);
+  assert.deepEqual([guest.boss().hp, guest.boss().maxHp], [18_000, 18_000]);
   await waitFor(() => guest.room.state.bossHere, 'the village is told');
   assert.equal(guest.room.state.monsters.has('world-boss'), false, 'but does not receive the monster');
   setClock('01T12:30');
@@ -73,7 +73,7 @@ test('it is announced, comes, and leaves by the clock; nobody can call it', asyn
   await Promise.all([guest.room.leave(), late.room.leave()]);
 });
 
-test('every fighter after the first adds 10,000 HP once, even after leaving and coming back', async () => {
+test('every fighter after the first adds 9,000 HP once, even after leaving and coming back', async () => {
   setClock('02T12:00');
   const [a, b] = [await fighter(), await fighter()];
   const one = await enter(a.token);
@@ -82,16 +82,16 @@ test('every fighter after the first adds 10,000 HP once, even after leaving and 
   await one.strike();
   const hit = lost();
   assert.ok(hit > 0);
-  assert.equal(one.boss().maxHp, 20_000);
+  assert.equal(one.boss().maxHp, 18_000);
   let two = await enter(b.token, one.room.roomId);
-  assert.equal(one.boss().maxHp, 20_000, 'watching does not count');
+  assert.equal(one.boss().maxHp, 18_000, 'watching does not count');
   await two.strike(); await two.strike(); await one.strike();
-  assert.deepEqual([one.boss().maxHp, lost()], [30_000, hit * 4], 'both current and maximum HP grew');
+  assert.deepEqual([one.boss().maxHp, lost()], [27_000, hit * 4], 'both current and maximum HP grew');
   await two.room.leave();
   await waitFor(() => one.world.state.players.size === 1, 'left');
   two = await enter(b.token, one.room.roomId);
   await two.strike();
-  assert.equal(one.boss().maxHp, 30_000);
+  assert.equal(one.boss().maxHp, 27_000);
   await Promise.all([one, two].map(p => p.room.leave()));
 });
 
@@ -101,12 +101,12 @@ test('a newcomer cannot finish a boss with less health than one blow: joining ra
   const one = await enter(a.token), two = await enter(b.token, one.room.roomId);
   await waitFor(() => one.boss()?.alive, 'boss');
   await one.strike();
-  const hit = 20_000 - one.boss().hp; // both fighters strike equally hard
+  const hit = 18_000 - one.boss().hp; // both fighters strike equally hard
   assert.ok(hit > 5);
   one.boss().hp = 5;
   await two.strike();
   assert.equal(one.boss().alive, true);
-  assert.deepEqual([one.boss().hp, one.boss().maxHp], [10_005 - hit, 30_000]);
+  assert.deepEqual([one.boss().hp, one.boss().maxHp], [9_005 - hit, 27_000]);
   assert.equal(one.world.monsterDamage.get('world-boss').get(two.room.sessionId), hit, 'credited with the full hit, not with the 5 that were left');
   await Promise.all([one, two].map(p => p.room.leave()));
 });
@@ -121,7 +121,10 @@ test('the reward is shared by damage as before, and neither a new room nor a res
   one.boss().hp = 1;
   const dealt = one.world.monsterDamage.get('world-boss');
   dealt.set(one.room.sessionId, 7499); dealt.set(two.room.sessionId, 2500);
-  await one.strike(); // the last point of damage
+  // A capped tick takes only the last point. A second tick and duplicate death cannot pay again.
+  one.world.wounds.start(one.boss(), one.room.sessionId, 'bleed', [900, 900], Date.now() - 2100);
+  one.world.tickWounds();
+  one.world.killMonster(one.boss(), one.room.sessionId, Date.now());
   await waitFor(() => one.self().spiritStones > 0 && two.self().spiritStones > 0, 'paid');
   // Level 18: 144 stones and 205 cultivation, plus 600 and 300 for the world boss.
   assert.deepEqual([one.self().spiritStones, two.self().spiritStones], [108 + 450, 36 + 150]);
