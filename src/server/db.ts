@@ -1,5 +1,5 @@
 import { migrateRealms } from './realm-migration.js';
-import { migrateSoulRings } from './soul-ring-migrate.js';
+import { migrateSoulRings, migrateTribulation } from './soul-ring-migrate.js';
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,6 +36,7 @@ export async function ensureSchema(retries = 10) {
         await db.query(sql);
         await migrateRealms(db);
         await migrateSoulRings(db);
+        await migrateTribulation(db);
         await db.query('commit');
       } catch (error) {
         await db.query('rollback');

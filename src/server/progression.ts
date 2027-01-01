@@ -2,13 +2,14 @@ import { skillSheet, trainSkill } from './skill-training.js';
 import { claimHold, discardUnused, soulSheet } from './soul-rings.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
-import { Character, GameError, pick, spendStones, withMyCharacter } from './character.js';
-import { bridgeLayer } from './realms.js';
+import { GameError, pick, spendStones, withMyCharacter, myCharacterId } from './character.js';
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
-import { tribulationLack } from './rules.js';
 import { ONBOARDING_DONE, nextOnboardingStep, onboardingProgress } from './onboarding-rules.js';
 import { CHAPTERS, storyLack } from './story.js';
+import { derivedStats } from './stats.js';
+import { onlineCharacters } from './character.js';
+import { trialSheet } from './tribulation.js';
 export { CHAPTERS } from './story.js';
 
 export const progressionRouter: Router = Router();
@@ -97,28 +98,24 @@ progressionRouter.post('/daoanh/deactivate', async (req, res) => {
     return { activeDaoAnh: '' };
   }));
 });
-/** What the tribulation rolls against and what a failure takes. The panel shows these numbers before the player commits. */
-function tribulationOdds(c: Character) {
-  const pill = (c.state.inventory['Ngưng Khí Đan'] || 0) > 0;
-  return { chance: Math.min(95, (pill ? 85 : 65) + (c.state.daoTam || 0)), pill, loss: c.cultivation - Math.floor(c.cultivation * 0.7) };
-}
-/** null in the final stage, which has no tribulation. */
+/** null in the final stage, which has no tribulation. POST only starts the trial; the room writes the result. */
 progressionRouter.get('/tribulation', async (req, res) => {
-  res.json(await withMyCharacter(req, (c) => (REALMS.indexOf(c.realm) < REALMS.length - 1 ? tribulationOdds(c) : null)));
-});
-progressionRouter.post('/tribulation', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
-    const idx = REALMS.indexOf(c.realm);
-    const lack = tribulationLack(c.realm, c.layer, c.cultivation);
-    if (lack) throw new GameError(lack);
-    const { chance, pill, loss } = tribulationOdds(c);
-    if (pill) c.state.inventory['Ngưng Khí Đan']--;
-    const roll = Math.random() * 100;
-    const success = roll < chance;
-    if (success) { c.realm = REALMS[idx + 1]; c.layer = idx + 2 === REALMS.length ? bridgeLayer(c.state.bridge ?? 0) : 1; c.cultivation = 0; } // nothing left over, or one full bar would pay for the next realm too
-    else c.cultivation -= loss;
-    return { success, realm: c.realm, chance, roll: Math.round(roll), cultivation: c.cultivation };
+    if (REALMS.indexOf(c.realm) >= REALMS.length - 1) return null;
+    const { maxHp } = derivedStats(c.realm, c.layer, c.state);
+    return trialSheet(c, maxHp);
   }));
+});
+progressionRouter.post('/tribulation', async (req, res, next) => {
+  try {
+    if (req.body && typeof req.body === 'object' && ('success' in req.body || 'result' in req.body)) {
+      throw new GameError('Kết quả độ kiếp do máy chủ ghi, không nhận từ phía người chơi');
+    }
+    const id = await myCharacterId((req as any).userId);
+    const live = onlineCharacters.get(id);
+    if (!live?.startTribulation) throw new GameError('Cần vào game để độ kiếp');
+    res.json(await live.startTribulation());
+  } catch (e) { next(e); }
 });
 progressionRouter.get('/onboarding', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => onboardingProgress(c.onboarding_step)));

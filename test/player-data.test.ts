@@ -75,6 +75,10 @@ test('every declared Player field survives save + rejoin and session takeover', 
     soulRingHold: [],
     soulPity: { hunt: 0, dungeon: 0 },
     pendingRings: [],
+    soulAbsorbed: [],
+    kienTuongMs: 12_000,
+    woundUntil: now + 60_000,
+    pendingTrial: undefined,
   };
 
   // Ensure the test covers every field declared in PLAYER_FIELDS.

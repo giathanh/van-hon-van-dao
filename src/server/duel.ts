@@ -11,6 +11,7 @@ import { PORTAL_SAFE_MS } from './rules.js';
 import { BASE_SPEED } from './stats.js';
 import type { VfxMessage } from './vfx.js';
 import type { Player } from './WorldRoom.js';
+import { strikeDamage } from './tribulation-rules.js';
 
 const STATUS_MS = 1000, RECORD_TRIES = 12;
 
@@ -217,7 +218,7 @@ export class Duels {
     if (!target) return refuse('Đối thủ đang mất kết nối');
     if (Math.hypot(target.p.x - p.x, target.p.y - p.y) > duelReach(skill)) return refuse('Đối thủ ngoài tầm');
     if (!pay()) return;
-    const dmg = duelDamage(p.weapon, skill, multiplier);
+    const dmg = strikeDamage(p, duelDamage(p.weapon, skill, multiplier));
     foe.blows += dmg;
     this.host.vfx(match.map, { ...effect, target: foe.name, targetId: target.sessionId, targetKind: 'player', tx: target.p.x, ty: target.p.y, dmg });
   }

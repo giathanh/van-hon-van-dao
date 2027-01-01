@@ -24,7 +24,6 @@ import { keepFocus } from './keep-focus';
 import { HERO, panelRoute, panelTabs, type PanelName, type PanelView } from './panel-navigation';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
-import type { TribulationAsk } from './tribulation-fx';
 import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, artifactHealPct, artifactMpPct, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect, sectRank, schoolOf, SCHOOLS, SECT_TASKS_PER_DAY, SECT_TASK_REWARD, SECT_CREDIT } from '../server/sects';
@@ -281,18 +280,18 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
   },
   'Tu luyện': async () => {
     const odds = await get('/progression/tribulation'), c = await me(); // in this order: the first call saves the room's progress, the second reads the save
-    const risk = odds && ` Độ kiếp cần ${tribulationText(c.realm)}. Tỉ lệ thành công ${odds.chance}%, ${odds.pill ? 'tự dùng 1 Ngưng Khí Đan dù thành hay bại' : 'không có Ngưng Khí Đan để dùng'}. Nếu thành công, tu vi về 0. Nếu thất bại, mất 30% tu vi (${odds.loss.toLocaleString('vi')}).`;
+    const risk = odds && ` Độ kiếp cần ${odds.need || tribulationText(c.realm)}. Thử thách ${Math.round((odds.durationMs || 20000) / 1000)} giây: né vòng đỏ, trụ đến hết là thành công. Máu thử thách ${Number(odds.trialHp || 0).toLocaleString('vi')}${odds.pill ? ', đã tính Ngưng Khí Đan' : ''}${odds.daoTam ? `, Đạo Tâm +${Number(odds.daoTam) * Number(odds.daoTamHp || 10)} máu` : ''}. Nếu thành công, tu vi về 0 và hấp thụ hồn hoàn. Nếu thất bại, mất 30% tu vi (${Number(odds.loss || 0).toLocaleString('vi')}), giữ hồn hoàn, trọng thương 10 phút.${odds.wound ? ` ${odds.wound}.` : ''}${odds.lack ? ` ${odds.lack}` : ''}`;
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
     const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
-    const shown = cultivationShown(c.realm, c.state), noTribulation = tribulationLack(c.realm, c.layer, c.cultivation);
+    const shown = cultivationShown(c.realm, c.state), noTribulation = odds?.lack || tribulationLack(c.realm, c.layer, c.cultivation);
     const hunted = c.state.hunt?.gained ?? 0;
     const star = c.state.bodyStar || 0, bones = c.state.inventory?.['Thú Cốt'] ?? 0, noBody = bodyLack(star, c.spirit_stones, bones);
     const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
     const bridgeRank = crossed && !REALMS.slice(-1).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Chí Tôn.' : '';
     const rows: (Row | false)[] = [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }, { label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] },
       { title: 'Săn quái hôm nay', icon: 'ui4-3', text: `Vượt hạn mức, tu vi từ đánh quái còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên. Tính lại lúc nửa đêm.`,
         meters: [['Đã săn', Math.min(hunted, huntDailyCap(c.realm)), huntDailyCap(c.realm)]] },
       { head: 'Rèn luyện' },
@@ -304,7 +303,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       shown.yiJing && { title: 'Ý Cảnh', text: `Chọn một. HP và MP là mức tối đa.${c.state.yiJing ? '' : ' Chưa chọn.'}`, chips: VALID_YI_JING.map(name => ({ label: cultivationLabel(name, YI_JING[name]), path: '/extras/cultivation/yijing', body: { name }, on: name === c.state.yiJing })) },
       shown.origins && { title: 'Bản Nguyên', tag: `${origins.length}/3`, text: 'Chọn tối đa 3, bấm lại để bỏ. HP và MP là mức tối đa.',
         chips: VALID_ORIGINS.map(name => ({ label: cultivationLabel(name, ORIGINS[name]), path: '/extras/cultivation/origin', body: { name }, on: origins.includes(name) })) },
-      { title: 'Hóa phàm', text: 'Nhận tu vi và tăng tỉ lệ độ kiếp, mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
+      { title: 'Hóa phàm', text: 'Nhận tu vi và thêm máu trong thiên kiếp, mỗi trải nghiệm một lần.', tag: `${done.length}/${HOA_PHAM.length}`,
         chips: HOA_PHAM.map(experience => ({ label: experience, path: '/extras/cultivation/hoapham', body: { experience }, on: done.includes(experience), off: done.includes(experience) })) },
     ];
     return rows.filter((row): row is Row => !!row);
@@ -675,7 +674,8 @@ const LABELS: Record<string, string> = {
 };
 export function summarize(data: any): string {
   if (data?.incoming === true) return 'người này đã gửi lời mời cho bạn';
-  if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`; // tribulation
+  if (data?.started) return `đã vào thiên kiếp, trụ ${Math.round((data.durationMs || 20000) / 1000)} giây`;
+  if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`;
   const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
   if (typeof data?.reward === 'number') parts.push(`thưởng ${data.reward}`);
   return parts.join(' · ') || 'xong';
@@ -688,16 +688,11 @@ export async function runAction(label: string, path: string, body: Record<string
     // The server signs out every other place; this names the one to keep.
     const answer = call('POST', path, path === '/auth/password' ? { ...body, sessionId: auth()?.sessionId } : body);
     // The game plays a scene for a tribulation and says when the result may be told.
-    let scene: TribulationAsk | undefined;
-    if (path === '/progression/tribulation') {
-      scene = { answer: answer.catch(() => undefined) };
-      window.dispatchEvent(new CustomEvent('cuutieu-tribulation', { detail: scene }));
-    }
     const data = await answer;
-    await scene?.shown;
     if (token !== auth()?.token) return false; // logged out or switched account while the request was in flight
     if (path === '/auth/password') window.dispatchEvent(new CustomEvent('cuutieu-token', { detail: data.token }));
     report(label, summarize(data), true);
+    if (path === '/progression/tribulation' && data?.started) document.getElementById('system')?.setAttribute('hidden', '');
     window.dispatchEvent(new CustomEvent('cuutieu-api-success', { detail: { path: '/api' + path, body, data } }));
     return true;
   } catch (e) {

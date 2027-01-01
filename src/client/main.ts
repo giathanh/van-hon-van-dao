@@ -34,6 +34,7 @@ import { monsterLook, monsterTexKey } from './monster-tex';
 import { drawMarks, kindLine, lookOf as monsterColours, markKey, signOf } from './monster-marks';
 import { bodyOf, sizeOf } from '../server/monster-kinds';
 import { isTower } from '../server/tower-rules';
+import { isTribulation } from '../server/tribulation-rules';
 import { artUrl, hasArtFile } from './repo-art';
 import { Atlases, COMMON } from './atlas';
 import { TextureStore } from './texture-store';
@@ -144,7 +145,10 @@ const EFFECTS_KEY = 'cuutieu-hieu-ung';
 const loading = mountLoading();
 let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has made it
 const ENTERING = 'Đang vào tiên cảnh…';
-const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : isDuelMap(map) ? 'Vấn Kiếm Đài' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
+const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : isDuelMap(map) ? 'Vấn Kiếm Đài' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : isTribulation(map) ? 'Thiên Kiếp' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
+const lastTribulationNote = (m: { success: boolean; realm: string; cultivation: number }) => {
+  window.dispatchEvent(new CustomEvent('cuutieu-api-success', { detail: { path: '/api/progression/tribulation', data: m } }));
+};
 /** Covers the world from the sign-in until connect() knows where we are. */
 const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
 window.addEventListener('cuutieu-login', coverEntry);
@@ -423,6 +427,7 @@ class WorldScene extends Phaser.Scene {
     this.startTimers();
     this.enterLoginBg();
     window.addEventListener('cuutieu-tribulation', (e: any) => { e.detail.shown = this.tribulation.run(e.detail.answer); });
+    // Result of a live trial: the room owns success or failure.
     window.addEventListener('cuutieu-chat', (e: any) => this.room?.send('chat', e.detail));
     window.addEventListener('cuutieu-logout', () => void this.leaveWorld());
     window.addEventListener('online', () => this.onboarding.retryPending());
@@ -2238,6 +2243,13 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
     room.onMessage('toast', (m: any) => (window as any).__sysLog?.(String(m)));
+    room.onMessage('tribulation', (m: { leftMs?: number }) => { if (this.room === room) this.showToast(`Thiên kiếp: trụ ${Math.round((m.leftMs || 20000) / 1000)} giây, né vòng đỏ`, 5000); });
+    room.onMessage('tribulationBolt', (m: { x: number; y: number }) => { if (this.room === room) this.tribulation.bolt(m.x, m.y); });
+    room.onMessage('tribulationEnd', (m: { success: boolean; realm: string; cultivation: number }) => {
+      if (this.room !== room) return;
+      lastTribulationNote(m);
+      void this.tribulation.run(Promise.resolve({ success: m.success, realm: m.realm }));
+    });
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
