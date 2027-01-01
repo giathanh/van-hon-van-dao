@@ -2,7 +2,7 @@ export const HERO = ['Nhân vật', 'Túi đồ', 'Tu luyện', 'Nhiệm vụ', 
 type Section = typeof HERO[number];
 
 const SUBTABS = {
-  'Nhân vật': ['Tổng quan', 'Trang bị', 'Ngoại hình', 'Đồng hành'],
+  'Nhân vật': ['Tổng quan', 'Trang bị', 'Kỹ năng', 'Ngoại hình', 'Đồng hành'],
   'Nhiệm vụ': ['Nhiệm vụ', 'Hoạt động'],
   'Nông trại': ['Nông trại', 'Động phủ'],
   'Chợ': ['Sạp hàng', 'Đấu giá', 'Giao dịch', 'Nông sản'],

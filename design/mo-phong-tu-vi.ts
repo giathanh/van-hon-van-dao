@@ -5,7 +5,7 @@ import { monsterDefense } from '../dist-server/defense-rules.js';
 import { AutoFarm, DEFAULTS, type Settings } from '../src/client/auto-farm.ts';
 import { autoSkills, resolveDamage } from '../dist-server/damage-rules.js';
 import { OVER_TIME, Wounds, burstOf, splitOverTime, woundOf } from '../dist-server/damage-over-time.js';
-import { CONTROL, MonsterControl, strikeEffect, BOSS_SHOT, COOLDOWN_MS, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS, SKILL_STATS, TOP_LAYER, bridgeNeed, canShoot, chaseSpeed, healAmount, healSkill, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, pillDailyCap, STAFF_HEAL, activityDailyCap, tribulationReady } from '../dist-server/rules.js';
+import { CONTROL, MonsterControl, strikeEffect, BOSS_SHOT, COOLDOWN_MS, HOMING, MONSTER_SIGHT, MONSTER_STEP_MS, SKILL_STATS, TOP_LAYER, bridgeNeed, canShoot, chaseSpeed, healAmount, plainCast, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, pillDailyCap, activityDailyCap, tribulationReady } from '../dist-server/rules.js';
 import { seeded } from './mo-phong-roi-do.ts';
 import { DROP_GEAR, GEAR } from '../dist-server/shop-rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
@@ -26,12 +26,14 @@ export function gearAt(realm: number) {
 }
 
 /** Cultivation, kills and defeats of `minutes` of auto-farm by one player alone on a map. */
-export function hunt(realm: number, layer: number, map: string, minutes: number, settings: Settings = DEFAULTS, origin?: { x: number; y: number }, weapon = "Kiếm", effects = false) {
+export function hunt(realm: number, layer: number, map: string, minutes: number, settings: Settings = DEFAULTS, origin?: { x: number; y: number }, weapon = "Kiếm", effects = false, cast = (skill: string) => plainCast(weapon, skill)) {
   const stats = derivedStats(REALMS[realm], layer, { equipment: gearAt(realm) });
   const mobs = MONSTERS.filter((m) => m.map === map).map((m) => ({ ...m, wounds: '', control: new MonsterControl(), hp: m.maxHp, alive: true, home: { x: m.x, y: m.y }, returning: false, shotAt: 0, backAt: 0 }));
   const start = nearestGround(map, origin ?? { x: mobs[0].x + 150, y: mobs[0].y });
   const me = { ...start, map, hp: stats.maxHp, maxHp: stats.maxHp, mp: stats.maxMp, weapon, power: stats.power, bonus: stats.bonus };
-  const auto = new AutoFarm(me, 0, autoSkills(weapon), COOLDOWN_MS);
+  const casts = Object.fromEntries(Object.keys(SKILL_STATS).map(skill => [skill, cast(skill)]));
+  const waits = Object.fromEntries(Object.entries(casts).map(([skill, c]) => [skill, c.cooldown]));
+  const auto = new AutoFarm(me, 0, autoSkills(weapon, cast), { ...COOLDOWN_MS, ...waits });
   const shots: number[] = [], wounds = new Wounds<typeof mobs[number]>();
   const roll = seeded(375); // critical hits, the same ones in every run
   let stones = 0, gained = 0, kills = 0, defeats = 0, foughtAt = -REST, downUntil = 0;
@@ -56,13 +58,13 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     for (const { mob, damage } of wounds.due(now, (m) => m.alive && !m.returning)) { mob.hp -= damage; if (mob.hp <= 0) fell(mob, now); }
     const step = auto.step({ me, mobs, pills: 0, now, steering: false, headFor: (to) => headFor(map, me, to) }, settings);
     if (step.action === 'e' || (step.action === 'r' && weapon === 'Trượng')) {
-      me.mp -= SKILL_STATS[step.action].mp;
-      me.hp = Math.min(me.maxHp, me.hp + healAmount(me.maxHp, step.action === 'e' ? healSkill(weapon).healPct : STAFF_HEAL.healPct));
+      me.mp -= casts[step.action].mp;
+      me.hp = Math.min(me.maxHp, me.hp + healAmount(me.maxHp, casts[step.action].healPct));
     }
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
-      me.mp -= SKILL_STATS[step.action].mp; foughtAt = now;
-      const strike = { defense: monsterDefense(near), weapon, skill: step.action, power: stats.power, bonus: stats.bonus };
+      me.mp -= casts[step.action].mp; foughtAt = now;
+      const strike = { defense: monsterDefense(near), weapon, skill: step.action, multiplier: casts[step.action].multiplier, power: stats.power, bonus: stats.bonus };
       const whole = resolveDamage(strike).finalDamage;
       const wound = woundOf(weapon, step.action), burst = burstOf(weapon, step.action), parts = wound && splitOverTime(whole);
       const dealt = resolveDamage({ ...strike, portionPct: wound ? OVER_TIME.firstPct : 100, roll: roll(), hp: near.hp }).hpDamage;
@@ -73,7 +75,7 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
       }
       if (effects && dealt) {
         const effect = strikeEffect(weapon, step.action);
-        if (effect === 'drain') me.hp = Math.min(me.maxHp, me.hp + Math.floor(dealt * CONTROL.drainPct / 100));
+        if (casts[step.action].drainPct) me.hp = Math.min(me.maxHp, me.hp + Math.floor(dealt * casts[step.action].drainPct / 100));
         near.control.apply(effect, near.boss || near.level >= CONTROL.resistantLevel, now);
       }
       if (near.hp <= 0) fell(near, now);

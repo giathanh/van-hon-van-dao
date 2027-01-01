@@ -205,7 +205,7 @@ export class Duels {
     if (!match || p.map !== match.map || now >= match.endsAt) return;
     if (now < match.startsAt) return refuse('Trận đấu chưa bắt đầu');
     const { skill } = cast, effect = { ...cast, weapon: p.weapon, realm: p.realm, from: p.name, fromKind: 'player' as const, x: p.x, y: p.y };
-    const pct = duelHealPct(p.weapon, skill);
+    const pct = duelHealPct(p.weapon, skill, multiplier);
     if (pct !== undefined) {
       if (!pay()) return;
       const before = p.hp;

@@ -1,3 +1,4 @@
+import { skillRows } from './skill-panel';
 import type { Activity } from '../server/activity-spots';
 import { gameAudio } from './game-audio';
 // Panel behind the menu bar: every tab sits in one centered popup. Plain lists and buttons over the REST API.
@@ -307,6 +308,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     ];
     return rows.filter((row): row is Row => !!row);
   },
+  'Kỹ năng': async () => skillRows(await get('/progression/skills')),
   'Tổng quan': async () => {
     const c = await me();
     return [{ sheet: { name: c.name, realm: c.realm, layer: c.layer, gender: c.gender, weapon: c.weapon,

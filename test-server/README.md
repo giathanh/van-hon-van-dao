@@ -171,7 +171,7 @@ Cùng một chiêu, đổi đại cảnh là thấy nó khác đi (luật ở `s
 | `domain` | `1` = tính như đang đứng trong Lĩnh Vực, chỉ có tác dụng ở R9 |
 
 - `stage` chỉ đổi kỹ năng, không đổi máu và sức mạnh của nhân vật. Muốn đổi cả hai thì thêm `realm=`.
-- Nhánh hiện chỉ được ghi nhận và hiện trên bảng, chưa có tác dụng: hai nhánh làm gì sẽ quyết định ở #401. Mở rộng vùng trúng ở bậc 3 cũng chưa có, vì chiêu hiện chỉ trúng một con.
+- Nhánh 1 tăng sát thương hoặc lượng máu hồi, nhánh 2 rút ngắn hồi chiêu. Mỗi mốc cấp 3, 6 và 9 thêm 2%. Gửi `stage=0` để dùng lại cấp và nhánh đã học ở Nhân vật → Kỹ năng.
 - Hút máu (Đao) và hồi máu chỉ thấy khi nhân vật đang mất máu: thêm `-d hp=50`.
 - Đòn thường và Q dùng ít lớp hiệu ứng hơn R, nên bậc 3 và 4 của chúng trông giống bậc 2 (W giống bậc 3).
 - Trong Huyết Sa mọi người ngang sức nên đại cảnh, cấp và nhánh không tính.

@@ -88,6 +88,7 @@ export class Player extends Schema implements PlayerFields {
   channelMap = '';
   @type('string') realm = 'Ngưng Khí'; @type('number') layer = 1;
   @type('string') weapon = 'Kiếm';
+  @view(OWNER) @type('string') skillBook = '{}'; // derived from state by applyStats, never saved by the room
   @type('number') hp = 120; @type('number') maxHp = 120;
   @view(OWNER) @type('number') mp = 80; @view(OWNER) @type('number') maxMp = 80;
   @view(OWNER) @type('number') cultivation = 0; @view(OWNER) @type('number') spiritStones = 50;
@@ -441,6 +442,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     client.send('chatContacts', { name: p.name, friends: p.friends, guildId: p.guildId, blocked: p.blockedNames });
   }
   private applyStats(p: Player, state: any) {
+    p.skillBook = JSON.stringify(state?.skills ?? {});
     p.medal = !!state?.battlefield?.medal;
     p.duels = duelRecordText(state?.duel);
     if (arenaName(p.map)) {
@@ -1988,6 +1990,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
               return true;
             };
           },
+          skillLocked: () => !!arenaName(p.map) || !!p.hits || !!p.retryingHit || Date.now() - p.lastCombatAt < SWITCH_CALM_MS,
           arena: () => arenaName(p.map),
           canHeal: () => !arenaName(p.map) && !!this.clients.getById(sessionId) && !this.sessions.disconnectedAt.has(sessionId) && !this.isDown(p),
           heal: () => this.refill(p), isFull: () => p.hp >= p.maxHp && p.mp >= p.maxMp,
