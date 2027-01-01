@@ -14,6 +14,7 @@ test('the patches of the test server still match the game and the patched server
     const dir = path.join(root, 'src/server');
     fs.cpSync('src/server', dir, { recursive: true });
     fs.copyFileSync('test-server/dev.ts', path.join(dir, 'dev.ts'));
+    fs.mkdirSync(path.join(root, 'src/client')); fs.copyFileSync('src/client/main.ts', path.join(root, 'src/client/main.ts')); // patched as well
     execFileSync(process.execPath, ['test-server/patch.ts', dir], { stdio: 'pipe' });
     assert.match(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8'), /app\.use\(gate\)/);
     // A patch can match and still insert code that no longer compiles.

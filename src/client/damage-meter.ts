@@ -1,0 +1,48 @@
+// What the damage meter (?dps=1) counts. Pure numbers, drawn by damage-meter-panel.ts.
+import type { VfxMessage } from '../server/vfx';
+
+/** Fields of the `vfx` message the meter reads, and when it came. A new breakdown that needs one more (critical hit, damage type…)
+ *  adds it to the Pick: the panel already hands over the whole message. Everything but the skill is optional there. */
+export type MeterHit = { at: number } & Pick<VfxMessage, 'skill' | 'hpDamage'>;
+
+/** One way to split the damage. `part` names the row a hit belongs to, undefined leaves the hit out of this breakdown. */
+type Breakdown = { id: string; rows: readonly string[]; part: (hit: MeterHit) => string | undefined };
+const SKILL_ROWS: Record<string, string> = { normal: 'Thường', q: 'Q', w: 'W', r: 'R' };
+/** `rows` are shown even at zero, others appear with their first hit. One more entry is one more block on the panel. */
+export const BREAKDOWNS: readonly Breakdown[] = [
+  { id: 'skill', rows: Object.values(SKILL_ROWS), part: hit => SKILL_ROWS[hit.skill] ?? hit.skill },
+];
+
+export const PAUSE_MS = 3000; // a longer rest is not part of the fight
+const MIN_FIGHT_MS = 1000; // one or two quick blows are not yet a rate: they count as one second
+
+type Sum = { damage: number; hits: number };
+export type Meter = { total: number; fightMs: number; lastAt?: number; parts: Record<string, Map<string, Sum>> };
+export const newMeter = (): Meter => ({ total: 0, fightMs: 0, parts: Object.fromEntries(BREAKDOWNS.map(b => [b.id, new Map(b.rows.map(row => [row, { damage: 0, hits: 0 }]))])) });
+
+/** Adds a hit in the order they came. Messages that took no health from anything (heals, misses) have no `hpDamage` and do not count. */
+export function addHit(meter: Meter, hit: MeterHit) {
+  const { hpDamage } = hit;
+  if (hpDamage === undefined) return;
+  const gap = hit.at - (meter.lastAt ?? hit.at);
+  if (gap <= PAUSE_MS) meter.fightMs += gap;
+  meter.lastAt = hit.at;
+  meter.total += hpDamage;
+  for (const { id, part } of BREAKDOWNS) {
+    const row = part(hit); if (row === undefined) continue;
+    const sum = meter.parts[id].get(row) ?? { damage: 0, hits: 0 };
+    sum.damage += hpDamage; sum.hits++;
+    meter.parts[id].set(row, sum);
+  }
+}
+
+export type Report = {
+  total: number; seconds: number; perSecond: number;
+  parts: { id: string; rows: (Sum & { label: string; percent: number })[] }[];
+};
+export function report({ total, fightMs, parts }: Meter): Report {
+  return {
+    total, seconds: fightMs / 1000, perSecond: total / (Math.max(fightMs, MIN_FIGHT_MS) / 1000),
+    parts: BREAKDOWNS.map(({ id }) => ({ id, rows: [...parts[id]].map(([label, sum]) => ({ label, ...sum, percent: total ? sum.damage / total * 100 : 0 })) })),
+  };
+}

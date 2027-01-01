@@ -24,7 +24,7 @@ FROM deps AS build
 COPY index.html admin.html donate.html vite.config.ts tsconfig.json tsconfig.server.json ./
 COPY public public
 COPY src src
-COPY test-server/dev.ts test-server/patch.ts test-server/
+COPY test-server/dev.ts test-server/training.ts test-server/patch.ts test-server/
 # Only this image loses its limits: the game itself has no switch that could be left on in production.
 RUN --mount=type=bind,from=assets,source=/app/public/assets,target=/app/public/assets \
   cp test-server/dev.ts src/server/dev.ts && node test-server/patch.ts src/server && pnpm run build && mv dist/assets dist-assets
