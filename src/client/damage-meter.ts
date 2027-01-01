@@ -5,7 +5,7 @@ import type { VfxMessage } from '../server/vfx';
 
 /** Fields of the `vfx` message the meter reads, and when it came. A new breakdown that needs one more (damage type…)
  *  adds it to the Pick: the panel already hands over the whole message. Everything but the skill is optional there. */
-export type MeterHit = { at: number; overTime?: boolean } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'burst' | 'hitTier' | 'trueShare'> & { weapon?: string };
+export type MeterHit = { at: number; overTime?: boolean } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'absorbedByShield' | 'burst' | 'hitTier' | 'trueShare'> & { weapon?: string };
 
 /** One way to split the damage. `part` names the row a hit belongs to, undefined leaves the hit out of this breakdown. */
 type Breakdown = { id: string; rows: readonly string[]; part: (hit: MeterHit) => string | undefined };
@@ -23,8 +23,8 @@ export const PAUSE_MS = 3000; // a longer rest is not part of the fight
 const MIN_FIGHT_MS = 1000; // one or two quick blows are not yet a rate: they count as one second
 
 type Sum = { damage: number; hits: number };
-export type Meter = { total: number; fightMs: number; lastAt?: number; parts: Record<string, Map<string, Sum>> };
-export const newMeter = (): Meter => ({ total: 0, fightMs: 0, parts: Object.fromEntries(BREAKDOWNS.map(b => [b.id, new Map(b.rows.map(row => [row, { damage: 0, hits: 0 }]))])) });
+export type Meter = { shield: number; total: number; fightMs: number; lastAt?: number; parts: Record<string, Map<string, Sum>> };
+export const newMeter = (): Meter => ({ shield: 0, total: 0, fightMs: 0, parts: Object.fromEntries(BREAKDOWNS.map(b => [b.id, new Map(b.rows.map(row => [row, { damage: 0, hits: 0 }]))])) });
 
 /** Adds a hit in the order they came. Messages that took no health from anything (heals, misses) have no `hpDamage` and do not count. */
 export function addHit(meter: Meter, hit: MeterHit) {
@@ -34,6 +34,7 @@ export function addHit(meter: Meter, hit: MeterHit) {
   if (gap <= PAUSE_MS) meter.fightMs += gap;
   meter.lastAt = hit.at;
   meter.total += hpDamage;
+  meter.shield += hit.absorbedByShield ?? 0;
   for (const { id, part } of BREAKDOWNS) {
     const row = part(hit); if (row === undefined) continue;
     const sum = meter.parts[id].get(row) ?? { damage: 0, hits: 0 };
@@ -46,7 +47,7 @@ export function addHit(meter: Meter, hit: MeterHit) {
     meter.parts[id].set(row, sum);
   }
   // The ticks a strike set off count for that strike, and as damage over time.
-  if (hit.burst) addHit(meter, { at: hit.at, weapon: hit.weapon, skill: hit.skill, hpDamage: hit.burst.hpDamage, overTime: true });
+  if (hit.burst) addHit(meter, { at: hit.at, weapon: hit.weapon, skill: hit.skill, absorbedByShield: hit.burst.absorbedByShield, hpDamage: hit.burst.hpDamage, overTime: true });
 }
 
 export type Report = {

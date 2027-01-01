@@ -19,6 +19,7 @@ export function mountDamageMeter(): (v: Omit<MeterHit, 'at'>) => void {
   const draw = () => {
     const r = report(meter), sums = el('div', '', 'tong');
     sums.append(line('Tổng', viNumber(r.total)), line('Thời gian', `${oneDigit(r.seconds)} giây`), line('Mỗi giây', oneDigit(r.perSecond)));
+    sums.append(line("Vào khiên", viNumber(meter.shield)));
     body.replaceChildren(sums, ...r.parts.map(({ rows }) => {
       const block = el('div', '', 'chia');
       block.append(...rows.map(({ label, percent, hits }) => line(label, `${oneDigit(percent)}% · ${hits} đòn`)));
