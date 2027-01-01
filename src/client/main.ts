@@ -1319,17 +1319,19 @@ class WorldScene extends Phaser.Scene {
       const m = MOUNT_MOTION[art], calm = this.reducedMotion.matches;
       c.ridePhase = (c.ridePhase ?? 0) + Math.min(60, now - (c.rideAt ?? now)) * 2 * Math.PI / (m.period * (moving ? 1 : 2));
       c.rideAt = now;
-      const motion = mountMotion(art, c.ridePhase, moving, calm);
+      const left = c.figure.getData('dirWay') === -1;
+      const motion = mountMotion(art, c.ridePhase, moving, calm, left);
       c.mountHeight = motion.height;
       c.lift = motion.lift;
-      c.rideLeft = c.figure.getData('dirWay') === -1;
+      // A mounted figure follows the saddle without walking bob or lean.
+      c.figure.setRotation(0).setY(motion.riderY);
       v4.ride(this, c.mount, art, m.hover > 0, !calm && (moving || m.hover) ? c.ridePhase : undefined);
       const drawn = c.mount.texture.key.startsWith('v4/');
-      c.mount.setFlipX(drawn && !!c.rideLeft !== m.left).setAngle((c.rideLeft ? -1 : 1) * motion.tilt);
+      c.mount.setFlipX(drawn && motion.flipX).setAngle(motion.angle);
       c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY) - motion.height;
       if (moving && c.visible && !calm && now >= (c.nextTrail ?? 0)) {
         c.nextTrail = now + 180;
-        this.animator.motes(c.x + (c.rideLeft ? 16 : -16), c.y + FOOT - motion.height, 1, { spread: 10, colours: [m.colour] });
+        this.animator.motes(c.x + (left ? 16 : -16), c.y + FOOT - motion.height, 1, { spread: 10, colours: [m.colour] });
       }
     }
     c.sword.setVisible(fly);
@@ -1337,10 +1339,7 @@ class WorldScene extends Phaser.Scene {
       const hover = this.reducedMotion.matches ? 0 : Math.sin(now / 200) * 2;
       c.sword.setAngle(flightAngle('fx-sword', c.figure.getData('dirWay') ?? 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
     }
-    if (!art) c.lift = fly ? 18 : 0;
-    // A rider follows the saddle. Walking bob and lean would move them independently, even in reduced motion.
-    if (art) c.figure.setRotation(0).setY(-c.lift);
-    else c.figure.y = c.bob - c.lift;
+    if (!art) { c.lift = fly ? 18 : 0; c.figure.y = c.bob - c.lift; }
   }
   /** Finds a free place for every tag on this map; update() then glides the tags there. */
   layoutTags() {
