@@ -10,7 +10,7 @@ const WARN = { everyMs: 6000, ms: 2500, radius: 220 };
 const WALK_MS = 100, BLOW_MS = 600, OWN_MS = 1500;
 
 /** Starts the scene around `me` and returns what ends it. Nobody is hurt and nothing is paid out. `party`: this many of them are in our party. */
-export function stageCrowd(room: any, me: any, people: number, { party = 2, realm = 'Hóa Thần' } = {}): () => void {
+export function stageCrowd(room: any, me: any, people: number, { party = 2, realm = 'channel' in me ? 'Luyện Phách' : 'Hóa Thần' } = {}): () => void {
   const { map, x, y } = STAGE, Person = me.constructor, Beast = [...room.state.monsters.values()][0].constructor, ids: string[] = [];
   const mySession = [...room.state.players.entries()].find(([, p]: [string, unknown]) => p === me)![0] as string;
   const before = { x: me.x, y: me.y, realm: me.realm, partyId: me.partyId };
@@ -23,7 +23,7 @@ export function stageCrowd(room: any, me: any, people: number, { party = 2, real
   const weapons = Object.keys(SKILLS), crowd = Array.from({ length: people }, (_, i) => {
     const turn = i * 2.39996, reach = 90 + 300 * Math.sqrt((i + 0.5) / people); // a sunflower: even, and the same in every run
     const home = { x: x + Math.cos(turn) * reach, y: y + Math.sin(turn) * reach * 0.8 }, id = `crowd-${i}`;
-    const p = Object.assign(new Person(), { name: `Đạo hữu ${i + 1}`, map, ...home, realm, weapon: weapons[i % weapons.length], hp: 1e6, maxHp: 1e6, partyId: i < party ? 'crowd-party' : '' });
+    const p = Object.assign(new Person(), { name: `Đạo hữu ${i + 1}`, map, channel: me.channel, ...home, realm, weapon: weapons[i % weapons.length], hp: 1e6, maxHp: 1e6, partyId: i < party ? 'crowd-party' : '' });
     room.state.players.set(id, p); ids.push(id);
     return { id, p, home };
   });
