@@ -1,10 +1,10 @@
 // Writes src/server/scenery.ts: what stands where on every map, and which part of it nobody walks through.
-// Run after changing village.json, farm.json, region.ts, world.ts or a sprite: node design/vat-can.ts   (needs public/assets)
+// Run after changing village.json, farm.json, region.ts, world.ts or a sprite: pnpm run build:server && node design/vat-can.ts   (needs public/assets)
 // test/terrain.test.ts fails when it was forgotten.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { REGIONS, dress } from '../src/client/region.ts';
-import { DUNGEON, MONSTERS, NPCS, PORTALS } from '../src/server/world.ts';
+import { DUNGEON, MONSTERS, NPCS, PORTALS } from '../dist-server/world.js';
 
 const root = new URL('../', import.meta.url), OUT = new URL('src/server/scenery.ts', root);
 const json = (path: string) => JSON.parse(fs.readFileSync(new URL(path, root), 'utf8'));
