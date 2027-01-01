@@ -38,6 +38,8 @@ test('every declared Player field survives save + rejoin and session takeover', 
   // Adding a field to PLAYER_FIELDS without adding it here will fail the coverage check below.
   const samples: Record<string, unknown> = {
     map: 'sect',
+    channel: 1,
+    channelMap: 'sect',
     x: sectPortal.tx,
     y: sectPortal.ty,
     layer: 3,
