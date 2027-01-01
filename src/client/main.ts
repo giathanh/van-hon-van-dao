@@ -65,6 +65,7 @@ import { NpcNavigator, nextNpcFor, type NextNpcTarget } from './npc-nav';
 import { warmPortraits } from './portraits';
 import { addAccents } from './accents';
 import { Ambient, treeSway } from './motion';
+import { cull, IDLE_TWEEN } from './offscreen';
 import { SkillFx, type Cast } from './skill-fx';
 import { TribulationFx } from './tribulation-fx';
 import { maskPlayer } from './tribulation';
@@ -323,7 +324,7 @@ class WorldScene extends Phaser.Scene {
     }
     // A query of its own: the browser skips `change` on a list whose `matches` was already read, and update() reads reducedMotion all the time.
     this.ambient.follow(window.matchMedia(this.reducedMotion.media));
-    this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => v4.sweep(this));
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => { v4.sweep(this); cull(this.worldObjects, this.cameras.main, this.ambient.calm); });
     makeTextures(this); // procedural fallback; hand-drawn assets loaded in preload keep their keys
     if (!this.textures.exists('__clear')) this.textures.createCanvas('__clear', 2, 2);
     this.load.on('complete', () => this.art.flush()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
@@ -862,7 +863,7 @@ class WorldScene extends Phaser.Scene {
     const sway = treeSway(key, x, footY);
     if (sway) {
       img.setAngle(sway.angle.from);
-      this.ambient.add({ targets: img, ...sway });
+      img.setData(IDLE_TWEEN, this.ambient.add({ targets: img, ...sway }));
     }
   }
   // Hand-placed scene: layout in village.json, art built by design/dung-son-thon.py from the same file.
