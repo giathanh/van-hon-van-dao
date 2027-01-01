@@ -507,14 +507,6 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { head: 'Tổ đội', note: '+10% mỗi đồng đội cùng bản đồ · Rời game hẳn sẽ rời đội' },
       ...partyRows(p),
       { head: 'Bang hội', note: '+5% Linh Thạch, tu vi mỗi cấp trên cấp 1' },
-      { head: 'So sánh tông môn', note: 'Mỗi tông có thêm một nhiệm vụ riêng bên cạnh nộp 2 Linh Thảo.' },
-      ...SECTS.map((sect): Card => {
-        const { atk, hp, mp, task, amount, item } = SCHOOLS[sect], joined = sect === currentSect(c.state.sect);
-        return { title: sect, half: true, on: joined, tag: joined ? 'Đã bái nhập' : undefined,
-          text: `+${atk} công · +${hp} máu · +${mp} linh lực. ${task} cần ${amount} ${item}.`,
-          actions: joined ? [] : [{ label: c.state.sect ? 'Đổi tông' : 'Bái nhập', path: '/social/sect/join', body: { sect },
-            confirm: c.state.sect ? `Gia nhập ${sect} sẽ mất ${c.state.sectContribution ?? 0} cống hiến và trở về Ngoại môn. Vẫn đổi tông?` : undefined }] };
-      }),
       ...guildRows(g, c.state),
       { head: 'Quầy chiến công', note: 'Còn ' + honorLeft(c.state) + ' · Đổi ngoại hình vẫn giữ thành tích. Mặc trong Thời trang.' },
       ...Object.entries(HONOR_PRICES).map(([id, cost]): Card => {
@@ -523,6 +515,14 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
           { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, off: owned || honorLeft(c.state) < cost,
             confirm: 'Đổi ' + cost + ' chiến công lấy ' + FASHION[id].name + '?' },
         ] };
+      }),
+      { head: 'So sánh tông môn', note: 'Mỗi tông có thêm một nhiệm vụ riêng bên cạnh nộp 2 Linh Thảo.' },
+      ...SECTS.map((sect): Card => {
+        const { atk, hp, mp, task, amount, item } = SCHOOLS[sect], joined = sect === currentSect(c.state.sect);
+        return { title: sect, half: true, on: joined, tag: joined ? 'Đã bái nhập' : undefined,
+          text: `+${atk} công · +${hp} máu · +${mp} linh lực. ${task} cần ${amount} ${item}.`,
+          actions: joined ? [] : [{ label: c.state.sect ? 'Đổi tông' : 'Bái nhập', path: '/social/sect/join', body: { sect },
+            confirm: c.state.sect ? `Gia nhập ${sect} sẽ mất ${c.state.sectContribution ?? 0} cống hiến và trở về Ngoại môn. Vẫn đổi tông?` : undefined }] };
       }),
     ];
   },
