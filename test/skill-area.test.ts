@@ -40,3 +40,18 @@ test('one guaranteed main target, four unique nearest neighbours and no incident
     assert.ok(splashMayHit({ boss, event }, true));
   }
 });
+
+test('five to seven monsters per camp stay within the income cap without sacrificing single-target weapons', async () => {
+  const { splashHourly } = await import('../design/mo-phong-roi-do.ts');
+  for (const count of [5, 6, 7]) {
+    const rows = splashHourly(count);
+    assert.equal(rows.length, 8);
+    for (const { weapon, ratio } of rows) for (const [reward, value] of Object.entries(ratio))
+      assert.ok(value <= 1.2, [count, weapon, reward, value].join(' '));
+    const stats = (weapon: string) => rows.find(row => row.weapon === weapon)!;
+    const average = rows.reduce((sum, row) => sum + row.kills, 0) / rows.length;
+    assert.ok(stats('Thương').kills >= average * .85);
+    for (const melee of ['Kiếm', 'Đao', 'Quyền', 'Thương']) for (const caster of ['Trượng', 'Quạt', 'Bút'])
+      assert.ok(stats(melee).ttk <= stats(caster).ttk, [melee, stats(melee).ttk, caster, stats(caster).ttk].join(' '));
+  }
+});
