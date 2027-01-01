@@ -38,3 +38,16 @@ test('all 64 matchups with healing last at least 20 seconds and finish before ti
   assert.equal(results.filter(f => f.heals).length, 64 * GAPS.length);
   assert.deepEqual(tooShortOrLong(results), []);
 });
+
+test('training strength, a rear hit and a critical hit scale the entire blow before rounding once', async () => {
+  const { resolveDamage } = await import('../dist-server/damage-rules.js');
+  for (const weapon of Object.keys(SKILLS)) for (const skill of Object.keys(SKILL_STATS)) {
+    const base = { weapon, skill, power: 7, bonus: 4, hp: 25 };
+    const { damage, scalePct } = plainCast(weapon, skill);
+    assert.deepEqual(resolveDamage(base), resolveDamage({ ...base, multiplier: 1 }));
+    const hit = resolveDamage({ ...base, multiplier: 1.25, factor: 1.5, roll: 0.95 });
+    const expected = scalePct ? Math.round((damage * 100 + 11 * scalePct) * 3 / 100) : 0;
+    assert.equal(hit.finalDamage, expected);
+    assert.equal(hit.hpDamage + hit.overkill, expected);
+  }
+});
