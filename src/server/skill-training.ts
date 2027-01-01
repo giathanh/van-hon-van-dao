@@ -1,7 +1,8 @@
 import { GameError, onlineCharacters, pick, spendStones, takeItem, type Character } from './character.js';
 import { SWITCH_CALM_MS } from './map-channels.js';
 import { SKILL_STATS } from './rules.js';
-import { branchName, inDuel, skillChanges, skillDef, stageOf, type Learned } from './skill-growth-rules.js';
+import { arenaName } from './duel-rules.js';
+import { branchName, skillChanges, skillDef, stageOf, type Learned } from './skill-growth-rules.js';
 import { derivedStats } from './stats.js';
 
 export function skillSheet(c: Character) {
@@ -24,7 +25,7 @@ export function trainSkill(c: Character, request: any) {
   if (!offer) throw new GameError(action === 'raise' ? 'Không thể nâng thêm ở tầng này' : 'Chưa đủ cấp hoặc nhánh không hợp lệ');
   if (action === 'choose') {
     const live = onlineCharacters.get(c.id);
-    if (live?.skillLocked?.() || inDuel(c.map) || Date.now() - (c.state.vitals?.lastCombatAt ?? 0) < SWITCH_CALM_MS)
+    if (live?.skillLocked?.() || arenaName(c.map) || Date.now() - (c.state.vitals?.lastCombatAt ?? 0) < SWITCH_CALM_MS)
       throw new GameError(`Không thể chọn nhánh khi thi đấu hoặc trong ${SWITCH_CALM_MS / 1000} giây sau giao chiến`);
   }
   if (offer.stones) spendStones(c, offer.stones);

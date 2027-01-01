@@ -1,4 +1,5 @@
 // Skill progression (#399, #401). Shared by the game, preview and test server.
+import { isDuelMap } from './duel-rules.js';
 import { FIELD } from './battlefield.js';
 import { COOLDOWN_MS, SKILLS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, plainCast, tribulationNeed, weaponSkills, type Cast } from './rules.js';
 import { REALMS } from './stats.js';
@@ -158,14 +159,13 @@ function mutationBonus(branch: string | undefined, rank: number) {
 }
 export const branchName = (healing: boolean, branch?: string) =>
   branch === 'A' ? (healing ? 'Hồi nhiều' : 'Đánh mạnh') : branch === 'B' ? (healing ? 'Hồi nhanh' : 'Đánh nhanh') : 'Chưa chọn';
-export const inDuel = (map = '') => /^(bicanh:)?vankiemdai/.test(map);
 
 /** The cast of a character with this growth, for castStats(). Base damage and its share of power stay those of the weapon. */
 export function grownCast(who: { weapon: string; map?: string }, skill: string, growth: Growth): Cast {
   const plain = plainCast(who.weapon, skill);
   if (who.map === FIELD) return plain;
   const { realm, layer, inDomain } = growth, own = growth.skills[skill] ?? { level: 1 };
-  if (inDuel(who.map)) {
+  if (who.map && isDuelMap(who.map)) {
     if (!own.mutation) return plain;
     const { strength, wait } = mutationBonus(own.mutation, 1);
     return { ...plain, multiplier: strength, cooldown: Math.round(plain.cooldown * wait), healPct: scaledHeal(plain.healPct, strength),

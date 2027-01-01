@@ -1,5 +1,8 @@
 import { CAMPS, FIELD, POINT, RADIUS, SIDES } from '../server/battlefield';
+import { arenaName, duelRecordText, inDuel, isDuelMap, type DuelCall, type DuelStatus } from '../server/duel-rules';
+import { dungeonNote } from '../server/drops';
 import { fieldHud } from './battlefield';
+import { mountDuelHud } from './duel';
 import { ACTIVITY_SPOTS, ACTIVITY_REACH, encounterAt, inReach, type Activity, type ActivitySpot } from '../server/activity-spots';
 import type { FarmSpot } from './interact';
 import { gameAudio } from './game-audio';
@@ -138,7 +141,7 @@ const EFFECTS_KEY = 'cuutieu-hieu-ung';
 const loading = mountLoading();
 let entryParts = (): number[] => [0]; // the scene fills it in once Phaser has made it
 const ENTERING = 'Đang vào tiên cảnh…';
-const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
+const placeName = (map: string) => map === FIELD ? 'Huyết Sa Chiến Trường' : isDuelMap(map) ? 'Vấn Kiếm Đài' : MAP_NAMES[baseMap(map)] || (isTower(map) ? 'Tháp Thử Thách' : map.startsWith('bicanh:') ? 'Bí Cảnh' : map);
 /** Covers the world from the sign-in until connect() knows where we are. */
 const coverEntry = () => loading.open(ENTERING, () => entryParts(), { patient: true });
 window.addEventListener('cuutieu-login', coverEntry);
@@ -197,6 +200,7 @@ class WorldScene extends Phaser.Scene {
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
   damageMeter?: (v: Omit<MeterHit, 'at'>) => void; // only with ?dps=1
+  private duel?: ReturnType<typeof mountDuelHud>;
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   lastMoveAt = 0; pendingSyncState = false;
   private storyReader = new StoryReader();
@@ -440,10 +444,14 @@ class WorldScene extends Phaser.Scene {
   }
   /** The other players drawn under a point of the page. */
   playersUnder(page: Point, finger: boolean): string[] {
-    if (!this.room) return [];
+    if (!this.room || inDuel(this.self())) return []; // in a duel a press on the opponent is a step, not a menu
     const box = this.game.canvas.getBoundingClientRect(), view = this.cameras.main.worldView, figures: Figure[] = [];
     this.sprites.forEach((c: any, id) => { if (id !== this.room!.sessionId && c.visible) figures.push({ id, x: c.x, y: c.y, lift: c.lift }); });
     return figuresAt(pageToMap(page, box, view), figures, box.width / view.width, finger);
+  }
+  private drawDuel() {
+    const me = this.self(); if (!me || !this.duel) return;
+    this.duel.draw(me, (this.room?.state as any)?.players.get(this.duel.foeId));
   }
   closePerson() { this.person = undefined; this.hud.person(); }
   /** Draws the open menu from what is known right now, and closes it when the player has left. */
@@ -460,7 +468,7 @@ class WorldScene extends Phaser.Scene {
     const other: any = players.get(person.id), { items, note } = menuFor(me, other, this.hud.channels.isFriend(other.name));
     if (person.info) {
       const ties = [other.partyId && other.partyId === me.partyId && 'cùng đội', other.guildId && other.guildId === me.guildId && 'cùng bang', this.hud.channels.isFriend(other.name) && 'bạn bè'].filter(Boolean).join(', ');
-      this.hud.person({ title: other.name, buttons: [{ id: 'back', label: 'Quay lại' }], facts: [['Cảnh giới', this.hud.realm(other)], ['Binh khí', other.weapon],
+      this.hud.person({ title: other.name, buttons: [{ id: 'back', label: 'Quay lại' }], facts: [['Cảnh giới', this.hud.realm(other)], ['Binh khí', other.weapon], ['Vấn Kiếm Đài', other.duels || duelRecordText(undefined)],
         ['Khí huyết', `${Math.max(0, Math.ceil(other.hp))}/${other.maxHp}`], ...(ties ? [['Quan hệ', ties] as [string, string]] : [])] },
         person.at, () => { person.info = false; this.drawPerson(); });
       return;
@@ -468,11 +476,11 @@ class WorldScene extends Phaser.Scene {
     this.hud.person({ title: other.name, buttons: items.map(({ action, label, off }) => ({ id: action, label, off })), note }, person.at, action => {
       if (action === 'info') { person.info = true; this.drawPerson(); return; }
       this.closePerson();
-      void this.meet(other.name, action as MenuAction);
+      void this.meet(other.name, action as MenuAction, person.id);
     });
   }
   /** Runs an entry of the menu through the same API and panels that take a typed name. */
-  async meet(name: string, action: MenuAction) {
+  async meet(name: string, action: MenuAction, sessionId: string) {
     const report: Report = (label, text, ok) => { logReport(label, text, ok); this.showToast(`${label}: ${text}`); };
     const mine = () => (this.room?.state as any)?.players.get(this.room!.sessionId);
     switch (action) {
@@ -480,6 +488,7 @@ class WorldScene extends Phaser.Scene {
       case 'party': // only a party can invite, so the first invitation makes one
         if (!mine()?.partyId && !await runAction('Lập đội', '/social/party/create', {}, (label, text, ok) => (ok ? logReport : report)(label, text, ok))) return;
         await runAction(`Mời ${name} vào đội`, '/social/party/invite', { name }, report); break;
+      case 'duel': this.ask('duel', { action: 'invite', to: sessionId }, { label: 'Thách đấu', report }); break;
       case 'trade': this.panel.writeTo(name, 'trade'); break;
       case 'mail': this.panel.writeTo(name, 'mail'); break;
       case 'chat': this.hud.chatWith(name); break;
@@ -575,8 +584,9 @@ class WorldScene extends Phaser.Scene {
     if (!this.room) { say('chưa kết nối máy chủ', false); return; }
     const me: any = (this.room.state as any).players.get(this.room.sessionId);
     if (me?.hp <= 0 && (action in COOLDOWN_MS || ['pill', 'interact', 'meditate'].includes(action))) { say('đang trọng thương, chờ hồi sinh', false); return; }
-    if (me?.map === FIELD && ['farm', 'artifact', 'pill', 'meditate'].includes(action)) {
-      say('Không dùng được trong Huyết Sa', false);
+    const arena = arenaName(me?.map ?? '');
+    if (arena && ['farm', 'artifact', 'pill', 'meditate'].includes(action)) {
+      say('Không dùng được trong ' + arena, false);
       return;
     }
     switch (action) {
@@ -2102,6 +2112,14 @@ class WorldScene extends Phaser.Scene {
       deliver();
     });
     room.onMessage('battlefield', fieldHud(signal, join => room.send('battlefield', join)));
+    const duel = this.duel = mountDuelHud(signal);
+    room.onMessage('duel', (m: DuelStatus) => { if (this.room === room) { duel.receive(m); this.drawDuel(); } });
+    room.onMessage('duelNote', (text: string) => { logReport('Thách đấu', text, true); if (this.room === room) this.showToast(text, 4000); });
+    room.onMessage('duelCall', (m: DuelCall) => {
+      if (this.room !== room) return;
+      this.hud.call('duel', m ? { ms: m.ms, text: `${m.from} (${m.realm}) mời bạn đấu 1 chọi 1 ở Vấn Kiếm Đài. Hai bên ngang sức, thua không mất gì`, yes: 'Nhận lời' } : undefined,
+        yes => this.ask('duel', { action: yes ? 'accept' : 'refuse', id: m!.id }, { label: 'Thách đấu', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
+    });
     room.onMessage('vfx', (v: VfxMessage) => { if (isOwnVfx(v, room.sessionId)) this.damageMeter?.(v); this.playVfx(v); });
     room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
@@ -2115,7 +2133,7 @@ class WorldScene extends Phaser.Scene {
       if (this.room === room) this.hud.mapChannels(list, channel => this.ask('switchChannel', channel, { label: 'Kênh bản đồ', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
     room.onMessage('dungeonCall', (m: { from: string; ms: number; level: number } | null) => {
-      if (this.room === room) this.hud.call(m ?? undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
+      if (this.room === room) this.hud.call('dungeon', m ? { ms: m.ms, text: `${m.from} rủ bạn vào bí cảnh cùng đội. Nếu đủ người: ${dungeonNote(m.level)}`, yes: 'Vào cùng' } : undefined, yes => this.ask('dungeon', yes ? 'accept' : 'refuse', { label: 'Bí cảnh', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
     room.onMessage('gain', (m: any) => this.autoFarm?.gain(m));
     room.onMessage('effect', (m: { ms: number; party?: boolean }) => this.hud.effect(m.ms, !!m.party));
@@ -2329,12 +2347,13 @@ class WorldScene extends Phaser.Scene {
     }
     const players = (this.room.state as any).players, self: any = players.get(this.room.sessionId);
     const me = this.sprites.get(this.room.sessionId); if (!me || !self) return;
-    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawNightHerb(); this.drawActivities(); }
+    if (now > this.nextPromptCheck) { this.nextPromptCheck = now + 160; this.updateInteractPrompt(); this.drawPerson(); this.drawDuel(); this.drawNightHerb(); this.drawActivities(); }
     let { x: dx, y: dy } = this.heldKeys.axis();
     const at = performance.now(), steer = this.press.waits(at) ? undefined : this.finger.aim(at);
     if (steer) { this.press.drop(); this.cancelNpcNav(); this.walkTo(steer, true); }
     if (dx || dy) { this.cancelNpcNav(); this.stopWalk(); } // keys win over a clicked spot or auto-navigation
-    if (self.map === FIELD && this.autoFarm) this.stopAuto();
+    const inArena = !!arenaName(self.map);
+    if (inArena && this.autoFarm) this.stopAuto();
     if (self.map !== this.posMap) { this.pos = { x: self.x, y: self.y }; this.posMap = self.map; }
     this.tickNpcNav(self, now);
     const way = this.walk.heading(this.pos, self.speed * dt, this.walk.goal && headFor(self.map, this.pos, this.walk.goal));
@@ -2346,7 +2365,7 @@ class WorldScene extends Phaser.Scene {
       const step = this.runAuto(self, Math.hypot(dx, dy) > 0.05); // no walking of its own while the player steers
       dx += step.dx; dy += step.dy;
     }
-    if (!this.autoFarm && self.map !== FIELD) this.runStrike(self); // the auto-farm strikes for itself
+    if (!this.autoFarm && !inArena) this.runStrike(self); // the auto-farm strikes for itself
     // Dự đoán vị trí của mình theo đúng tốc độ server cấp; server lệch quá xa (qua cổng, hồi sinh) thì theo server.
     const input = Math.hypot(dx, dy), movingInput = input > 0.05;
     if (self.map !== this.posMap || Math.hypot(self.x - this.pos.x, self.y - this.pos.y) > 160
@@ -2395,7 +2414,7 @@ class WorldScene extends Phaser.Scene {
     if (this.dragonImg?.active) { this.dragonImg.setPosition(me.x, me.y - 24); this.dragonImg.rotation += 0.36 * dt; }
     if (this.selfBody.syncMeditation(self.meditating, now)) this.stopMeditate(true);
     if (movingInput) { this.lastMoveAt = now; if (this.selfBody.meditating) this.stopMeditate(false); }
-    else if (self.map !== FIELD && this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
+    else if (!inArena && this.selfBody.canAutoMeditate(now) && self.hp > 0 && !this.autoFarm && !this.hud.talking
       && now - Math.max(this.lastMoveAt, this.lastSkillAt) > 12000)
       this.startMeditate(); // đứng yên 12 giây: tự thiền định
     if (now > this.nextBreath) {
