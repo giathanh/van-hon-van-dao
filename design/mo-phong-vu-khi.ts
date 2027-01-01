@@ -117,3 +117,37 @@ if (import.meta.main) {
   console.log(`critical hits change the time by ${Math.min(...crits).toFixed(1)}% to ${Math.max(...crits).toFixed(1)}%`);
   if (Math.abs(worst.percent) > LIMIT_PCT) process.exitCode = 1;
 }
+
+/** #396. One round through the actual spawns, in the gear of the map's entry realm.
+ *  Both sides include the boss cap on ticks, each at its own max health. */
+export function mapTimes() {
+  return [...new Set(MONSTERS.map(m => m.map))].flatMap(map => {
+    const here = MONSTERS.filter(m => m.map === map);
+    const realm = Math.min(REALMS.length, ...here.map(m => m.level)) - 1;
+    const stats = derivedStats(REALMS[realm], 1, { equipment: gearAt(realm) });
+    return [0, 500].map(gap => {
+      const times = Object.keys(SKILLS).map(weapon => {
+        const cache = new Map<string, number>();
+        const run = (m: typeof MONSTERS[number], defended: boolean) => {
+          const key = m.name + defended;
+          if (!cache.has(key)) {
+            const fighter = { ...stats, body: m, defense: defended ? monsterDefense(m) : undefined };
+            cache.set(key, m.maxHp / damagePerSecond(weapon, fighter, withCrits, gap));
+          }
+          return cache.get(key)!;
+        };
+        const old = BASE_MONSTERS.filter(m => m.map === map).reduce((sum, m) => sum + run(m, false), 0);
+        const now = here.reduce((sum, m) => sum + run(m, true), 0);
+        return { weapon, old, now };
+      }).sort((a, b) => a.now - b.now);
+      const fastest = times[0], slowest = times[times.length - 1];
+      const change = times.reduce((sum, t) => sum + t.now, 0) / times.reduce((sum, t) => sum + t.old, 0) - 1;
+      return { map, gap, fastest: fastest.weapon, slowest: slowest.weapon, spread: slowest.now / fastest.now - 1, change };
+    });
+  });
+}
+if (import.meta.main) {
+  const maps = mapTimes();
+  console.table(maps.map(x => ({ ...x, spread: (100 * x.spread).toFixed(2) + '%', change: (100 * x.change).toFixed(2) + '%' })));
+  if (maps.some(x => x.spread > 0.25 || Math.abs(x.change) > 0.05)) process.exitCode = 1;
+}
