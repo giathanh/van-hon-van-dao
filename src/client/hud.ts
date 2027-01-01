@@ -11,6 +11,7 @@ import { FIELD, arenaHealPct, fieldReach } from '../server/battlefield';
 import { duelDamage, duelHealPct, duelRecordText, inDuel } from '../server/duel-rules';
 import { OVER_TIME, overTimeText, splitOverTime, woundOf } from '../server/damage-over-time';
 import { areaText } from '../server/skill-area';
+import { DOMAIN, FAMILY_TEXT, canOpenDomain, domainStage, familyOf, realmOf } from '../server/domain-rules';
 import { isTower } from '../server/tower-rules';
 import { isTribulation, woundText } from '../server/tribulation-rules';
 import { baseMap } from '../server/farm-rules';
@@ -107,7 +108,7 @@ export function mountHud(run: (action: string) => void) {
     callTimer = window.setInterval(tick, 250); tick();
   };
   let onPick: (index: number) => void = () => {}, choiceKey = '';
-  let weapon = '', beads = -1, ground: HTMLCanvasElement | undefined, paperKey = '', now: any;
+  let weapon = '', beads = -1, ground: HTMLCanvasElement | undefined, paperKey = '', now: any, domainReady = false;
   window.setInterval(() => {
     if (!now) return;
     const wound = woundText(Number(now.woundUntil) || 0);
@@ -226,9 +227,10 @@ export function mountHud(run: (action: string) => void) {
   const drawSkills = () => {
     stopCooldowns();
     const names = SKILLS[weapon] ?? {};
+    const domain = domainReady ? tablet('domain', '5', 'Lĩnh Vực') : undefined;
     $('chieu').replaceChildren(
       tablet('normal', 'Space', names.normal), tablet('q', '1', names.q), tablet('w', '2', names.w),
-      tablet('e', '3', names.e), tablet('r', '4', names.r, true), effectChip,
+      tablet('e', '3', names.e), tablet('r', '4', names.r, true), ...(domain ? [domain] : []), effectChip,
       make('span', '', 'cach'), tablet('artifact', 'G', 'Pháp bảo'), pill, chieuFold);
     if (lastOnboarding) applyHighlights(lastOnboarding.selectors);
   };
@@ -236,8 +238,20 @@ export function mountHud(run: (action: string) => void) {
   /** What a button of the skill bar does, in numbers of this character. */
   const castOf = (action: string) => weapon && Object.hasOwn(SKILL_STATS, action) ? castStats(now ?? { weapon }, action) : undefined;
   const facts = (action: string): [string, string][] => {
-    const s = castOf(action), wait = s?.cooldown ?? COOLDOWN_MS[action];
+    const s = castOf(action), wait = action === 'domain' ? DOMAIN.cooldownMs : s?.cooldown ?? COOLDOWN_MS[action];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
+    if (action === 'domain') {
+      const stage = domainStage(realmOf(now ?? {}));
+      const family = familyOf(now?.yiJing);
+      return [
+        ['Tác dụng', `Mở Lĩnh Vực: ${FAMILY_TEXT[family]}`],
+        ['Bán kính', stage ? String(stage.radius) : '—'],
+        ['Kéo dài', stage ? `${stage.durationMs / 1000} giây` : '—'],
+        ['Hồi chiêu', `${DOMAIN.cooldownMs / 1000} giây`],
+        ['Cảnh giới yêu cầu', 'Thiên Tượng'],
+        ...(now?.yiJing ? [] : [['Ý Cảnh', 'Chưa chọn: đang dùng tính chất mặc định'] as [string, string]]),
+      ];
+    }
     const heals = (pct: number): [string, string] => ['Hồi khí huyết', now ? `${healAmount(now.maxHp, pct)} (${viNumber(pct)}% tối đa)` : `${pct}% tối đa`];
     const staff = action === 'r' && weapon === 'Trượng';
     const e = action === 'e' ? healSkill(weapon) : undefined;
@@ -261,7 +275,7 @@ export function mountHud(run: (action: string) => void) {
       const { first, ticks } = splitOverTime(resolveDamage({ weapon, skill: action, multiplier: s.multiplier, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage);
       rows.splice(1, 0, ['Lên quái', `${first} ngay, rồi ${ticks.reduce((a, b) => a + b, 0)} trong ${ticks.length * OVER_TIME.everyMs / 1000} giây`]);
     }
-    const extra = e ? healSkillText(e) : [strikeText(weapon, action, s?.drainPct), overTimeText(weapon, action), areaText(weapon, action)].filter(Boolean).join('. '); if (extra) rows.push(['Thêm', extra]);
+    const extra = e ? healSkillText(e) : [strikeText(weapon, action, s?.drainPct), overTimeText(weapon, action), areaText(weapon, action, !!now?.inDomain)].filter(Boolean).join('. '); if (extra) rows.push(['Thêm', extra]);
     if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
     if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
     rows.push(...(s?.notes ?? []));
@@ -393,7 +407,7 @@ export function mountHud(run: (action: string) => void) {
       this.mapChannel(0);
       quest = undefined; news(false);
       stopCooldowns(); this.effect(0);
-      weapon = ''; beads = -1; // the next update() redraws both, which also drops running cooldowns
+      weapon = ''; beads = -1; domainReady = false; // the next update() redraws both, which also drops running cooldowns
       channels.reset();
       announcer.reset();
     },
@@ -416,14 +430,15 @@ export function mountHud(run: (action: string) => void) {
         $(id + 'fill').style.transform = `scaleX(${max ? Math.max(0, Math.min(1, value / max)) : 0})`;
       }
       if (p.beads !== beads) { beads = p.beads; drawBeads(); }
-      if (me.weapon !== weapon) { weapon = me.weapon; drawSkills(); }
+      const ready = !canOpenDomain(me);
+      if (me.weapon !== weapon || ready !== domainReady) { weapon = me.weapon; domainReady = ready; drawSkills(); }
       if (!sheetBox.hidden) drawSheet(me);
       $('chieu').style.setProperty('--tu', String(p.beads / TOP_LAYER));
       for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
     },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
     cooldown(skill: string) {
-      const ms = castOf(skill)?.cooldown ?? COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+      const ms = skill === 'domain' ? DOMAIN.cooldownMs : castOf(skill)?.cooldown ?? COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
       if (!ms || !tab) return;
       for (const [cd, run] of running) if (run.cover.parentElement === tab) cd.cancel();
       tab.querySelector('.hoi')?.remove();

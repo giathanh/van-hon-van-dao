@@ -1,7 +1,6 @@
 import type { PoolClient } from 'pg';
 import { absorbGranted, grantPassed, readBag, writeBag } from './soul-ring-rules.js';
-import { abortPending } from './tribulation.js';
-import { withDefaults, type Character } from './character.js';
+import { readPending } from './tribulation-rules.js';
 
 /** Startup: old characters at R2+ receive the rings they already passed. Idempotent. */
 export async function migrateSoulRings(db: PoolClient) {
@@ -23,12 +22,17 @@ export async function migrateSoulRings(db: PoolClient) {
 
 /** Startup: a trial interrupted by a restart is aborted, never counted as a win. */
 export async function migrateTribulation(db: PoolClient) {
-  const { rows } = await db.query(`select * from characters
+  const { rows } = await db.query(`select id, map, x, y, state from characters
     where state ? 'tribulationTrial' order by id for update`);
   for (const row of rows) {
-    const c = withDefaults({ ...row, state: row.state ?? {} } as Character);
-    if (!abortPending(c)) continue;
+    const state = row.state ?? {};
+    const pending = readPending(state.tribulationTrial);
+    if (!pending) continue;
+    state.inventory ??= {};
+    if (pending.pill) state.inventory['Ngưng Khí Đan'] = (state.inventory['Ngưng Khí Đan'] || 0) + 1;
+    delete state.tribulationTrial;
+    state.vitals = { ...state.vitals, hp: pending.before.hp, mp: pending.before.mp };
     await db.query('update characters set state=$2, map=$3, x=$4, y=$5 where id=$1',
-      [row.id, JSON.stringify(c.state), c.map, Math.round(c.x), Math.round(c.y)]);
+      [row.id, JSON.stringify(state), pending.before.map, Math.round(pending.before.x), Math.round(pending.before.y)]);
   }
 }

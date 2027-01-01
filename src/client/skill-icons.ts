@@ -6,6 +6,6 @@ const COLUMNS = ['normal', 'q', 'w', 'e', 'r'], ROWS = WEAPON_ROWS.length + 1;
 
 /** Shows the icon of `action` as the background of `node`. */
 export function paintIcon(node: HTMLElement, action: string, weapon: string) {
-  const own = COLUMNS.indexOf(action), column = own >= 0 ? own : action === 'pill' ? 1 : 0, row = own >= 0 ? Math.max(0, WEAPON_ROWS.indexOf(weapon)) : ROWS - 1;
+  const own = COLUMNS.indexOf(action), column = own >= 0 ? own : action === 'pill' ? 1 : action === 'domain' ? 4 : 0, row = own >= 0 ? Math.max(0, WEAPON_ROWS.indexOf(weapon)) : ROWS - 1;
   node.style.background = `url(${sheet}) ${column / (COLUMNS.length - 1) * 100}% ${row / (ROWS - 1) * 100}% / ${COLUMNS.length * 100}% ${ROWS * 100}%`;
 }

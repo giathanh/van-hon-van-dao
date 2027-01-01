@@ -14,10 +14,10 @@ const SWORD = 'chieu/sword'; // hangs point down, unlike the weapon icons
 /** Draws the layers of skill-tiers.ts. Every object removes itself when its tween ends. */
 export class SkillFx {
   private scene: Phaser.Scene; private img: (x: number, y: number, key: string) => Img; private burst: (x: number, y: number, color: number, n: number) => void;
-  private put: (o: Img, band: Band) => void;
+  private put: (o: Phaser.GameObjects.GameObject, band: Band) => void;
   // Plain assignments, not parameter properties, so the test can load this file without a build.
   /** `put` takes each finished image to the layer of other players; our own stay where their depth says. */
-  constructor(scene: Phaser.Scene, img: (x: number, y: number, key: string) => Img, burst: (x: number, y: number, color: number, n: number) => void, put: (o: Img, band: Band) => void = () => {}) { this.scene = scene; this.img = img; this.burst = burst; this.put = put; }
+  constructor(scene: Phaser.Scene, img: (x: number, y: number, key: string) => Img, burst: (x: number, y: number, color: number, n: number) => void, put: (o: Phaser.GameObjects.GameObject, band: Band) => void = () => {}) { this.scene = scene; this.img = img; this.burst = burst; this.put = put; }
 
   /** Loads the layers before the first cast, which would otherwise be over before its art arrives. */
   static readonly ART = ['slash', 'ring', 'sword', 'sigil', 'bolt', 'spirit', 'halo', 'warn', 'rock'].map(name => 'chieu/' + name);
@@ -82,27 +82,57 @@ export class SkillFx {
     this.fade(halo, 400, long - 400); this.fade(soul, 400, long - 400);
   }
 
-  /** The domain covers the ground only: characters, bars and boss warnings stay above it. */
-  private domain(c: Cast, plan: Plan, foot: number, long: number) {
+  /** The domain covers the ground only: characters, bars and boss warnings stay above it. Edge depth stays under WARN_EDGE_DEPTH. */
+  private domain(c: Cast, plan: Plan, foot: number, long: number, hold?: string) {
     const { scene } = this, flat = 0.5;
     const shade = scene.add.ellipse(c.x, foot, plan.domain * 2, plan.domain * 2 * flat, 0x1a1330, 1).setDepth(2.2).setAlpha(0);
+    this.put(shade, 'ground');
     scene.tweens.add({ targets: shade, alpha: 0.42, duration: 200 });
     this.fade(shade, 420, long - 220);
     const sky = this.img(c.x, foot, 'chieu/ring').setDepth(2.3).setTint(c.main).setAlpha(0.9).setScale(0.6);
+    this.put(sky, 'ground');
     scene.tweens.add({ targets: sky, scaleX: plan.domain * 2 / 300, scaleY: plan.domain * 2 * flat / 126, duration: 380, ease: 'Quad.Out' });
     this.fade(sky, 420, long - 220);
+    const edge = scene.add.ellipse(c.x, foot, plan.domain * 2, plan.domain * 2 * flat).setStrokeStyle(4, c.pale, 0.95).setFillStyle(0, 0).setDepth(2.35);
+    this.put(edge, 'ground');
+    this.fade(edge, 420, long - 220);
+    const held = hold ? { id: hold, shade, sky, edge, until: Date.now() + long } : undefined;
+    if (held) this.holds.set(hold!, held);
     for (let i = 0; i < plan.rocks; i++) {
       const a = (i + Math.random() * 0.6) / plan.rocks * Math.PI * 2, r = plan.domain * (0.45 + Math.random() * 0.5);
       const y = foot + Math.sin(a) * r * flat, rock = this.img(c.x + Math.cos(a) * r, y, 'chieu/rock').setDepth(depthAt(y - FOOT)).setScale(0.6 + Math.random() * 0.7);
+      this.put(rock, 'ground');
       scene.tweens.add({ targets: rock, y: y - 40 - Math.random() * 70, angle: 120 - Math.random() * 240, duration: long, ease: 'Quad.Out' });
       this.fade(rock, 300, long - 300);
     }
     for (let i = 0; i < plan.bolts; i++) {
       const a = (i + 0.3 + Math.random() * 0.4) / plan.bolts * Math.PI * 2, x = c.x + Math.cos(a) * plan.domain * 0.7, y = foot + Math.sin(a) * plan.domain * 0.7 * flat;
       const bolt = this.img(x, y, 'chieu/bolt').setOrigin(0.1, 1).setDepth(14).setTint(c.pale, c.pale, c.main, c.main).setScale(0.75, 0.9).setAlpha(0);
+      this.put(bolt, 'air');
       scene.tweens.add({ targets: bolt, alpha: 1, duration: 60, delay: 200 + i * 170, yoyo: true, hold: 90, onComplete: () => bolt.destroy() });
     }
   }
+  private holds = new Map<string, { id: string; shade: Phaser.GameObjects.Ellipse; sky: Img; edge: Phaser.GameObjects.Ellipse; until: number }>();
+  /** Lasting Lĩnh Vực: the same ground layer, held for `ms` and moved by followDomains(). */
+  holdDomain(id: string, c: Cast, plan: Plan, ms: number) {
+    this.dropHold(id);
+    this.domain(c, plan, c.y + FOOT, ms, id);
+  }
+  followDomains(at: (id: string) => { x: number; y: number } | undefined) {
+    const now = Date.now();
+    for (const [id, h] of this.holds) {
+      if (now >= h.until || !h.shade.scene) { this.dropHold(id); continue; }
+      const p = at(id); if (!p) { this.dropHold(id); continue; }
+      const foot = p.y + FOOT;
+      h.shade.setPosition(p.x, foot); h.sky.setPosition(p.x, foot); h.edge.setPosition(p.x, foot);
+    }
+  }
+  dropHold(id: string) {
+    const h = this.holds.get(id); if (!h) return;
+    this.holds.delete(id);
+    for (const o of [h.shade, h.sky, h.edge]) { this.scene.tweens.killTweensOf(o); o.destroy(); }
+  }
+  clearHolds() { for (const id of [...this.holds.keys()]) this.dropHold(id); }
 
   /** Shapes of the weapon open like a fan over the caster, then strike the target one after another. */
   phantoms(c: Cast, plan: Plan) {

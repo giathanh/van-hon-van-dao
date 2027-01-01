@@ -32,6 +32,7 @@ export type Strike = {
   defense?: Defense;
   portionPct?: number; // direct part of a wound
   roll?: number; // random number for hitTier(); without one the hit is ordinary (the skill sheet, Huyết Sa)
+  truePct?: number; // at least this share is true damage, from Lĩnh Vực at R9
 };
 export type Damage = {
   absorbedByShield: number;
@@ -52,13 +53,13 @@ export function landDamage(finalDamage: number, hp: number, shield = 0, weapon =
 
 /** The tier comes before anything that lowers the damage (armour, #396), its multiplier after it, and only the end is rounded.
  *  `sharePct` is the splash share of this target (#397): 100 on the main one, SPLASH.sidePct on the others. */
-export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, shield = 0, hp = Infinity, factor = 1, roll = 0, defense, sharePct = 100, portionPct = 100 }: Strike): Damage & { tier: HitTier; reduced?: boolean; trueShare?: number } {
+export function resolveDamage({ weapon, skill, power, bonus, multiplier = 1, shield = 0, hp = Infinity, factor = 1, roll = 0, defense, sharePct = 100, portionPct = 100, truePct }: Strike): Damage & { tier: HitTier; reduced?: boolean; trueShare?: number } {
   const { damage, scalePct } = weaponSkills(weapon)[skill];
   if (!scalePct) return { ...landDamage(0, hp, shield, weapon), tier: 'normal' }; // strikes nobody
   const tier = hitTier(roll);
   // Hundredths and percent, not fractions, so that a half is exact and rounds the same everywhere.
   const hundredths = damage * 100 + (power + bonus) * scalePct;
-  const adjusted = defense && mitigation(weapon, skill, power, tier === 'super', defense);
+  const adjusted = defense && mitigation(weapon, skill, power, tier === 'super', defense, truePct);
   const ratio = adjusted?.factor ?? 1;
   const total = Math.max(1, Math.round(hundredths * ratio * HIT_TIERS[tier].damagePct * factor * multiplier * portionPct * sharePct / 100_000_000));
   return { ...landDamage(total, hp, shield, weapon), tier, ...(ratio <= 0.85 && { reduced: true }), ...(adjusted?.trueShare && { trueShare: adjusted.trueShare }) };

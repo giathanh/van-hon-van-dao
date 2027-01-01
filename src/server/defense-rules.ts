@@ -56,11 +56,11 @@ export function monsterDefense(m: Species): Defense {
 }
 
 /** Fractions of the original blow. The true part bypasses defense and still receives elemental and tier multipliers. */
-export function mitigation(weapon: string, skill: string, power: number, superCrit: boolean, defense: Defense) {
+export function mitigation(weapon: string, skill: string, power: number, superCrit: boolean, defense: Defense, extraTruePct = 0) {
   const { type, element } = weaponDamage(weapon);
   const rating = type === 'Vật lý' ? defense.armor : defense.resistance;
   const effective = Math.max(0, rating) * (100 - piercePct(weapon, skill)) / 100 * (superCrit ? 0.5 : 1);
-  const k = 100 + power, pure = truePct(weapon, skill) / 100;
+  const k = 100 + power, pure = Math.max(truePct(weapon, skill), extraTruePct) / 100;
   const retained = effective ? pure + (1 - pure) * k / (k + effective) : 1;
   return { factor: retained * elementPct(element, defense.element) / 100, trueShare: pure / retained };
 }
