@@ -110,7 +110,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .gio{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:6px 10px 7px;margin-top:14px}
 .gio em{flex-basis:100%;font-style:normal;opacity:.8}
 /* map channel: a small word beside the map's name, which takes a finger on a larger area */
-#hudkenh{position:relative;margin-right:auto;padding:0 6px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:.9em;font-weight:700;line-height:1.4;white-space:nowrap}#hudkenh[hidden]{display:none}
+#hudkenh{position:relative;margin-right:auto;padding:0 6px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;line-height:1.4;white-space:nowrap}#hudkenh[hidden]{display:none}
 #hudkenh::after{content:"";position:absolute;inset:-6px -4px}
 @media(pointer:coarse){#hudkenh::after{inset:-10px -8px}}
 .kenh{position:fixed;inset:auto;margin:0;border:0;width:min(290px,calc(100vw - 16px));max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto;padding:8px 12px 10px;color:inherit;font-size:var(--co-14)}
@@ -659,6 +659,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 /* Phones held sideways, from 667x375 down to the 275px a phone has left under the bars of its browser.
    Top: character, boss or idle strip, map with the quest strip under it. Bottom: the chat button in the left corner with the chat beside it, skills in the middle, menu right. No stick: a finger on the map steers. */
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .bai .hon-ky{font-size:var(--co-12)}
   #hud{--chat-l:54px;--chat-r:min(290px,calc(50vw - 124px));--chat-b:8px} /* left and right edge of the chat frame, its distance from the bottom */
   .minh{left:8px;top:8px;transform:none}
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
@@ -1000,9 +1001,6 @@ body:has(#onboarding:not([hidden])) #system.hoso{--tren:70px}
 @media(max-width:530px){#system.hoso{--duoi:128px}}
 
 .bai .hon-ky{display:grid;place-items:center;color:#fff;font-weight:700;font-size:var(--co-14);text-shadow:0 1px 2px #000}
-@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
-  .bai .hon-ky{font-size:var(--co-12)}
-}
 @media(max-width:540px) and (not ((pointer:coarse) and (orientation:landscape))){
   .chieu:has(.hon-ky){max-width:calc(100vw - 24px);gap:3px}
   .chieu:has(.hon-ky) .bai{width:calc((100vw - 60px)/10);min-width:0}
