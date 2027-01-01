@@ -34,7 +34,8 @@ globalThis.fetch = async (input, init) => {
   return new Response('{}', { status: 201 });
 };
 
-export async function boot({ demoHome }: { demoHome?: string } = {}) {
+/** `sourceIp` names the address of each request, for more accounts than one address may open. Needs TRUST_PROXY=1. */
+export async function boot({ demoHome, sourceIp }: { demoHome?: string; sourceIp?: () => string } = {}) {
   const name = 'cttc_test_' + crypto.randomBytes(6).toString('hex');
   const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect().catch((e) => {
@@ -61,7 +62,7 @@ export async function boot({ demoHome }: { demoHome?: string } = {}) {
   const call = async (method: string, route: string, token?: string, body?: unknown) => {
     const r = await fetch(`http://127.0.0.1:${port}${route}`, {
       method, body: body === undefined ? undefined : JSON.stringify(body),
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(sourceIp ? { 'x-forwarded-for': sourceIp() } : {}) },
     });
     return { status: r.status, data: await r.json().catch(() => ({})) };
   };
