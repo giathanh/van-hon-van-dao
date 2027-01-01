@@ -1338,7 +1338,9 @@ class WorldScene extends Phaser.Scene {
       c.sword.setAngle(flightAngle('fx-sword', c.figure.getData('dirWay') ?? 1, 0)).setTint(WING_TINT[player.wing] ?? 0xffffff).setPosition(0, FOOT - 14 + hover);
     }
     if (!art) c.lift = fly ? 18 : 0;
-    c.figure.y = c.bob - c.lift;
+    // A rider follows the saddle. Walking bob and lean would move them independently, even in reduced motion.
+    if (art) c.figure.setRotation(0).setY(-c.lift);
+    else c.figure.y = c.bob - c.lift;
   }
   /** Finds a free place for every tag on this map; update() then glides the tags there. */
   layoutTags() {
@@ -2237,9 +2239,9 @@ class WorldScene extends Phaser.Scene {
         c.label.setText(c.banner ? `[${c.banner}] ${player.name}` : c.medal ? `✦ ${player.name}${waiting ? ' ⏳' : ''}` : waiting ? `${player.name} ⏳` : player.name);
       }
       c.setVisible(player?.map === self.map); c.setDepth(depthAt(c.y)); // Y-sorting
-      c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
       if (c.movedAt && now - c.movedAt > 150) c.animate(); // không còn patch vị trí: về khung đứng yên
       this.animatePlayer(c, player ?? self, c === me, now);
+      c.label.setPosition(c.x, c.y - 42 - c.lift).setVisible(c.visible);
     });
     if (now > this.nextTagLayout) { this.nextTagLayout = now + 120; this.layoutTags(); }
     this.monsterViews.forEach(v => {
