@@ -161,4 +161,35 @@ test('gathering at the plant advances chapter five and the weekly quest', async 
   assert.equal((await a.post(HERB)).status, 429);
   assert.equal((await story()).claimable, true);
   assert.equal(await weekly(), 1);
+
+  const admin = await player();
+  await pool.query('update users set is_admin=true where id=$1', [(await admin.me()).user_id]);
+  const completed = async () => {
+    const report = await admin.get('/api/moderation/admin/retention');
+    assert.equal(report.status, 200);
+    return report.data.funnel.find((row: { name: string }) => row.name.startsWith('Xong chương 5:')).total;
+  };
+  const before = await completed();
+  assert.equal((await a.post('/api/progression/story/claim')).data.nextChapter, 6);
+  assert.equal(await completed(), before + 1);
+  assert.equal((await a.post('/api/progression/story/claim')).status, 400);
+  assert.equal(await completed(), before + 1);
+});
+
+test('the last weekly herb counts even after reaching the daily cultivation cap', async (t) => {
+  const a = await player({ cultivation: 0 }, {
+    ...done(activityDailyCap('Ngưng Khí')),
+    stats: { kills: 30, herbs: 14 },
+    quests: { weekly: { stamp: periodStamps().weekly, kills: 0, herbs: 0, claimed: false } },
+  });
+  const { standAt, reconnect } = await activityRoom(t, ws, a.token);
+  const claim = () => a.post('/api/extras/quests/claim', { kind: 'weekly' });
+  assert.equal((await claim()).status, 400);
+  standAt('south');
+  assert.equal((await a.post(HERB)).status, 200);
+  assert.equal((await a.me()).cultivation, 0);
+  assert.equal((await claim()).data.reward, 500);
+  await reconnect();
+  assert.equal((await claim()).status, 400);
+  assert.equal((await a.me()).cultivation, 500);
 });
