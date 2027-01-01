@@ -98,3 +98,18 @@ test('room flush counts a regional kill and dungeon entry once, even after chang
     }
   } finally { await room.leave(); }
 });
+
+test('the last catch unlocks a single daily payout after reconnecting', async t => {
+  const quests = rotation('fish');
+  const task = quests.daily.tasks[0];
+  task.done = task.goal - 1;
+  const a = await player({}, { quests });
+  const fisher = await activityRoom(t, ws, a.token);
+  const claim = () => a.post(route + '/claim', { kind: 'daily', id: task.id, stamp });
+  assert.equal((await claim()).status, 400);
+  fisher.standAt('bank');
+  assert.equal((await a.post('/api/extras/gather/fish')).status, 200);
+  await fisher.reconnect();
+  assert.equal((await claim()).data.reward, task.reward);
+  assert.equal((await claim()).status, 400);
+});
