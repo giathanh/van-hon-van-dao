@@ -1323,6 +1323,7 @@ class WorldScene extends Phaser.Scene {
       c.mountHeight = motion.height;
       c.lift = motion.lift;
       if (c.figure.dir === 'left' || c.figure.dir === 'right') c.rideLeft = c.figure.dir === 'left';
+      v4.ride(this, c.mount, art, m.hover > 0, !calm && (moving || m.hover) ? c.ridePhase : undefined);
       const drawn = c.mount.texture.key.startsWith('v4/');
       c.mount.setFlipX(drawn && !!c.rideLeft !== m.left).setAngle((c.rideLeft ? -1 : 1) * motion.tilt);
       c.mount.y = FOOT - c.mount.displayHeight * (1 - c.mount.originY) - motion.height;
