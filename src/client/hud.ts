@@ -313,10 +313,19 @@ export function mountHud(run: (action: string) => void) {
   };
   const explain = (b: HTMLElement | null) => {
     tip.hidden = !b; if (!b) return;
-    const list = make('dl'); for (const [k, v] of facts(b.dataset.do!)) list.append(make('dt', k), make('dd', v));
+    const list = make('dl');
+    for (const [k, v] of facts(b.dataset.do!)) {
+      const row = make('div');
+      row.append(make('dt', k), make('dd', v));
+      list.append(row);
+    }
     tip.replaceChildren(make('h3', b.dataset.ten!), list);
-    const r = b.getBoundingClientRect(), w = tip.offsetWidth;
-    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.bottom = innerHeight - r.top + 14 + 'px';
+    const r = b.getBoundingClientRect();
+    tip.classList.remove('rong');
+    if (tip.offsetHeight + 24 > r.top) tip.classList.add('rong');
+    const w = tip.offsetWidth;
+    tip.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.bottom = Math.min(innerHeight - tip.offsetHeight - 10, innerHeight - r.top + 14) + 'px';
   };
   const skillAt = (e: Event) => (e.target as Element).closest<HTMLElement>('.bai');
   let holding = 0;

@@ -1,14 +1,14 @@
 /* A duel has no boss, so the two health bars stand where the boss bar does (.boss in hud.css) on every screen. */
-.dau .hang{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:10px}
-.dau .ben{min-width:0;text-align:left}
-.dau .dich{text-align:right}
+.dau-hang{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:10px}
+.dau-ben{min-width:0;text-align:left}
+.dau-dich{text-align:right}
 .dau-ten{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff6db;font-size:var(--co-16);line-height:1.25;text-shadow:0 1px 2px #000,0 0 4px #000}
 .dau-mau{position:relative;height:20px;overflow:hidden;border:2px solid var(--go-toi);border-radius:var(--bo-nut);background:#2a0d0a}
 .dau-mau i{position:absolute;inset:0;transform-origin:0 0;transition:transform .15s;background:linear-gradient(#6fd08a,#2c8a4c 50%,#1c5f34)}
-.dau .dich .dau-mau i{transform-origin:100% 0;background:linear-gradient(#ff6a52,#c4261b 45%,#7d120e)}
+.dau-dich .dau-mau i{transform-origin:100% 0;background:linear-gradient(#ff6a52,#c4261b 45%,#7d120e)}
 .dau-mau span{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:var(--co-14);font-weight:700;line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
-.dau .gio{min-width:42px;padding:3px 6px 4px;border:2px solid var(--go-toi);border-radius:var(--bo-nut);background:#1a0f0ae0;color:#ffe9a8;font-size:var(--co-22);line-height:1;text-align:center}
-.dau .gio.gap{color:#ff9d8a}
+.dau-gio{min-width:42px;padding:3px 6px 4px;border:2px solid var(--go-toi);border-radius:var(--bo-nut);background:#1a0f0ae0;color:#ffe9a8;font-size:var(--co-22);line-height:1;text-align:center}
+.dau-gio.gap{color:#ff9d8a}
 .dau p{margin-top:6px!important}
 /* a strip of numbers over the fight: clicks go through to the map */
 .dau,.dau-dem,.dau-ket{pointer-events:none}
@@ -18,9 +18,9 @@
 .dau-ket[data-ket=loss] b{color:var(--chu-son)}
 .dau-ket p{margin:0}
 @media(max-width:1000px),(max-height:560px){
-  .dau .hang{gap:6px}
+  .dau-hang{gap:6px}
   .dau-ten{font-size:var(--co-12)}
   .dau-mau{height:16px}.dau-mau span{font-size:var(--co-12)}
-  .dau .gio{min-width:32px;padding:2px 4px 3px;font-size:var(--co-18)}
+  .dau-gio{min-width:32px;padding:2px 4px 3px;font-size:var(--co-18)}
 }
 @media(prefers-reduced-motion:reduce){.dau-mau i{transition:none}}

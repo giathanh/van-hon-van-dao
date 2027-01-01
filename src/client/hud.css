@@ -142,9 +142,12 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .cach{width:4px}
 /* no stand: the map shows between the tablets, and the way to the next realm is a thin line under them */
 .chieu::after{content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:3px;box-shadow:0 0 0 1px #0009;background:linear-gradient(90deg,#4fd0ae,#d8f6a8) 0/calc(var(--tu,0) * 100%) 100% no-repeat #1a0f0a}
-.giai{position:fixed;z-index:4;width:228px;padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
+.giai{position:fixed;z-index:4;width:min(320px,100vw - 24px);padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
 .giai h3{margin:0 0 4px;font:700 var(--co-22)/1.15 Charm,Alegreya,serif;color:var(--chu-ngoc)}
-.giai dl{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;margin:0}.giai dd{margin:0;font-weight:700;text-align:right}
+.giai dl{margin:0}.giai dl div{display:flex;justify-content:space-between;gap:10px;break-inside:avoid;padding-top:1px}
+.giai dt{flex:none}.giai dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere}
+.giai.rong{width:min(640px,100vw - 24px);font-size:var(--co-12);line-height:1.2}
+.giai.rong dl{columns:2 220px;column-gap:20px;column-rule:1px solid var(--kim)}
 /* fold buttons: a corner of the character and the quest */
 .thu{position:absolute;top:2px;right:2px;z-index:1;width:28px;height:28px;color:var(--chu-ngoc);font-weight:700;font-size:var(--co-22);line-height:1}
 .thu:hover{background:var(--men-sang)}

@@ -21,10 +21,10 @@ const put = (node: HTMLElement, text: string) => { if (node.textContent !== text
 /** `signal` ends with the connection and takes everything off the screen. */
 export function mountDuelHud(signal: AbortSignal) {
   const hud = document.getElementById('hud')!;
-  const box = el('section', 'boss dau'), row = el('div', 'hang'), clock = el('b', 'gio'), note = el('p');
+  const box = el('section', 'boss dau'), row = el('div', 'dau-hang'), clock = el('b', 'dau-gio'), note = el('p');
   box.id = 'dau'; box.hidden = true; box.setAttribute('aria-label', 'Trận đấu Vấn Kiếm Đài');
   const side = (className: string) => {
-    const root = el('div', 'ben ' + className), name = el('b', 'dau-ten'), bar = el('div', 'dau-mau'), fill = el('i'), hp = el('span');
+    const root = el('div', 'dau-ben dau-' + className), name = el('b', 'dau-ten'), bar = el('div', 'dau-mau'), fill = el('i'), hp = el('span');
     bar.append(fill, hp); root.append(name, bar);
     return { root, draw(b: Body) {
       put(name, b.name); put(hp, viNumber(Math.max(0, Math.ceil(b.hp))));
