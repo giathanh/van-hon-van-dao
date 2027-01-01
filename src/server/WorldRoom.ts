@@ -863,7 +863,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.bossShotReadyAt.set(m.id, now + BOSS_SHOT.everyMs);
     this.vfx(map, { skillName: m.name + ' phóng linh đạn', skill: 'shot', weapon: 'Đao', from: m.name, fromId: m.id, fromKind: 'monster', target: victim.name, targetId: id, targetKind: 'player', dmg: this.taken(victim, m.hit || meleeDamage(m), now + BOSS_SHOT.flightMs), x: m.x, y: m.y, tx: victim.x, ty: victim.y, flightMs: BOSS_SHOT.flightMs });
     this.clock.setTimeout(() => {
-      if (victim.map === map && !victim.retryingHit && !this.sessions.disconnectedAt.has(id)) this.monsterHit(m, id, victim);
+      if (victim.map !== map || victim.retryingHit || this.sessions.disconnectedAt.has(id)) return;
+      // A shield can change in flight. Only the committed hit knows the damage to display.
+      this.monsterHit(m, id, victim, dmg => {
+        for (const client of this.clients) {
+          if (this.state.players.get(client.sessionId)?.map === map) client.send('shotHit', { map, targetId: id, dmg });
+        }
+      });
     }, BOSS_SHOT.flightMs);
   }
   /** One short step of every monster: after its prey, or home once it was drawn too far from its ground. */
