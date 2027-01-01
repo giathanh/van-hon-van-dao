@@ -49,9 +49,10 @@ export const MOUNT_MOTION: Record<string, { seat: number; hover: number; left: b
   'mount-phoenix': { seat: 31, hover: 16, left: true, period: 630, colour: 0xff8231 },
   'mount-dragon': { seat: 26, hover: 19, left: true, period: 940, colour: 0x90bcff },
 };
-export function mountMotion(art: string, phase: number, moving: boolean, calm: boolean) {
+export function mountMotion(art: string, phase: number, moving: boolean, calm: boolean, left = false) {
   const m = MOUNT_MOTION[art], wave = calm ? 0 : Math.sin(phase);
   const height = m.hover ? m.hover + wave * (moving ? 4 : 2) : moving ? 4 * Math.max(0, wave) : 0;
   const tilt = wave * (art === 'mount-dragon' ? 5 : moving ? 2 : 0.6);
-  return { height, lift: m.seat + height, tilt };
+  const lift = m.seat + height;
+  return { height, lift, riderY: -lift, flipX: left !== m.left, angle: left ? -tilt : tilt };
 }
