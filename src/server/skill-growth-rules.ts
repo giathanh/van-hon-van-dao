@@ -1,5 +1,5 @@
 // Standalone skill progression experiment (#399). Nothing in the live game imports it.
-import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, tribulationNeed } from './rules.js';
+import { COOLDOWN_MS, SKILLS, STAFF_HEAL, TOP_LAYER, healSkill, layerNeed, tribulationNeed, weaponSkills } from './rules.js';
 import { REALMS } from './stats.js';
 
 export const STAGES = ['Khai Hồn', 'Ngưng Hồn', 'Luyện Phách', 'Thông Mạch', 'Hóa Linh', 'Quy Nguyên', 'Thiên Tượng', 'Động Hư', 'Chí Tôn'] as const;
@@ -82,11 +82,11 @@ export type SkillDef = {
 /** Derive all five slots from the current weapon tables. The two branch IDs carry no invented skill lore. */
 export function skillDef(weapon: string, slot: string): SkillDef {
   if (!Object.hasOwn(SKILLS, weapon) || !Object.hasOwn(SKILLS[weapon], slot)) throw new RangeError('Chiêu không hợp lệ');
-  const stats = SKILL_STATS[slot], evolution = EVOLUTIONS[weapon]?.[slot];
+  const stats = weaponSkills(weapon)[slot], evolution = EVOLUTIONS[weapon]?.[slot];
   const staff = weapon === 'Trượng' && slot === 'r';
   return {
     id: weapon + ':' + slot, name: SKILLS[weapon][slot], weapon, realmReq: 1, layerReq: 1,
-    damage: staff ? 0 : stats.damage, mp: stats.mp, cooldown: COOLDOWN_MS[slot], range: stats.range,
+    damage: staff ? 0 : stats.damage, scaling: stats.scalePct / 100, mp: stats.mp, cooldown: COOLDOWN_MS[slot], range: stats.range,
     healPct: staff ? STAFF_HEAL.healPct : slot === 'e' ? healSkill(weapon).healPct : undefined,
     vfxTier: 1, mutationOptions: ['A', 'B'], realmEvolutions: evolution && { ...evolution },
   };

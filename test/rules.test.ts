@@ -1,7 +1,7 @@
 // The HUD's cultivation ring follows the same numbers the server uses to raise a layer and to allow a tribulation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SKILL_STATS, TOP_LAYER, artifactHealPct, bodyLack, cultivationShown, tribulationLack, healAmount, mpRegen, realmProgress, tribulationText } from '../dist-server/rules.js';
+import { healSkill, TOP_LAYER, artifactHealPct, bodyLack, cultivationShown, tribulationLack, healAmount, mpRegen, realmProgress, tribulationText } from '../dist-server/rules.js';
 import { REALMS, derivedStats } from '../dist-server/stats.js';
 
 test('realmProgress fills one bead per layer, then aims at the tribulation', () => {
@@ -17,13 +17,13 @@ test('realmProgress fills one bead per layer, then aims at the tribulation', () 
 
 test('healing and spirit power keep their worth from the first realm to the last (issue #206)', () => {
   const fresh = derivedStats(REALMS[0], 1, { equipment: { armor: { hp: 20 } } });
-  assert.equal(healAmount(fresh.maxHp, SKILL_STATS.e.healPct!), 25);
+  assert.equal(healAmount(fresh.maxHp, healSkill('Kiếm').healPct), 25);
   assert.equal(healAmount(fresh.maxHp, artifactHealPct('Nghịch Mệnh Châu')), 31);
   assert.equal(healAmount(fresh.maxHp, artifactHealPct('Phá Hồn Tiên')), 45);
   assert.equal(mpRegen(fresh.maxMp), 2);
   for (const realm of REALMS) {
     const { maxHp, maxMp } = derivedStats(realm, 1, {});
-    assert.ok(Math.abs(healAmount(maxHp, SKILL_STATS.e.healPct!) / maxHp - 0.18) < 0.005, realm);
+    assert.ok(Math.abs(healAmount(maxHp, healSkill('Kiếm').healPct) / maxHp - 0.18) < 0.005, realm);
     const seconds = Math.ceil(maxMp / mpRegen(maxMp)) * 1.1;
     assert.ok(seconds >= 40 && seconds <= 48, `${realm}: ${seconds}s from empty to full`);
   }

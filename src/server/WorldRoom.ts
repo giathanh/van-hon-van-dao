@@ -1,4 +1,4 @@
-import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaStats, distance, fieldTime, splitSides } from './battlefield.js';
+import { CAMPS, FIELD, POINT, RADIUS, SIDES, arenaStats, distance, fieldReach, fieldTime, splitSides } from './battlefield.js';
 import { countStoryKill } from './story.js';
 import { advanceDaily } from './daily-quests.js';
 import { leaveParty } from './party.js';
@@ -31,9 +31,9 @@ import { FARM_MAP, baseMap } from './farm-rules.js';
 import { canTake } from './passages.js';
 import { clearStep, nearestGround, walk } from './terrain.js';
 import { NearGrid } from './view-range.js';
-import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, type HealSkill } from './rules.js';
+import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, weaponSkills, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
-import { resolveDamage } from './damage-rules.js';
+import { landDamage, resolveDamage, type Damage } from './damage-rules.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -424,6 +424,39 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private startHuntDay(p: Player) {
     const day = periodStamps().daily;
     if (p.huntDay !== day) { p.huntDay = day; p.huntUsed = 0; }
+  }
+  /** Lands damage already worked out by resolveDamage(): joins the fight, takes the health, credits the player and applies what the strike does besides.
+   *  The caller shows it, then calls killMonster() when no health is left. A dead monster takes nothing. */
+  private hitMonster(sessionId: string, p: Player, target: Monster, finalDamage: number, now: number, effect?: ReturnType<typeof strikeEffect>): Damage {
+    if (!target.alive) return landDamage(finalDamage, 0);
+    this.scheduledMonster(target.id)?.joinFight(target, sessionId); // may add health, so before the damage
+    const landed = landDamage(finalDamage, target.hp), { hpDamage } = landed;
+    let dealt = this.monsterDamage.get(target.id);
+    if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
+    dealt.set(sessionId, (dealt.get(sessionId) || 0) + hpDamage);
+    target.hp -= hpDamage;
+    if (effect === 'drain' && !this.isDown(p)) {
+      p.hp = Math.min(p.maxHp, p.hp + Math.floor(hpDamage * CONTROL.drainPct / 100));
+    } else if (effect && !target.returning && target.hp > 0) {
+      target.control.apply(effect, target.resistant, now);
+      target.status = target.control.label(now);
+    }
+    return landed;
+  }
+  /** Everything that follows from a monster's death, whatever dealt the last damage. A second call for the same death does nothing. */
+  private killMonster(mob: Monster, finisherId: string, now: number) {
+    if (!mob.alive) return;
+    mob.clearControl();
+    mob.alive = false;
+    const scheduled = this.scheduledMonster(mob.id);
+    if (scheduled) { void scheduled.slay(mob, finisherId); return; }
+    if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(finisherId, mob.map); return; }
+    this.payKill(mob, finisherId);
+    if (this.camps.killed(mob.id, now)) return;
+    if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
+      mob.clearControl(); mob.hp = mob.maxHp; mob.alive = true; mob.returning = false;
+      if (typeof (mob as any).spawnX === 'number') { mob.x = (mob as any).spawnX; mob.y = (mob as any).spawnY; }
+    }, mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS);
   }
   /** Shares the reward of a dead monster by damage. Every contributor gets the kill for their quests, in a party or not. */
   private payKill(target: Monster, finisherId: string, dealt?: Map<string, number>) {
@@ -1039,7 +1072,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
     if (distance(p, CAMPS[f.side]) <= RADIUS) return this.toast(client.sessionId, 'Rời trại để tấn công');
     let enemyId = '';
-    let target: Player | undefined, best = SKILL_STATS[skill].range;
+    let target: Player | undefined, best = fieldReach(skill);
     for (const [id, enemy] of this.fighters) {
       if (enemy.side === f.side || enemy.revive) continue;
       const other = this.state.players.get(this.sessionByCharacter.get(id)!);
@@ -1201,7 +1234,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', heals, x: p.x, y: p.y, tx: p.x, ty: p.y });
         return;
       }
-      const range = SKILL_STATS[skill].range;
+      const range = weaponSkills(p.weapon)[skill].range;
       // Only monsters: no strike ever lands on another player.
       let target: Monster | undefined; let best = 1e9;
       this.state.monsters.forEach(m => { if (m.alive && m.map === p.map) { const d = Math.hypot(m.x-p.x,m.y-p.y); if (d < best) { best = d; target = m; } } });
@@ -1211,35 +1244,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      this.scheduledMonster(target.id)?.joinFight(target, client.sessionId); // may add health, so before the damage
-      const { finalDamage: dmg, hpDamage } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus, hp: target.hp });
-      let dealt = this.monsterDamage.get(target.id);
-      if (!dealt) { dealt = new Map(); this.monsterDamage.set(target.id, dealt); }
-      dealt.set(client.sessionId, (dealt.get(client.sessionId) || 0) + hpDamage);
-      target.hp -= hpDamage;
-      const effect = strikeEffect(p.weapon, skill);
-      if (effect === 'drain' && !this.isDown(p)) {
-        p.hp = Math.min(p.maxHp, p.hp + Math.floor(hpDamage * CONTROL.drainPct / 100));
-      } else if (effect && !target.returning && target.hp > 0) {
-        target.control.apply(effect, target.resistant, now);
-        target.status = target.control.label(now);
-      }
+      const { finalDamage: dmg } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus });
+      this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill));
       this.cutCooldowns(client, p, skill, now);
       this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, x: p.x, y: p.y, tx: target.x, ty: target.y });
-      if (target.hp <= 0) {
-        target.clearControl();
-        target.alive = false;
-        const mob = target;
-        const scheduled = this.scheduledMonster(mob.id);
-        if (scheduled) { void scheduled.slay(mob, client.sessionId); return; }
-        if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(client.sessionId, mob.map); return; }
-        this.payKill(mob, client.sessionId);
-        if (this.camps.killed(mob.id, now)) return;
-        if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
-          mob.clearControl(); mob.hp = mob.maxHp; mob.alive = true; (mob as any).returning = false;
-          if (typeof (mob as any).spawnX === 'number') { mob.x = (mob as any).spawnX; mob.y = (mob as any).spawnY; }
-        }, mob.boss ? BOSS_RESPAWN_MS : MOB_RESPAWN_MS);
-      }
+      if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {
       if (this.state.players.get(client.sessionId)?.map === FIELD) return this.reply(client, 'artifact', false, 'Không dùng được trong Huyết Sa');
