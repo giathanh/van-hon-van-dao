@@ -34,6 +34,7 @@ import { NearGrid } from './view-range.js';
 import { BOSS_SHOT, COOLDOWN_MS, CUT_SKILLS, HOMING, HUNT_OVER_PCT, MEDITATE_PAY_MS, MEDITATE_REGEN, MONSTER_SIGHT, MONSTER_STEP_MS, NPC_SAFE_COMBAT_MS, NPC_SAFE_RADIUS, NPC_TALK_RANGE, PORTAL_SAFE_MS, PARTY_E, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, canShoot, chaseSpeed, dungeonChest, dungeonHp, dungeonLevel, healAmount, healSkill, huntDailyCap, huntPay, killCultivation, layerNeed, levelPct, meditationDailyCap, meditationGain, meleeDamage, mpRegen, splitReward, staffHealTargets, weaponSkills, type HealSkill } from './rules.js';
 import { CONTROL, MonsterControl, strikeEffect } from './rules.js';
 import { landDamage, resolveDamage, type Damage } from './damage-rules.js';
+import { Wounds, burstOf, splitOverTime, woundOf, type TickHit, type TicksMessage } from './damage-over-time.js';
 import { BOSS_HOURS_TEXT, WORLD_BOSS, WORLD_BOSS_HP, WORLD_BOSS_HP_PER_EXTRA, WORLD_BOSS_ID, bossTurn, minutesUntil } from './world-boss.js';
 import { NIGHT_HERB, STORM_BEAST, herbTurn, minutesTo, stormTurn } from './world-events.js';
 import { ScheduledMonster, type ScheduledMonsterHost } from './scheduled-monster.js';
@@ -61,6 +62,7 @@ const DUNGEON_CALL_MS = 20_000; // how long party members have to answer a call 
 const REST_DELAY_MS = 4000;
 const ARTIFACT_COMBAT_MS = 10_000; // Nghịch Mệnh Châu chỉ cho tu vi khi vừa giao tranh trong khoảng này
 const TICK_MS = 1100; // monsters act, players recover
+const WOUND_STEP_MS = 250; // how often damage over time is looked at: ticks due within one step go out in one message
 const DOWN_MS = 1200; // ngã xuống (hp = 0) rồi mới hồi sinh, đủ cho client diễn khung chết
 const BOSS_HONOR = 10;
 const WORLD_BOSS_HONOR = 30;
@@ -138,6 +140,7 @@ export class Monster extends Schema {
   @type('number') level = 1; @type('number') hp = 1; @type('number') maxHp = 1;
   @type('number') x = 0; @type('number') y = 0; @type('boolean') alive = true; @type('boolean') boss = false;
   @type('string') status = '';
+  @type('string') wounds = ''; // kinds of damage over time in it, see Wounds
   control = new MonsterControl();
   get resistant() { return this.boss || this.level >= CONTROL.resistantLevel; }
   private homing = false;
@@ -200,6 +203,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private characterIds = new Map<string, string>(); // sessionId -> characterId
   private sessionByCharacter = new Map<string, string>(); // characterId -> sessionId đang giữ nhân vật
   private sessions = new SessionTables();
+  private readonly wounds = new Wounds<Monster>();
   private readonly camps = new MonsterCamps<Monster>(MONSTER_CAMPS);
   get cooldowns() { return this.sessions.cooldowns; }
   private get monsterDamage() { return this.sessions.monsterDamage; }
@@ -359,6 +363,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   /** Over: it ran out, or the player fell, changed map or lost the game. */
   private endEffect(sessionId: string, p: Player) {
+    this.wounds.dropAttacker(sessionId);
     this.endPartyGuard(sessionId, p);
     this.endSelfEffect(sessionId, p);
   }
@@ -443,10 +448,38 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
     return landed;
   }
+  /** What a skill does to its target after the blow: leaves these ticks in it, or sets off those of the player's own. */
+  private woundMonster(sessionId: string, p: Player, target: Monster, skill: string, ticks: number[] | undefined, now: number): VfxMessage['burst'] {
+    if (!target.alive || target.returning || target.hp <= 0) return;
+    const kind = woundOf(p.weapon, skill), burst = burstOf(p.weapon, skill);
+    if (kind && ticks) this.wounds.start(target, sessionId, kind, ticks, now);
+    const dmg = burst ? this.wounds.burst(target, sessionId, burst) : 0;
+    return dmg ? { dmg, hpDamage: this.hitMonster(sessionId, p, target, dmg, now).hpDamage } : undefined;
+  }
+  /** Lands the damage over time that is due. All of it reaches a client in one message, with only the monsters that client is sent and its own ticks. */
+  private tickWounds() {
+    const now = Date.now(), hits = new Map<string, { mob: Monster; hit: TickHit }[]>();
+    for (const { mob, attacker, kind, damage } of this.wounds.due(now, (m, id) =>
+      m.alive && !m.returning && this.state.monsters.get(m.id) === m && this.state.players.get(id)?.map === m.map)) {
+      if (!mob.alive) continue; // an earlier tick of this round killed it
+      const { finalDamage: dmg, hpDamage } = this.hitMonster(attacker, this.state.players.get(attacker)!, mob, damage, now);
+      const here = hits.get(mob.map), hit = { mob, hit: { targetId: mob.id, fromId: attacker, kind, dmg, hpDamage } };
+      if (here) here.push(hit); else hits.set(mob.map, [hit]);
+      if (mob.hp <= 0) this.killMonster(mob, attacker, now);
+    }
+    if (!hits.size) return;
+    for (const c of this.clients) {
+      const map = this.state.players.get(c.sessionId)?.map, here = map && hits.get(map); if (!map || !here) continue;
+      const seen = c.view && this.seen.get(c.view);
+      const msg: TicksMessage = { map, hits: here.filter(x => x.hit.fromId === c.sessionId || seen?.has(x.mob)).map(x => x.hit) };
+      if (msg.hits.length) c.send('ticks', msg);
+    }
+  }
   /** Everything that follows from a monster's death, whatever dealt the last damage. A second call for the same death does nothing. */
   private killMonster(mob: Monster, finisherId: string, now: number) {
     if (!mob.alive) return;
     mob.clearControl();
+    this.wounds.clear(mob);
     mob.alive = false;
     const scheduled = this.scheduledMonster(mob.id);
     if (scheduled) { void scheduled.slay(mob, finisherId); return; }
@@ -1244,10 +1277,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.portalSafeUntil = 0;
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
-      const { finalDamage: dmg } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus });
+      const { finalDamage: whole } = resolveDamage({ weapon: p.weapon, skill, power: p.power, bonus: p.bonus });
+      const parts = woundOf(p.weapon, skill) && splitOverTime(whole), dmg = parts ? parts.first : whole;
       const { hpDamage } = this.hitMonster(client.sessionId, p, target, dmg, now, strikeEffect(p.weapon, skill));
+      const burst = this.woundMonster(client.sessionId, p, target, skill, parts?.ticks, now);
       this.cutCooldowns(client, p, skill, now);
-      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, x: p.x, y: p.y, tx: target.x, ty: target.y });
+      this.vfx(p.map, { skillName, skill, weapon: p.weapon, realm: p.realm, from: p.name, fromId: client.sessionId, fromKind: 'player', target: target.name, targetId: target.id, targetKind: 'monster', dmg, hpDamage, burst, x: p.x, y: p.y, tx: target.x, ty: target.y });
       if (target.hp <= 0) this.killMonster(target, client.sessionId, now);
     });
     this.onMessage('artifact', (client) => {
@@ -1310,6 +1345,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       });
     }, TICK_MS);
     this.clock.setInterval(() => this.moveMonsters(), MONSTER_STEP_MS);
+    this.clock.setInterval(() => this.tickWounds(), WOUND_STEP_MS);
     // Boss báo vùng đỏ rồi mới đánh đúng vùng đó, và giãn nhịp giữa các boss cùng bản đồ
     // để không nổ cùng lúc và chồng lên nhau.
     this.clock.setInterval(() => {

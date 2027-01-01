@@ -3,7 +3,7 @@ import type { VfxMessage } from '../server/vfx';
 
 /** Fields of the `vfx` message the meter reads, and when it came. A new breakdown that needs one more (critical hit, damage type…)
  *  adds it to the Pick: the panel already hands over the whole message. Everything but the skill is optional there. */
-export type MeterHit = { at: number } & Pick<VfxMessage, 'skill' | 'hpDamage'>;
+export type MeterHit = { at: number; overTime?: boolean } & Pick<VfxMessage, 'skill' | 'hpDamage' | 'burst'>;
 
 /** One way to split the damage. `part` names the row a hit belongs to, undefined leaves the hit out of this breakdown. */
 type Breakdown = { id: string; rows: readonly string[]; part: (hit: MeterHit) => string | undefined };
@@ -11,6 +11,7 @@ const SKILL_ROWS: Record<string, string> = { normal: 'Thường', q: 'Q', w: 'W'
 /** `rows` are shown even at zero, others appear with their first hit. One more entry is one more block on the panel. */
 export const BREAKDOWNS: readonly Breakdown[] = [
   { id: 'skill', rows: Object.values(SKILL_ROWS), part: hit => SKILL_ROWS[hit.skill] ?? hit.skill },
+  { id: 'time', rows: ['Trực tiếp', 'Theo thời gian'], part: hit => hit.overTime ? 'Theo thời gian' : 'Trực tiếp' },
 ];
 
 export const PAUSE_MS = 3000; // a longer rest is not part of the fight
@@ -34,6 +35,8 @@ export function addHit(meter: Meter, hit: MeterHit) {
     sum.damage += hpDamage; sum.hits++;
     meter.parts[id].set(row, sum);
   }
+  // The ticks a strike set off count for that strike, and as damage over time.
+  if (hit.burst) addHit(meter, { at: hit.at, skill: hit.skill, hpDamage: hit.burst.hpDamage, overTime: true });
 }
 
 export type Report = {
