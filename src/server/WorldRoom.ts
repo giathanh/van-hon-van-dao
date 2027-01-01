@@ -639,7 +639,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private callParty(client: Client, p: Player) {
     const refuse = (text: string) => this.reply(client, 'dungeon', false, text);
     const me = this.characterIds.get(client.sessionId), { partyId } = p;
-    if (!me || !partyId) return refuse('Bạn chưa có tổ đội, lập đội ở mục Tông & bang');
+    if (!me || !partyId) return refuse('Bạn chưa có tổ đội, lập đội ở Tông bang > Tổ đội');
     const no = this.dungeonRefusal(client.sessionId, p);
     if (no) return refuse(no);
     if (this.dungeonCalls.has(partyId)) return refuse('Đội đang có lời rủ vào bí cảnh');

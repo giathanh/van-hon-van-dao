@@ -19,7 +19,7 @@ import { FIGURE_SCALE } from './fx';
 import { hudIcon, weaponIcons } from './hud';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
-import { HERO, panelRoute, panelTabs, type PanelName, type PanelView } from './panel-navigation';
+import { HERO, innerTabs, panelRoute, panelTabs, type PanelName, type PanelView } from './panel-navigation';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
 import type { TribulationAsk } from './tribulation-fx';
@@ -48,7 +48,6 @@ type Friends = { friends: { name: string; online: boolean }[]; incoming: string[
 type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
 type Row =
   | { bag: Record<string, Item[]> }
-  | { inviteCount: number }
   | { contacts: Friends }
   | { audio: true }
   | { keys: KeyRow[] }
@@ -61,9 +60,9 @@ type Row =
   | Card
   | { form: string; path: string; fields: Field[]; submit: string; unitPrice?: number; stock?: Record<string, number>; prices?: Record<string, number[]> };
 
-const MENU_ART = import.meta.glob<string>('./menu/*.webp', { eager: true, query: '?url', import: 'default' }); // made by design/anh-hud.py
+const MENU_ART = import.meta.glob<string>('./menu/*.{webp,svg}', { eager: true, query: '?url', import: 'default' }); // the .webp ones are made by design/anh-hud.py
 const MENU_ICONS: Record<string, string> = {
-  'Nông trại': 'nong-trai', 'Chợ': 'cho', 'Cửa hàng': 'cua-hang', 'Cộng đồng': 'thu-ban',
+  'Cửa hàng': 'cua-hang', 'Tông bang': 'tong-bang', 'Khác': 'khac',
   'Cài đặt': 'phim-tat', 'Treo máy': 'treo-may', 'Tài khoản': 'tai-khoan',
 };
 type Sheet = { name: string; realm: string; layer: number; gender: string; weapon: string; look: string; title: string; titles: string[]; equipment: Record<string, Piece | undefined> };
@@ -123,9 +122,9 @@ const beastRows = (b: { beasts: any[]; activeBeast: string }): Row[] => b.beasts
     { label: 'Cho ăn', path: '/life/beasts/feed', body: { name: x.name } },
     ...(active ? [] : [{ label: 'Cho theo', path: '/life/beasts/active', body: { name: x.name }, quiet: true }])] };
 });
-const BAR_ICONS: Record<string, string> = { 'Nhiệm vụ': 'ui4-10', 'Tu luyện': 'ui4-5', 'Túi đồ': 'ui4-7', 'Nhân vật': 'ui4-11' };
+const BAR_ICONS: Record<string, string> = { 'Nhiệm vụ': 'ui4-10', 'Túi đồ': 'ui4-7', 'Nhân vật': 'ui4-11' };
 const BEASTS: Record<string, string> = { 'Bò': 'bo', 'Gà': 'ga', 'Heo': 'heo', 'Dê': 'de' };
-const menuArt = (name: string) => MENU_ART[`./menu/${MENU_ICONS[name]}.webp`];
+const menuArt = (name: string) => MENU_ART[`./menu/${MENU_ICONS[name]}.webp`] ?? MENU_ART[`./menu/${MENU_ICONS[name]}.svg`];
 /** `weapon` is the class of the player; on the market a dropped weapon fits anybody and shows as a sword. */
 const dropIcon = (x: DropGear, weapon = 'Kiếm') => x.slot === 'weapon' ? weaponIcons(weapon)[2] : gearIcon(x.slot, 10);
 const itemIcon = (name: string) => ICONS[name] ?? ITEM_ART[name] ?? (Object.hasOwn(DROP_GEAR, name) ? dropIcon(DROP_GEAR[name]) : 'item4-10');
@@ -141,13 +140,14 @@ const dropItems = (c: any): Card[] => {
   return Object.values(DROP_GEAR).filter(x => have[x.name] > 0).map((x): Card => {
     const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn), body = { item: x.name };
     return { title: x.name, icon: dropIcon(x, c.weapon), tag: `×${have[x.name]}`,
-      text: `${GEAR_SLOTS[x.slot]} ${x.grade}, mặc từ ${x.realm}. ${compareGear(x, worn)}. Chưa mặc thì bán được ở mục Chợ.`,
+      text: `${GEAR_SLOTS[x.slot]} ${x.grade}, mặc từ ${x.realm}. ${compareGear(x, worn)}. Chưa mặc thì bán được ở Khác > Chợ.`,
       actions: [
         { label: 'Mặc', path: '/extras/equipment/wear', body, off: !!refusal, why: refusal, confirm: `Mặc ${x.name}? Món này sẽ gắn với nhân vật${worn ? ` và thay hẳn ${worn.name}` : ''}, cấp cường hóa giữ nguyên.` },
         { label: 'Phân giải (+1 mảnh)', path: '/extras/equipment/dismantle', body, quiet: true, confirm: gradeRank(x) > gradeRank(worn) ? `${x.name} tốt hơn món đang đeo. Vẫn phân giải?` : undefined }] };
   });
 };
 
+const NOTHING = { quests: 0, friends: 0, mail: 0 };
 const mountIcon = (name: string) => artUrl(MOUNT_ART[name]);
 const wingIcon = (name: string) => WING_ICONS[name];
 
@@ -223,8 +223,24 @@ function visitActivity(kind: Activity): Action {
 let mailPage = 0;
 let lastTribulation = ''; // told again on the tribulation card, as the scene takes the panel away
 const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi', (stones: () => number) => Promise<Row[]>> = {
-  'Nhiệm vụ': async () => {
-    const [q, story, c] = await Promise.all([get('/extras/quests'), get('/progression/story'), me()]);
+  'Chính tuyến': async () => {
+    const story = await get('/progression/story');
+    const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
+    const upcoming: { name: string; realm: string; reward: number; unlock?: string }[] = story.upcoming;
+    return [
+      { title: story.chapter > story.total ? story.current : `Chương ${story.chapter}: ${story.current}`, icon: 'item4-10', on: story.claimable,
+        text: story.objective ? `${story.objective}. Nên có ${story.realm}.` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
+        actions: [
+          ...(story.chapter > story.total ? [] : [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }]),
+          ...(story.chapter === 5 && !story.claimable ? [visitActivity('herb')] : []),
+          ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
+        ] },
+      ...(upcoming.length ? [{ head: 'Các chương sắp tới', note: 'thưởng khi hoàn thành' }] : []),
+      ...upcoming.map((x, i): Row => ({ rank: story.chapter + i + 1, title: x.name, text: `Nên có ${x.realm}${x.unlock ? ` · mở Đạo Ảnh ${x.unlock}` : ''}`, value: `+${viNumber(x.reward)} LT` })),
+    ];
+  },
+  'Hằng ngày': async () => {
+    const [q, c] = await Promise.all([get('/extras/quests'), me()]);
     const daily = q.daily.map((task: DailyQuest): Row => {
       const done = task.done >= task.goal;
       return { title: task.title, icon: 'ui4-10', tag: task.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !task.claimed,
@@ -242,15 +258,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
         actions: x.claimed ? [] : [...(x.doneHerbs < x.herbs ? [visitActivity('herb')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
     const school = schoolOf(c.state.sect);
-    const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
     return [
-      { title: 'Chính tuyến', icon: 'item4-10', text: story.objective ? `${story.current}. ${story.objective}. Nên có ${story.realm}.` : story.current, meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
-        actions: [
-          { label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack },
-          ...(story.chapter === 5 && !story.claimable ? [visitActivity('herb')] : []),
-          ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
-        ] },
-      { head: 'Định kỳ' },
       { title: 'Điểm danh', icon: 'ui4-7', text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] },
       { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
       { head: 'Tuần và tông môn' }, weekly(),
@@ -260,7 +268,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
           { label: 'Nộp 2 Linh Thảo', path: '/social/sect/task' },
           { label: `${school.task} · Nộp ${school.amount} ${school.item}`, path: '/social/sect/task', body: { school: c.state.sect } },
         ] }
-        : { title: 'Nhiệm vụ tông môn', icon: 'ui4-3', tag: 'Chưa mở', text: 'Bái nhập tông môn ở Cộng đồng > Tông & bang để mở.' },
+        : { title: 'Nhiệm vụ tông môn', icon: 'ui4-3', tag: 'Chưa mở', text: 'Bái nhập tông môn ở Tông bang > Tông môn để mở.' },
     ];
   },
   'Hoạt động': async () => {
@@ -328,7 +336,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const effect = (pill: string) => r.recipes[pill].cultivation ? `Tăng ${r.recipes[pill].cultivation} tu vi. ${today}` : byDevice('Hồi đầy khí huyết, dùng nhanh bằng phím H.', 'Hồi đầy khí huyết, dùng nhanh bằng ô đan dược cạnh hàng chiêu.');
     return [{ bag: {
       'Vật phẩm': Object.entries(have).filter(([name, n]) => n > 0 && !Object.hasOwn(DROP_GEAR, name)).map(([name, n]) => ({
-        name, icon: itemIcon(name), badge: String(n), text: r.recipes[name] ? effect(name) : SOURCES[name] ?? (SHARDS.has(name) ? `Đủ ${SHARDS_PER_PIECE} mảnh thì đổi được một món tự chọn cùng bậc ở Cửa hàng, quầy Đồ rơi.` : FARM_PRICES[name] ? `Nông sản, bán ${FARM_PRICES[name]} Linh Thạch mỗi cái ở Chợ > Nông sản.` : 'Mua bán được ở mục Chợ.'),
+        name, icon: itemIcon(name), badge: String(n), text: r.recipes[name] ? effect(name) : SOURCES[name] ?? (SHARDS.has(name) ? `Đủ ${SHARDS_PER_PIECE} mảnh thì đổi được một món tự chọn cùng bậc ở Cửa hàng, quầy Đồ rơi.` : FARM_PRICES[name] ? `Nông sản, bán ${FARM_PRICES[name]} Linh Thạch mỗi cái ở Khác > Chợ > Nông sản.` : 'Mua bán được ở mục Chợ.'),
         actions: r.recipes[name] ? [drink(name)] : [] })),
       'Luyện đan': Object.entries<any>(r.recipes).map(([name, x]) => {
         const lacks = [['Linh Thảo', x.herbs], ['Linh Ngư', x.fish]].filter(([k, n]) => (have[k] ?? 0) < n).map(([k, n]) => `${n - (have[k] ?? 0)} ${k}`);
@@ -480,42 +488,28 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     ];
   },
   'Hộp thư': async () => {
-    const [contacts, m] = await Promise.all([get('/extras/friends') as Promise<Friends>, get('/extras/mail?page=' + mailPage)]);
+    const m = await get('/extras/mail?page=' + mailPage);
     return [
-      { inviteCount: contacts.incoming.length },
-      { form: 'Gửi thư', path: '/extras/mail/send', submit: 'Gửi', fields: [{ name: 'to', label: 'Tên người nhận' },
-        { name: 'body', label: 'Nội dung', optional: true }, { name: 'stones', label: 'Linh Thạch kèm', type: 'number', optional: true }] },
       { head: 'Thư đến' },
       ...(m.more || mailPage ? [{ title: `Trang ${mailPage + 1}`, text: 'Thư còn Linh Thạch chưa nhận luôn ở trang 1.', actions: [
         { label: 'Mới hơn', quiet: true, off: !mailPage, run: () => `trang ${mailPage--}` },
         { label: 'Cũ hơn', quiet: true, off: !m.more, run: () => `trang ${++mailPage + 1}` }] }] : []),
       ...(m.mails.length ? m.mails.map((x: any): Row => ({ title: x.from_name, text: x.body, tag: x.spirit_stones ? `+${x.spirit_stones} LT` : undefined, on: !x.claimed_at,
         actions: x.claimed_at ? [] : [{ label: 'Nhận', path: '/extras/mail/claim', body: { id: x.id } }] })) : [{ title: 'Chưa có thư' }]),
+      { form: 'Gửi thư', path: '/extras/mail/send', submit: 'Gửi', fields: [{ name: 'to', label: 'Tên người nhận' },
+        { name: 'body', label: 'Nội dung', optional: true }, { name: 'stones', label: 'Linh Thạch kèm', type: 'number', optional: true }] },
     ];
   },
   'Bạn bè': async () => {
     const [contacts, { blocked }] = await Promise.all([get('/extras/friends') as Promise<Friends>, get('/moderation/blocks')]);
-    return [{ inviteCount: contacts.incoming.length }, { contacts: { ...contacts, blocked } }];
+    return [{ contacts: { ...contacts, blocked } }];
   },
-  'Tông & bang': async () => {
-    const [g, p, c] = await Promise.all([get('/social/guilds'), get('/social/parties'), me()]);
+  'Tông môn': async () => {
+    const c = await me();
     return [
-      { head: 'Tông môn' },
       { title: c.state.sect ? currentSect(c.state.sect) : 'Chọn tông môn',
         tag: c.state.sect ? `${sectRank(c.state.sectContribution)} · ${c.state.sectContribution ?? 0} cống hiến` : undefined,
-        text: 'Xem bảng So sánh tông môn cuối trang. Chỉ số áp dụng từ Nội môn (40 cống hiến), gấp đôi ở Chân truyền (100). Công chịu trần cộng thêm. Đổi tông mất hạng và toàn bộ cống hiến, giữ số lượt nhiệm vụ đã dùng.' },
-      { head: 'Tổ đội', note: '+10% mỗi đồng đội cùng bản đồ · Rời game hẳn sẽ rời đội' },
-      ...partyRows(p),
-      { head: 'Bang hội', note: '+5% Linh Thạch, tu vi mỗi cấp trên cấp 1' },
-      ...guildRows(g, c.state),
-      { head: 'Quầy chiến công', note: 'Còn ' + honorLeft(c.state) + ' · Đổi ngoại hình vẫn giữ thành tích. Mặc trong Thời trang.' },
-      ...Object.entries(HONOR_PRICES).map(([id, cost]): Card => {
-        const owned = c.state.fashion?.owned?.includes(id) ?? false;
-        return { title: FASHION[id].name, tag: cost + ' chiến công', actions: [
-          { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, off: owned || honorLeft(c.state) < cost,
-            confirm: 'Đổi ' + cost + ' chiến công lấy ' + FASHION[id].name + '?' },
-        ] };
-      }),
+        text: 'Chỉ số áp dụng từ Nội môn (40 cống hiến), gấp đôi ở Chân truyền (100). Công chịu trần cộng thêm. Đổi tông mất hạng và toàn bộ cống hiến, giữ số lượt nhiệm vụ đã dùng.' },
       { head: 'So sánh tông môn', note: 'Mỗi tông có thêm một nhiệm vụ riêng bên cạnh nộp 2 Linh Thảo.' },
       ...SECTS.map((sect): Card => {
         const { atk, hp, mp, task, amount, item } = SCHOOLS[sect], joined = sect === currentSect(c.state.sect);
@@ -523,6 +517,24 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
           text: `+${atk} công · +${hp} máu · +${mp} linh lực. ${task} cần ${amount} ${item}.`,
           actions: joined ? [] : [{ label: c.state.sect ? 'Đổi tông' : 'Bái nhập', path: '/social/sect/join', body: { sect },
             confirm: c.state.sect ? `Gia nhập ${sect} sẽ mất ${c.state.sectContribution ?? 0} cống hiến và trở về Ngoại môn. Vẫn đổi tông?` : undefined }] };
+      }),
+    ];
+  },
+  'Bang hội': async () => {
+    const [g, c] = await Promise.all([get('/social/guilds'), me()]);
+    return [{ head: 'Bang hội', note: '+5% Linh Thạch, tu vi mỗi cấp trên cấp 1' }, ...guildRows(g, c.state)];
+  },
+  'Tổ đội': async () => [{ head: 'Tổ đội', note: '+10% mỗi đồng đội cùng bản đồ · Rời game hẳn sẽ rời đội' }, ...partyRows(await get('/social/parties'))],
+  'Quầy chiến công': async () => {
+    const c = await me();
+    return [
+      { head: 'Quầy chiến công', note: 'Còn ' + honorLeft(c.state) + ' · Đổi ngoại hình vẫn giữ thành tích. Mặc ở Nhân vật > Ngoại hình.' },
+      ...Object.entries(HONOR_PRICES).map(([id, cost]): Card => {
+        const owned = c.state.fashion?.owned?.includes(id) ?? false;
+        return { title: FASHION[id].name, tag: cost + ' chiến công', actions: [
+          { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, off: owned || honorLeft(c.state) < cost,
+            confirm: 'Đổi ' + cost + ' chiến công lấy ' + FASHION[id].name + '?' },
+        ] };
       }),
     ];
   },
@@ -712,48 +724,63 @@ const putText = (node: Element, text: string) => { if (node.textContent !== text
 
 /** Builds the panel; `toggle` opens it on a given tab. `stones` reads the live Linh Thạch, the API only knows the last save; `live` is the player in the room, for bars that move between saves; `press` runs a HUD action and `send` a room message; both report back through `ask`. */
 export function mountPanel(stones: () => number, press: (action: string, ask: Ask) => void, send: (type: string, payload: string | undefined, ask: Ask) => void, live: () => any = () => undefined) {
-  const root = document.getElementById('system')!, title = document.getElementById('sysname')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!, tabs = document.getElementById('hoso-the')!;
+  const root = document.getElementById('system')!, title = document.getElementById('sysname')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!;
   let current = panelRoute('Nhiệm vụ'), loadId = 0, shelf = 'Vật phẩm', picked = 0, worn: GearSlot = 'weapon', reasonId = 0, shown = ''; // shelf, picked and worn keep the bag and the gear slot where they were after an action
-  let viewId = 0, badgeId = 0, inviteCount: number | undefined;
+  let viewId = 0;
   window.addEventListener('cuutieu-api-success', (e: any) => { if (e.detail.path === '/api/progression/tribulation') lastTribulation = summarize(e.detail.data); });
 
-  // Update the invitation count without replacing a mail draft or its focus.
-  const refreshBadge = async () => {
-    const id = ++badgeId, view = viewId;
-    const contacts: Friends | undefined = await get('/extras/friends').catch(() => undefined);
-    if (!contacts || view !== viewId || id !== badgeId) return;
-    inviteCount = contacts.incoming.length;
-    const button = list.querySelector<HTMLButtonElement>('[data-invites]');
-    if (button) setInviteCount(button);
+  // Numbers on the menu bar and on the tabs: rewards, invitations and letters that wait for the player.
+  let waiting = NOTHING, waitingId = 0;
+  const countOf = (name: string) => ({ 'Nhiệm vụ': waiting.quests, 'Hằng ngày': waiting.quests, 'Bạn bè': waiting.friends, 'Hộp thư': waiting.mail, 'Khác': waiting.friends + waiting.mail })[name] ?? 0;
+  const mark = (button: HTMLElement, n: number) => {
+    const old = button.querySelector('.cho-nhan');
+    if (!n) { old?.remove(); return; }
+    const badge = old ?? button.appendChild(el('b', '', 'cho-nhan'));
+    putText(badge, n > 9 ? '9+' : String(n));
+    badge.setAttribute('aria-label', `${n} việc đang chờ`);
   };
+  const bar = document.getElementById('muc')!;
+  const markAll = () => {
+    for (const b of bar.querySelectorAll<HTMLElement>('[data-section]')) {
+      mark(b, countOf(b.dataset.section!));
+      b.setAttribute('aria-expanded', String(!root.hidden && b.dataset.section === current.section));
+    }
+    // what waits inside the closed menu
+    mark(document.getElementById('menu-nut')!, [...bar.querySelectorAll<HTMLElement>('#menu [data-section]')].reduce((sum, b) => sum + countOf(b.dataset.section!), 0));
+    for (const b of list.querySelectorAll<HTMLElement>('[data-tab]')) mark(b, countOf(b.dataset.tab!));
+  };
+  const refreshWaiting = async () => {
+    const who = auth(), id = ++waitingId;
+    if (!who?.token) return;
+    const next = await get('/extras/waiting').catch(() => undefined);
+    if (!next || id !== waitingId || who !== auth()) return;
+    waiting = next; markAll();
+  };
+  setInterval(() => { if (!document.hidden) void refreshWaiting(); }, 60_000);
+  window.addEventListener('cuutieu-api-success', () => void refreshWaiting());
+  window.addEventListener('cuutieu-login', () => void refreshWaiting());
 
   const report: Report = (label, text, ok) => {
     status.className = ok ? '' : 'loi';
     status.replaceChildren(el('b', `${ok ? '✓' : '⚠ Lỗi ·'} ${label}: `), text);
   };
-  const waiting = (label: string) => { status.className = ''; status.textContent = `${label}: đang thực hiện…`; };
+  const busy = (label: string) => { status.className = ''; status.textContent = `${label}: đang thực hiện…`; };
   const clearStatus = () => { status.className = 'cho'; // idle: phones give its line to the list
     status.textContent = 'Kết quả thao tác sẽ hiện ở đây.'; };
   /** `quiet` keeps the list as it is unless the data changed, so a refresh never swallows a click or the focus. */
   const load = async (quiet = false, restore = keepFocus(list), keepFriendDraft = false, periodic = false) => {
-    const badge = badgeId;
     const id = quiet ? loadId : ++loadId; // a quiet refresh must not cancel a real load
-    let nodes: Node[], data = '', invitations: number | undefined;
+    let nodes: Node[], data = '';
     try {
       const rows = await TABS[current.view](stones);
       if (id !== loadId) return; // another tab was opened meanwhile
       data = JSON.stringify(rows);
       if (quiet && (data === shown || (periodic && !stale()))) return;
-      nodes = rows.flatMap(row => {
-        if (!('inviteCount' in row)) return [renderRow(row)];
-        invitations = row.inviteCount;
-        return [];
-      });
+      nodes = rows.map(renderRow);
     } catch (e) {
       if (quiet || id !== loadId || (keepFriendDraft && list.querySelector('form'))) return;
       const p = el('p', (e as Error).message, 'err'); p.setAttribute('role', 'alert'); nodes = [p];
     }
-    if (badge === badgeId && invitations !== undefined) inviteCount = invitations;
     const draft = keepFriendDraft ? list.querySelector<HTMLInputElement>('input[name="name"]')?.value : undefined;
     shown = data;
     list.replaceChildren(...subtabs(), ...(nodes.length ? nodes : [el('p', 'Chưa có gì ở đây')]));
@@ -765,7 +792,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   };
   const run = async (label: string, path: string, body: Record<string, unknown>, button: HTMLButtonElement) => {
     const restore = keepFocus(list); // taken before the button turns itself off and drops the focus
-    button.disabled = true; waiting(label);
+    button.disabled = true; busy(label);
     // Concurrent actions can redraw the same view while this request is pending.
     const view = viewId, who = auth(); // one object per login: a password change swaps only the token inside it
     const ok = await runAction(label, path, body, (...args) => {
@@ -775,14 +802,13 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     if (who !== auth()) return;
     // A conflict can mean the other player already changed the relationship.
     // A reopened friends tab may also have loaded before this request committed.
-    const friendAction = path.startsWith('/extras/friends/') && current.section === 'Cộng đồng' && !root.hidden;
-    if (friendAction && current.view !== 'Bạn bè') void refreshBadge();
+    const friendAction = path.startsWith('/extras/friends/') && current.section === 'Khác' && !root.hidden;
     if ((!ok || view !== viewId) && friendAction && current.view === 'Bạn bè') {
       await load(false, view === viewId ? restore : keepFocus(list), true);
     } else if (view !== viewId || root.hidden) {
       button.disabled = false;
       return;
-    } else if (ok && path === '/extras/friends/add' && current.section === 'Cộng đồng' && current.view === 'Bạn bè') {
+    } else if (ok && path === '/extras/friends/add' && current.view === 'Bạn bè') {
       await load(false, () => {
         const invitation = [...list.querySelectorAll<HTMLElement>('[data-invite]')].find(row => row.dataset.invite === String(body.name).normalize('NFC').trim());
         if (!invitation) return restore();
@@ -803,7 +829,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       if (a.confirm && !window.confirm(a.confirm)) return;
       if (a.run) { const done = a.run(action => press(action, { label, report }), open); if (done) { report(label, done === true ? 'đã lưu' : done, true); void load(true); } }
       else if (a.act) {
-        waiting(label); send(a.act[0], a.act[1], { label, report });
+        busy(label); send(a.act[0], a.act[1], { label, report });
         if (a.act[0] === 'equipArtifact') setTimeout(() => void load(), 250);
       } else {
         void run(label, a.path, a.body ?? {}, b);
@@ -892,7 +918,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return box;
   };
   const renderLookTabs = () => {
-    const bar = el('div', '', 'the ngoai-hinh');
+    const bar = el('div', '', 'the con ngoai-hinh');
     for (const name of ['Đạo Ảnh', 'Thời trang'] as const) {
       const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', String(name === lookShelf));
       b.onclick = () => { if (name !== lookShelf) show(name, () => list.querySelector<HTMLButtonElement>('.ngoai-hinh [aria-pressed=true]')?.focus({ preventScroll: true })); };
@@ -901,7 +927,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return bar;
   };
   const renderBag = (bag: Record<string, Item[]>): Node => {
-    const box = el('div', '', 'tui-than'), shelves = el('div', '', 'the'), grid = el('div', '', 'luoi'), detail = el('div', '', 'ta');
+    const box = el('div', '', 'tui-than'), shelves = el('div', '', 'the muc-con'), grid = el('div', '', 'luoi'), detail = el('div', '', 'ta');
     const draw = () => {
       const restore = keepFocus(box);
       if (!bag[shelf]) { shelf = Object.keys(bag)[0]; picked = 0; }
@@ -1022,30 +1048,31 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       form?.querySelector('select')?.focus({ preventScroll: true });
     });
   });
-  const setInviteCount = (button: HTMLButtonElement) => {
-    button.textContent = inviteCount === undefined ? 'Bạn bè' : `Bạn bè · ${inviteCount} lời mời`;
-    button.title = inviteCount === undefined ? '' : `${inviteCount} lời mời đến`;
-  };
-  const subtabs = () => {
-    const names = panelTabs(current.section);
-    if (!names.length) return [];
-    const bar = el('nav', '', current.section === 'Cộng đồng' ? 'the muc-con thu-ban' : 'the muc-con');
-    bar.setAttribute('aria-label', `Các thẻ trong ${current.section}`);
+  const tabRow = (names: readonly (PanelName)[], chosen: string, cls: string) => {
+    const row = el('nav', '', cls);
+    row.setAttribute('aria-label', `Các thẻ trong ${cls === 'the con' ? current.tab : current.section}`);
     for (const name of names) {
       const button = el('button', tabName(name)); button.type = 'button';
-      button.setAttribute('aria-pressed', String(name === current.view));
-      if (name === 'Bạn bè') { button.dataset.invites = ''; setInviteCount(button); }
+      button.dataset.tab = name;
+      button.setAttribute('aria-pressed', String(name === chosen));
       button.onclick = () => {
-        if (name !== current.view) show(name, () => list.querySelector<HTMLButtonElement>('.muc-con [aria-pressed=true]')?.focus({ preventScroll: true }));
+        if (name !== chosen) show(name, () => list.querySelector<HTMLButtonElement>(`.${cls.split(' ')[1]} [aria-pressed=true]`)?.focus({ preventScroll: true }));
       };
-      bar.append(button);
+      mark(button, countOf(name));
+      row.append(button);
     }
+    return row;
+  };
+  const subtabs = () => {
+    const names = panelTabs(current.section), inner = innerTabs(current.tab);
+    if (!names.length) return [];
+    const top = tabRow(names, current.tab, 'the muc-con');
     if (current.view === 'Bạn bè') {
-      const refresh = el('button', 'Làm mới'); refresh.type = 'button';
-      refresh.onclick = () => void load();
-      bar.append(refresh);
+      const refresh = el('button', 'Làm mới', 'lam-moi'); refresh.type = 'button';
+      refresh.onclick = () => { void load(); void refreshWaiting(); };
+      top.append(refresh);
     }
-    return [bar];
+    return inner.length ? [top, tabRow(inner, current.view, 'the con')] : [top];
   };
   const renderFriends = ({ friends, incoming, outgoing, saved, blocked = [] }: Friends) => {
     const content = document.createDocumentFragment();
@@ -1090,7 +1117,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     }
     return content;
   };
-  const renderRow = (row: Exclude<Row, { inviteCount: number }>): Node => {
+  const renderRow = (row: Row): Node => {
     if ('lookTabs' in row) return renderLookTabs();
     if ('sheet' in row) return renderSheet(row.sheet);
     if ('contacts' in row) return renderFriends(row.contacts);
@@ -1100,7 +1127,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       return [...reasons([action], [button]), button];
     }, () => actionButton(toShop('Trang phục')));
     if ('counters' in row) {
-      const bar = el('div', '', 'the quay');
+      const bar = el('div', '', 'the muc-con quay');
       bar.append(...row.counters.map(name => {
         const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', String(name === counter));
         b.onclick = () => {
@@ -1177,33 +1204,14 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return form;
   };
 
-  const drawHeroTabs = () => {
-    tabs.hidden = false;
-    tabs.replaceChildren(...HERO.map(name => {
-      const b = el('button'), img = el('img'); b.type = 'button';
-      b.dataset.section = name;
-      img.src = BAR_ICONS[name] ? hudIcon(BAR_ICONS[name]) : menuArt(name); img.alt = '';
-      b.append(img, document.createTextNode(tabName(name)));
-      b.setAttribute('aria-pressed', String(name === current.section));
-      b.onclick = () => {
-        if (name !== current.section) {
-          show(name);
-          tabs.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true });
-        }
-      };
-      if (name === current.section) queueMicrotask(() => b.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
-      return b;
-    }));
-  };
   /** `ready` runs once the rows are there, instead of putting the focus back. */
   const show = (tab: PanelName, ready?: () => void) => {
-    const next = panelRoute(tab), changedSection = next.section !== current.section;
     viewId++;
     mailPage = 0;
     marketFilters = newMarketFilters();
     forgetTrying();
     if (tab === 'Đạo Ảnh' || tab === 'Thời trang') lookShelf = tab;
-    current = next;
+    current = panelRoute(tab);
     list.replaceChildren(...subtabs());
     list.scrollTop = 0;
     clearStatus();
@@ -1212,11 +1220,11 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     root.classList.add('hoso');
     const art = el('img'); art.src = BAR_ICONS[current.section] ? hudIcon(BAR_ICONS[current.section]) : menuArt(current.section); art.alt = '';
     title.replaceChildren(art, current.section);
-    if (changedSection || tabs.hidden) drawHeroTabs();
     root.hidden = false;
+    markAll();
+    void refreshWaiting();
     window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: true } }));
     void load(false, ready);
-    if (current.view === 'Tông & bang' || current.view === 'Xếp hạng') void refreshBadge();
   };
   /** From a button in the list: that button goes away, so the focus moves to the panel that opened. */
   const open = (tab: PanelName) => { show(tab); document.getElementById('sysclose')!.focus(); };
@@ -1228,21 +1236,23 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     if (view === 'Động phủ' || view === 'Đồng hành') return true;
     // Subtab and shop counter bars live inside #sysrows and receive focus on click.
     if (list.contains(document.activeElement) && !document.activeElement?.closest('.the')) return false;
-    if (view === 'Tông & bang') return !Array.from(list.querySelectorAll('input')).some(input => input.value);
+    if (current.section === 'Tông bang') return !Array.from(list.querySelectorAll('input')).some(input => input.value);
     if (view === 'Cửa hàng') return counter !== 'Trang phục';
-    return view === 'Nhiệm vụ' || view === 'Hoạt động' || view === 'Tu luyện' || view === 'Tổng quan' || view === 'Trang bị';
+    return current.section === 'Nhiệm vụ' || view === 'Tu luyện' || view === 'Tổng quan' || view === 'Trang bị';
   };
   setInterval(() => { if (stale()) void load(true, keepFocus(list), false, true); }, 10_000);
   new MutationObserver(() => { if (!root.hidden && current.view === 'Treo máy') void load(true); }).observe(document.getElementById('treo-nut')!, { attributeFilter: ['aria-pressed'] });
   onDevice(() => { if (!root.hidden) void load(); }); // open lists carry the wording of the old device
-  // Keep .hoso/.tui and the tab strip while hidden=true so the exit transition fades in place instead of snapping to the old corner box.
-  const close = () => { root.hidden = true; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); };
+  // Keep .hoso/.tui while hidden=true so the exit transition fades in place instead of snapping to the old corner box.
+  const close = () => { root.hidden = true; markAll(); window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); };
   document.getElementById('sysclose')!.onclick = close;
   return {
     toggle(tab: PanelName) {
       const next = panelRoute(tab);
       const changesLook = (tab === 'Đạo Ảnh' || tab === 'Thời trang') && lookShelf !== tab;
-      if (!root.hidden && current.view === next.view && !changesLook) close();
+      // the button of a popup closes it from any of its tabs, a link to one tab only from there
+      const there = (HERO as readonly string[]).includes(tab) ? current.section === next.section : current.view === next.view;
+      if (!root.hidden && there && !changesLook) close();
       else open(tab);
     },
     /** Live currencies on the overview without rebuilding the gear or the titles. */
@@ -1253,6 +1263,6 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     writeTo,
     close,
     /** Forgets everything the last player saw. */
-    reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; tabs.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); tabs.replaceChildren(); current = panelRoute('Nhiệm vụ'); inviteCount = undefined; shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); },
+    reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); current = panelRoute('Nhiệm vụ'); waiting = NOTHING; waitingId++; markAll(); shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); },
   };
 }

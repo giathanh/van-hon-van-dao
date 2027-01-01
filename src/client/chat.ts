@@ -4,7 +4,8 @@ type Channel = 'world' | 'guild' | 'friend';
 type Contacts = { name: string; friends: string[]; guildId?: string | null; blocked?: string[] };
 type Message = { channel: Channel; from: string; to?: string; text: string; guildId?: string };
 
-export function mountChat() {
+/** `onLine` runs when a new line lands in the conversation on screen. */
+export function mountChat(onLine: () => void = () => {}) {
   const element = (id: string) => document.getElementById(id)!;
   const tabs = [...element('chat-tabs').querySelectorAll<HTMLElement>('[role=tab]')];
   let channel: Channel = 'world';
@@ -101,7 +102,7 @@ export function mountChat() {
     row.classList.add('moi'); // lights up once; every redraw puts the rows back in, which would light them again
     row.onanimationend = () => row.classList.remove('moi');
     state.append(key, row, !!element('hud').hidden || (open && !!log.getClientRects().length));
-    if (key === state.current || key === 'system') render();
+    if (key === state.current || key === 'system') { render(); onLine(); }
     else indicators();
     return row;
   }

@@ -405,14 +405,12 @@ test('highlight selectors target the intended HUD controls in both open and fold
   assert.deepEqual(onboardingSelectors('talk', { touch: false, nearNpc: false }), []);
   assert.deepEqual(onboardingSelectors('talk', { touch: false, nearNpc: true }), ['#goi']);
   assert.deepEqual(onboardingSelectors('attack', { touch: false }), ['#chieu [data-do="normal"]', '#chieu [data-do="q"]']);
-  assert.deepEqual(onboardingSelectors('attack', { touch: false, skillsFolded: true }), ['#chieu .thu']);
   assert.deepEqual(onboardingSelectors('pill', { touch: false, hasHealPill: true, fullVitals: false }), ['#chieu [data-do="pill"]']);
   assert.deepEqual(onboardingSelectors('pill', { touch: false, hasHealPill: true, fullVitals: true }), ['#chieu [data-do="e"]', '#chieu [data-do="pill"]']);
   assert.deepEqual(onboardingSelectors('pill', { touch: false, hasHealPill: false }), ['#muc [data-do="bag"]']);
   assert.deepEqual(onboardingSelectors('bag', { touch: false }), ['#muc [data-do="bag"]']);
-  assert.deepEqual(onboardingSelectors('bag', { touch: true, menuFolded: true }), ['#muc .thu']);
-  assert.deepEqual(onboardingSelectors('realm', { touch: false, panelOpen: true }), ['#hoso-the [data-section="Tu luyện"]']);
-  assert.deepEqual(onboardingSelectors('realm', { touch: false, panelOpen: false }), ['#muc [data-do="char"]', '#minh']);
+  assert.deepEqual(onboardingSelectors('realm', { touch: false, panelOpen: true }), ['#sysrows [data-tab="Tu luyện"]', '#menu-nut', '#menu [data-do="char"]']);
+  assert.deepEqual(onboardingSelectors('realm', { touch: false, panelOpen: false }), ['#minh', '#menu-nut', '#menu [data-do="char"]']);
 });
 
 test('schema, server creation, and client markup wire onboarding safely for new vs existing characters', () => {
@@ -426,6 +424,6 @@ test('schema, server creation, and client markup wire onboarding safely for new 
   assert.match(auth, /'Hồi Xuân Đan': 1/);
   assert.match(html, /id="onboarding"/);
   assert.match(html, /id="hd-bo"[^>]*>Bỏ qua</);
-  assert.match(panel, /b\.dataset\.section = name/);
+  assert.match(panel, /button\.dataset\.tab = name/);
   assert.match(panel, /cuutieu-panel-view/);
 });

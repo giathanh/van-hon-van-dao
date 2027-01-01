@@ -59,16 +59,28 @@ const cutOff = (ids: string[]) => `${JSON.stringify(ids)}.flatMap(id => { const 
 const tour: Scene = async ({ run, shot, tap, problem }) => {
   await shot('world');
   for (const text of await run(covered('#hud'))) problem(`world: ${text}`);
-  await tap('#muc [data-do=char]');
-  const sections: string[] = await run(`[...document.querySelectorAll('#hoso-the button')].map(b => b.dataset.section)`), tops = new Set<number>();
-  assert.ok(sections.length, 'the panel has no sections: were its ids renamed?');
+  const names = (selector: string): Promise<string[]> => run(`[...document.querySelectorAll('${selector}')].map(b => b.dataset.section || b.firstChild.textContent)`);
+  const sections = await names('#muc [data-section]');
+  assert.ok(sections.length, 'the menu bar opens no popup: were its ids renamed?');
+  await tap('#menu-nut'); await shot('menu');
+  for (const text of await run(covered('#muc'))) problem(`menu: ${text}`);
+  await tap('#menu-nut');
+  if (await run(`document.querySelector('#menu').matches(':popover-open')`)) problem('a second press leaves the menu open');
   for (const [i, section] of sections.entries()) {
-    await run(`document.querySelectorAll('#hoso-the button')[${i}].click()`); await sleep(900);
-    await shot(`panel-${i + 1}`);
-    for (const text of await run(covered('#system'))) problem(`${section}: ${text}`);
-    tops.add(await run(`Math.round(document.querySelector('#hoso-the button').getBoundingClientRect().top)`));
+    if (await run(`!!document.querySelector('#menu [data-section="${section}"]')`)) await tap('#menu-nut');
+    await tap(`#muc [data-section="${section}"]`); // from the popup before, so the bar has to be in reach while one is open
+    if (await run(`document.getElementById('system').hidden || document.getElementById('sysname').textContent !== ${JSON.stringify(section)}`)) { problem(`${section}: its button did not open it`); await run(`document.querySelector('#muc [data-section="${section}"]').click()`); await sleep(900); }
+    const tabs = await names('#sysrows .muc-con button[aria-pressed]'), tops = new Set<number>();
+    for (const [j, tab] of (tabs.length ? tabs : ['']).entries()) {
+      if (j) { await run(`document.querySelectorAll('#sysrows .muc-con button[aria-pressed]')[${j}].click()`); await sleep(700); }
+      await shot(`panel-${i + 1}-${j + 1}`);
+      for (const text of await run(covered('#system'))) problem(`${section} > ${tab}: ${text}`);
+      for (const text of await run(covered('#muc'))) problem(`${section} > ${tab}, menu bar: ${text}`);
+      if (await run(`(e => e.scrollWidth > e.clientWidth + 1)(document.getElementById('sysrows'))`)) problem(`${section} > ${tab}: wider than the popup`);
+      tops.add(await run(`Math.round(document.querySelector('#sysrows .muc-con')?.getBoundingClientRect().top ?? 0)`));
+    }
+    if (tops.size > 1) problem(`${section}: its tabs jump: ${[...tops].join(', ')} px`);
   }
-  if (tops.size > 1) problem(`the menu of the panel jumps between sections: ${[...tops].join(', ')} px`);
   await run(`document.getElementById('sysclose').click()`); await sleep(400);
   await run(`document.querySelector('.ban-do').click()`); await sleep(1000);
   await shot('map');

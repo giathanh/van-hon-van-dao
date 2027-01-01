@@ -18,6 +18,8 @@ export function saveChatOpen(store: Store | undefined, open: boolean) {
 
 /** An open chat nobody uses shrinks to its last lines after this long. */
 export const CHAT_REST_MS = 8000;
+/** How long the last lines of a resting chat stay on the map after a new one. */
+export const CHAT_LINES_MS = 8000;
 
 /** Never while someone writes, picks an emoji or holds the mouse over it. */
 export const mayRest = (use: { focused: boolean; picking: boolean; hovered: boolean }) => !use.focused && !use.picking && !use.hovered;
