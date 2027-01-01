@@ -2,7 +2,7 @@
 
 Bản game riêng để người hoặc agent kiểm tra đồ hoạ UI và animation. Có PostgreSQL và dữ liệu riêng, chạy cùng lúc với bản chính (cổng 2567) được.
 
-**Khác bản chính:** chiêu không tốn linh lực và cách nhau 0,45 giây, không cần có quái vẫn ra hiệu ứng, không chết, không hết Linh Thạch hay vật phẩm, không phải chờ bí cảnh, boss, câu cá, hái thuốc, Cửa hàng không cần cảnh giới và không hết lượt mua mỗi ngày, cây chín sau 10–50 giây. Muốn xem hồi chiêu dài hoặc thông báo "không đủ" thì dùng bản chính.
+**Khác bản chính:** chiêu không tốn linh lực và cách nhau 0,45 giây, không cần có quái vẫn ra hiệu ứng, không chết, không hết Linh Thạch hay vật phẩm, không phải chờ bí cảnh, boss, câu cá, hái thuốc, Cửa hàng không cần cảnh giới và không hết lượt mua mỗi ngày, cây chín sau 10–50 giây. Muốn có hồi chiêu và linh lực như bản chính thì bật bù nhìn hoặc `real=1`, xem [Đo sát thương](#đo-sát-thương-bằng-bù-nhìn).
 
 ## Chạy trên máy
 
@@ -96,6 +96,39 @@ docker compose -f test-server/docker-compose.yml up -d --wait
 | `revoke` | Thu hồi quyền quản trị, vô hiệu hóa mật khẩu, các phiên và liên kết đặt lại mật khẩu cũ. Khởi động lại vẫn giữ trạng thái thu hồi. |
 | `grant` | Cấp lại quyền hoặc đổi mật khẩu cho đúng tài khoản demo đã tạo. Chạy lại hai dòng `read` và `export DEMO_PASSWORD` trước lệnh `run`, rồi `unset DEMO_PASSWORD` trước khi bật lại server. Các phiên cũ hết hiệu lực. |
 
+## Đo sát thương bằng bù nhìn
+
+Chạy từ đầu tới cuối, ở thư mục gốc của repo:
+
+1. Mở server:
+
+   ```bash
+   docker compose -f test-server/docker-compose.yml up -d --build --wait
+   ```
+
+2. Mở <http://localhost:2568/?dps=1> rồi đăng nhập `test5@test.local`, mật khẩu `test12345` (nhân vật Test Cung). Bảng đo nằm ở mép trái. Server có `TEST_KEY` thì mở `/?key=<TEST_KEY>` trước, rồi mới mở `/?dps=1`.
+3. Đặt bù nhìn, bằng trình duyệt ở tab khác hoặc bằng lệnh dưới. Nhân vật được đưa tới chỗ trống gần nhất không có quái, đầy máu và linh lực:
+
+   ```bash
+   dev() { curl -sG http://localhost:2568/dev --data-urlencode "name=$1" "${@:2}"; }
+   dev "Test Cung" -d map=village -d dummies=1
+   ```
+
+4. Bấm **Xóa** trên bảng rồi đánh. Con đứng riêng ở bên phải, hai con đứng sát nhau ở bên trái. Đòn luôn trúng con gần nhất.
+5. Đối chiếu: `training.dummies[].dealt` là số máu server đã trừ từ lúc đặt bù nhìn, cộng cả ba con phải bằng dòng Tổng trên bảng (nếu chưa bấm Xóa giữa chừng). Đặt lại bù nhìn thì số này về 0; thoát game hoặc tải lại trang thì phần của nhân vật bị xóa.
+
+   ```bash
+   dev "Test Cung"
+   ```
+
+6. Đổi vũ khí rồi đo tiếp: `dev "Test Cung" --data-urlencode weapon=Đao -d dummies=1`. Các vũ khí: Kiếm, Đao, Trượng, Quyền, Cung, Quạt, Thương, Bút.
+7. Dọn bù nhìn, chiêu lại không giới hạn: `dev "Test Cung" -d dummies=0`. Tắt server: `docker compose -f test-server/docker-compose.yml down`.
+
+- Bù nhìn có 5.000 máu, hết máu thì đầy lại ngay, đứng yên, không đánh trả và không cho Linh Thạch, tu vi, đồ rơi hay lượt hạ quái.
+- `dummies=1` bật luôn hồi chiêu và linh lực của game thật cho riêng nhân vật đó. Muốn đổi riêng phần này thì thêm `real=0` hoặc `real=1`; `real=1` dùng được cả khi không có bù nhìn.
+- Bảng chỉ cộng đòn của chính mình, tính phần máu thật sự mất, không tính phần đánh dư. Nghỉ quá 3 giây thì khoảng nghỉ không tính vào thời gian đánh. Đánh chưa đủ 1 giây thì tính là 1 giây.
+- `?dps=1` cũng mở được bảng ở game thật, nhưng ở đó không có bù nhìn.
+
 ## Hướng dẫn cho agent
 
 - Mỗi agent dùng một tài khoản riêng: đăng nhập trùng thì phiên cũ bị đá ra.
@@ -110,6 +143,8 @@ docker compose -f test-server/docker-compose.yml up -d --wait
 /dev?name=Test Cung&hour=21&weather=baotuyet      đổi giờ, thời tiết
 /dev?name=Test Cung&hp=0                          ngã xuống rồi hồi sinh
 /dev?name=Test Cung&god=0                         cho phép chết như bình thường
+/dev?name=Test Cung&dummies=1                     ba bù nhìn để đo sát thương, hồi chiêu và linh lực như game thật (0 = dọn)
+/dev?name=Test Cung&real=1                        chỉ bật hồi chiêu và linh lực như game thật (0 = tắt)
 ```
 
 Boss thế giới ra mỗi giờ trong game ở `sea` và ở lại tới giờ sau. Hạ rồi thì đổi sang giờ chưa hạ (`/dev?hour=15`) để boss ra lại.
@@ -119,3 +154,5 @@ Giờ và thời tiết chung cho cả server, nên khi nhiều agent chạy cù
 ## Khi sửa code game
 
 Giới hạn được gỡ lúc build image bằng `patch.ts`, trong code game không có công tắc nào. Nếu `test/test-server.test.ts` báo lỗi thì một dòng mà `patch.ts` thay đã đổi: sửa lại dòng đó trong `patch.ts`.
+
+Bù nhìn nằm ở `training.ts`, chỉ được chép vào image. Nó bọc các hàm `scheduledMonster`, `preyOf` và `onMessage` của phòng chơi thay vì sửa từng dòng: đường nào hạ quái cũng phải hỏi `scheduledMonster(id)` trước khi trả thưởng thì bù nhìn mới không cho gì. Thêm tham số cho `/dev` thì thêm một dòng vào `COMMANDS` trong file đó.

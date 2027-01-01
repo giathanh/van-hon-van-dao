@@ -182,6 +182,7 @@ class WorldScene extends Phaser.Scene {
   selfBody = new SelfBody();
   tagMemory: Memory = new Map(); nextTagLayout = 0;
   monsterViews = new Map<string, any>();
+  damageMeter?: (v: VfxMessage) => void; // only with ?dps=1
   lastHitByMonster = new Map<string, { fromMe: boolean; at: number; landAt: number }>(); // đòn gần nhất lên từng quái (theo vfx), landAt: lúc đạn chạm
   lastMoveAt = 0; pendingSyncState = false;
   private storyReader = new StoryReader();
@@ -365,6 +366,9 @@ class WorldScene extends Phaser.Scene {
       this.cancelNpcNav();
       this.walkOnMap(me.map, point);
     });
+    if (new URLSearchParams(location.search).get('dps') === '1') {
+      void import('./damage-meter-panel').then(m => { this.damageMeter = m.mountDamageMeter(); }, () => this.showToast('Không tải được bảng đo sát thương, hãy tải lại trang'));
+    }
     this.panel = mountPanel(() => (this.room?.state as any)?.players.get(this.room!.sessionId)?.spiritStones ?? 0, (action, ask) => this.act(action, ask), (type, payload, ask) => this.ask(type, payload, ask), () => (this.room?.state as any)?.players.get(this.room!.sessionId));
     for (const [key, action] of Object.entries(KEY_ACTIONS)) // holding a key repeats attacks only, never a toggle or a pill
       this.input.keyboard!.on('keydown-' + key, (e: KeyboardEvent) => { if (!e.repeat || action in COOLDOWN_MS) this.act(action); });
@@ -1960,7 +1964,7 @@ class WorldScene extends Phaser.Scene {
       deliver();
     });
     room.onMessage('battlefield', fieldHud(signal, join => room.send('battlefield', join)));
-    room.onMessage('vfx', (v: VfxMessage) => this.playVfx(v));
+    room.onMessage('vfx', (v: VfxMessage) => { if (isOwnVfx(v, room.sessionId)) this.damageMeter?.(v); this.playVfx(v); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
       const target = this.sprites.get(hit.targetId);
       if (room === this.room && hit.map === this.posMap && target?.active) this.damageText(target.x, target.y, hit.dmg, false);

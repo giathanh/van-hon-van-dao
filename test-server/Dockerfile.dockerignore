@@ -15,6 +15,7 @@
 !scripts/assets.lock
 !scripts/fetch-assets.sh
 !test-server/dev.ts
+!test-server/training.ts
 !test-server/patch.ts
 !test-server/start.ts
 # Downloaded inside the image from the release pinned in scripts/assets.lock

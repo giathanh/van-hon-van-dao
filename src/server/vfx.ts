@@ -19,7 +19,8 @@ export interface VfxMessage {
   target?: string;
   targetId?: string;
   targetKind?: VfxActorKind;
-  dmg?: number;
+  dmg?: number; // the whole hit, the number on screen
+  hpDamage?: number; // what a player's strike really took from the monster, without the overkill
   heals?: { x: number; y: number; amount: number }[];
   realm?: string;
   radius?: number;

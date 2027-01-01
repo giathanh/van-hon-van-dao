@@ -115,7 +115,8 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `scripts/backup.ts`, `backup.Dockerfile` | Sao lưu database mỗi ngày (compose profile `backup`, chỉ cho production). Khôi phục: `DEPLOY.md` |
 | `test/ui-shots.ts`, `test/chrome.ts` | Chụp game đã build ở 9 cỡ màn hình, báo nút bị che hoặc bị cắt, ghép ảnh trước/sau (skill `check-ui`). `chrome.ts` mở Chromium bằng `playwright-core`, dùng chung với `measure.ts`: `ui-shots` dùng bản nhẹ (headless shell), `measure` dùng bản đầy đủ. Cài trình duyệt một lần, và lại sau khi nâng `playwright-core`: `pnpm exec playwright-core install chromium` |
 | `scripts/pack-assets.ts` | Đóng gói hình mới từ gói đang ghim và so khác biệt, không tự đăng (skill `release-assets`, `test/pack-assets.test.ts`) |
-| `test-server/` | Server test không giới hạn chạy bằng Docker Compose (cổng 2568) để kiểm tra đồ hoạ. `patch.ts` gỡ giới hạn lúc build image; đổi dòng nó thay thì sửa theo (`test/test-server.test.ts`) |
+| `test-server/` | Server test không giới hạn chạy bằng Docker Compose (cổng 2568) để kiểm tra đồ hoạ. `patch.ts` gỡ giới hạn lúc build image; đổi dòng nó thay thì sửa theo (`test/test-server.test.ts`). `training.ts` đặt bù nhìn để đo sát thương bằng `/dev?dummies=1`, kèm hồi chiêu và linh lực của game thật; game thật không có file này. Hạ quái phải hỏi `scheduledMonster(id)` trước khi trả thưởng, nếu không bù nhìn sẽ cho thưởng |
+| `src/client/damage-meter.ts`, `damage-meter-panel.ts` | Bảng đo sát thương của chính mình, chỉ nạp khi mở game bằng `?dps=1`: phần tính (luật thuần) và phần vẽ. Đọc `hpDamage` của message `vfx`. Thêm cách chia mới (chí mạng, loại sát thương…) thì thêm trường vào `MeterHit` và một mục vào `BREAKDOWNS`, không sửa phần vẽ |
 | `test/review-fixes.test.ts` | Test hồi quy cho các lỗi review đã sửa |
 
 ## Quy tắc kỹ thuật & bất biến
