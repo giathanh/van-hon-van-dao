@@ -77,7 +77,8 @@ const nearest = <T extends Point>(list: T[], to: Point, body: (x: T) => number =
   return found;
 };
 
-/** A hidden one only when nothing else is left: nobody can strike it, but it comes out for whoever walks up to its mark. */
+/** Nearest valid monster. Area splash is extra and decided by the server; this never aims at a second target, and never opens a world-boss or event fight.
+ *  A hidden one only when nothing else is left: nobody can strike it, but it comes out for whoever walks up to its mark. */
 export function chooseTarget(me: Fighter, mobs: Mob[], anchor: Point, s: Settings, bodyOf?: BodyOf): Mob | undefined {
   const fit = mobs.filter(m => m.alive && m.map === me.map && (s.boss || !m.boss)
     && (s.scope === 'map' || gap(m, anchor) <= SPOT_RADIUS));

@@ -1,3 +1,4 @@
+import { strikeTargets, strikeSharePct, splashMayHit } from '../dist-server/skill-area.js';
 import { monsterDefense } from '../dist-server/defense-rules.js';
 // How long the road to Chí Tôn T9 is. Run: pnpm run build:server && node design/mo-phong-tu-vi.ts
 // First the real auto-farm (src/client/auto-farm.ts) hunts on the real maps, second by second, to find what an hour is worth
@@ -65,21 +66,24 @@ export function hunt(realm: number, layer: number, map: string, minutes: number,
     else if (step.action) {
       const near = mobs.filter((m) => m.alive).reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a));
       me.mp -= casts[step.action].mp; foughtAt = now;
-      const strike = { defense: monsterDefense(near), weapon, skill: step.action, multiplier: casts[step.action].multiplier, power: stats.power, bonus: stats.bonus };
-      const whole = resolveDamage(strike).finalDamage;
-      const wound = woundOf(weapon, step.action), burst = burstOf(weapon, step.action), parts = wound && splitOverTime(whole);
-      const dealt = resolveDamage({ ...strike, portionPct: wound ? OVER_TIME.firstPct : 100, roll: roll(), hp: near.hp }).hpDamage;
-      near.hp -= dealt;
-      if (near.hp > 0 && !near.returning) {
-        if (wound && parts) wounds.start(near, 'me', wound, parts.ticks, now);
-        if (burst) near.hp -= wounds.burst(near, 'me', burst);
+      const eligible = mobs.filter(m => m.alive && splashMayHit({ boss: m.boss, event: false }, m.hp < m.maxHp));
+      for (const [i, mob] of strikeTargets(weapon, step.action, me, near, eligible).entries()) {
+        const strike = { sharePct: strikeSharePct(i), defense: monsterDefense(mob), weapon, skill: step.action, multiplier: casts[step.action].multiplier, power: stats.power, bonus: stats.bonus };
+        const whole = resolveDamage(strike).finalDamage;
+        const wound = woundOf(weapon, step.action), burst = burstOf(weapon, step.action), parts = wound && splitOverTime(whole);
+        const dealt = resolveDamage({ ...strike, portionPct: wound ? OVER_TIME.firstPct : 100, roll: roll(), hp: mob.hp }).hpDamage;
+        mob.hp -= dealt;
+        if (mob.hp > 0 && !mob.returning) {
+          if (wound && parts) wounds.start(mob, 'me', wound, parts.ticks, now);
+          if (burst) mob.hp -= wounds.burst(mob, 'me', burst);
+        }
+        if (!i && effects && dealt) {
+          const effect = strikeEffect(weapon, step.action);
+          if (casts[step.action].drainPct) me.hp = Math.min(me.maxHp, me.hp + Math.floor(dealt * casts[step.action].drainPct / 100));
+          mob.control.apply(effect, mob.boss || mob.level >= CONTROL.resistantLevel, now);
+        }
+        if (mob.hp <= 0) fell(mob, now);
       }
-      if (effects && dealt) {
-        const effect = strikeEffect(weapon, step.action);
-        if (casts[step.action].drainPct) me.hp = Math.min(me.maxHp, me.hp + Math.floor(dealt * casts[step.action].drainPct / 100));
-        near.control.apply(effect, near.boss || near.level >= CONTROL.resistantLevel, now);
-      }
-      if (near.hp <= 0) fell(near, now);
     }
     if (step.dx || step.dy) Object.assign(me, walk(map, me, { x: me.x + step.dx * 100, y: me.y + step.dy * 100 }, stats.speed * STEP / 1000));
     while (shots.length && shots[0] <= now) { shots.shift(); hurt(mobs.find((m) => canShoot(m))!, now); }

@@ -98,6 +98,7 @@ import { LOGIN_ZOOM, MAX_VIEW_W, VIEW_H, fixedView, sharpness, viewWidth, ZOOM_L
 import type { VfxMessage } from '../server/vfx';
 import type { MeterHit } from './damage-meter';
 import { burstOf, type TicksMessage } from '../server/damage-over-time';
+import { skillArea, strikeZone } from '../server/skill-area';
 import { dripWounds, markWounds, tickText, woundColour, woundLabel } from './wound-view';
 import { hitStyle } from './damage-text';
 import { isOwnVfx, vfxMonster, vfxPlayer } from './vfx-lookup';
@@ -1819,6 +1820,7 @@ class WorldScene extends Phaser.Scene {
     if (!mine) this.poseCaster(v);
     wait ??= this.releaseIn(v);
     if ((v.dmg ?? 0) > 0 && v.target) this.recordMonsterHit(v, wait);
+    for (const hit of v.others ?? []) this.recordMonsterHit({ ...v, targetId: hit.id, targetKind: 'monster', tx: hit.x, ty: hit.y, dmg: hit.dmg }, wait);
     if (v.skill === 'mend') { this.mendLight(v); return; }
     if (v.skill === 'telegraph') {
       gameAudio.play('warning');
@@ -1828,7 +1830,11 @@ class WorldScene extends Phaser.Scene {
       return;
     }
     const other = !mine && v.fromKind === 'player' ? this.otherCast(v) : undefined;
-    if (other === 'unseen') return;
+    if (other === 'unseen') {
+      if ((v.dmg ?? 0) > 0) this.damageText(v.tx, v.ty, v.dmg, false);
+      this.splashImpact(v, true, false, undefined, color);
+      return;
+    }
     const { look, fx } = other ?? { look: undefined, fx: this.skillFx };
     // skill name banner; the plain blow of a monster comes every second and needs no name
     const byMob = v.skill === 'normal' && v.fromKind === 'monster';
@@ -1974,7 +1980,8 @@ class WorldScene extends Phaser.Scene {
   impact(v: VfxMessage, color: number, scale = 1, art?: Spell, look?: OtherLook) {
     this.playCombatCue(v, 'contact');
     const words = !look || look.words || (v.targetKind === 'player' && v.targetId === this.room?.sessionId); // a blow at us is always told
-    if (look && !look.art) { this.touch(v, color, look.size); if (words) this.damageText(v.tx, v.ty, v.dmg, false); return; }
+    this.drawStrikeZone(v, color, look);
+    if (look && !look.art) { this.touch(v, color, look.size); if (words) this.damageText(v.tx, v.ty, v.dmg, false); this.splashImpact(v, words, false, look, color); return; }
     const tier = tierOf(v.vfxTier ?? v.realm), band: Band | undefined = look && 'air';
     const ult = v.skill === 'r', me = this.room && (this.room.state as any).players.get(this.room.sessionId);
     this.burst(v.tx, v.ty - 14, color, Math.ceil((ult ? 26 : 12) * (look?.sparks ?? 1)), look && this.toAir);
@@ -2038,6 +2045,47 @@ class WorldScene extends Phaser.Scene {
     else if (me) (this.room!.state as any).players.forEach((p: any, id: string) => { // chiêu vùng: số hiện trên người đứng trong vùng
       if (p.map === me.map && Math.hypot(p.x - v.tx, p.y - v.ty) < radius && !(this.sprites.get(id) as any)?.plain) this.damageText(p.x, p.y, v.guarded?.[id] ?? v.dmg, true);
     });
+    this.splashImpact(v, words, ult && !look, look, color);
+  }
+  /** Ground outline of the zone the server struck, so the drawing matches SKILL_AREAS. Decorative frames stay as they were. */
+  drawStrikeZone(v: VfxMessage, color: number, look?: OtherLook) {
+    const area = skillArea(v.weapon, v.skill); if (!area || v.heals) return;
+    if (look && !look.art) return;
+    const zone = strikeZone(area, { x: v.x, y: v.y }, { x: v.tx, y: v.ty });
+    if (zone.shape === 'circle') { this.shockwave(zone.x, zone.y + FOOT, color, zone.radius, 0, 1, look && 'air'); return; }
+    const band = this.add.graphics().setDepth(13).setPosition(zone.x, zone.y + FOOT).setRotation(zone.angle);
+    band.lineStyle(4, color, 0.9).strokeRect(0, -zone.width / 2, zone.length, zone.width);
+    if (look) this.crowdLayers.put(band, 'air');
+    this.tweens.add({ targets: band, alpha: 0, duration: 520, onComplete: () => band.destroy() });
+  }
+  /** Places a number on its target, then nudges it if another number of this strike would cover it. */
+  private stackAt(placed: { x: number; y: number }[], x: number, y: number) {
+    let dx = 0, dy = 0;
+    for (let i = 0; i < 8 && placed.some(p => Math.hypot(p.x - x - dx, p.y - y - dy) < 28); i++) {
+      dx += (i % 2 ? 1 : -1) * (12 + i * 3); dy -= 14;
+    }
+    placed.push({ x: x + dx, y: y + dy });
+    return { dx, dy };
+  }
+  /** Damage, burst and flinch of every splash target. Each number sits on its monster; a neighbour only shifts when they would overlap. */
+  splashImpact(v: VfxMessage, words: boolean, big: boolean, look?: OtherLook, color = 0xffd24a) {
+    const others = v.others ?? []; if (!others.length) return;
+    const placed = [{ x: v.tx, y: v.ty }];
+    others.forEach(hit => {
+      const side: VfxMessage = { ...v, targetId: hit.id, targetKind: 'monster', target: hit.id, tx: hit.x, ty: hit.y, dmg: hit.dmg, hpDamage: hit.hpDamage, hitTier: hit.hitTier, reduced: hit.reduced, behind: hit.behind, burst: hit.burst, absorbedByShield: hit.absorbedByShield, others: undefined };
+      const mob = vfxMonster(this.monsterViews, 'monster', hit.id);
+      if (mob) mob.hit = hitBy(mob.hit, this.time.now, v, { x: hit.x, y: hit.y }, mob.barW <= 100);
+      this.burst(hit.x, hit.y - 14, color, 8, look && this.toAir);
+      const { dx, dy } = this.stackAt(placed, hit.x, hit.y);
+      if (words && hit.burst) {
+        const kind = burstOf(v.weapon, v.skill) ?? 'bleed';
+        this.burst(hit.x, hit.y - 14, woundColour(kind), 12);
+        tickText(this, TYPE, hit.x + dx, hit.y + dy, hit.burst.dmg, kind, true);
+      }
+      if (!words) return;
+      if (hit.hitTier) this.hitText(side, hit.hitTier, big && !look, (hit.reduced ? 'Đỡ ' : '') + (hit.behind ? 'Sau lưng ' : ''), dx, dy);
+      else this.damageText(hit.x + dx, hit.y + dy, hit.dmg, big && !look);
+    });
   }
   /** Ground ring growing to `radius`; flat 0.4 matches the ground's perspective, 1 matches a round danger zone. */
   shockwave(x: number, y: number, color: number, radius: number, delay = 0, flat = 0.4, band?: Band) {
@@ -2054,9 +2102,9 @@ class WorldScene extends Phaser.Scene {
   }
   /** Damage over time, as much of it as landed together. */
   playTicks({ map, hits }: TicksMessage) {
-    for (const { targetId, fromId, kind, dmg, hpDamage, absorbedByShield } of hits) {
+    for (const { targetId, fromId, kind, dmg, hpDamage, absorbedByShield, side } of hits) {
       const mine = fromId === this.room?.sessionId, now = this.time.now, v = this.monsterViews.get(targetId);
-      if (mine) this.damageMeter?.({ weapon: this.self()?.weapon, skill: 'w', hpDamage, absorbedByShield, overTime: true });
+      if (mine) this.damageMeter?.({ weapon: this.self()?.weapon, skill: 'w', hpDamage, absorbedByShield, overTime: true, side });
       if (!v?.c.visible || map !== this.self()?.map) continue;
       v.tickedAt = now;
       this.lastHitByMonster.set(targetId, { fromMe: mine, at: now, landAt: Math.max(now, this.lastHitByMonster.get(targetId)?.landAt ?? 0) }); // the loot is ours if this was the end of it
@@ -2065,11 +2113,11 @@ class WorldScene extends Phaser.Scene {
   }
   /** The number of a player's strike on a monster. It starts above the health bar, which may have moved up to make room for other tags,
    *  and while a boss warning is shown it stays under the edge of the zone. */
-  hitText(v: VfxMessage, tier: HitTier, big: boolean, note = '') {
+  hitText(v: VfxMessage, tier: HitTier, big: boolean, note = '', dx = 0, dy = 0) {
     if (!v.dmg) return;
     const view = vfxMonster(this.monsterViews, v.targetKind, v.targetId), at = view?.c.visible ? view.c : { x: v.tx, y: v.ty };
-    const y = at.y + Math.min(0, view?.shift ?? 0) + HIT_TEXT_Y;
-    const text = this.add.text(at.x, y, note + '-' + v.dmg, hitStyle(tier, big)).setOrigin(0.5, 1).setDepth(this.skillFx.hasWarning ? WARN_EDGE_DEPTH - 0.05 : 21);
+    const y = at.y + Math.min(0, view?.shift ?? 0) + HIT_TEXT_Y + dy;
+    const text = this.add.text(at.x + dx, y, note + '-' + v.dmg, hitStyle(tier, big)).setOrigin(0.5, 1).setDepth(this.skillFx.hasWarning ? WARN_EDGE_DEPTH - 0.05 : 21);
     this.tweens.add({ targets: text, y: y - 40, alpha: 0, duration: 950, delay: 220, onComplete: () => text.destroy() });
   }
   /** Remembers the latest hit on each monster: syncMonster() waits for it to land and drops the loot if it was the player's own. */
@@ -2131,7 +2179,13 @@ class WorldScene extends Phaser.Scene {
       this.hud.call('duel', m ? { ms: m.ms, text: `${m.from} (${m.realm}) mời bạn đấu 1 chọi 1 ở Vấn Kiếm Đài. Hai bên ngang sức, thua không mất gì`, yes: 'Nhận lời' } : undefined,
         yes => this.ask('duel', { action: yes ? 'accept' : 'refuse', id: m!.id }, { label: 'Thách đấu', report: (label, text, ok) => { logReport(label, text, ok); this.showToast(text); } }));
     });
-    room.onMessage('vfx', (v: VfxMessage) => { if (isOwnVfx(v, room.sessionId)) this.damageMeter?.(v); this.playVfx(v); });
+    room.onMessage('vfx', (v: VfxMessage) => {
+      if (isOwnVfx(v, room.sessionId)) {
+        this.damageMeter?.(v);
+        for (const hit of v.others ?? []) this.damageMeter?.({ skill: v.skill, weapon: v.weapon, hpDamage: hit.hpDamage, absorbedByShield: hit.absorbedByShield, burst: hit.burst, hitTier: hit.hitTier, trueShare: hit.trueShare, side: true });
+      }
+      this.playVfx(v);
+    });
     room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
       const target = this.sprites.get(hit.targetId);

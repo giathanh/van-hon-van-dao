@@ -63,11 +63,14 @@ export function dungeonNote(level: number): string {
   return `quái cấp ${level} (${realmOfLevel(level)}), ${drop ? `${drop.monster} có ${drop.chance}% rơi đồ ${drop.grade}` : 'chưa rơi trang bị'}`;
 }
 
+/** Percent for one kill, 0 for a monster that drops nothing. */
+export const dropChance = (monster: { name: string; level: number }) => sourceOf(monster)?.chance ?? 0;
+
 /** The piece one dead monster leaves, or undefined. One roll per monster however many fought it.
  *  `crowd` is how many people a secret realm was opened for: the health and the reward grow with it, so the chance does too. */
-export function rollDrop(monster: Kind & { name: string; level: number }, crowd = 1, random: () => number = Math.random): string | undefined {
+export function rollDrop(monster: Kind & { name: string; level: number }, crowd = 1, random: () => number = Math.random, scale = 1): string | undefined {
   const source = sourceOf(monster);
-  if (!source || random() * 100 >= source.chance * crowd) return undefined;
+  if (!source || random() * 100 >= source.chance * crowd * scale) return undefined;
   const pieces = Object.values(DROP_GEAR).filter((x) => x.grade === source.grade);
   return pieces[Math.floor(random() * pieces.length)].name;
 }
