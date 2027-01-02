@@ -632,6 +632,12 @@ export function mountHud(run: (action: string) => void) {
       put($('thoaibaove'), text);
       $('thoaihan').hidden = !renew;
     },
+    get covered() { return !$('system').hidden || !sheetBox.hidden || !bigMap.hidden; },
+    warnHit() {
+      for (const panel of [$('system'), sheetBox, bigMap]) {
+        if (!panel.hidden) panel.animate([{ outline: '4px solid #ff754d', outlineOffset: '-4px' }, { outline: '4px solid transparent', outlineOffset: '-4px' }], 1100);
+      }
+    },
     get talking() { return !talk.hidden; },
     endTalk() { talk.hidden = true; },
     toggleSheet(me: any) {

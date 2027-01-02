@@ -33,7 +33,7 @@ import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from '
 import { spreadTags, type Memory, type Tag } from './labels';
 import { monsterLook, monsterTexKey } from './monster-tex';
 import { drawMarks, kindLine, lookOf as monsterColours, markKey, signOf } from './monster-marks';
-import { bodyOf, sizeOf } from '../server/monster-kinds';
+import { bodyOf, COUNTER_WINDOW_MS, sizeOf } from '../server/monster-kinds';
 import { isTower } from '../server/tower-rules';
 import { isTribulation } from '../server/tribulation-rules';
 import { artUrl, hasArtFile } from './repo-art';
@@ -180,6 +180,7 @@ class WorldScene extends Phaser.Scene {
   npcNav = new NpcNavigator(); pendingNextNpc?: NextNpcTarget;
   hud!: ReturnType<typeof mountHud>;
   /** `bossJoined`: the appearance (BossTurn.at) of the world boss we have hit, `lastSkillAt`: scene time of the last skill sent. */
+  private attackers = new WeakMap<object, number>();
   autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
   autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
   atlases = new Atlases(this);
@@ -714,8 +715,10 @@ class WorldScene extends Phaser.Scene {
     const npcDist = this.nearestNpc()?.dist ?? Infinity;
     const peaceful = !!this.npcNav.active || (now >= this.manualCombatUntil && npcDist <= NPC_SAFE_RADIUS);
     const approachingNpc = npcDist <= NPC_TALK_RANGE;
-    const mobs = [...(this.room!.state as any).monsters.values()];
-    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID, bodyOf }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true);
+    const counter = this.hud.covered;
+    let mobs = [...(this.room!.state as any).monsters.values()];
+    if (counter) mobs = mobs.filter(m => (this.attackers.get(m) ?? 0) > now);
+    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID, bodyOf }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true, counter);
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
@@ -806,11 +809,6 @@ class WorldScene extends Phaser.Scene {
     this.hud.onboarding(view);
   }
   /** The nearest living monster we are sent, otherwise the nearest camp that is too far away to be sent. */
-  nearestAliveMonster(): { mob: any; dist: number } | null {
-    if (!this.room) return null;
-    const st: any = this.room.state, me: any = st.players.get(this.room.sessionId); if (!me) return null;
-    return guideTarget(this.pos, me.map, st.monsters, HUNT_SITES);
-  }
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
   drawOnboardingGuide(self: any, me: Phaser.GameObjects.Container, now: number) {
     const step = this.onboarding.current;
@@ -825,11 +823,15 @@ class WorldScene extends Phaser.Scene {
         ringAt = { x: near.npc.x, y: near.npc.y + FOOT };
         pointTo = { x: near.npc.x, y: near.npc.y, minDist: TALK_REACH };
       }
-    } else if (step === 'attack') {
-      const near = this.nearestAliveMonster();
+    } else if (step === 'attack' && this.room) {
+      const near = guideTarget(this.pos, self.map, (this.room.state as any).monsters, HUNT_SITES, 'Linh Thỏ');
       if (near) {
         ringAt = { x: near.mob.x, y: near.mob.y + 18 };
-        pointTo = { x: near.mob.x, y: near.mob.y, minDist: 185 };
+        // The final distance controls visibility, even if the next corner is only a few pixels away.
+        const waypoint = headFor(self.map, this.pos, near.mob);
+        if (near.dist > 185 || waypoint.x !== near.mob.x || waypoint.y !== near.mob.y) {
+          pointTo = { ...waypoint, minDist: 0 };
+        }
       }
     }
     const pulse = this.reducedMotion.matches ? 1 : 0.9 + Math.sin(now / 260) * 0.14;
@@ -839,8 +841,8 @@ class WorldScene extends Phaser.Scene {
       }
       this.guideRing.setPosition(ringAt.x, ringAt.y).setScale(pulse).setVisible(true);
     } else this.guideRing?.setVisible(false);
-    if (pointTo && Math.hypot(pointTo.x - me.x, pointTo.y - me.y) > pointTo.minDist) {
-      const angle = Math.atan2(pointTo.y - me.y, pointTo.x - me.x);
+    if (pointTo && Math.hypot(pointTo.x - this.pos.x, pointTo.y - this.pos.y) > pointTo.minDist) {
+      const angle = Math.atan2(pointTo.y - this.pos.y, pointTo.x - this.pos.x);
       const ax = me.x + Math.cos(angle) * 76, ay = me.y + Math.sin(angle) * 58;
       if (!this.guideArrow?.active) {
         this.guideArrow = this.add.triangle(ax, ay, 0, -10, 20, 0, 0, 10, 0xffd24a, 0.95).setStrokeStyle(2, 0x3a2010, 0.9).setDepth(8.6);
@@ -1149,13 +1151,13 @@ class WorldScene extends Phaser.Scene {
     const body = this.myBody(); if (!body || this.selfBody.isRaging(this.time.now)) return; // the rage shadow stays; animatePlayer() shows the outfit after it
     this.applyTexture(body, this.lookOf((this.room!.state as any).players.get(this.room!.sessionId), true, (body as any).dir), FIGURE_SCALE);
   }
-  sendSkill(skill: string, ask?: Ask, auto = false) {
+  sendSkill(skill: string, ask?: Ask, auto = false, counter = false) {
     if (this.hud.talking) this.closeDialogue();
     this.stopMeditate(false);
     const now = performance.now();
     const staffHeal = skill === 'r' && this.self()?.weapon === 'Trượng';
     if (!auto && skill !== 'e' && !staffHeal) this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
-    this.room?.send('skill', skill); this.autoStrike.used(now, skill === 'normal' ? castStats(this.self() ?? { weapon: '' }, skill).cooldown : undefined); this.lastSkillAt = this.time.now;
+    this.room?.send('skill', counter ? 'counter' : skill); this.autoStrike.used(now, skill === 'normal' ? castStats(this.self() ?? { weapon: '' }, skill).cooldown : undefined); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
       this.asked = { ...ask, action: skill, timer: window.setTimeout(() => { this.asked = undefined; }, 1500) };
@@ -2252,10 +2254,16 @@ class WorldScene extends Phaser.Scene {
         this.damageMeter?.(v);
         for (const hit of v.others ?? []) this.damageMeter?.({ skill: v.skill, weapon: v.weapon, hpDamage: hit.hpDamage, absorbedByShield: hit.absorbedByShield, burst: hit.burst, hitTier: hit.hitTier, trueShare: hit.trueShare, side: true });
       }
+      if (room === this.room && v.fromKind === 'monster' && v.targetKind === 'player' && v.targetId === room.sessionId) {
+        const attacker = (room.state as any).monsters.get(v.fromId);
+        if (attacker) this.attackers.set(attacker, performance.now() + COUNTER_WINDOW_MS);
+        this.hud.warnHit();
+      }
       this.playVfx(v);
     });
     room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
+      if (room === this.room && hit.map === this.posMap && hit.targetId === room.sessionId) this.hud.warnHit();
       const target = this.sprites.get(hit.targetId);
       if (room === this.room && hit.map === this.posMap && target?.active) this.damageText(target.x, target.y, hit.dmg, false);
     });
