@@ -52,8 +52,11 @@ type Item = { name: string; icon: string; badge?: string; text: string; empty?: 
 type Shelf = typeof SHELVES[number];
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text,
- * `steps` what can be changed next, each with its own price and button. `skill` shows the icon of that skill instead of a picture. */
-type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[]; skill?: [slot: string, weapon: string]; steps?: { title: string; text: string; action: Action }[] };
+ * `steps` what can be changed next, each with its own price and button, or `left` in place of the button. `skill` shows the icon of that skill instead of a picture. */
+type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[]; skill?: [slot: string, weapon: string]; steps?: { title: string; text: string; action?: Action; left?: string }[] };
+/** A quest: how far it is and what it pays on the left, the one thing to do next on the right. A reward that can be taken is `ready`.
+ * `left` says what is missing when the game has no place to send the player to, `over` that the reward is taken: neither is a button. */
+type Task = { task: string; text?: string; meters?: [label: string, have: number, need: number][]; rewards?: string[]; ready?: boolean; over?: string; actions?: Action[]; left?: string };
 type Row =
   | { bag: Record<Shelf, Item[]> }
   | { contacts: Friends }
@@ -65,6 +68,7 @@ type Row =
   | { head: string; note?: string }
   | { rank: number; title: string; text: string; value: string; on?: boolean }
   | Card
+  | Task
   | { form: string; path: string; fields: Field[]; submit: string; unitPrice?: number; stock?: Record<string, number>; prices?: Record<string, number[]> };
 
 const MENU_ART = import.meta.glob<string>('./menu/*.{webp,svg}', { eager: true, query: '?url', import: 'default' }); // the .webp ones are made by design/anh-hud.py
@@ -227,6 +231,13 @@ function visitActivity(kind: Activity): Action {
 }
 
 const GATHER: Record<string, Activity> = { 'Linh Thảo': 'herb', 'Linh Ngư': 'fish' };
+/** In a list of quests the way there is the secondary button: the bright one takes a reward. */
+const goTo = (kind: Activity): Action => ({ ...visitActivity(kind), quiet: true });
+const openTab = (label: string, tab: PanelName): Action => ({ label, quiet: true, run: (_press, open) => open(tab) });
+/** Where each daily quest is done. A hunt has no spot of its own: the monsters are all over the map that its title names. */
+const DAILY_PLACES: Partial<Record<DailyQuest['id'], Action>> = {
+  fish: goTo('fish'), plant: openTab('Tới Động phủ', 'Động phủ'), craft: openTab('Tới Luyện đan', 'Luyện đan'), dungeon: openTab('Tới Bí cảnh', 'Hoạt động'),
+};
 
 let mailPage = 0;
 let lastTribulation = ''; // told again on the tribulation card, as the scene takes the panel away
@@ -236,11 +247,11 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
     const upcoming: { name: string; realm: string; reward: number; unlock?: string }[] = story.upcoming;
     return [
-      { title: story.chapter > story.total ? story.current : `Chương ${story.chapter}: ${story.current}`, icon: 'item4-10', on: story.claimable,
+      { task: story.chapter > story.total ? story.current : `Chương ${story.chapter}: ${story.current}`, ready: story.claimable,
         text: story.objective ? `${story.objective}. Nên có ${story.realm}.` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
         actions: [
-          ...(story.chapter > story.total ? [] : [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }]),
-          ...(story.chapter === 5 && !story.claimable ? [visitActivity('herb')] : []),
+          ...(story.claimable ? [{ label: 'Nhận thưởng chương', path: '/progression/story/claim' }] : []),
+          ...(story.chapter === 5 && !story.claimable ? [goTo('herb')] : []),
           ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
         ] },
       ...(upcoming.length ? [{ head: 'Các chương sắp tới', note: 'thưởng khi hoàn thành' }] : []),
@@ -249,45 +260,47 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
   },
   'Hằng ngày': async () => {
     const [q, c] = await Promise.all([get('/extras/quests'), me()]);
+    const pays = (x: { reward: number }) => [`+${viNumber(x.reward)} Linh Thạch`, `+${viNumber(x.reward)} tu vi`];
     const daily = q.daily.map((task: DailyQuest): Row => {
-      const done = task.done >= task.goal;
-      return { title: task.title, icon: 'ui4-10', tag: task.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !task.claimed,
-        text: `Thưởng ${task.reward} Linh Thạch và ${task.reward} tu vi.`,
-        meters: [['Tiến độ', task.done, task.goal]],
-        actions: task.claimed ? [] : [...(!done && task.id === 'fish' ? [visitActivity('fish')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim',
-          body: { kind: 'daily', id: task.id, stamp: q.stamp }, off: !done, why: `Còn thiếu ${task.goal - task.done} lượt` }] };
+      const done = task.done >= task.goal, go = DAILY_PLACES[task.id];
+      return { task: task.title, rewards: pays(task), meters: [['', task.done, task.goal]], ...(task.claimed ? { over: 'Đã nhận' }
+        : done ? { ready: true, actions: [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'daily', id: task.id, stamp: q.stamp } }] }
+        : go ? { actions: [go] } : { left: `Còn ${task.goal - task.done} lượt` }) };
     });
     const weekly = (): Row => {
-      const x = q.weekly;
-      const lacks = ([[x.kills - x.doneKills, 'quái'], [x.herbs - x.doneHerbs, 'Linh Thảo']] as [number, string][]).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`), done = !lacks.length;
-      return { title: 'Nhiệm vụ tuần', icon: 'ui4-10', tag: x.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !x.claimed,
-        text: `Thưởng ${x.reward} Linh Thạch và ${x.reward} tu vi.`,
-        meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
-        actions: x.claimed ? [] : [...(x.doneHerbs < x.herbs ? [visitActivity('herb')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
+      const x = q.weekly, kills = x.kills - x.doneKills, herbs = x.herbs - x.doneHerbs;
+      return { task: 'Nhiệm vụ tuần', rewards: pays(x), meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]], ...(x.claimed ? { over: 'Đã nhận' }
+        : herbs > 0 ? { actions: [goTo('herb')] } : kills > 0 ? { left: `Còn ${kills} quái` }
+        : { ready: true, actions: [{ label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' } }] }) };
     };
-    const school = schoolOf(c.state.sect);
+    const school = schoolOf(c.state.sect), checkin = c.state.checkin, checkedIn = checkin?.last === q.stamp;
+    const turns = c.state.sectTasks?.day === q.stamp ? c.state.sectTasks.count : 0;
+    /** One of the two sect quests: hand the goods in, or see what is missing and where it grows. */
+    const handIn = (title: string, item: string, amount: number, body?: Record<string, unknown>) => {
+      const have: number = c.state.inventory?.[item] ?? 0, spot = GATHER[item];
+      return { title, text: `${amount} ${item}, đang có ${viNumber(have)}`, ...(have >= amount ? { action: { label: 'Nộp', path: '/social/sect/task', body } }
+        : spot ? { action: goTo(spot) } : { left: `Còn thiếu ${amount - have}` }) };
+    };
     return [
-      { title: 'Điểm danh', icon: 'ui4-7', text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] },
-      { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
+      { task: 'Điểm danh', text: `Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).${checkedIn ? ` Đã liền ${checkin.streak} ngày.` : ''}`,
+        ...(checkedIn ? { over: 'Đã nhận' } : { actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] }) },
+      { head: 'Nhiệm vụ ngày', note: 'Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
       { head: 'Tuần và tông môn' }, weekly(),
       school ? { title: currentSect(c.state.sect), icon: 'ui4-3', tag: sectRank(c.state.sectContribution),
-        text: `Mỗi lượt +${SECT_CREDIT} cống hiến, +${SECT_TASK_REWARD} LT. Hai nhiệm vụ chung ${SECT_TASKS_PER_DAY} lượt/ngày.`,
-        actions: [
-          { label: 'Nộp 2 Linh Thảo', path: '/social/sect/task' },
-          { label: `${school.task} · Nộp ${school.amount} ${school.item}`, path: '/social/sect/task', body: { school: c.state.sect } },
-        ] }
+        text: `Mỗi lượt +${SECT_CREDIT} cống hiến, +${viNumber(SECT_TASK_REWARD)} Linh Thạch.`, meters: [['Lượt hôm nay', turns, SECT_TASKS_PER_DAY]],
+        steps: turns >= SECT_TASKS_PER_DAY ? [] : [handIn('Nộp linh thảo', 'Linh Thảo', 2), handIn(school.task, school.item, school.amount, { school: c.state.sect })] }
         : { title: 'Nhiệm vụ tông môn', icon: 'ui4-3', tag: 'Chưa mở', text: 'Bái nhập tông môn ở Tông bang > Tông môn để mở.' },
     ];
   },
   'Hoạt động': async () => {
     const today = await get('/extras/activities'), c = await me(), have: Record<string, number> = c.state.inventory ?? {};
-    const left = `Hôm nay còn nhận được ${Math.max(0, today.cap - today.used).toLocaleString('vi')}/${today.cap.toLocaleString('vi')} tu vi (chung câu cá, hái thảo, kỳ ngộ).`;
     return [
+      { task: 'Tu vi từ câu cá, hái thảo, kỳ ngộ', text: 'Đủ mức hôm nay thì vẫn làm được, chỉ không thêm tu vi.', meters: [['Đã nhận hôm nay', today.used, today.cap]] },
       { head: 'Thu thập', note: 'Tới Sương Khẩu, chạm nút tương tác hoặc nhấn F. Mỗi lần chờ 5 giây, mỗi cây mọc lại sau 30 giây.' },
-      { half: true, title: 'Câu cá', icon: 'item4-5', text: `Linh Ngư, đang có ${have['Linh Ngư'] ?? 0}. ${left}`, actions: [visitActivity('fish')] },
-      { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}. ${left}`, actions: [visitActivity('herb')] },
+      { half: true, title: 'Câu cá', icon: 'item4-5', text: `Linh Ngư, đang có ${have['Linh Ngư'] ?? 0}.`, actions: [visitActivity('fish')] },
+      { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}.`, actions: [visitActivity('herb')] },
       { head: 'Phiêu lưu' },
-      { title: 'Kỳ ngộ', icon: 'item4-10', text: `Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây. ${left} Còn ${today.stoneLeft}/${today.stoneLimit} lần có thể nhận Linh Thạch.`, actions: [visitActivity('encounter')] },
+      { title: 'Kỳ ngộ', icon: 'item4-10', text: `Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây. Còn ${today.stoneLeft}/${today.stoneLimit} lần có thể nhận Linh Thạch.`, actions: [visitActivity('encounter')] },
       { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, actions: [
         { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
       towerCard(c.realm, c.layer, await get('/tower')),
@@ -1069,6 +1082,18 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     bar.append(el('span', label), el('b', `${(whole ? have : shown).toLocaleString('vi')}/${need.toLocaleString('vi')}`));
     return bar;
   };
+  const renderTask = (task: Task) => {
+    const box = el('article', '', `nv${task.ready ? ' duoc' : ''}${task.over ? ' roi' : ''}`), words = el('div', '', 'nv-chu'), name = el('h3', task.task), meters = (task.meters ?? []).map(m => renderMeter(m));
+    // a single count stands on the line of the title, over its bar
+    if (task.meters?.length === 1 && !task.meters[0][0]) meters[0].firstChild!.replaceWith(name); else words.append(name);
+    if (task.text) words.append(el('p', task.text));
+    words.append(...meters);
+    if (task.rewards) { const pay = el('p', '', 'nv-thuong'); pay.append(...task.rewards.map(x => el('span', x))); words.append(pay); }
+    box.append(words);
+    if (task.actions?.length) { const set = el('div', '', 'nut'); set.append(...task.actions.map(a => actionButton(a, task.task))); box.append(set); }
+    else if (task.over || task.left) box.append(el('span', task.over ?? task.left, 'con'));
+    return box;
+  };
   const renderCard = (card: Card) => {
     const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
     if (card.icon) box.append(picture(card.icon));
@@ -1079,9 +1104,9 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     for (const m of card.meters ?? []) words.append(renderMeter(m));
     box.append(words);
     for (const step of card.steps ?? []) {
-      const line = el('div', '', 'buoc'), about = el('div'), button = actionButton(step.action, `${card.title} · ${step.title}`);
-      about.append(el('b', step.title), el('p', step.text), ...reasons([step.action], [button]));
-      line.append(about, button); box.append(line);
+      const line = el('div', '', 'buoc'), about = el('div'), button = step.action && actionButton(step.action, `${card.title} · ${step.title}`);
+      about.append(el('b', step.title), el('p', step.text), ...(button ? reasons([step.action!], [button]) : []));
+      line.append(about, button ?? el('span', step.left ?? '', 'con')); box.append(line);
     }
     if (card.chips?.length) { const set = el('div', '', 'chips'); set.append(...card.chips.map(a => chip(a, card.title))); box.append(set); }
     if (card.actions?.length) {
@@ -1216,6 +1241,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       line.append(el('b', String(row.rank)), words, el('span', row.value));
       return line;
     }
+    if ('task' in row) return renderTask(row);
     if (!('form' in row)) return renderCard(row);
     const form = el('form', '', 'mau');
     if (row.form) form.append(el('h3', row.form));
@@ -1277,6 +1303,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     marketFilters = newMarketFilters();
     forgetTrying();
     if (tab === 'Đạo Ảnh' || tab === 'Thời trang') lookShelf = tab;
+    if (tab === 'Luyện đan') { shelf = tab; picked = 0; }
     current = panelRoute(tab);
     drawRail();
     list.replaceChildren(...subtabs());

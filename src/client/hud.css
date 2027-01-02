@@ -346,7 +346,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .nhom:first-child{margin-top:0!important}
 .nhom::after{content:"";order:1;flex:1;align-self:center;height:1px;background:var(--ke)}
 .nhom small{order:2;font:500 var(--co-14) "Alegreya Sans",sans-serif;opacity:.75}
-.tam,.mau,.hang{background:var(--men-sang);border-radius:var(--bo-the);box-shadow:0 0 0 1px var(--ke) inset}
+.tam,.mau,.hang,.nv{background:var(--men-sang);border-radius:var(--bo-the);box-shadow:0 0 0 1px var(--ke) inset}
 .sang{box-shadow:0 0 0 2px var(--ngoc) inset,0 0 0 4px var(--kim) inset}
 .tam{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px}
 .tam>img{width:44px;height:44px;flex:none;object-fit:contain;image-rendering:pixelated}
@@ -1001,6 +1001,19 @@ body.dem #system .lam:not(:disabled){background:#58c9a5;color:#06211a}body.dem #
 .tam .bieu{flex:none;width:44px;height:44px;border-radius:var(--bo-nut)}
 .buoc{flex:1 0 100%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 8px 6px 12px;border-radius:var(--bo-nut);background:var(--men-toi)}
 .buoc>div{min-width:0}.buoc p{margin:0}.buoc button{flex:none}
+/* a quest: progress and reward on the left, the next thing to do on the right; gold when the reward waits */
+.nv{display:flex;align-items:center;gap:16px;padding:9px 10px 10px 16px}
+.nv.duoc{box-shadow:0 0 0 2px var(--kim) inset}
+.nv-chu{flex:1;min-width:0;overflow-wrap:anywhere}
+.nv h3{font-weight:700;font-size:var(--co-16)!important}
+.nv p{font-size:var(--co-14);line-height:1.3;opacity:.85}
+.nv .thanh{max-width:none;align-items:baseline;margin-top:3px;font-size:var(--co-14)}
+.nv-thuong{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:5px!important}
+.nv :is(.nut,.con){box-sizing:border-box;flex:none;min-width:var(--nv-nut,128px);max-width:46%;text-align:center} /* one width, so the bars end on one line */
+.nv .nut{flex-direction:column;align-items:stretch}
+#system :is(.nv .nut,.buoc) button{min-height:44px}#system .buoc button{min-width:72px}
+.con{flex:none;font-size:var(--co-14);font-weight:700}
+.nv.roi .nv-chu{opacity:.75}
 /* small windows with a mouse: the panel ends above the skills and the menu */
 @media(max-width:1000px),(max-height:560px){
   #system.hoso{--tren:8px;--duoi:72px}
@@ -1021,13 +1034,14 @@ body.dem #system .lam:not(:disabled){background:#58c9a5;color:#06211a}body.dem #
   .luoi{grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:6px}#system .o b{font-size:var(--co-12)}
   .tui-than .ta{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);gap:6px;padding:8px 12px 10px;font-size:var(--co-14)}
   .tui-than .ta>img{display:none}.tui-than .ta .ta-chu{gap:3px;min-height:0;overflow-y:auto}.tui-than .ta .ten{font-size:var(--co-18)}.phu-de,.ta-chu .thanh{font-size:var(--co-12)}
-  .tui-than .ta{grid-template-rows:minmax(0,1fr) auto}#system .ta-nut button{min-height:44px;margin:0;border:0;border-radius:var(--bo-nut);font-size:var(--co-14)}.tui-than .ta .ta-nut{gap:6px}
+  .tui-than .ta{grid-template-rows:minmax(0,1fr) auto}#system :is(.ta-nut,.nv .nut,.buoc) button{min-height:44px;margin:0;border:0;border-radius:var(--bo-nut);font-size:var(--co-14)}.tui-than .ta .ta-nut{gap:6px}
   .ct{grid-template-columns:30px minmax(0,1fr) auto;gap:8px;padding:4px 22px 4px 8px}.ct img{width:30px;height:30px}.ct small{font-size:var(--co-12)}.cong-thuc{gap:5px}
   body:has(#onboarding:not([hidden])) #system.hoso{top:8px}
   .hoso-trang{grid-template-columns:62px minmax(0,1fr) 62px;gap:8px 4px}
   .hoso-ten{padding:5px 12px}.hoso-ten .ten{font-size:var(--co-18)}.hoso-ten .phu-de{line-height:1.2}.tang{gap:3px;margin-top:3px}.tang i{width:9px;height:5px}
   .tui-than.hoso-than .ta{display:flex;gap:8px}.mon-dau{gap:8px}.mon-dau img{width:48px;height:48px;padding:5px}#system .mon-cap{padding:4px 10px 5px}
   .hoso-so-luoi>div{padding:2px 0 3px}
+  .nv{--nv-nut:104px;gap:10px;padding:6px 6px 6px 12px}.nv .nut{gap:6px;margin:0}.nv h3{font-size:var(--co-14)!important;line-height:1.25}.nv p,.nv .thanh,.con{font-size:var(--co-12)}.nv .thanh{margin-top:1px;padding-bottom:5px}.nv-thuong{margin-top:3px!important}
   .tam .bieu{width:30px;height:30px}.buoc{padding:3px 4px 3px 8px}.buoc p{font-size:var(--co-12);line-height:1.3}
 }
 

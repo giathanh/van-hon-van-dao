@@ -34,7 +34,7 @@ test('names, links and tabs open the intended views', () => {
     ['Nhiệm vụ', 'Nhiệm vụ', 'Chính tuyến', 'Chính tuyến'], ['Túi đồ', 'Túi đồ', 'Túi đồ', 'Túi đồ'],
     ['Khác', 'Khác', 'Nông trại', 'Nông trại'], ['Động phủ', 'Khác', 'Nông trại', 'Động phủ'],
     ['Chợ', 'Khác', 'Chợ', 'Sạp hàng'], ['Giao dịch', 'Khác', 'Chợ', 'Giao dịch'],
-    ['Thư & bạn', 'Khác', 'Hộp thư', 'Hộp thư'], ['Tông bang', 'Tông bang', 'Tông môn', 'Tông môn'],
+    ['Thư & bạn', 'Khác', 'Hộp thư', 'Hộp thư'], ['Luyện đan', 'Túi đồ', 'Túi đồ', 'Túi đồ'], ['Tông bang', 'Tông bang', 'Tông môn', 'Tông môn'],
   ] as const) assert.deepEqual(panelRoute(name), { section, tab, view }, name);
   for (const section of HERO) for (const tab of panelTabs(section)) {
     const inner = innerTabs(tab);
@@ -51,7 +51,7 @@ test('gear, quests, farm stock, guild and activities render in their own views',
   assert.doesNotMatch(view('Túi đồ'), /'Trang bị'|dropItems\(/);
   assert.match(view('Túi đồ'), /'Vật phẩm':[\s\S]*'Luyện đan':/);
   assert.match(view('Chính tuyến'), /\/progression\/story\/claim/);
-  assert.match(view('Hằng ngày'), /\/extras\/checkin[\s\S]*weekly\(\)[\s\S]*\/social\/sect\/task/);
+  assert.match(view('Hằng ngày'), /\/social\/sect\/task[\s\S]*\/extras\/checkin[\s\S]*weekly\(\)[\s\S]*handIn\(/);
   assert.doesNotMatch(view('Nông trại'), /Kho nông sản|\/farm\/sell/);
   assert.match(view('Nông sản'), /\/farm\/sell[\s\S]*Kho nông sản/);
   for (const kind of ['fish', 'herb', 'encounter']) assert.ok(view('Hoạt động').includes(`visitActivity('${kind}')`));
@@ -102,9 +102,18 @@ test('closing the popup keeps its layout classes until reopened so it fades out 
   assert.doesNotMatch(toggleFn, /classList\.remove/);
 });
 
+test('a quest has a bright button only when its reward can be taken, and never one that is off', () => {
+  const panel = source('panel.ts'), part = (from: string, to: string) => panel.split(from)[1].split(to)[0];
+  for (const view of [part("'Chính tuyến': async", "'Hằng ngày': async"), part("'Hằng ngày': async", "'Hoạt động': async")]) assert.doesNotMatch(view, /\boff:|\bwhy:/);
+  assert.match(part("'Chính tuyến': async", "'Hằng ngày': async"), /story\.claimable \? \[\{ label: 'Nhận thưởng chương'/);
+  const ids = [...fs.readFileSync(new URL('../src/server/daily-quests.ts', import.meta.url), 'utf8').matchAll(/\{ id: '(\w+)'/g)].map(m => m[1]);
+  const places = part('const DAILY_PLACES', '};');
+  assert.deepEqual(ids.filter(id => !places.includes(`${id}: `)), ['hunt']); // every other daily quest leads somewhere
+});
+
 test('each skill is one card that holds its own next steps', () => {
   assert.match(source('skill-panel.ts'), /return \{ title, text, tag: [^\n]*skill: \[slot, weapon\][^\n]*, steps \};/);
-  assert.match(source('panel.ts'), /for \(const step of card\.steps \?\? \[\]\)[\s\S]{0,400}reasons\(\[step\.action\]/); // a step that cannot be paid says what is missing
+  assert.match(source('panel.ts'), /for \(const step of card\.steps \?\? \[\]\)[\s\S]{0,400}reasons\(\[step\.action!\]/); // a step that cannot be paid says what is missing
 });
 
 test('the price on the enhance button is the one the server takes', () => {
