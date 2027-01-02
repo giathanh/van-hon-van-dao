@@ -7,7 +7,7 @@ import { recentChat } from './chat.js';
 import { GameError, amount, myCharacterId, onlineCharacters, text, tx, uuid, withCharacters } from './character.js';
 import { pool } from './db.js';
 import type { DB } from './db-types.js';
-import { qb, run, type Queryable } from './query.js';
+import { now, qb, run, type Queryable } from './query.js';
 import { activeAnnouncement, removeAnnouncement, sendAnnouncement } from './announcement.js';
 import { donateOpen, setDonateOpen } from './donate.js';
 import { playerStats } from './player-stats.js';
@@ -16,8 +16,6 @@ import { ANNOUNCEMENT_KINDS, BLOCK_LIMIT, MUTE_MAX_MINUTES, REPORT_DAILY_LIMIT, 
 
 export const moderationRouter: Router = Router();
 moderationRouter.use(authMiddleware);
-
-const now = sql<Date>`now()`;
 
 /** For anything one player sends to another. Throws when either of the two has blocked the other. */
 export async function assertCanContact(me: string, other: string, db: Queryable = pool) {

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { worldClock } from './clock.js';
 import { pool } from './db.js';
+import { first, qb } from './query.js';
 import type { Monster } from './WorldRoom.js';
 
 export type ScheduledTurn = { at: number; here: boolean };
@@ -103,7 +104,7 @@ export class ScheduledMonster {
     if (mob || this.loading || slain === turn.at) return;
     this.loading = true;
     try {
-      const recorded = (await pool.query(`select 1 from ${this.spec.table} where turn=$1`, [turn.at])).rowCount;
+      const recorded = await first(pool, qb.selectFrom(this.spec.table).select('turn').where('turn', '=', turn.at));
       if (recorded) {
         slainTurns.set(this.spec.id, turn.at);
         return;
@@ -153,11 +154,9 @@ export class ScheduledMonster {
     for (let wait = 250; ; wait = Math.min(wait * 2, 30_000)) {
       try {
         // Returns the id on record: ours also when an earlier try was written and only its answer got lost.
-        const { rows } = await pool.query(
-          `insert into ${this.spec.table}(turn,kill_id) values ($1,$2) on conflict (turn) do update set turn=excluded.turn returning kill_id`,
-          [turn, killId],
-        );
-        if (rows[0].kill_id !== killId) return;
+        const record = await first(pool, qb.insertInto(this.spec.table).values({ turn, kill_id: killId })
+          .onConflict(oc => oc.column('turn').doUpdateSet({ turn })).returning('kill_id'));
+        if (record!.kill_id !== killId) return;
         break;
       } catch (e) {
         console.error(`[room] kill not recorded in ${this.spec.table}, will retry:`, e);

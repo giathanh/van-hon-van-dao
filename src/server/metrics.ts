@@ -1,11 +1,13 @@
 // Basic server metrics, one row per day (Vietnam time). Only counts and totals: no names, emails or tokens.
 import crypto from 'node:crypto';
 import type { RequestHandler } from 'express';
+import { sql } from 'kysely';
 import { onlineCharacters } from './character.js';
 import { pool } from './db.js';
+import { first, qb, run } from './query.js';
 
 const SLOW_MS = 500;
-const DAY = "(now() at time zone 'Asia/Ho_Chi_Minh')::date";
+const DAY = sql<Date>`(now() at time zone 'Asia/Ho_Chi_Minh')::date`;
 const empty = () => ({ peak: 0, saveErrors: 0, requests: 0, errors: 0, ms: 0, max: 0, slow: 0 });
 let pending = empty(); // counted since the last flush
 
@@ -28,12 +30,18 @@ export async function flushMetrics() {
   sampleOnline();
   const p = pending; pending = empty();
   try {
-    await pool.query(`insert into server_days as d values (${DAY}, $1, $2, $3, $4, $5, $6, $7)
-      on conflict (day) do update set peak_online = greatest(d.peak_online, excluded.peak_online),
-        save_errors = d.save_errors + excluded.save_errors, api_requests = d.api_requests + excluded.api_requests,
-        api_errors = d.api_errors + excluded.api_errors, api_ms_total = d.api_ms_total + excluded.api_ms_total,
-        api_ms_max = greatest(d.api_ms_max, excluded.api_ms_max), api_slow = d.api_slow + excluded.api_slow`,
-    [p.peak, p.saveErrors, p.requests, p.errors, p.ms, p.max, p.slow]);
+    await run(pool, qb.insertInto('server_days').values({
+      day: DAY, peak_online: p.peak, save_errors: p.saveErrors, api_requests: p.requests, api_errors: p.errors,
+      api_ms_total: p.ms, api_ms_max: p.max, api_slow: p.slow,
+    }).onConflict(oc => oc.column('day').doUpdateSet(eb => ({
+      peak_online: eb.fn<number>('greatest', ['server_days.peak_online', 'excluded.peak_online']),
+      save_errors: eb('server_days.save_errors', '+', eb.ref('excluded.save_errors')),
+      api_requests: eb('server_days.api_requests', '+', eb.ref('excluded.api_requests')),
+      api_errors: eb('server_days.api_errors', '+', eb.ref('excluded.api_errors')),
+      api_ms_total: eb('server_days.api_ms_total', '+', eb.ref('excluded.api_ms_total')),
+      api_ms_max: eb.fn<number>('greatest', ['server_days.api_ms_max', 'excluded.api_ms_max']),
+      api_slow: eb('server_days.api_slow', '+', eb.ref('excluded.api_slow')),
+    }))));
   } catch (e) {
     // Keep the counts for the next flush: a database outage is exactly when they matter.
     pending = {
@@ -43,7 +51,7 @@ export async function flushMetrics() {
     throw e;
   }
   // Fold finished days into one row each, so stone_flow only ever holds today.
-  await pool.query(`with old as (delete from stone_flow where day < ${DAY} returning day, net)
+  await run(pool, sql`with old as (delete from stone_flow where day < ${DAY} returning day, net)
     insert into stone_days as d select day, coalesce(sum(net) filter (where net > 0), 0), coalesce(-sum(net) filter (where net < 0), 0)
       from old group by day
     on conflict (day) do update set created = d.created + excluded.created, spent = d.spent + excluded.spent`);
@@ -55,10 +63,14 @@ export function startMetrics() {
   setInterval(flush, 60_000).unref();
 }
 
+type MetricsDay = {
+  day: string; peakOnline: number; saveErrors: number; apiRequests: number; apiErrors: number; apiAvgMs: number;
+  apiMaxMs: number; apiSlow: number; stonesCreated: number; stonesSpent: number;
+};
 /** Flushes pending counts and returns the snapshot shared by GET /metrics and the admin overview. */
 export async function metricsReport() {
   await flushMetrics();
-  const days = await pool.query(`with stones as (
+  const days = await run(pool, sql<MetricsDay>`with stones as (
       select day, created, spent from stone_days
       union all
       select day, coalesce(sum(net) filter (where net > 0), 0), coalesce(-sum(net) filter (where net < 0), 0) from stone_flow group by day
@@ -68,11 +80,11 @@ export async function metricsReport() {
       coalesce(d.api_ms_total / nullif(d.api_requests, 0), 0) as "apiAvgMs", coalesce(d.api_ms_max, 0) as "apiMaxMs",
       coalesce(d.api_slow, 0) as "apiSlow", coalesce(t.created, 0) as "stonesCreated", coalesce(t.spent, 0) as "stonesSpent"
     from server_days d full join totals t using (day) order by day desc limit 30`);
-  const total = await pool.query(`select (
+  const total = await first(pool, sql<{ stones: number }>`select (
       (select coalesce(sum(spirit_stones), 0) from characters)
       + (select coalesce(sum(spirit_stones), 0) from mails where claimed_at is null)
       + (select coalesce(sum(current_bid), 0) from auctions where closed_at is null and highest_bidder_id is not null))::bigint as stones`);
-  return { online: online(), stonesTotal: total.rows[0].stones, days: days.rows };
+  return { online: online(), stonesTotal: total!.stones, days };
 }
 
 const digest = (s: string) => crypto.createHash('sha256').update(s).digest();

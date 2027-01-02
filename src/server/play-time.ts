@@ -1,5 +1,7 @@
 // Connected time of each character per Vietnam day. Kept in memory and written in one batch, never per action.
+import { sql } from 'kysely';
 import { pool } from './db.js';
+import { run } from './query.js';
 
 /** Time of one session not yet written. since is 0 while the connection is down. */
 export type Played = { since: number; ms: number; autoMs: number; auto: boolean };
@@ -25,11 +27,10 @@ export async function writePlayTime(sessions: [characterId: string, played: Play
   if (!taken.length) return;
   try {
     // Joined so that a character deleted meanwhile is skipped, ordered to take the row locks like lockCharacters.
-    await pool.query(`insert into play_days as d (character_id, day, ms, auto_ms)
+    await run(pool, sql`insert into play_days as d (character_id, day, ms, auto_ms)
       select c.id, (now() at time zone 'Asia/Ho_Chi_Minh')::date, u.ms, u.auto_ms
-      from unnest($1::uuid[], $2::bigint[], $3::bigint[]) u(id, ms, auto_ms) join characters c on c.id = u.id order by c.id
-      on conflict (character_id, day) do update set ms = d.ms + excluded.ms, auto_ms = d.auto_ms + excluded.auto_ms`,
-    [taken.map(r => r.id), taken.map(r => r.ms), taken.map(r => r.autoMs)]);
+      from unnest(${taken.map(r => r.id)}::uuid[], ${taken.map(r => r.ms)}::bigint[], ${taken.map(r => r.autoMs)}::bigint[]) u(id, ms, auto_ms) join characters c on c.id = u.id order by c.id
+      on conflict (character_id, day) do update set ms = d.ms + excluded.ms, auto_ms = d.auto_ms + excluded.auto_ms`);
   } catch (e) {
     for (const { s, ms, autoMs } of taken) { s.ms += ms; s.autoMs += autoMs; }
     console.error('[play-time] write failed:', e);

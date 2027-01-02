@@ -167,7 +167,7 @@ test('killing the storm beast right before the sky clears while the database is 
   const dbGate = new Promise<void>(resolve => { releaseDb = resolve; });
   const origQuery = pool.query.bind(pool);
   pool.query = (async (sql: any, params?: any) => {
-    if (typeof sql === 'string' && sql.includes('insert into storm_beast_kills')) await dbGate;
+    if (typeof sql === 'string' && sql.includes('insert into "storm_beast_kills"')) await dbGate;
     return origQuery(sql, params);
   }) as any;
   try {
