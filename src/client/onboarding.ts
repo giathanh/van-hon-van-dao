@@ -147,7 +147,7 @@ export function onboardingSelectors(step: OnboardingStep, ctx: OnboardingContext
       return ['#muc [data-do="bag"]'];
     case 'realm':
       // with another popup open there is no such tab, and the way to it through the menu lights up alone
-      return [panelOpen ? '#sysrows [data-tab="Tu luyện"]' : '#minh', '#menu-nut', '#menu [data-do="char"]'];
+      return [panelOpen ? '#systabs [data-tab="Tu luyện"]' : '#minh', '#menu-nut', '#menu [data-do="char"]'];
   }
 }
 

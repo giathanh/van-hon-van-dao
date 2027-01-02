@@ -48,7 +48,7 @@ export type Scene = (stage: Stage) => Promise<void>;
 
 /** Controls inside `root` whose middle belongs to something else. Those scrolled out of the panel do not count. */
 const covered = (root: string) => `[...document.querySelectorAll('${root} :is(button,select,input,a[href])')].flatMap(e => {
-  const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, rows = e.closest('#sysrows')?.getBoundingClientRect();
+  const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, rows = e.closest('#sysrows,#systabs')?.getBoundingClientRect();
   if (r.width < 2 || !e.checkVisibility({ visibilityProperty: true }) || x < 0 || y < 0 || x > innerWidth || y > innerHeight || rows && (y < rows.top || y > rows.bottom)) return [];
   const top = document.elementFromPoint(x, y);
   return !top || e.contains(top) || top.closest('${root}') ? [] : [(e.getAttribute('aria-label') || e.textContent.trim() || e.id).slice(0, 30) + (/^(CANVAS|BODY|HTML)$/.test(top.tagName) ? ' is cut off or scrolled out of sight' : ' is under ' + (top.closest('[id]')?.id || top.tagName))];
@@ -57,27 +57,31 @@ const covered = (root: string) => `[...document.querySelectorAll('${root} :is(bu
 const cutOff = (ids: string[]) => `${JSON.stringify(ids)}.flatMap(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth ? [] : [id + ' ends at ' + Math.round(r.bottom) + ' of ' + innerHeight + ' px'] })`;
 
 const tour: Scene = async ({ run, shot, tap, problem }) => {
+  const sideways: boolean = await run(`matchMedia('(pointer:coarse) and (orientation:landscape) and (max-height:560px)').matches`);
   await shot('world');
   for (const text of await run(covered('#hud'))) problem(`world: ${text}`);
-  const names = (selector: string): Promise<string[]> => run(`[...document.querySelectorAll('${selector}')].map(b => b.dataset.section || b.firstChild.textContent)`);
+  const names = (selector: string): Promise<string[]> => run(`[...document.querySelectorAll('${selector}')].map(b => b.dataset.section || b.dataset.tab || b.firstChild.textContent)`);
   const sections = await names('#muc [data-section]');
   assert.ok(sections.length, 'the menu bar opens no popup: were its ids renamed?');
   await tap('#menu-nut'); await shot('menu');
   for (const text of await run(covered('#muc'))) problem(`menu: ${text}`);
   await tap('#menu-nut');
   if (await run(`document.querySelector('#menu').matches(':popover-open')`)) problem('a second press leaves the menu open');
+  const hidden = (text: string) => / is under sys/.test(text);
   for (const [i, section] of sections.entries()) {
+    // on a phone held sideways an open popup lies over the menu bar, and has to be closed first
+    if ((await run(covered('#muc'))).some(hidden)) await tap('#sysclose');
     if (await run(`!!document.querySelector('#menu [data-section="${section}"]')`)) await tap('#menu-nut');
-    await tap(`#muc [data-section="${section}"]`); // from the popup before, so the bar has to be in reach while one is open
+    await tap(`#muc [data-section="${section}"]`); // from the popup before where the bar is in reach while one is open
     if (await run(`document.getElementById('system').hidden || document.getElementById('sysname').textContent !== ${JSON.stringify(section)}`)) { problem(`${section}: its button did not open it`); await run(`document.querySelector('#muc [data-section="${section}"]').click()`); await sleep(900); }
-    const tabs = await names('#sysrows .muc-con button[aria-pressed]'), tops = new Set<number>();
+    const tabs = await names('#systabs button'), tops = new Set<number>();
     for (const [j, tab] of (tabs.length ? tabs : ['']).entries()) {
-      if (j) { await run(`document.querySelectorAll('#sysrows .muc-con button[aria-pressed]')[${j}].click()`); await sleep(700); }
+      if (j) { await run(`document.querySelectorAll('#systabs button')[${j}].click()`); await sleep(700); }
       await shot(`panel-${i + 1}-${j + 1}`);
       for (const text of await run(covered('#system'))) problem(`${section} > ${tab}: ${text}`);
-      for (const text of await run(covered('#muc'))) problem(`${section} > ${tab}, menu bar: ${text}`);
+      for (const text of await run(covered('#muc'))) if (!sideways || !hidden(text)) problem(`${section} > ${tab}, menu bar: ${text}`);
       if (await run(`(e => e.scrollWidth > e.clientWidth + 1)(document.getElementById('sysrows'))`)) problem(`${section} > ${tab}: wider than the popup`);
-      tops.add(await run(`Math.round(document.querySelector('#sysrows .muc-con')?.getBoundingClientRect().top ?? 0)`));
+      tops.add(await run(`Math.round(document.querySelector('#systabs button')?.getBoundingClientRect().top ?? 0)`));
     }
     if (tops.size > 1) problem(`${section}: its tabs jump: ${[...tops].join(', ')} px`);
   }

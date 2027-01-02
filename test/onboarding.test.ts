@@ -409,7 +409,7 @@ test('highlight selectors target the intended HUD controls in both open and fold
   assert.deepEqual(onboardingSelectors('pill', { touch: false, hasHealPill: true, fullVitals: true }), ['#chieu [data-do="e"]', '#chieu [data-do="pill"]']);
   assert.deepEqual(onboardingSelectors('pill', { touch: false, hasHealPill: false }), ['#muc [data-do="bag"]']);
   assert.deepEqual(onboardingSelectors('bag', { touch: false }), ['#muc [data-do="bag"]']);
-  assert.deepEqual(onboardingSelectors('realm', { touch: false, panelOpen: true }), ['#sysrows [data-tab="Tu luyện"]', '#menu-nut', '#menu [data-do="char"]']);
+  assert.deepEqual(onboardingSelectors('realm', { touch: false, panelOpen: true }), ['#systabs [data-tab="Tu luyện"]', '#menu-nut', '#menu [data-do="char"]']);
   assert.deepEqual(onboardingSelectors('realm', { touch: false, panelOpen: false }), ['#minh', '#menu-nut', '#menu [data-do="char"]']);
 });
 
