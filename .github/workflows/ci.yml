@@ -30,14 +30,14 @@ jobs:
         options: --health-cmd "pg_isready -U cuutieu" --health-interval 2s --health-retries 30
     steps:
       - &checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Đọc phiên bản pnpm từ packageManager trong package.json
       - &pnpm
         uses: pnpm/action-setup@v6
 
       - &node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
@@ -49,7 +49,7 @@ jobs:
       # The key follows scripts/assets.lock, so a new asset release never reuses the old cache.
       - &cache-assets
         name: Cache assets
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             public/assets
@@ -61,7 +61,7 @@ jobs:
         name: Restore assets
         run: FETCH_ONLY="public/assets src/client/assets-raw" sh scripts/fetch-assets.sh --if-stale
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -102,7 +102,7 @@ jobs:
           docker stop game
 
       - name: Upload dialogue portrait artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dialogue-portraits
           path: |
