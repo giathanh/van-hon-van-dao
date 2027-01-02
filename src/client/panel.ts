@@ -221,31 +221,36 @@ function visitActivity(kind: Activity): Action {
   return { label, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-activity', { detail: kind })); } };
 }
 
+type QuestReward = { reward: number; cultivationGain: number };
+function rewardText(x: QuestReward) {
+  return `Thưởng ${viNumber(x.reward)} Linh Thạch và ${viNumber(x.cultivationGain)} tu vi.`;
+}
+
 let mailPage = 0;
 let lastTribulation = ''; // told again on the tribulation card, as the scene takes the panel away
 const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi', (stones: () => number) => Promise<Row[]>> = {
   'Chính tuyến': async () => {
     const story = await get('/progression/story');
     const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
-    const upcoming: { name: string; realm: string; reward: number; unlock?: string }[] = story.upcoming;
+    const upcoming: (QuestReward & { name: string; realm: string; unlock?: string })[] = story.upcoming;
     return [
       { title: story.chapter > story.total ? story.current : `Chương ${story.chapter}: ${story.current}`, icon: 'item4-10', on: story.claimable,
-        text: story.objective ? `${story.objective}. Nên có ${story.realm}.` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
+        text: story.objective ? `${story.objective}. Nên có ${story.realm}. ${rewardText(story)}` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
         actions: [
           ...(story.chapter > story.total ? [] : [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }]),
           ...(story.chapter === 5 && !story.claimable ? [visitActivity('herb')] : []),
           ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
         ] },
       ...(upcoming.length ? [{ head: 'Các chương sắp tới', note: 'thưởng khi hoàn thành' }] : []),
-      ...upcoming.map((x, i): Row => ({ rank: story.chapter + i + 1, title: x.name, text: `Nên có ${x.realm}${x.unlock ? ` · mở Đạo Ảnh ${x.unlock}` : ''}`, value: `+${viNumber(x.reward)} LT` })),
+      ...upcoming.map((x, i): Row => ({ rank: story.chapter + i + 1, title: x.name, text: `Nên có ${x.realm} · +${viNumber(x.cultivationGain)} tu vi${x.unlock ? ` · mở Đạo Ảnh ${x.unlock}` : ''}`, value: `+${viNumber(x.reward)} LT` })),
     ];
   },
   'Hằng ngày': async () => {
     const [q, c] = await Promise.all([get('/extras/quests'), me()]);
-    const daily = q.daily.map((task: DailyQuest): Row => {
+    const daily = q.daily.map((task: DailyQuest & QuestReward): Row => {
       const done = task.done >= task.goal;
       return { title: task.title, icon: 'ui4-10', tag: task.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !task.claimed,
-        text: `Thưởng ${task.reward} Linh Thạch và ${task.reward} tu vi.`,
+        text: rewardText(task),
         meters: [['Tiến độ', task.done, task.goal]],
         actions: task.claimed ? [] : [...(!done && task.id === 'fish' ? [visitActivity('fish')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim',
           body: { kind: 'daily', id: task.id, stamp: q.stamp }, off: !done, why: `Còn thiếu ${task.goal - task.done} lượt` }] };
@@ -254,7 +259,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       const x = q.weekly;
       const lacks = ([[x.kills - x.doneKills, 'quái'], [x.herbs - x.doneHerbs, 'Linh Thảo']] as [number, string][]).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`), done = !lacks.length;
       return { title: 'Nhiệm vụ tuần', icon: 'ui4-10', tag: x.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !x.claimed,
-        text: `Thưởng ${x.reward} Linh Thạch và ${x.reward} tu vi.`,
+        text: rewardText(x),
         meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
         actions: x.claimed ? [] : [...(x.doneHerbs < x.herbs ? [visitActivity('herb')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
@@ -689,7 +694,7 @@ export function summarize(data: any): string {
   if (data?.started) return `đã vào thiên kiếp, trụ ${Math.round((data.durationMs || 20000) / 1000)} giây`;
   if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`;
   const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
-  if (typeof data?.reward === 'number') parts.push(`thưởng ${data.reward}`);
+  if (typeof data?.reward === 'number') parts.push(`thưởng ${viNumber(data.reward)}${data.cultivationGain ? " Linh Thạch" : ""}`);
   return parts.join(' · ') || 'xong';
 }
 
