@@ -1,4 +1,4 @@
-export type StoryInfo = { chapter: number; total: number; current: string; objective: string; realm?: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
+export type StoryInfo = { lesson?: { rank: number; name: string; goal: string; objective: string; detail: string }; awaitClaim?: boolean; chapter: number; total: number; current: string; objective: string; realm?: string; claimable?: boolean; daoAnh?: string[]; activeDaoAnh?: string };
 
 /** A timer, an NPC and syncState can all refresh the same HUD while a reward is claimed. */
 export class StoryReader {

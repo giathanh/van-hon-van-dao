@@ -8,7 +8,7 @@ import { GameError, pick, spendStones, withMyCharacter, myCharacterId } from './
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
 import { ONBOARDING_DONE, nextOnboardingStep, onboardingProgress } from './onboarding-rules.js';
-import { CHAPTERS, storyLack } from './story.js';
+import { CHAPTERS, mountainLesson, storyLack } from './story.js';
 import { derivedStats } from './stats.js';
 import { onlineCharacters } from './character.js';
 import { trialSheet } from './tribulation.js';
@@ -53,10 +53,12 @@ progressionRouter.get('/story', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const chapter = c.state.story.chapter, ch = CHAPTERS[chapter - 1];
     const lack = ch ? storyLack(c, ch) : 'Đã hoàn thành toàn bộ chính tuyến';
+    const lesson = chapter === 3 && lack ? mountainLesson(c) : undefined;
     return {
+      lesson, awaitClaim: chapter === 2 && !lack && REALMS.indexOf(c.realm) < 3,
       chapter, total: CHAPTERS.length, current: ch?.name ?? 'Hoàn thành', realm: ch?.realm,
       ...(ch && chapterReward(ch)),
-      objective: ch ? lack || 'Nhận thưởng chương' : '', claimable: !lack, lack,
+      objective: lesson?.objective ?? (ch ? lack || 'Nhận thưởng chương' : ''), claimable: !lack, lack,
       daoAnh: c.state.daoAnh, activeDaoAnh: wornDaoAnh(c.state), catalog: DAO_ANH,
       upcoming: CHAPTERS.slice(chapter).map(ch => ({ name: ch.name, realm: ch.realm, ...chapterReward(ch), unlock: ch.unlock && daoAnhName(ch.unlock) })),
     };

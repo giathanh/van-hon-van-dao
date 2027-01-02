@@ -233,18 +233,19 @@ let lastTribulation = ''; // told again on the tribulation card, as the scene ta
 const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi', (stones: () => number) => Promise<Row[]>> = {
   'Chính tuyến': async () => {
     const story = await get('/progression/story');
-    const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
-    const upcoming: (QuestReward & { name: string; realm: string; unlock?: string })[] = story.upcoming;
+    const lesson = story.lesson;
+    const nextNpc = !story.awaitClaim && nextNpcFor({ chapter: lesson ? 2 : story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
+    const upcoming: (QuestReward & { name: string; realm: string; unlock?: string })[] = lesson ? [{ ...story, name: story.current }, ...story.upcoming] : story.upcoming;
     return [
-      { title: story.chapter > story.total ? story.current : `Chương ${story.chapter}: ${story.current}`, icon: 'item4-10', on: story.claimable,
-        text: story.objective ? `${story.objective}. Nên có ${story.realm}. ${rewardText(story)}` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
+      { title: lesson?.name ?? (story.chapter > story.total ? story.current : `Chương ${story.chapter}: ${story.current}`), icon: 'item4-10', on: story.claimable,
+        text: lesson ? `${lesson.objective}. ${lesson.detail}` : story.objective ? `${story.objective}. Nên có ${story.realm}. ${rewardText(story)}` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', lesson ? 2 : Math.min(story.chapter, story.total), story.total]],
         actions: [
-          ...(story.chapter > story.total ? [] : [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }]),
+          ...(lesson || story.chapter > story.total ? [] : [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }]),
           ...(story.chapter === 5 && !story.claimable ? [visitActivity('herb')] : []),
           ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
         ] },
       ...(upcoming.length ? [{ head: 'Các chương sắp tới', note: 'thưởng khi hoàn thành' }] : []),
-      ...upcoming.map((x, i): Row => ({ rank: story.chapter + i + 1, title: x.name, text: `Nên có ${x.realm} · +${viNumber(x.cultivationGain)} tu vi${x.unlock ? ` · mở Đạo Ảnh ${x.unlock}` : ''}`, value: `+${viNumber(x.reward)} LT` })),
+      ...upcoming.map((x, i): Row => ({ rank: story.chapter + i + (lesson ? 0 : 1), title: x.name, text: `Nên có ${x.realm} · +${viNumber(x.cultivationGain)} tu vi${x.unlock ? ` · mở Đạo Ảnh ${x.unlock}` : ''}`, value: `+${viNumber(x.reward)} LT` })),
     ];
   },
   'Hằng ngày': async () => {
