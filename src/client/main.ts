@@ -809,11 +809,6 @@ class WorldScene extends Phaser.Scene {
     this.hud.onboarding(view);
   }
   /** The nearest living monster we are sent, otherwise the nearest camp that is too far away to be sent. */
-  nearestAliveMonster(): { mob: any; dist: number } | null {
-    if (!this.room) return null;
-    const st: any = this.room.state, me: any = st.players.get(this.room.sessionId); if (!me) return null;
-    return guideTarget(this.pos, me.map, st.monsters, HUNT_SITES);
-  }
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
   drawOnboardingGuide(self: any, me: Phaser.GameObjects.Container, now: number) {
     const step = this.onboarding.current;
@@ -828,11 +823,15 @@ class WorldScene extends Phaser.Scene {
         ringAt = { x: near.npc.x, y: near.npc.y + FOOT };
         pointTo = { x: near.npc.x, y: near.npc.y, minDist: TALK_REACH };
       }
-    } else if (step === 'attack') {
-      const near = this.nearestAliveMonster();
+    } else if (step === 'attack' && this.room) {
+      const near = guideTarget(this.pos, self.map, (this.room.state as any).monsters, HUNT_SITES, 'Linh Thỏ');
       if (near) {
         ringAt = { x: near.mob.x, y: near.mob.y + 18 };
-        pointTo = { x: near.mob.x, y: near.mob.y, minDist: 185 };
+        // The final distance controls visibility, even if the next corner is only a few pixels away.
+        const waypoint = headFor(self.map, this.pos, near.mob);
+        if (near.dist > 185 || waypoint.x !== near.mob.x || waypoint.y !== near.mob.y) {
+          pointTo = { ...waypoint, minDist: 0 };
+        }
       }
     }
     const pulse = this.reducedMotion.matches ? 1 : 0.9 + Math.sin(now / 260) * 0.14;
@@ -842,8 +841,8 @@ class WorldScene extends Phaser.Scene {
       }
       this.guideRing.setPosition(ringAt.x, ringAt.y).setScale(pulse).setVisible(true);
     } else this.guideRing?.setVisible(false);
-    if (pointTo && Math.hypot(pointTo.x - me.x, pointTo.y - me.y) > pointTo.minDist) {
-      const angle = Math.atan2(pointTo.y - me.y, pointTo.x - me.x);
+    if (pointTo && Math.hypot(pointTo.x - this.pos.x, pointTo.y - this.pos.y) > pointTo.minDist) {
+      const angle = Math.atan2(pointTo.y - this.pos.y, pointTo.x - this.pos.x);
       const ax = me.x + Math.cos(angle) * 76, ay = me.y + Math.sin(angle) * 58;
       if (!this.guideArrow?.active) {
         this.guideArrow = this.add.triangle(ax, ay, 0, -10, 20, 0, 0, 10, 0xffd24a, 0.95).setStrokeStyle(2, 0x3a2010, 0.9).setDepth(8.6);
