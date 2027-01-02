@@ -31,6 +31,13 @@ export const KEYS: KeyRow[] = [
   { key: 'Esc', action: 'escape', text: 'Đóng bảng và hội thoại' },
 ];
 
+/** The skill bar and its descriptions use the same labels as the shortcut guide. */
+export const skillKey = (slot: string) => KEYS.find(row => row.action === slot)!.key;
+export const skillTitle = (slot: string, name: string) => byDevice(`${skillKey(slot)} · ${name}`, name);
+
+export const weaponDescription = (role: string, names: Record<string, string>, touch = isTouch()) =>
+  role.replace(/\{([qwer])\}/g, (_, slot: string) => touch ? names[slot] : 'Chiêu ' + skillKey(slot));
+
 const coarse = globalThis.matchMedia?.('(pointer:coarse)'); // the same query hud.css uses
 export const isTouch = () => !!coarse?.matches;
 /** Picks the wording for the device in hand. */

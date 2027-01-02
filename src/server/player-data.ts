@@ -34,6 +34,7 @@ export interface PlayerFields {
   trialSeconds: number;
   dungeonSeconds: number;
   dungeonChestState: string;
+  dungeonMinions: number;
   onboardingStep: number;
   visitedMaps: Set<string>;
   hp: number;
@@ -144,6 +145,7 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
   trialSeconds: { takeover: 'copy' },
   dungeonSeconds: { takeover: 'copy' },
   dungeonChestState: { takeover: 'copy' },
+  dungeonMinions: { takeover: 'copy' },
   onboardingStep: {
     takeover: 'max',
     load: (p, c) => { p.onboardingStep = normalizeOnboardingStep(c.onboarding_step); },
