@@ -1021,7 +1021,7 @@ body.dem #system .lam:not(:disabled){background:#58c9a5;color:#06211a}body.dem #
   .luoi{grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:6px}#system .o b{font-size:var(--co-12)}
   .tui-than .ta{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);gap:6px;padding:8px 12px 10px;font-size:var(--co-14)}
   .tui-than .ta>img{display:none}.tui-than .ta .ta-chu{gap:3px;min-height:0;overflow-y:auto}.tui-than .ta .ten{font-size:var(--co-18)}.phu-de,.ta-chu .thanh{font-size:var(--co-12)}
-  .tui-than .ta{grid-template-rows:minmax(0,1fr) auto}#system .ta-nut button{min-height:44px;margin:0;font-size:var(--co-14)}.tui-than .ta .ta-nut{gap:6px}
+  .tui-than .ta{grid-template-rows:minmax(0,1fr) auto}#system .ta-nut button{min-height:44px;margin:0;border:0;border-radius:var(--bo-nut);font-size:var(--co-14)}.tui-than .ta .ta-nut{gap:6px}
   .ct{grid-template-columns:30px minmax(0,1fr) auto;gap:8px;padding:4px 22px 4px 8px}.ct img{width:30px;height:30px}.ct small{font-size:var(--co-12)}.cong-thuc{gap:5px}
   body:has(#onboarding:not([hidden])) #system.hoso{top:8px}
   .hoso-trang{grid-template-columns:62px minmax(0,1fr) 62px;gap:8px 4px}
