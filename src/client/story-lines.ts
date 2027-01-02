@@ -103,11 +103,27 @@ export const SCENES: Scene[] = [
     { mood: 'vui', text: 'Cùng ta dẹp sáu tàn hồn cuối trong Vực để trận đứng vững. Rồi về Sương Khẩu nhé. Ta nhớ mùi cơm cháy quá.' }] },
 ];
 
+const LESSONS: Line[][] = [
+  [
+    { mood: 'vui', text: 'Đường về thôn đã thông rồi à? Giỏi! Ta cũng nhặt được một chiếc lông mắc trong khe tín vật.' },
+    { mood: 'lanh', text: 'Lông Phong Điêu. Luyện cho vững ở Sương Khẩu rồi rủ đồng môn cùng săn. Hồn hoàn đầu tiên sẽ giúp ngươi vượt thiên kiếp.' },
+  ],
+  [
+    { mood: 'ngacnhien', text: 'Từ lúc ngươi ngưng hồn, chiếc lông này cứ chĩa ngược gió. Trên đầu cánh còn dính phấn Huyễn Điệp!' },
+    { mood: 'ngodao', text: 'Tập né đòn với khôi lỗi giữ núi trước đã. Khi săn bướm, nhớ nhìn bóng nó dưới đất. Phấn hoa lừa được mắt người.' },
+  ],
+  [
+    { mood: 'buon', text: 'Đêm qua ta rũ phấn khỏi tín vật. Có tiếng chuông vọng ra, xa lắm, nghe như có người gọi dưới lòng đất.' },
+    { mood: 'lanh', text: 'Kiếm hồn hoàn thứ ba rồi độ kiếp. Khi đã Thông Mạch, ngươi hãy mang tín vật tới hỏi Tịch Dao về tiếng chuông ấy.' },
+  ],
+];
+
 export const sceneOf = (chapter: number): Scene | undefined => SCENES[chapter - 1];
 
 /** The lines of one conversation: the greeting first, then the chapter's scene if this person tells it, otherwise their own words. */
-export function linesFor(npcId: string, greeting: string, chapter: number): Line[] {
+export function linesFor(npcId: string, greeting: string, chapter: number, lessonRank?: number): Line[] {
   const talk = Object.hasOwn(TALKS, npcId) ? TALKS[npcId] : undefined, scene = sceneOf(chapter);
   const first: Line = { mood: talk?.mood ?? 'lanh', text: greeting };
+  if (npcId === 'npc-tudo' && lessonRank !== undefined && LESSONS[lessonRank]) return [first, ...LESSONS[lessonRank]];
   return scene?.giver === npcId ? [first, ...scene.lines] : [first, ...(talk?.more ?? [])];
 }

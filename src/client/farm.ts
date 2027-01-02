@@ -220,19 +220,19 @@ export class FarmView {
     if (!this.ready || !farm) return undefined;
     const i = PLOTS.findIndex(p => Math.abs(p.x - x) <= 65 && Math.abs(p.y - feet) <= 50);
     if (i >= farm.plots.length) {
-      const label = `Khai hoang ô thứ ${farm.plots.length + 1} (${expandCost(farm.plots.length)} LT)`;
+      const label = `Khai hoang ô thứ ${farm.plots.length + 1} (${expandCost(farm.plots.length)} Linh Thạch)`;
       return { text: label, primary: { label, path: '/farm/expand', body: {} }, choices: [] };
     }
     if (i >= 0) {
       const plot = farm.plots[i];
       if (!plot) {
-        const sow = (crop: string): FarmAction => ({ label: `${crop} · ${CROPS[crop].seed} LT`, path: '/farm/plant', body: { crop, plot: i } });
-        return { text: `Gieo ${this.seed} (${CROPS[this.seed].seed} LT)`, primary: sow(this.seed), choices: Object.keys(CROPS).map(sow) };
+        const sow = (crop: string): FarmAction => ({ label: `${crop} · ${CROPS[crop].seed} Linh Thạch`, path: '/farm/plant', body: { crop, plot: i } });
+        return { text: `Gieo ${this.seed} (${CROPS[this.seed].seed} Linh Thạch)`, primary: sow(this.seed), choices: Object.keys(CROPS).map(sow) };
       }
       if (cropStage(plot, now) !== 'chin') {
         const choices: FarmAction[] = [];
         if (!plot.watered) choices.push({ label: 'Tưới nước (-30% giờ)', path: '/farm/water', body: { plot: i } });
-        if (!plot.fertilized) choices.push({ label: `Bón phân (${FERTILIZE_COST} LT, +1 sản lượng)`, path: '/farm/fertilize', body: { plot: i } });
+        if (!plot.fertilized) choices.push({ label: `Bón phân (${FERTILIZE_COST} Linh Thạch, +1 sản lượng)`, path: '/farm/fertilize', body: { plot: i } });
         const tags = [plot.watered ? 'đã tưới' : '', plot.fertilized ? 'đã bón' : ''].filter(Boolean).join(', ');
         const info = `${plot.crop} chín sau ${clock(plot.readyAt - now)}${tags ? ` (${tags})` : ''}`;
         if (!choices.length) return { text: info, choices: [] };
@@ -256,9 +256,9 @@ export class FarmView {
       const oldBeast = pen.find(b => beastStage(b, now, kind) === 'gia');
       const sellTarget = oldBeast ?? pen[0];
       const gain = animalSellValue(kind, sellTarget);
-      choices.push({ label: `Bán ${name}${oldBeast ? ' già' : ''} (+${gain} LT)`, path: '/farm/animal/sell', body });
+      choices.push({ label: `Bán ${name}${oldBeast ? ' già' : ''} (+${gain} Linh Thạch)`, path: '/farm/animal/sell', body });
     }
-    if (pen.length < PEN_SIZE) choices.push({ label: `Mua ${name} (${kind.cost} LT)`, path: '/farm/animal/buy', body });
+    if (pen.length < PEN_SIZE) choices.push({ label: `Mua ${name} (${kind.cost} Linh Thạch)`, path: '/farm/animal/buy', body });
     if (useful) return { text: useful.label, primary: useful, choices: choices.slice(1) };
     const growing = pen.filter(b => b.readyAt && beastStage(b, now, kind) === 'an');
     if (growing.length) {

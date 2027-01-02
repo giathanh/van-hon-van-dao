@@ -131,7 +131,12 @@ const ZOOM_KEY = 'cuutieu-zoom';
 let level = zoomLevel(localStorage.getItem(ZOOM_KEY)), ZOOM: number = ZOOM_LEVELS[level].zoom, mapWidth = 1600;
 const screenView = () => viewWidth(window.innerWidth, window.innerHeight, ZOOM, mapWidth);
 /** The size of the canvas in pixels. */
-const canvasSize = () => ({ width: Math.round(screenView() * sharp()), height: Math.round(VIEW_H * sharp()) });
+const canvasSize = () => {
+  const width = Math.round(screenView() * sharp());
+  // Crop vertically once a short landscape phone reaches the map or server width limit.
+  const height = Math.round(Math.min(VIEW_H * sharp(), width * window.innerHeight / window.innerWidth));
+  return { width, height };
+};
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
 const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 'Thất Thải Tiên Dực': 0xffb0f0 }; // the flying sword of the others keeps its own blue
 const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/plant|\/farm\/(water|fertilize)/, 'plant'], [/\/gather\/herb|\/(cave|farm)\/harvest|\/animal\/collect/, 'pick'], [/\/alchemy\/craft/, 'brew']];
@@ -1525,7 +1530,11 @@ class WorldScene extends Phaser.Scene {
       return;
     }
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
-    const { chapter, total, current } = this.storyInfo;
+    const { chapter, total, current, lesson } = this.storyInfo;
+    if (lesson) {
+      this.hud.quest(lesson.name, lesson.objective, 'Đạt ' + lesson.goal);
+      return;
+    }
     const hint = this.storyInfo.realm && !this.storyInfo.claimable ? 'Nên có ' + this.storyInfo.realm : '';
     this.hud.quest(`Chính tuyến ${Math.min(chapter, total)}/${total}: ${current}`, this.objective(), hint);
   }
@@ -1674,7 +1683,7 @@ class WorldScene extends Phaser.Scene {
   talk = { npc: undefined as any, lines: [] as Line[], at: 0, reward: '' };
   /** The greeting comes from the server, what follows from story-lines.ts. */
   startTalk(npc: any, greeting: string) {
-    const lines = linesFor(npc.id, greeting, this.storyInfo?.chapter ?? 0);
+    const lines = linesFor(npc.id, greeting, this.storyInfo?.chapter ?? 0, this.storyInfo?.lesson?.rank);
     this.talk = { npc, lines, at: 0, reward: '' };
     warmPortraits(lines.map(l => [lookOfSpeaker(l.by ?? npc.id)?.face ?? '', l.mood]));
     this.drawTalk();
@@ -1685,13 +1694,13 @@ class WorldScene extends Phaser.Scene {
     const look = lookOfSpeaker(id), last = at === lines.length - 1;
     const npcs: { id: string; name: string; map: string }[] = [];
     if (this.room?.state) (this.room.state as any).npcs.forEach((n: any) => npcs.push({ id: n.id, name: n.name, map: n.map }));
-    const nextNpc = last && this.storyInfo ? nextNpcFor({
-      chapter: this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
+    const nextNpc = last && this.storyInfo && !this.storyInfo.awaitClaim ? nextNpcFor({
+      chapter: this.storyInfo.lesson ? 2 : this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
       scenes: SCENES, npcs, mapNames: MAP_NAMES,
     }) : undefined;
     this.pendingNextNpc = nextNpc;
     this.hud.talk({ name: who.name, role: who.role || '', realm: look?.realm ?? '', face: look?.face, mood: line.mood, line: line.text, more: !last,
-      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.current}: ${this.objective()}` : '',
+      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.lesson?.name ?? this.storyInfo.current}: ${this.objective()}` : '',
       nextNpc: nextNpc ? { label: `Đi tới ${nextNpc.npcName} (${nextNpc.mapName})` } : undefined });
   }
   /** Returns false when the conversation is over and closes. */
@@ -2337,8 +2346,26 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
-    room.onDrop(() => { this.dropped = true; this.hud.effect(0); this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
-    room.onReconnect(() => { this.dropped = false; room.send('autoFarm', !!this.autoFarm); this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
+    const connection = document.getElementById('connection-status')!;
+    const offline = () => {
+      if (this.room !== room || !connection.hidden) return;
+      connection.hidden = false;
+      (window as any).__sysLog?.(connection.textContent);
+    };
+    window.addEventListener('offline', offline, { signal });
+    window.addEventListener('online', () => { if (!this.dropped) connection.hidden = true; }, { signal });
+    signal.addEventListener('abort', () => { connection.hidden = true; }, { once: true });
+    room.onDrop(() => {
+      if (this.room !== room) return;
+      this.dropped = true; this.hud.effect(0); this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now());
+      offline();
+    });
+    room.onReconnect(() => {
+      if (this.room !== room) return;
+      this.dropped = false; connection.hidden = true;
+      room.send('autoFarm', !!this.autoFarm); this.onboarding.retryPending(); this.panel.retryRead();
+      this.showToast('Đã kết nối lại');
+    });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
