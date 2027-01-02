@@ -277,7 +277,8 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
 <section class="ban-lon men" id="ban-lon" hidden><header><h2 id="banten"></h2><button class="dong" type="button" data-do="map" aria-label="Đóng bản đồ">×</button></header><div><canvas id="lon" role="img" aria-label="Bản đồ lớn, chạm để tự đi"></canvas>
 <div class="map-tools">
   <strong>Chạm bản đồ để tự đi</strong>
-  <select id="destination" aria-label="Bản đồ đã tới"></select>
+  <small id="destination-hint" hidden>Đi bộ tới một bản đồ có trận dịch chuyển một lần để mở điểm đến.</small>
+  <select id="destination" aria-describedby="destination-hint" aria-label="Bản đồ đã tới"></select>
   <button type="button" id="teleport" disabled>Dịch chuyển miễn phí</button>
   <ul id="chu-giai" aria-label="Chú giải"></ul>
 </div></div></section>

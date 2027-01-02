@@ -352,7 +352,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
   },
   'Trang bị': async () => {
     const items = dropItems(await me());
-    return items.length ? items : [{ title: 'Chưa có trang bị rơi', text: 'Hạ quái hoặc boss từ Xích Sa Mạc để tìm trang bị.' }];
+    return items.length ? items : [{ title: 'Chưa có trang bị rơi', text: 'Xem đồ đang mặc ở Tổng quan. Hạ quái hoặc boss từ Xích Sa Mạc để tìm trang bị mới.' }];
   },
   'Túi đồ': async () => {
     const [c, r] = await Promise.all([me(), get('/life/alchemy/recipes')]);
@@ -504,7 +504,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     });
     return [
       { form: 'Mở phiên đấu giá', path: '/economy/auction/create', submit: 'Mở đấu giá', fields: [tradeItem(c), { name: 'startPrice', label: 'Giá khởi điểm', type: 'number' }] },
-      ...auctions,
+      ...(auctions.length ? auctions : [{ title: 'Chưa có phiên đấu giá nào', text: 'Chọn vật phẩm và giá khởi điểm để mở phiên. Khi hết giờ, người trả giá cao nhất nhận vật phẩm.' }]),
     ];
   },
   'Giao dịch': async () => {
@@ -514,7 +514,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { label: 'Hủy', path: '/economy/trade/cancel', body: { id: x.id }, quiet: true }] }));
     return [
       { form: 'Gửi đề nghị', path: '/economy/trade/offer', submit: 'Gửi đề nghị', fields: [tradeItem(c), { name: 'to', label: 'Tên người mua' }, { name: 'price', label: 'Giá', type: 'number' }] },
-      ...trades,
+      ...(trades.length ? trades : [{ title: 'Chưa có đề nghị nào', text: 'Chọn vật phẩm, nhập tên người mua và giá bán. Khi người mua chấp nhận, họ nhận vật phẩm và bạn nhận Linh Thạch sau thuế.' }]),
     ];
   },
   'Hộp thư': async () => {
@@ -712,12 +712,17 @@ const LABELS: Record<string, string> = {
   bridge: 'cầu', bodyStar: 'sao', activeMount: 'thú cưỡi', activeWing: 'cánh', caveLevel: 'cấp động phủ', insight: 'ngộ', title: 'danh hiệu', message: '',
 };
 export function summarize(data: any): string {
+  if (data?.mail) return 'Đã gửi thư tới ' + data.mail.to_name + (data.mail.spirit_stones ? ' kèm ' + viNumber(data.mail.spirit_stones) + ' Linh Thạch' : '');
+  if (data?.trade) return 'Đã đề nghị bán ' + data.trade.item_name + ' cho ' + data.trade.buyer_name + ' với giá ' + viNumber(data.trade.price) + ' Linh Thạch';
+  if (data?.auction) return 'Đã mở phiên đấu giá ' + data.auction.item_name;
+  if (data?.listing) return 'Đã rao bán ' + viNumber(data.listing.quantity) + ' ' + data.listing.item_name;
   if (data?.incoming === true) return 'người này đã gửi lời mời cho bạn';
   if (data?.started) return `đã vào thiên kiếp, trụ ${Math.round((data.durationMs || 20000) / 1000)} giây`;
   if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${viNumber(data.cultivation)} tu vi`;
-  const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
-  if (typeof data?.reward === 'number') parts.push(`thưởng ${viNumber(data.reward)}${data.cultivationGain ? " Linh Thạch" : ""}`);
-  return parts.join(' · ') || 'xong';
+  const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${typeof data[k] === 'number' ? viNumber(data[k]) : data[k]}`.trim());
+  if (typeof data?.reward === 'number') parts.push(`Nhận ${viNumber(data.reward)} Linh Thạch`);
+  if (typeof data?.reward?.pills === 'number') parts.push(`Nhận ${viNumber(data.reward.stones)} Linh Thạch và ${data.reward.pills} Ngưng Khí Đan`);
+  return parts.join(' · ') || 'Đã thực hiện thành công.';
 }
 
 /** Posts an action, tells the player the result and lets the game refresh. */
@@ -1079,7 +1084,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       to.value = name;
       const form = to.closest('form')!;
       form.scrollIntoView({ block: 'center' });
-      form.querySelector<HTMLElement>(what === 'mail' ? 'input[name="body"]' : 'select')?.focus({ preventScroll: true });
+      form.querySelector<HTMLElement>(what === 'mail' ? 'textarea[name="body"]' : 'select')?.focus({ preventScroll: true });
     });
   };
   // A name pressed in the chat or a report/block action from the player menu.
@@ -1201,18 +1206,24 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     if (row.form) form.append(el('h3', row.form));
     for (const f of row.fields) {
       const label = el('label', f.label);
-      const input = f.options ? el('select') : el('input');
+      const input = f.options ? el('select') : f.name === 'body' ? el('textarea') : el('input');
       if (input instanceof HTMLInputElement) {
         input.type = f.type ?? 'text';
         if (f.name === 'search') input.maxLength = 80;
         if (f.type === 'number') { input.min = f.optional ? '0' : '1'; input.step = '1'; }
+      } else if (input instanceof HTMLTextAreaElement) {
+        input.rows = 3;
+        input.maxLength = 200;
+        const count = el('small', '0/200');
+        input.oninput = () => { count.textContent = input.value.length + '/' + input.maxLength; };
+        label.append(' ', count);
       } else for (const o of f.options!) input.append(new Option(o, o));
       if (f.value !== undefined) input.value = f.value;
       if (f.max !== undefined && input instanceof HTMLInputElement) input.max = String(f.max);
       input.name = f.name; input.required = !f.optional;
       label.append(input); form.append(label);
     }
-    const submit = el('button', row.submit, 'lam'); form.append(submit);
+    const submit = el('button', row.submit, row.path === '/auth/delete-account' ? 'lam danger' : 'lam'); form.append(submit);
     if (row.unitPrice) {
       const quantity = form.querySelector<HTMLInputElement>('[name=quantity]')!, price = row.unitPrice;
       const total = () => { submit.textContent = quantity.validity.valid ? `Mua · ${viNumber(quantity.valueAsNumber * price)} LT` : 'Mua'; };

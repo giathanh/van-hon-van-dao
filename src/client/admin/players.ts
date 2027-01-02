@@ -1,3 +1,4 @@
+import { confirmAction } from '../confirm-action';
 import './players.css';
 import { MUTE_MAX_MINUTES } from '../../server/moderation-rules';
 import { icon } from './icons';
@@ -103,7 +104,7 @@ function penalties(api: AdminApi, user: User, dialog: HTMLDialogElement) {
   }
   if (user.banned) group.append(button('Mở khóa', 'unlock', () => act('unban')));
   else if (!user.admin) group.append(button('Khóa tài khoản', 'ban', () => {
-    if (window.confirm(`Khóa tài khoản của ${user.name}? Người chơi sẽ bị đăng xuất ngay.`)) act('ban');
+    void confirmAction(`Khóa tài khoản của ${user.name}? Người chơi sẽ bị đăng xuất ngay.`, 'Khóa tài khoản', 'Hủy').then(ok => { if (ok) act('ban'); });
   }, 'danger'));
   return group;
 }
