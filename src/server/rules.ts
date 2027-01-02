@@ -146,7 +146,7 @@ export function healSkillText({ ms = 0, cutMs, guardPct, hastePct, mpPct, allyHe
   const allies = `tối đa ${PARTY_E.allies} đồng đội gần nhất trong tầm ${PARTY_E.range}`;
   return [
     allyHealPct && `Hồi ${allyHealPct}% máu tối đa cho ${allies}, mỗi người nhận một lần trong ${seconds(PARTY_E.lockMs)}`,
-    cutMs && `Trong ${seconds(ms)}, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn ${seconds(cutMs)}`,
+    cutMs && `Trong ${seconds(ms)}, mỗi đòn trúng làm các chiêu tấn công khác hồi nhanh hơn ${seconds(cutMs)}`,
     guardPct && `Giảm ${guardPct}% sát thương phải chịu trong ${seconds(ms)}${partyGuard ? ` cho mình và ${allies}, không cộng dồn` : ""}`,
     hastePct && `Chạy nhanh hơn ${hastePct}% trong ${seconds(ms)}`,
     mpPct && `Hồi ${mpPct}% linh lực tối đa`,

@@ -62,7 +62,7 @@ import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
-import { MONSTERS, MONSTER_CAMPS } from '../server/world';
+import { DUNGEON, MONSTERS, MONSTER_CAMPS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
@@ -372,6 +372,10 @@ class WorldScene extends Phaser.Scene {
       if (e.pointerType !== 'mouse') (document.activeElement as HTMLElement | null)?.blur(); // puts the keyboard of the chat away
       const at = { x: e.clientX, y: e.clientY }, now = performance.now(), hit = this.playersUnder(at, e.pointerType !== 'mouse');
       this.closePerson();
+      if (this.chestMarker?.active && this.self()?.dungeonChestState === 'ready') {
+        const point = pageToMap(at, canvas.getBoundingClientRect(), this.cameras.main.worldView);
+        if (this.chestMarker.getBounds().contains(point.x, point.y)) { this.act('interact'); return; }
+      }
       this.finger.down(e, now); this.press.down(e, hit, now);
       if (!hit.length) { this.cancelNpcNav(); this.walkTo(at); }
     });
@@ -597,11 +601,19 @@ class WorldScene extends Phaser.Scene {
     this.room?.send(type, payload);
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
-    if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
+    if (m.action === 'dungeon') this.showToast(m.text, 4000);
+    const refused = !m.ok && (Object.hasOwn(COOLDOWN_MS, m.action) || ['soul1', 'soul2', 'domain', 'counter'].includes(m.action));
+    if (refused) {
+      this.hud.skillRefused(m.action === 'counter' ? 'normal' : m.action, m.text);
+      this.showToast(m.text);
+    } else if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
     if (m.ok && m.action === 'domain') this.hud.cooldown('domain');
     if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
-    if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
+    if (asked?.action !== m.action) {
+      if (!refused) (window as any).__sysLog?.(m.text);
+      return;
+    }
     clearTimeout(asked.timer); this.asked = undefined;
     asked.report(asked.label, m.text, m.ok);
   }
@@ -789,7 +801,7 @@ class WorldScene extends Phaser.Scene {
       }
       return;
     }
-    if (arenaName(self?.map ?? '')) { // both health bars and the clock of a fight stand where the guide does; it comes back afterwards
+    if (self?.dungeonChestState || arenaName(self?.map ?? '')) { // both health bars and the clock of a fight stand where the guide does; it comes back afterwards
       if (this.lastOnboardingKey !== 'arena') { this.lastOnboardingKey = 'arena'; this.clearOnboardingGuide(); this.hud.onboarding(null); }
       return;
     }
@@ -812,7 +824,7 @@ class WorldScene extends Phaser.Scene {
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
   drawOnboardingGuide(self: any, me: Phaser.GameObjects.Container, now: number) {
     const step = this.onboarding.current;
-    if (step !== 'move' && step !== 'talk' && step !== 'attack') { this.clearOnboardingGuide(); return; }
+    if (self.dungeonChestState || (step !== 'move' && step !== 'talk' && step !== 'attack')) { this.clearOnboardingGuide(); return; }
     let ringAt: { x: number; y: number } | undefined;
     let pointTo: { x: number; y: number; minDist: number } | undefined;
     if (step === 'move') {
@@ -1491,7 +1503,27 @@ class WorldScene extends Phaser.Scene {
       if (token === (window as any).__auth?.token) { this.storyInfo = story; this.updateQuestTracker(); }
     });
   }
+  private chestMarker?: Phaser.GameObjects.Text;
   updateQuestTracker() {
+    const player = this.self(), state = player?.dungeonChestState;
+    if (state === 'ready') {
+      if (!this.chestMarker?.active) {
+        // Place the personal chest beside its owner, even if a teammate finished the fight elsewhere.
+        const x = player.x + (player.x < DUNGEON.arrival.x ? 100 : -100);
+        this.chestMarker = this.add.text(x, player.y, 'Mở rương', {
+          ...TYPE, color: '#ffe9a8', fontSize: '20px', backgroundColor: 'rgba(47,34,22,0.78)', padding: { x: 14, y: 14 },
+        }).setOrigin(0.5).setDepth(9);
+      }
+    } else {
+      this.chestMarker?.destroy(); this.chestMarker = undefined;
+    }
+    if (state) {
+      const total = DUNGEON.monsters.filter(m => !m.boss).length;
+      const action = state === 'claimed' ? 'Rời Bí cảnh' : state === 'ready' ? 'Mở rương'
+        : player.dungeonMinions ? `Hạ quái ${total - player.dungeonMinions}/${total}` : 'Hạ thủ vệ';
+      this.hud.quest('Bí cảnh', action, state === 'guarded' ? '' : byDevice('Bấm F', 'Chạm nút bên dưới'));
+      return;
+    }
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
     const { chapter, total, current, lesson } = this.storyInfo;
     if (lesson) {
@@ -1543,6 +1575,11 @@ class WorldScene extends Phaser.Scene {
   }
   interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; còn lại theo quyết định chung ở interact.ts
     if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
+    const state = this.self()?.dungeonChestState;
+    if (state === 'ready' || state === 'claimed') {
+      this.ask('dungeon', state === 'ready' ? 'chest' : 'leave', ask);
+      return;
+    }
     const { action } = this.interactDecision();
     switch (action.kind) {
       case 'herb': this.ask('pickHerb', undefined, ask); break;
@@ -1779,7 +1816,9 @@ class WorldScene extends Phaser.Scene {
       if (choice?.kind === 'travel') this.ask('travel', undefined, undefined, 'interact');
       else if (choice?.kind === 'farm') void this.runFarm(choice.action);
     });
-    this.hud.prompt(decision.prompt, decision.info);
+    const state = this.self()?.dungeonChestState;
+    if (state === 'ready' || state === 'claimed') this.hud.prompt(state === 'ready' ? 'Mở rương' : 'Rời Bí cảnh');
+    else this.hud.prompt(decision.prompt, decision.info);
     this.refreshOnboarding();
   }
   tickClock() {
@@ -2286,6 +2325,11 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
+    room.onMessage('defeat', (message: string) => {
+      if (this.room !== room) return;
+      this.hud.defeat(message);
+      (window as any).__sysLog?.(message);
+    });
     room.onMessage('toast', (m: any) => (window as any).__sysLog?.(String(m)));
     room.onMessage('tribulation', (m: { leftMs?: number }) => { if (this.room === room) this.showToast(`Thiên kiếp: trụ ${Math.round((m.leftMs || 20000) / 1000)} giây, né vòng đỏ`, 5000); });
     room.onMessage('tribulationBolt', (m: { x: number; y: number }) => { if (this.room === room) this.tribulation.bolt(m.x, m.y); });
@@ -2340,6 +2384,7 @@ class WorldScene extends Phaser.Scene {
       lastHp = me.hp; lastLayer = me.layer;
       if (me.hp <= 0 || me.map !== lastMap) { this.closeDialogue(); this.stopWalk(); } // here and not in update(), which sleeps in a hidden tab
       if (me.map !== lastMap) {
+        if (me.dungeonChestState) this.panel.close();
         this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me);
         const next = this.fetchMap(me.map); loading.open(next.title, next.parts, { delay: SHOW_DELAY_MS });
       }
