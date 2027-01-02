@@ -91,13 +91,20 @@ export type Ask = { label: string; report: Report };
 /** For actions pressed on the HUD, outside the panel. */
 export const logReport: Report = (label, text) => (window as any).__sysLog?.(`${label}: ${text}`);
 
+class ConnectionError extends Error {}
+
 export async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<any> {
   const res = await fetch('/api' + path, {
     method,
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (auth()?.token ?? '') },
     body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+  }).catch(() => { throw new ConnectionError(method === 'GET'
+    ? 'Không kết nối được máy chủ. Hãy kiểm tra mạng.'
+    : 'Mất kết nối. Hãy kiểm tra kết quả trước khi thực hiện lại.'); });
+  const data = await res.json().catch(() => {
+    if (!res.ok) return {};
+    throw new ConnectionError('Không nhận được kết quả từ máy chủ. Hãy kiểm tra lại.');
   });
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Máy chủ báo lỗi ${res.status}`);
   return data;
 }
@@ -779,6 +786,13 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const busy = (label: string) => { status.className = ''; status.textContent = `${label}: đang thực hiện…`; };
   const clearStatus = () => { status.className = 'cho'; // idle: phones give its line to the list
     status.textContent = 'Kết quả thao tác sẽ hiện ở đây.'; };
+  // Only reload a failed read. A submitted action may have committed before the connection dropped.
+  const retryRead = () => {
+    if (root.hidden || !list.querySelector('[data-retry-read]')) return;
+    void load();
+    void refreshWaiting();
+  };
+  window.addEventListener('online', retryRead);
   /** `quiet` keeps the list as it is unless the data changed, so a refresh never swallows a click or the focus. */
   const load = async (quiet = false, restore = keepFocus(list), keepFriendDraft = false, periodic = false) => {
     const id = quiet ? loadId : ++loadId; // a quiet refresh must not cancel a real load
@@ -792,6 +806,13 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     } catch (e) {
       if (quiet || id !== loadId || (keepFriendDraft && list.querySelector('form'))) return;
       const p = el('p', (e as Error).message, 'err'); p.setAttribute('role', 'alert'); nodes = [p];
+      if (e instanceof ConnectionError) {
+        const retry = el('button', 'Thử lại', 'lam');
+        retry.type = 'button';
+        retry.dataset.retryRead = '';
+        retry.onclick = retryRead;
+        nodes.push(retry);
+      }
     }
     const draft = keepFriendDraft ? list.querySelector<HTMLInputElement>('input[name="name"]')?.value : undefined;
     shown = data;
@@ -1292,6 +1313,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       const box = list.querySelector<HTMLElement>('.hoso-than'); if (box) paintCurrencies(box);
     },
     writeTo,
+    retryRead,
     close,
     /** Forgets everything the last player saw. */
     reset() { lastTribulation = ''; viewId++; loadId++; forgetTrying(); root.hidden = true; root.classList.remove('hoso', 'tui'); list.replaceChildren(); current = panelRoute('Nhiệm vụ'); waiting = NOTHING; waitingId++; markAll(); shelf = 'Vật phẩm'; picked = 0; worn = 'weapon'; counter = 'Trang phục'; lookShelf = 'Đạo Ảnh'; window.dispatchEvent(new CustomEvent('cuutieu-panel-view', { detail: { section: current.section, view: current.view, open: false } })); },
