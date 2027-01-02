@@ -1,3 +1,4 @@
+import { confirmAction } from '../confirm-action';
 import './announcement.css';
 import { ANNOUNCEMENT_KINDS, ANNOUNCEMENT_MAX_LENGTH, type Announcement } from '../../server/moderation-rules';
 import { icon } from './icons';
@@ -85,7 +86,7 @@ export async function announcements(api: AdminApi) {
   if (announcement) {
     const article = el('article'), actions = el('div', '', 'actions');
     actions.append(el('span', `Hiển thị đến ${at(announcement.expiresAt)}`, 'hint'), button('Gỡ thông báo', 'close', () => {
-      if (window.confirm('Gỡ thông báo này khỏi màn hình của mọi người chơi?')) api.act('announcement/remove', { id: announcement.id });
+      void confirmAction('Gỡ thông báo này khỏi màn hình của mọi người chơi?', 'Gỡ thông báo', 'Hủy').then(ok => { if (ok) api.act('announcement/remove', { id: announcement.id }); });
     }, 'danger'));
     article.append(preview(announcement.kind, announcement.text), actions);
     root.append(article);

@@ -1,3 +1,4 @@
+import { confirmAction } from '../confirm-action';
 import { MUTE_MAX_MINUTES } from '../../server/moderation-rules';
 import { icon } from './icons';
 import { actions, at, button, el, initialsAvatar } from './ui';
@@ -51,7 +52,7 @@ function entry(name: string, report?: Report) {
 }
 
 function ban(api: AdminApi, name: string, note = '') {
-  if (window.confirm(`Khóa tài khoản của ${name}? Người chơi sẽ bị đăng xuất ngay.`)) api.act('ban', { name, note });
+  void confirmAction(`Khóa tài khoản của ${name}? Người chơi sẽ bị đăng xuất ngay.`, 'Khóa tài khoản', 'Hủy').then(ok => { if (ok) api.act('ban', { name, note }); });
 }
 
 function transcript(lines: Report['chat']) {
