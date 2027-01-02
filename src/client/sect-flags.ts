@@ -1,13 +1,13 @@
-// The flag of each sect. Drawn by design/co-tong-mon.ts: run it again instead of editing the SVG files.
-import thienPhong from './co-tong-mon/thien-phong-kiem-cac.svg';
-import huyetNham from './co-tong-mon/huyet-nham-dao-mon.svg';
-import phaQuan from './co-tong-mon/pha-quan-thuong-tong.svg';
-import thienCong from './co-tong-mon/thien-cong-lo-phu.svg';
-import vanLinh from './co-tong-mon/van-linh-ngu-thu-coc.svg';
-import huyenThuan from './co-tong-mon/huyen-thuan-tong.svg';
-import thanhHa from './co-tong-mon/thanh-ha-duoc-coc.svg';
-import thienCo from './co-tong-mon/thien-co-lau.svg';
-import huyenAm from './co-tong-mon/huyen-am-cac.svg';
+// The flag of each sect. Drawn by design/co-tong-mon.py: run it again instead of editing the pictures.
+import thienPhong from './co-tong-mon/thien-phong-kiem-cac.webp';
+import huyetNham from './co-tong-mon/huyet-nham-dao-mon.webp';
+import phaQuan from './co-tong-mon/pha-quan-thuong-tong.webp';
+import thienCong from './co-tong-mon/thien-cong-lo-phu.webp';
+import vanLinh from './co-tong-mon/van-linh-ngu-thu-coc.webp';
+import huyenThuan from './co-tong-mon/huyen-thuan-tong.webp';
+import thanhHa from './co-tong-mon/thanh-ha-duoc-coc.webp';
+import thienCo from './co-tong-mon/thien-co-lau.webp';
+import huyenAm from './co-tong-mon/huyen-am-cac.webp';
 import { currentSect, type Sect } from '../server/sects';
 
 const FLAGS: Record<Sect, string> = {
