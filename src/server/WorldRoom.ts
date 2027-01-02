@@ -122,6 +122,7 @@ export class Player extends Schema implements PlayerFields {
   @type('string') domainFamily = '';
   @view(OWNER) @type('uint16') dungeonSeconds = 0;
   @view(OWNER) @type('string') dungeonChestState = '';
+  @view(OWNER) @type('uint8') dungeonMinions = 0;
   @view(OWNER) @type('string') yiJing = '';
   @type('boolean') guest = false;
   @type('string') banner = ''; // phe tại Huyết Sa
@@ -743,10 +744,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (isTribulation(mob.map)) { this.monsterDamage.delete(mob.id); return; }
     if (mob.map.startsWith('bicanh:')) {
       // The owner may be too far away to see the last guardian die.
-      let guarded = false;
-      for (const m of this.state.monsters.values()) if (m.alive && sameChannel(m, mob)) { guarded = true; break; }
-      if (!guarded) this.state.players.forEach(p => {
-        if (sameChannel(p, mob) && p.dungeonChestState === 'guarded') p.dungeonChestState = 'ready';
+      let guardian = false, minions = 0;
+      for (const m of this.state.monsters.values()) if (m.alive && sameChannel(m, mob)) {
+        if (m.boss) guardian = true;
+        else minions++;
+      }
+      this.state.players.forEach(p => {
+        if (!sameChannel(p, mob) || p.dungeonChestState !== 'guarded') return;
+        p.dungeonMinions = minions;
+        if (!guardian && !minions) p.dungeonChestState = 'ready';
       });
     }
     this.payKill(mob, finisherId);
@@ -957,7 +963,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   /** Forgets this player's visit. The realm itself goes with the last one inside; people who are down or reconnecting still count. */
   private leaveDungeon(sessionId: string, map: string) {
     const player = this.state.players.get(sessionId);
-    if (player) player.dungeonChestState = '';
+    if (player) { player.dungeonChestState = ''; player.dungeonMinions = 0; }
     this.sessions.dungeonReturn.delete(sessionId); this.sessions.dungeonClaimed.delete(sessionId);
     this.sessions.towerRuns.get(sessionId)?.timer.clear(); this.sessions.towerRuns.delete(sessionId);
     for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
@@ -992,6 +998,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const sessionId of sessionIds) {
       const p = this.state.players.get(sessionId)!;
       p.dungeonChestState = 'guarded';
+      p.dungeonMinions = DUNGEON.monsters.filter(m => !m.boss).length;
       this.dungeonReadyAt.set(this.dungeonKey(sessionId), Date.now() + DUNGEON_COOLDOWN_MS);
       this.sessions.dungeonReturn.set(sessionId, { map: p.map, x: p.x, y: p.y });
       if (this.characterIds.has(sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
@@ -999,6 +1006,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.endDialogue(p);
       this.endEffect(sessionId, p);
       p.map = map; Object.assign(p, DUNGEON.arrival);
+      this.settleChannel(sessionId, p);
       const client = this.clients.getById(sessionId);
       if (client) this.reply(client, 'dungeon', true, `Đã vào Bí Cảnh${crowd > 1 ? ` cùng đội, ${crowd} người` : ''}: ${dungeonNote(level)}`);
     }
