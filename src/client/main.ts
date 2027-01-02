@@ -561,7 +561,7 @@ class WorldScene extends Phaser.Scene {
     this.activityMarkers.clear(); this.activityCooldowns = {};
     this.tribulation.forget(); this.refreshHud = undefined;
     this.skillFx.endWarning(); this.skillFx.clearHolds(); this.otherFx.clearHolds(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
-    this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
+    this.toasts.clear(); this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     this.mapFade.reset(); this.fadeCurtain = undefined;
     this.leaveTiles(); // not before the wait above: the world is still on screen there
@@ -622,7 +622,7 @@ class WorldScene extends Phaser.Scene {
       case 'domain': {
         const why = canOpenDomain(me ?? {});
         if (why) { say(why, false); this.showToast(why); break; }
-        this.closeDialogue(); this.ask('domain', undefined, ask); this.showToast('Đang mở Lĩnh Vực');
+        this.closeDialogue(); this.ask('domain', undefined, ask);
         break;
       }
       case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.selfBody.pressSkill('artifact', this.self()?.weapon ?? '', this.myDirWay(), this.time.now); break;
@@ -1073,13 +1073,31 @@ class WorldScene extends Phaser.Scene {
 
 
 
-  // ---- Đạo Ảnh: phím V đổi tạo hình, cast khi đánh ----
-  showToast(text: string, ms = 1500, y = 120, color = '#ffe9a8') {
-    const view = fixedView(this.cameras.main), k = view.height / VIEW_H; // `y` is measured on a screen VIEW_H high
-    const t = this.add.text(this.scale.width / 2, view.y + y * k, text, { ...TYPE, fontSize: '22px', color, stroke: '#3a2a10', strokeThickness: 4, align: 'center' })
-      .setOrigin(0.5).setScale(k).setDepth(31).setScrollFactor(0);
-    this.tweens.add({ targets: t, alpha: 0, duration: ms, ease: ms > 1500 ? 'Quint.In' : undefined, onComplete: () => t.destroy() });
+  // Keep the visible message in the queue until it fades, so repeats never extend a burst.
+  private readonly toasts = new Map<string, { ms: number; y: number; color: string }>();
+  showToast(text: string, ms = 2000, y = 540, color = '#ffe9a8') {
+    if (!text || this.toasts.has(text)) return;
+    this.toasts.set(text, { ms, y, color });
+    if (this.toasts.size === 1) this.nextToast();
   }
+  private nextToast() {
+    const next = this.toasts.entries().next();
+    if (next.done) return;
+    const [text, { ms, y, color }] = next.value;
+    const view = fixedView(this.cameras.main), k = view.height / VIEW_H;
+    const height = this.game.canvas.getBoundingClientRect().height || VIEW_H;
+    const fontSize = Math.max(22, Math.ceil(14 * VIEW_H / height));
+    const t = this.add.text(this.scale.width / 2, view.y + y * k, text, {
+      ...TYPE, fontSize: fontSize + 'px', color, stroke: '#3a2a10', strokeThickness: 4,
+      align: 'center', wordWrap: { width: view.width * 0.74 / k, useAdvancedWrap: true },
+    }).setOrigin(0.5).setScale(k).setDepth(WARN_EDGE_DEPTH - 0.05).setScrollFactor(0);
+    this.tweens.add({
+      targets: t, alpha: 0, duration: Math.max(ms, Math.min(5000, text.length * 45)), ease: 'Quint.In',
+      onComplete: () => { t.destroy(); this.toasts.delete(text); this.nextToast(); },
+    });
+  }
+
+  // ---- Đạo Ảnh: phím V đổi tạo hình, cast khi đánh ----
   myBody(): Phaser.GameObjects.Image | undefined {
     if (!this.room) return undefined;
     return (this.sprites.get(this.room.sessionId) as any)?.figure as Phaser.GameObjects.Image | undefined;
