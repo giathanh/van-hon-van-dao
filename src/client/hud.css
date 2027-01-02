@@ -621,7 +621,11 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   /* four lines in the height of three: the boss bar starts right below */
   .than{padding-block:4px 6px}.do{height:13px;margin-top:3px;line-height:13px}.lt{margin-top:2px;line-height:1.15}
   .treo{left:10px;top:124px;width:190px;font-size:var(--co-12)}.treo em{flex-basis:100%;text-align:left}
-  .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
+  .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em{display:none}
+  .o-viec{margin-top:8px}
+  .viec{padding:6px 8px;font-size:var(--co-12);line-height:1.25}
+  .viec b{font-size:var(--co-14);line-height:1.2}
+  .viec :is(span,em){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   .chieu{bottom:10px}.muc{right:10px;bottom:10px}.menu{inset:auto 10px 64px auto}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
   body:has(.boss:not([hidden])) .dan-duong-thanh{top:164px}
@@ -683,6 +687,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .treo .san{display:none} /* no room for a fourth line above the boss bar; the Nhân vật sheet tells it */
   #hud:has(.treo:not([hidden])) .boss{top:56px}
   .phai{right:8px;top:8px;width:138px;pointer-events:none}.phai :is(button,.gio){pointer-events:auto}.ban-do{width:64px;height:64px;margin:6px 8px 0 auto;box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 14px #0b1f1c80}.gio em{display:none}.gio{width:max-content;max-width:100%;padding:0 6px 1px;margin:8px 4px 0 auto;font-size:var(--co-10);line-height:1.2;white-space:nowrap}
+  #hudkenh{font-size:inherit;line-height:1.2;padding-inline:4px}
+  .gio :is(#hudtime,#hudtroi){display:block;flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .gio{gap:1px 6px;justify-content:flex-end}
   #chattoggle{left:8px;top:auto;bottom:var(--chat-b);width:40px;min-width:0;height:40px;min-height:0}
   #hud:has(#chat.go:not([hidden])) #chattoggle{display:none}
   #chat{left:var(--chat-l);right:auto;top:auto;bottom:var(--chat-b);width:calc(var(--chat-r) - var(--chat-l));padding:3px 7px;border-radius:var(--bo-the)}#chat:is(.mo,.go){padding:4px 5px 5px}
@@ -895,7 +902,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 .gio #hudsk:not([hidden]){display:block;white-space:normal}
 
 /* New player onboarding guide (issue #238): compact non-intrusive card and pulse ring on the target control. */
-.huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 560px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
+.huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 624px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
 body:has(#giai:not([hidden])) .huong-dan{z-index:3}
 .hd-dau{display:flex;align-items:center;gap:8px}
 .hd-buoc{flex:none;padding:1px 7px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;white-space:nowrap}
@@ -909,10 +916,10 @@ body:has(#giai:not([hidden])) .huong-dan{z-index:3}
 @keyframes hd-chay{0%,100%{box-shadow:0 0 0 2px var(--kim),0 0 0 5px #d9a93f55,0 0 14px #ffe08a99}50%{box-shadow:0 0 0 3px var(--kim),0 0 0 9px #d9a93f22,0 0 22px #ffe08acc}}
 .huong-dan-diem{outline:2px solid var(--kim)!important;outline-offset:2px;animation:hd-chay 1.4s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.huong-dan-diem{animation:none;box-shadow:0 0 0 3px var(--kim),0 0 0 6px #d9a93f44}}
-@media(max-width:1000px),(max-height:560px){.huong-dan{top:104px;width:min(380px,calc(100vw - 320px))}}
-@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.huong-dan{left:10px;transform:none;width:calc(100vw - 150px);min-width:0}}
+@media(max-width:1000px),(max-height:560px){.huong-dan{top:118px;width:min(380px,calc(100vw - 340px))}}
+@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.huong-dan{left:316px;top:8px;transform:none;width:calc(100vw - 326px);min-width:0}}
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
-  .huong-dan{top:8px;width:min(300px,calc(100vw - 360px));min-width:180px;padding:5px 8px 6px;font-size:var(--co-12);line-height:1.25}
+  .huong-dan{top:8px;width:min(300px,calc(100vw - 432px));min-width:180px;padding:5px 8px 6px;font-size:var(--co-12);line-height:1.25}
   .hd-buoc{padding:1px 5px;font-size:var(--co-10)}
   .hd-ten{font-size:var(--co-14)}
   .hd-bo{min-width:0;min-height:28px;padding:2px 8px;font-size:var(--co-10)}
@@ -920,18 +927,27 @@ body:has(#giai:not([hidden])) .huong-dan{z-index:3}
   .hd-thanh{margin-top:5px;gap:3px}
 }
 /* While a panel is open the guide is one line above it, on no button: the panel leaves room for it (--le). */
-body:has(#system:not([hidden])) #hud .huong-dan{top:8px;display:flex;align-items:center;gap:8px;width:min(560px,calc(100vw - 20px));padding:5px 10px 6px}
+body:has(#system:not([hidden])) #hud .huong-dan{top:8px;display:flex;align-items:center;gap:8px;left:316px;right:174px;transform:none;margin-inline:auto;min-width:0;width:min(560px,calc(100vw - 490px));padding:5px 10px 6px}
 body:has(#system:not([hidden])) .huong-dan :is(.hd-ten,.hd-thanh){display:none}
 body:has(#system:not([hidden])) .hd-dau{display:contents}
 body:has(#system:not([hidden])) .hd-bo{order:1}
 body:has(#system:not([hidden])) .hd-loi{flex:1;margin-top:0!important}
-@media(pointer:coarse){body:has(#system:not([hidden])) #hud .huong-dan{width:min(720px,calc(100vw - 16px))}}
+@media(max-width:900px){
+  body:has(#system:not([hidden])) #hud .huong-dan{right:8px;width:calc(100vw - 324px);font-size:var(--co-12)}
+  body:has(#system:not([hidden])) .hd-buoc{display:none}
+  body:has(#system:not([hidden])) .hd-loi{font-size:inherit;line-height:1.2}
+}
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
   /* a panel or the big map leaves no free spot for it here; the ringed control still shows the way */
   body:has(#system:not([hidden])) #hud .huong-dan,#hud:has(.ban-lon:not([hidden])) .huong-dan{display:none}
 }
-#hud:has(.boss:not([hidden])) .huong-dan{top:106px}
-#hud:has(.announce:not([hidden])) .huong-dan{top:68px}
+#hud:has(.announce:not([hidden])) .huong-dan{top:118px}
+#hud:has(.boss:not([hidden])) .huong-dan{top:154px}
+/* Keep the target ring during combat when the guide would obscure the boss name or panel. */
+body:has(#system:not([hidden])) #hud:has(.boss:not([hidden])) .huong-dan{display:none}
+@media(max-width:1000px),(max-height:560px){
+  #hud:has(.boss:not([hidden])) .huong-dan{display:none}
+}
 
 /* A popup of the menu bar: centred in the room above the bar, so the next one is a press away.
    --tren and --duoi: what stays free above and below. One height for every tab, or the tabs would move under the pointer. */
