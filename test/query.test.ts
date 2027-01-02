@@ -51,3 +51,15 @@ test('src/server/db-types.ts matches db/schema.sql', async () => {
   await promisify(execFile)(process.execPath, ['scripts/db-types.ts', '--verify'])
     .catch((e) => assert.fail(`Run pnpm run db:types and commit the result.\n${e.stdout}${e.stderr}`));
 });
+
+test('new rows of the trading and mail tables get time-ordered ids, accounts and groups keep random ones', async () => {
+  const { rows } = await pool.query(`select table_name, column_default from information_schema.columns
+    where table_schema = 'public' and column_name = 'id' and data_type = 'uuid' order by table_name`);
+  const made = (fn: string) => (rows as { table_name: string; column_default: string }[]).filter((r) => r.column_default === fn).map((r) => r.table_name);
+  assert.deepEqual(made('uuidv7()'), ['auctions', 'mails', 'market_listings', 'reports', 'trades']);
+  // A time-ordered id would tell everyone when the account or the group was created.
+  assert.deepEqual(made('gen_random_uuid()'), ['characters', 'guilds', 'parties', 'users']);
+  const mail = () => run(pool, qb.insertInto('mails').values({ from_name: 'a', to_name: 'b', body: '' }).returning('id'));
+  const ids = [(await mail())[0].id, (await mail())[0].id];
+  assert.deepEqual(ids, [...ids].sort());
+});

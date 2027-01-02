@@ -9,7 +9,7 @@ Chưa có bước nào ở đây được chạy thử. Bản này mới chạy 
 | `NODE_ENV` | `production`. Khi đó server từ chối khởi động nếu `AUTH_SECRET` thiếu hoặc yếu |
 | `DEMO_ENABLED` | Đặt `false` khi triển khai. Mặc định bật ở môi trường phát triển. Chế độ production luôn thu hồi quyền và phiên của tài khoản demo, vẫn giữ dữ liệu nhân vật. Dùng cơ sở dữ liệu riêng cho production. |
 | `AUTH_SECRET` | Chuỗi ngẫu nhiên từ 32 ký tự, ví dụ `openssl rand -hex 32`. Đổi giá trị này sẽ đăng xuất mọi người |
-| `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
+| `DATABASE_URL` | Chuỗi kết nối PostgreSQL, từ bản 18. Bản cũ hơn thì server không khởi động được vì thiếu `uuidv7()` |
 | `TRUST_PROXY` | Số proxy đứng trước server, thường là `1`. Thiếu biến này, giới hạn số lần đăng nhập và giới hạn gọi API khi chưa đăng nhập sẽ tính chung cho mọi người chơi |
 | `PORT` | Mặc định 2567 |
 | `METRICS_TOKEN` | Mã để xem số liệu, từ 32 ký tự. Bỏ trống thì `/metrics` tắt. Xem [Số liệu](#số-liệu) |
@@ -118,6 +118,8 @@ Thử trên máy phát triển bằng Apple container, không phải Docker Comp
 | Sao lưu với sai mật khẩu database | Báo `Sao lưu thất bại`, mã thoát 1 |
 
 CI build image này và chạy một lần sao lưu thật với database của CI. Chưa thử: chạy service bằng Docker Compose, nơi cất thật trên cloud, webhook Discord/Slack thật. Thử lại các bước trên khi đưa lên production.
+
+Nâng phiên bản chính của PostgreSQL: sửa mọi chỗ mà `test/postgres-version.test.ts` kiểm tra, vì `pg_dump` cũ hơn server sẽ không sao lưu được. Volume của bản cũ không dùng thẳng được, cách chuyển ở mục [Chuyển dữ liệu từ PostgreSQL 17 sang 18](README.md#chuyển-dữ-liệu-từ-postgresql-17-sang-18).
 
 Máy chủ mới tinh: chạy `docker compose up -d postgres`, tạo lại `backup.env`, rồi làm từ bước 1.
 

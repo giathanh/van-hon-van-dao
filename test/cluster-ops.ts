@@ -15,7 +15,7 @@ const password = randomUUID();
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', timeout: 60000 }).trim();
 const servers = new Set<ReturnType<typeof spawn>>();
 const container = docker('run', '--rm', '-d', '-p', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD=' + password,
-  '-v', temp + ':' + temp, 'postgres:17-alpine');
+  '-v', temp + ':' + temp, 'postgres:18-alpine');
 const sql = (database: string, query: string) => docker('exec', container, 'psql', '-U', 'postgres', '-d', database, '-Atqc', query);
 
 async function start(id: string, url: string, failure?: RegExp) {

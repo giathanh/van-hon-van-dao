@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 15
     services: &services
       postgres:
-        image: postgres:17-alpine
+        image: postgres:18-alpine
         env: { POSTGRES_DB: cuutieu, POSTGRES_USER: cuutieu, POSTGRES_PASSWORD: cuutieu_dev }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U cuutieu" --health-interval 2s --health-retries 30

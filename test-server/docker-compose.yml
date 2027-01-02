@@ -6,9 +6,9 @@ name: van-hon-van-dao-test
 x-logging: &logging { driver: local, options: { max-size: 10m, max-file: "3" } }
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment: { POSTGRES_DB: vhk_test, POSTGRES_USER: vhk_test, POSTGRES_PASSWORD: vhk_test } # reachable from this stack only: no published port
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+    volumes: ["pgdata:/var/lib/postgresql"]
     restart: unless-stopped
     logging: *logging
     healthcheck:
