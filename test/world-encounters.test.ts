@@ -51,7 +51,8 @@ test('duels require consent, isolate simultaneous matches, restore both bodies a
   assert.equal((await d.command('duel', { action: 'accept', id: other })).ok, true);
   assert.notEqual(a.p.map, c.p.map);
   await world.savePlayer(a.id);
-  assert.equal((await a.hero.me()).map, before[0][0]);
+  const row = await a.hero.me(); // all that is left of the match if the server stops now
+  assert.deepEqual([row.map, row.x, row.y, row.state.vitals.hp, row.state.vitals.mp, row.spirit_stones], before[0]);
   const match = world.duels.byCharacter.get(world.characterIds.get(a.id));
   match.startsAt = Date.now() - 1;
   b.p.hp = 1;

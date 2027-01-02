@@ -11,19 +11,18 @@ import type { Monster, Player } from './WorldRoom.js';
 import type { VfxMessage } from './vfx.js';
 
 export type TribulationRun = {
+  sessionId: string; // the session playing it now: another login takes the attempt over
   map: string;
   back: { map: string; x: number; y: number };
   before: { hp: number; mp: number };
   challengeHp: number;
   startedAt: number;
-  pausedAt: number;
-  pausedMs: number;
   stage: number;
   weapon: string;
   strikes: Lightning[];
-  fired: number;
   timers: { clear(): void }[];
   done: boolean;
+  settling?: Promise<void>; // the result is being written
 };
 
 export interface TribulationHost {
@@ -57,25 +56,13 @@ export class Tribulations {
   runOf(sessionId: string) { return this.runs.get(sessionId); }
   beforeOf(sessionId: string) { return this.runs.get(sessionId)?.before; }
 
+  /** The timers ask the run for its session, so they go on for the new one. */
   transfer(oldSession: string, newSession: string) {
     const run = this.runs.get(oldSession);
     if (!run) return;
+    run.sessionId = newSession;
     this.runs.set(newSession, run);
     this.runs.delete(oldSession);
-  }
-
-  pause(sessionId: string) {
-    const run = this.runs.get(sessionId);
-    if (!run || run.done || run.pausedAt) return;
-    run.pausedAt = Date.now();
-    this.clearTimers(run);
-  }
-
-  resume(sessionId: string) {
-    const run = this.runs.get(sessionId);
-    if (!run || run.done) return;
-    if (run.pausedAt) { run.pausedMs += Date.now() - run.pausedAt; run.pausedAt = 0; }
-    this.arm(sessionId, run);
   }
 
   async startRest(client: Client) {
@@ -127,6 +114,8 @@ export class Tribulations {
 
   async abort(sessionId: string, p: Player, text: string) {
     const run = this.runs.get(sessionId);
+    // Whoever has fallen has failed already, also when they leave before standing up again.
+    if (run && (run.settling || this.host.isDown(p))) return this.settle(sessionId, p, false);
     if (!run && !isTribulation(p.map) && !p.pendingTrial) return;
     if (run) { run.done = true; this.clearTimers(run); }
     const characterId = this.host.characterId(sessionId);
@@ -156,12 +145,12 @@ export class Tribulations {
     this.host.settleChannel(sessionId, p);
     p.maxHp = hp; p.hp = hp; p.mp = p.maxMp;
     const run: TribulationRun = {
-      map, back, before, challengeHp: hp, startedAt: Date.now(), pausedAt: 0, pausedMs: 0,
-      stage, weapon: p.weapon, strikes: lightningPlan(stage), fired: 0, timers: [], done: false,
+      sessionId, map, back, before, challengeHp: hp, startedAt: Date.now(),
+      stage, weapon: p.weapon, strikes: lightningPlan(stage), timers: [], done: false,
     };
     this.runs.set(sessionId, run);
     if (tamMaNeeded(stage)) this.spawnTamMa(map, p, stage);
-    this.arm(sessionId, run);
+    this.arm(run);
   }
 
   private spawnTamMa(map: string, p: Player, stage: number) {
@@ -170,30 +159,24 @@ export class Tribulations {
     this.host.addMonster(mob);
   }
 
-  private arm(sessionId: string, run: TribulationRun) {
-    this.clearTimers(run);
-    const elapsed = () => Date.now() - run.startedAt - run.pausedMs;
-    for (let i = run.fired; i < run.strikes.length; i++) {
-      const strike = run.strikes[i], wait = Math.max(0, strike.at - elapsed());
-      run.timers.push(this.host.clock.setTimeout(() => this.warn(sessionId, run, i), wait));
-    }
+  private arm(run: TribulationRun) {
+    run.strikes.forEach((strike, i) => run.timers.push(this.host.clock.setTimeout(() => this.warn(run, i), strike.at)));
     run.timers.push(this.host.clock.setTimeout(() => {
-      const live = this.host.player(sessionId);
-      if (live && isTribulation(live.map) && !this.host.isDown(live) && !run.done) void this.settle(sessionId, live, true);
-    }, Math.max(0, CHALLENGE_MS - elapsed())));
+      const live = this.host.player(run.sessionId);
+      if (live && isTribulation(live.map) && !this.host.isDown(live) && !run.done) void this.settle(run.sessionId, live, true);
+    }, CHALLENGE_MS));
   }
 
-  private warn(sessionId: string, run: TribulationRun, index: number) {
-    const p = this.host.player(sessionId);
+  private warn(run: TribulationRun, index: number) {
+    const { sessionId } = run, p = this.host.player(sessionId);
     if (!p || run.done || !isTribulation(p.map) || !this.host.connected(sessionId)) return;
     const strike = run.strikes[index];
-    run.fired = Math.max(run.fired, index + 1);
     const x = Math.round(p.x + (this.host.roll() - 0.5) * 40);
     const y = Math.round(p.y + (this.host.roll() - 0.5) * 40);
     const area = { weapon: 'Đao', from: 'Thiên kiếp', fromId: sessionId, fromKind: 'monster' as const, x, y, tx: x, ty: y, radius: strike.radius, warningMs: strike.warningMs };
     this.host.vfx(run.map, { ...area, skillName: '⚠ Sét sắp đánh, rời vòng đỏ!', skill: 'telegraph' });
     run.timers.push(this.host.clock.setTimeout(() => {
-      const live = this.host.player(sessionId);
+      const { sessionId } = run, live = this.host.player(sessionId);
       if (!live || run.done || live.map !== run.map) return;
       this.host.vfx(run.map, { ...area, skillName: 'Thiên lôi!', skill: 'r', dmg: 1 });
       this.host.send(sessionId, 'tribulationBolt', { x, y });
@@ -204,15 +187,24 @@ export class Tribulations {
     }, strike.warningMs));
   }
 
+  /** Ends the attempt once. Asked again, it waits for the result that is being written. */
   private async settle(sessionId: string, p: Player, success: boolean) {
     const run = this.runs.get(sessionId);
-    if (!run || run.done) return;
-    run.done = true;
-    this.clearTimers(run);
-    const characterId = this.host.characterId(sessionId);
-    if (!characterId) { this.exitMap(sessionId, p, run); return; }
-    await this.host.save(sessionId);
+    if (!run) return;
+    if (!run.done) {
+      run.done = true;
+      this.clearTimers(run);
+      run.settling = this.finish(run, p, success);
+    }
+    await run.settling;
+  }
+
+  private async finish(run: TribulationRun, fighter: Player, success: boolean) {
+    const characterId = this.host.characterId(run.sessionId);
+    if (!characterId) { this.exitMap(run.sessionId, fighter, run); return; }
+    await this.host.save(run.sessionId);
     const done = await finishAttempt(characterId, success);
+    const { sessionId } = run, p = this.host.player(sessionId) ?? fighter; // another login may have taken over meanwhile
     this.exitMap(sessionId, p, run);
     if (!done.ok) {
       await abortAttempt(characterId);

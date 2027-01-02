@@ -928,7 +928,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.endEffect(sessionId, p);
     p.defeats++;
     p.hp = 0;
-    this.clock.setTimeout(() => { if (this.state.players.get(sessionId) === p) this.revive(sessionId, p); }, DOWN_MS);
+    const { map } = p;
+    this.clock.setTimeout(() => {
+      if (this.state.players.get(sessionId) !== p || (isTribulation(map) && p.map !== map)) return; // gone, or back from a trial that was settled meanwhile
+      this.revive(sessionId, p);
+    }, DOWN_MS);
   }
   private revive(sessionId: string, p: Player) {
     // Falling in the tower costs nothing: the player stands where they entered and may try again at once.
