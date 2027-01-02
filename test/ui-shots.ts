@@ -51,7 +51,7 @@ const covered = (root: string) => `[...document.querySelectorAll('${root} :is(bu
   const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, rows = e.closest('#sysrows,#systabs')?.getBoundingClientRect();
   if (r.width < 2 || !e.checkVisibility({ visibilityProperty: true }) || x < 0 || y < 0 || x > innerWidth || y > innerHeight || rows && (y < rows.top || y > rows.bottom)) return [];
   const top = document.elementFromPoint(x, y);
-  return !top || e.contains(top) || top.closest('${root}') ? [] : [(e.getAttribute('aria-label') || e.textContent.trim() || e.id).slice(0, 30) + (/^(CANVAS|BODY|HTML)$/.test(top.tagName) ? ' is cut off or scrolled out of sight' : ' is under ' + (top.closest('[id]')?.id || top.tagName))];
+  return !top || e.contains(top) || top.closest('${root}') ? [] : [(e.getAttribute('aria-label') || e.textContent.trim() || e.id).slice(0, 30) + (/^(CANVAS|BODY|HTML)$/.test(top.tagName) ? ' is cut off or scrolled out of sight' : ' is under ' + (top.closest('#system')?.id || top.closest('[id]')?.id || top.tagName))];
 })`;
 /** Controls that must be seen whole without scrolling. */
 const cutOff = (ids: string[]) => `${JSON.stringify(ids)}.flatMap(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth ? [] : [id + ' ends at ' + Math.round(r.bottom) + ' of ' + innerHeight + ' px'] })`;
