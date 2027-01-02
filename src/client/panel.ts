@@ -17,9 +17,8 @@ import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-r
 import { dungeonNote, type DropSource } from '../server/drops';
 import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearNeed, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
 import { HONOR_PRICES, RITUAL_GOAL, honorLeft } from '../server/guild-rules';
-import { FASHION, lookCode } from '../server/fashion-rules';
-import { drawDoll } from './dressing';
-import { FIGURE_SCALE } from './fx';
+import { FASHION, notForSale } from '../server/fashion-rules';
+import { drawHero } from './hero-preview';
 import { hudIcon, weaponIcons } from './hud';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
@@ -68,7 +67,7 @@ const MENU_ICONS: Record<string, string> = {
   'Cửa hàng': 'cua-hang', 'Tông bang': 'tong-bang', 'Khác': 'khac',
   'Cài đặt': 'phim-tat', 'Treo máy': 'treo-may', 'Tài khoản': 'tai-khoan',
 };
-type Sheet = { name: string; realm: string; layer: number; gender: string; weapon: string; look: string; title: string; titles: string[]; equipment: Record<string, Piece | undefined> };
+type Sheet = { name: string; realm: string; layer: number; gender: string; weapon: string; title: string; titles: string[]; equipment: Record<string, Piece | undefined> };
 
 /** The trial tower, the goal after the last realm (issue #242). */
 function towerCard(realm: string, layer: number, t: any): Card {
@@ -357,7 +356,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
   'Tổng quan': async () => {
     const c = await me();
     return [{ sheet: { name: c.name, realm: c.realm, layer: c.layer, gender: c.gender, weapon: c.weapon,
-      look: lookCode(c.state.fashion?.worn), title: c.state.title || '', titles: c.state.titles ?? [], equipment: c.state.equipment ?? {} } }];
+      title: c.state.title || '', titles: c.state.titles ?? [], equipment: c.state.equipment ?? {} } }];
   },
   'Trang bị': async () => {
     const items = dropItems(await me());
@@ -570,8 +569,9 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { head: 'Quầy chiến công', note: 'Còn ' + honorLeft(c.state) + ' · Đổi ngoại hình vẫn giữ thành tích. Mặc ở Nhân vật > Ngoại hình.' },
       ...Object.entries(HONOR_PRICES).map(([id, cost]): Card => {
         const owned = c.state.fashion?.owned?.includes(id) ?? false;
+        const why = owned ? '' : notForSale(FASHION[id]);
         return { title: FASHION[id].name, tag: cost + ' chiến công', actions: [
-          { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, off: owned || honorLeft(c.state) < cost,
+          { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, why, off: owned || !!why || honorLeft(c.state) < cost,
             confirm: 'Đổi ' + cost + ' chiến công lấy ' + FASHION[id].name + '?' },
         ] };
       }),
@@ -934,8 +934,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       const restore = keepFocus(box), me = live() ?? {}, item = gearOf(worn, sheet.equipment[worn], sheet.weapon);
       const board = el('div', '', 'hoso-trang'), figure = el('div', '', 'hoso-hinh'), canvas = el('canvas');
       canvas.width = 240; canvas.height = 264; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
-      // Source pixels at most; smaller when a halo, treasure or footprints would leave the canvas.
-      void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', 1 / FIGURE_SCALE, true).catch(() => {});
+      drawHero(canvas, sheet.gender, 'down');
       figure.append(canvas, el('b', sheet.name), el('span', `${sheet.realm}, tầng ${sheet.layer}`));
       if (sheet.title) figure.append(el('em', sheet.title));
       const slotButton = (slot: GearSlot) => {
