@@ -420,7 +420,7 @@ test('schema, server creation, and client markup wire onboarding safely for new 
   const panel = fs.readFileSync(new URL('../src/client/panel.ts', import.meta.url), 'utf8');
 
   assert.match(schema, /add column if not exists onboarding_step smallint not null default 6 check \(onboarding_step between 0 and 6\)/);
-  assert.match(auth, /insert into characters\(user_id,name,gender,weapon,onboarding_step,state\) values\(\$1,\$2,\$3,\$4,0,\$5\)/);
+  assert.match(auth, /insertInto\('characters'\)\.values\(\{ user_id: userId, name, gender: g, weapon, onboarding_step: 0, state:/);
   assert.match(auth, /'Hồi Xuân Đan': 1/);
   assert.match(html, /id="onboarding"/);
   assert.match(html, /id="hd-bo"[^>]*>Bỏ qua</);

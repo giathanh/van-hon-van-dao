@@ -30,7 +30,7 @@ async function between<T>(match: (sql: string, params: unknown[]) => boolean, ac
   let done = false;
   pool.query = async (sql: any, params?: any) => {
     const out = await real(sql, params);
-    if (!done && typeof sql === 'string' && match(sql, params ?? [])) { done = true; await action(); }
+    if (!done && typeof sql === 'string' && match(sql.replaceAll('"', '').replaceAll(' = ', '='), params ?? [])) { done = true; await action(); }
     return out;
   };
   try {

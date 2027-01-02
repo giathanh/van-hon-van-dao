@@ -6,7 +6,9 @@ import { FASHION, notForSale } from './fashion-rules.js';
 import { DROP_GEAR, GEAR, SHARDS_PER_PIECE, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
 import { DROP_SOURCES } from './drops.js';
 import { Router } from 'express';
+import { sql } from 'kysely';
 import { pool } from './db.js';
+import { first, now, qb, run } from './query.js';
 import { authMiddleware } from './auth.js';
 import { muteText } from './chat.js';
 import { assertCanContact } from './moderation.js';
@@ -177,11 +179,12 @@ extrasRouter.get('/quests', async (req, res) => {
 /** What waits for the player, for the numbers on the menu bar. Asked every minute, so it reads the last save and locks nothing. */
 extrasRouter.get('/waiting', async (req, res) => {
   const id = await myCharacterId((req as any).userId);
-  const { rows: [row] } = await pool.query(`select c.*,
-      (select count(*)::int from friendships f where f.receiver_id=c.id and not f.accepted) as invites,
-      (select count(*)::int from mails m where m.to_name=c.name and m.spirit_stones > 0 and m.claimed_at is null) as letters
-    from characters c where c.id=$1`, [id]);
-  const { invites, letters, ...saved } = row, c = withDefaults(saved), week = weeklyProgress(c);
+  const row = await first(pool, qb.selectFrom('characters as c').selectAll('c').select(eb => [
+    eb.selectFrom('friendships as f').select(f => f.fn.countAll<number>().as('n')).whereRef('f.receiver_id', '=', 'c.id').where('f.accepted', '=', false).as('invites'),
+    eb.selectFrom('mails as m').select(m => m.fn.countAll<number>().as('n')).whereRef('m.to_name', '=', 'c.name')
+      .where('m.spirit_stones', '>', 0).where('m.claimed_at', 'is', null).as('letters'),
+  ]).where('c.id', '=', id));
+  const { invites, letters, ...saved } = row!, c = withDefaults(saved), week = weeklyProgress(c);
   const daily = (c.state.quests.daily.tasks as DailyQuest[]).filter(t => !t.claimed && t.done >= t.goal).length;
   res.json({ friends: invites, mail: letters, quests: daily + Number(!week.claimed && week.doneKills >= week.kills && week.doneHerbs >= week.herbs) });
 });
@@ -359,28 +362,28 @@ extrasRouter.post('/cultivation/bridge', async (req, res) => {
 });
 
 async function characterIdByName(name: string): Promise<string> {
-  const { rows } = await pool.query('select id from characters where name=$1', [name]);
-  if (!rows[0]) throw new GameError(`Không có nhân vật tên ${name}`, 404);
-  return rows[0].id;
+  const found = await first(pool, qb.selectFrom('characters').select('id').where('name', '=', name));
+  if (!found) throw new GameError(`Không có nhân vật tên ${name}`, 404);
+  return found.id;
 }
 
 // Friends
 extrasRouter.get('/friends', async (req, res) => {
   const id = await myCharacterId((req as any).userId);
   // Read saved names and relationships in the same snapshot, including an empty list.
-  const { rows } = await pool.query(`select state->'friends' as saved, array(
-    select json_build_object('id', c.id, 'name', c.name, 'accepted', f.accepted, 'sent', f.sender_id=$1)
-    from friendships f join characters c on c.id=case when f.sender_id=$1 then f.receiver_id else f.sender_id end
-    where f.sender_id=$1 or f.receiver_id=$1 order by c.name
-  ) as relations from characters where id=$1`, [id]);
+  const list = await first(pool, sql<{ saved: string[] | null; relations: { id: string; name: string; accepted: boolean; sent: boolean }[] }>`select state->'friends' as saved, array(
+    select json_build_object('id', c.id, 'name', c.name, 'accepted', f.accepted, 'sent', f.sender_id=${id})
+    from friendships f join characters c on c.id=case when f.sender_id=${id} then f.receiver_id else f.sender_id end
+    where f.sender_id=${id} or f.receiver_id=${id} order by c.name
+  ) as relations from characters where id=${id}`);
   const friends: { name: string; online: boolean }[] = [];
   const incoming: string[] = [], outgoing: string[] = [];
-  for (const other of rows[0].relations) {
+  for (const other of list!.relations) {
     if (other.accepted) friends.push({ name: other.name, online: onlineCharacters.has(other.id) });
     else (other.sent ? outgoing : incoming).push(other.name);
   }
   friends.sort((a, b) => Number(b.online) - Number(a.online));
-  res.json({ friends, incoming, outgoing, saved: rows[0].saved ?? [] });
+  res.json({ friends, incoming, outgoing, saved: list!.saved ?? [] });
 });
 
 function forgetName(c: Character, name: string) {
@@ -407,9 +410,8 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
     // Both character locks serialize changes to the pair and to either player's count.
     const refresh = new Set(action === 'accept' || action === 'remove' ? [me, other] : []);
     const result = await withCharacters([me, other], async (chars, client) => {
-      const { rows } = await client.query(`select sender_id, receiver_id, accepted from friendships
-        where (sender_id=$1 and receiver_id=$2) or (sender_id=$2 and receiver_id=$1)`, [me, other]);
-      const pair = rows[0];
+      const pair = await first(client, qb.selectFrom('friendships').select(['sender_id', 'receiver_id', 'accepted'])
+        .where(eb => eb.or([eb.and({ sender_id: me, receiver_id: other }), eb.and({ sender_id: other, receiver_id: me })])));
       if (action === 'add' || action === 'accept') await assertCanContact(me, other, client);
       if (action === 'add') {
         if (pair?.accepted) throw new GameError('Hai người đã là bạn', 409);
@@ -423,19 +425,20 @@ for (const action of ['add', 'accept', 'decline', 'cancel', 'remove']) {
 
       if (action === 'add' || action === 'accept') {
         for (const id of [me, other]) {
-          const count = await client.query('select count(*) from friendships where accepted and (sender_id=$1 or receiver_id=$1)', [id]);
-          if (count.rows[0].count >= 50) throw new GameError(`Danh sách bạn của ${chars.get(id)!.name} đã đầy (50)`, 409);
+          const friends = await first(client, qb.selectFrom('friendships').select(eb => eb.fn.countAll<number>().as('count'))
+            .where('accepted', '=', true).where(eb => eb.or([eb('sender_id', '=', id), eb('receiver_id', '=', id)])));
+          if (friends!.count >= 50) throw new GameError(`Danh sách bạn của ${chars.get(id)!.name} đã đầy (50)`, 409);
         }
         if (action === 'add') {
-          await client.query('insert into friendships(sender_id,receiver_id) values($1,$2)', [me, other]);
+          await run(client, qb.insertInto('friendships').values({ sender_id: me, receiver_id: other }));
         } else {
-          await client.query('update friendships set accepted=true where sender_id=$1 and receiver_id=$2', [other, me]);
+          await run(client, qb.updateTable('friendships').set({ accepted: true }).where('sender_id', '=', other).where('receiver_id', '=', me));
           // withCharacters already reloads players whose legacy list changed.
           if (forgetName(chars.get(me)!, name)) refresh.delete(me);
           if (forgetName(chars.get(other)!, chars.get(me)!.name)) refresh.delete(other);
         }
       } else {
-        await client.query('delete from friendships where sender_id=$1 and receiver_id=$2', [pair.sender_id, pair.receiver_id]);
+        await run(client, qb.deleteFrom('friendships').where('sender_id', '=', pair!.sender_id).where('receiver_id', '=', pair!.receiver_id));
       }
       return {};
     });
@@ -450,8 +453,8 @@ extrasRouter.post('/mail/send', async (req, res) => {
   const to = text(req.body?.to, 'Tên người nhận', 24);
   const body = maskBannedWords(text(req.body?.body ?? '', 'Nội dung', 200, stones ? 0 : 1));
   const receiver = await characterIdByName(to);
-  const muted = (await pool.query('select muted_until from users where id=$1 and muted_until > now()', [(req as any).userId])).rows[0];
-  if (muted) throw new GameError(muteText(muted.muted_until.getTime()), 403);
+  const muted = await first(pool, qb.selectFrom('users').select('muted_until').where('id', '=', (req as any).userId).where('muted_until', '>', now));
+  if (muted) throw new GameError(muteText(muted.muted_until!.getTime()), 403);
   const me = await myCharacterId((req as any).userId);
   // Locking the receiver too: stones cannot be sent to a character being deleted.
   res.status(201).json(await withCharacters([me, receiver], async (chars, client) => {
@@ -459,53 +462,57 @@ extrasRouter.post('/mail/send', async (req, res) => {
     if (to === c.name) throw new GameError('Không thể tự gửi thư cho mình');
     await assertCanContact(c.id, receiver, client);
     // The locked character row makes both limits safe against parallel sends.
-    const recent = (await client.query(`select created_at from mails where from_name=$1 and created_at > now() - $2 * interval '1 minute'
-      order by created_at desc limit $3`, [c.name, MAIL_BURST_MINUTES, MAIL_BURST])).rows;
+    const recent = await run(client, qb.selectFrom('mails').select('created_at').where('from_name', '=', c.name)
+      .where('created_at', '>', sql<Date>`now() - make_interval(mins => ${MAIL_BURST_MINUTES})`).orderBy('created_at', 'desc').limit(MAIL_BURST));
     if (recent.length >= MAIL_BURST) {
-      const wait = Math.ceil(MAIL_BURST_MINUTES - (Date.now() - recent.at(-1).created_at.getTime()) / 60_000);
+      const wait = Math.ceil(MAIL_BURST_MINUTES - (Date.now() - recent.at(-1)!.created_at.getTime()) / 60_000);
       throw new GameError(`Mỗi ${MAIL_BURST_MINUTES} phút gửi tối đa ${MAIL_BURST} thư, hãy thử lại sau ${Math.max(1, wait)} phút`, 429);
     }
     const dayStart = new Date(`${periodStamps().daily}T00:00:00+07:00`);
-    const sent = Number((await client.query('select coalesce(sum(spirit_stones),0) as sent from mails where from_name=$1 and created_at >= $2', [c.name, dayStart])).rows[0].sent);
+    const today = await first(client, qb.selectFrom('mails').select(eb => eb.fn.sum('spirit_stones').as('sent'))
+      .where('from_name', '=', c.name).where('created_at', '>=', dayStart));
+    const sent = Number(today?.sent ?? 0);
     if (stones > 0 && sent + stones > MAIL_DAILY_STONE_CAP) {
       throw new GameError(`Mỗi ngày gửi tối đa ${MAIL_DAILY_STONE_CAP} Linh Thạch, hôm nay còn ${MAIL_DAILY_STONE_CAP - sent}`);
     }
     await sendStones(c, chars.get(receiver)!, stones, stones, client);
-    const r = await client.query('insert into mails(from_name,to_name,body,spirit_stones) values($1,$2,$3,$4) returning *', [c.name, to, body, stones]);
-    return { mail: r.rows[0], dailySent: sent + stones, dailyCap: MAIL_DAILY_STONE_CAP, dailyRemaining: MAIL_DAILY_STONE_CAP - sent - stones };
+    const mail = await first(client, qb.insertInto('mails').values({ from_name: c.name, to_name: to, body, spirit_stones: stones }).returningAll());
+    return { mail, dailySent: sent + stones, dailyCap: MAIL_DAILY_STONE_CAP, dailyRemaining: MAIL_DAILY_STONE_CAP - sent - stones };
   }));
 });
 extrasRouter.get('/mail', async (req, res) => {
   const page = Math.min(1e6, Math.max(0, Math.trunc(Number(req.query.page)) || 0));
-  const mails = async (which: string, limit: number | null, offset = 0) => (await pool.query(
-    `select m.*, b.blocked_id is not null as hidden from mails m join characters c on c.name = m.to_name
-    left join characters s on s.name = m.from_name
-    left join blocks b on b.blocker_id = c.id and b.blocked_id = s.id
-    where c.user_id=$1 and ${which} order by m.created_at desc, m.id limit $2 offset $3`, [(req as any).userId, limit, offset])).rows;
+  const mails = qb.selectFrom('mails as m').innerJoin('characters as c', 'c.name', 'm.to_name')
+    .leftJoin('characters as s', 's.name', 'm.from_name')
+    .leftJoin('blocks as b', join => join.onRef('b.blocker_id', '=', 'c.id').onRef('b.blocked_id', '=', 's.id'))
+    .selectAll('m').select(eb => eb('b.blocked_id', 'is not', null).as('hidden'))
+    .where('c.user_id', '=', (req as any).userId).orderBy('m.created_at', 'desc').orderBy('m.id');
   // Unclaimed Linh Thạch lead the first page whatever their age, so no amount of newer mail can bury them.
-  const unclaimed = '(m.spirit_stones > 0 and m.claimed_at is null)';
-  const waiting = page ? [] : await mails(unclaimed, null);
+  const unclaimed = sql<boolean>`(m.spirit_stones > 0 and m.claimed_at is null)`;
+  const waiting = page ? [] : await run(pool, mails.where(unclaimed));
   // Mail from a blocked sender is hidden. One that still carries Linh Thạch stays, without its words, so they can be claimed.
-  const rest = await mails(`not ${unclaimed} and b.blocked_id is null`, MAIL_PAGE + 1, page * MAIL_PAGE);
+  const rest = await run(pool, mails.where(sql<boolean>`not ${unclaimed}`).where('b.blocked_id', 'is', null).limit(MAIL_PAGE + 1).offset(page * MAIL_PAGE));
   res.json({ mails: [...waiting, ...rest.slice(0, MAIL_PAGE)].map(({ hidden, ...mail }) => (hidden ? { ...mail, body: '' } : mail)), more: rest.length > MAIL_PAGE });
 });
 extrasRouter.post('/mail/claim', async (req, res) => {
   const id = uuid(req.body?.id);
   res.json(await withMyCharacter(req, async (c, client) => {
-    const r = await client.query('update mails set claimed_at=now() where id=$1 and to_name=$2 and claimed_at is null returning *', [id, c.name]);
-    if (!r.rows[0]) throw new GameError('Thư không tồn tại hoặc đã nhận');
-    c.spirit_stones += r.rows[0].spirit_stones;
-    return { claimed: r.rows[0].spirit_stones };
+    const mail = await first(client, qb.updateTable('mails').set({ claimed_at: now }).where('id', '=', id)
+      .where('to_name', '=', c.name).where('claimed_at', 'is', null).returning('spirit_stones'));
+    if (!mail) throw new GameError('Thư không tồn tại hoặc đã nhận');
+    c.spirit_stones += mail.spirit_stones;
+    return { claimed: mail.spirit_stones };
   }));
 });
+type Rank = { name: string; realm: string; layer: number; cultivation: number; spirit_stones: number; bridge: number; honor: number };
 extrasRouter.get('/leaderboard', async (_req, res) => {
   // Bridges used to be open to every realm: those crossed too early are kept, but count only in the final stage.
-  const r = await pool.query(`select name, realm, layer, cultivation, spirit_stones,
-      case when realm = any($2) then coalesce((state->>'bridge')::int, 0) else 0 end as bridge, coalesce((state->>'honor')::int, 0) as honor
+  const leaderboard = await run(pool, sql<Rank>`select name, realm, layer, cultivation, spirit_stones,
+      case when realm = any(${REALMS.slice(-1)}::text[]) then coalesce((state->>'bridge')::int, 0) else 0 end as bridge, coalesce((state->>'honor')::int, 0) as honor
     from characters left join realm_backup_402 b on b.character_id=characters.id
-    order by bridge desc, array_position($1::text[], realm) desc nulls last, layer desc,
-      case when realm=$1[1] and layer=b.new_layer and realm=b.new_realm and cultivation=b.old_cultivation then b.old_layer else 0 end desc,
+    order by bridge desc, array_position(${REALMS}::text[], realm) desc nulls last, layer desc,
+      case when realm=${REALMS[0]} and layer=b.new_layer and realm=b.new_realm and cultivation=b.old_cultivation then b.old_layer else 0 end desc,
       cultivation desc
-    limit 10`, [REALMS, REALMS.slice(-1)]);
-  res.json({ leaderboard: r.rows });
+    limit 10`);
+  res.json({ leaderboard });
 });
