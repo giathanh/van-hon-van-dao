@@ -62,7 +62,7 @@ import { FARM_MAP, baseMap } from '../server/farm-rules';
 import { canTake, hasGate } from '../server/passages';
 import { headFor, nearestGround, walk } from '../server/terrain';
 import { mapSize, VILLAGE_SPAWN, walkArea } from '../server/map-size';
-import { MONSTERS, MONSTER_CAMPS } from '../server/world';
+import { DUNGEON, MONSTERS, MONSTER_CAMPS } from '../server/world';
 import { SCENERY } from '../server/scenery';
 import { BOSS_FX, FIGURE_SCALE, FOOT, HIT_FX, figureOriginY, depthAt, monsterDepth, flightAngle, flightArt, flightMs, fromGround, handAt, hitFx, RELEASE_MS, spellFrames, standFrame } from './fx';
 import { MOUNT_ART, lookOfSpeaker, npcArt } from './looks';
@@ -131,7 +131,12 @@ const ZOOM_KEY = 'cuutieu-zoom';
 let level = zoomLevel(localStorage.getItem(ZOOM_KEY)), ZOOM: number = ZOOM_LEVELS[level].zoom, mapWidth = 1600;
 const screenView = () => viewWidth(window.innerWidth, window.innerHeight, ZOOM, mapWidth);
 /** The size of the canvas in pixels. */
-const canvasSize = () => ({ width: Math.round(screenView() * sharp()), height: Math.round(VIEW_H * sharp()) });
+const canvasSize = () => {
+  const width = Math.round(screenView() * sharp());
+  // Crop vertically once a short landscape phone reaches the map or server width limit.
+  const height = Math.round(Math.min(VIEW_H * sharp(), width * window.innerHeight / window.innerWidth));
+  return { width, height };
+};
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
 const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 'Thất Thải Tiên Dực': 0xffb0f0 }; // the flying sword of the others keeps its own blue
 const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/plant|\/farm\/(water|fertilize)/, 'plant'], [/\/gather\/herb|\/(cave|farm)\/harvest|\/animal\/collect/, 'pick'], [/\/alchemy\/craft/, 'brew']];
@@ -372,6 +377,10 @@ class WorldScene extends Phaser.Scene {
       if (e.pointerType !== 'mouse') (document.activeElement as HTMLElement | null)?.blur(); // puts the keyboard of the chat away
       const at = { x: e.clientX, y: e.clientY }, now = performance.now(), hit = this.playersUnder(at, e.pointerType !== 'mouse');
       this.closePerson();
+      if (this.chestMarker?.active && this.self()?.dungeonChestState === 'ready') {
+        const point = pageToMap(at, canvas.getBoundingClientRect(), this.cameras.main.worldView);
+        if (this.chestMarker.getBounds().contains(point.x, point.y)) { this.act('interact'); return; }
+      }
       this.finger.down(e, now); this.press.down(e, hit, now);
       if (!hit.length) { this.cancelNpcNav(); this.walkTo(at); }
     });
@@ -597,11 +606,19 @@ class WorldScene extends Phaser.Scene {
     this.room?.send(type, payload);
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
-    if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
+    if (m.action === 'dungeon') this.showToast(m.text, 4000);
+    const refused = !m.ok && (Object.hasOwn(COOLDOWN_MS, m.action) || ['soul1', 'soul2', 'domain', 'counter'].includes(m.action));
+    if (refused) {
+      this.hud.skillRefused(m.action === 'counter' ? 'normal' : m.action, m.text);
+      this.showToast(m.text);
+    } else if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
     if (m.ok && m.action === 'domain') this.hud.cooldown('domain');
     if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
-    if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
+    if (asked?.action !== m.action) {
+      if (!refused) (window as any).__sysLog?.(m.text);
+      return;
+    }
     clearTimeout(asked.timer); this.asked = undefined;
     asked.report(asked.label, m.text, m.ok);
   }
@@ -789,7 +806,7 @@ class WorldScene extends Phaser.Scene {
       }
       return;
     }
-    if (arenaName(self?.map ?? '')) { // both health bars and the clock of a fight stand where the guide does; it comes back afterwards
+    if (self?.dungeonChestState || arenaName(self?.map ?? '')) { // both health bars and the clock of a fight stand where the guide does; it comes back afterwards
       if (this.lastOnboardingKey !== 'arena') { this.lastOnboardingKey = 'arena'; this.clearOnboardingGuide(); this.hud.onboarding(null); }
       return;
     }
@@ -812,7 +829,7 @@ class WorldScene extends Phaser.Scene {
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
   drawOnboardingGuide(self: any, me: Phaser.GameObjects.Container, now: number) {
     const step = this.onboarding.current;
-    if (step !== 'move' && step !== 'talk' && step !== 'attack') { this.clearOnboardingGuide(); return; }
+    if (self.dungeonChestState || (step !== 'move' && step !== 'talk' && step !== 'attack')) { this.clearOnboardingGuide(); return; }
     let ringAt: { x: number; y: number } | undefined;
     let pointTo: { x: number; y: number; minDist: number } | undefined;
     if (step === 'move') {
@@ -1491,9 +1508,33 @@ class WorldScene extends Phaser.Scene {
       if (token === (window as any).__auth?.token) { this.storyInfo = story; this.updateQuestTracker(); }
     });
   }
+  private chestMarker?: Phaser.GameObjects.Text;
   updateQuestTracker() {
+    const player = this.self(), state = player?.dungeonChestState;
+    if (state === 'ready') {
+      if (!this.chestMarker?.active) {
+        // Place the personal chest beside its owner, even if a teammate finished the fight elsewhere.
+        const x = player.x + (player.x < DUNGEON.arrival.x ? 100 : -100);
+        this.chestMarker = this.add.text(x, player.y, 'Mở rương', {
+          ...TYPE, color: '#ffe9a8', fontSize: '20px', backgroundColor: 'rgba(47,34,22,0.78)', padding: { x: 14, y: 14 },
+        }).setOrigin(0.5).setDepth(9);
+      }
+    } else {
+      this.chestMarker?.destroy(); this.chestMarker = undefined;
+    }
+    if (state) {
+      const total = DUNGEON.monsters.filter(m => !m.boss).length;
+      const action = state === 'claimed' ? 'Rời Bí cảnh' : state === 'ready' ? 'Mở rương'
+        : player.dungeonMinions ? `Hạ quái ${total - player.dungeonMinions}/${total}` : 'Hạ thủ vệ';
+      this.hud.quest('Bí cảnh', action, state === 'guarded' ? '' : byDevice('Bấm F', 'Chạm nút bên dưới'));
+      return;
+    }
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
-    const { chapter, total, current } = this.storyInfo;
+    const { chapter, total, current, lesson } = this.storyInfo;
+    if (lesson) {
+      this.hud.quest(lesson.name, lesson.objective, 'Đạt ' + lesson.goal);
+      return;
+    }
     const hint = this.storyInfo.realm && !this.storyInfo.claimable ? 'Nên có ' + this.storyInfo.realm : '';
     this.hud.quest(`Chính tuyến ${Math.min(chapter, total)}/${total}: ${current}`, this.objective(), hint);
   }
@@ -1539,6 +1580,11 @@ class WorldScene extends Phaser.Scene {
   }
   interactOrTravel(ask?: Ask) { // F: đang mở thoại thì đóng; còn lại theo quyết định chung ở interact.ts
     if (this.hud.talking) { const more = this.nextLine(); ask?.report(ask.label, more ? 'câu tiếp theo' : 'đã đóng hội thoại', true); return; }
+    const state = this.self()?.dungeonChestState;
+    if (state === 'ready' || state === 'claimed') {
+      this.ask('dungeon', state === 'ready' ? 'chest' : 'leave', ask);
+      return;
+    }
     const { action } = this.interactDecision();
     switch (action.kind) {
       case 'herb': this.ask('pickHerb', undefined, ask); break;
@@ -1637,7 +1683,7 @@ class WorldScene extends Phaser.Scene {
   talk = { npc: undefined as any, lines: [] as Line[], at: 0, reward: '' };
   /** The greeting comes from the server, what follows from story-lines.ts. */
   startTalk(npc: any, greeting: string) {
-    const lines = linesFor(npc.id, greeting, this.storyInfo?.chapter ?? 0);
+    const lines = linesFor(npc.id, greeting, this.storyInfo?.chapter ?? 0, this.storyInfo?.lesson?.rank);
     this.talk = { npc, lines, at: 0, reward: '' };
     warmPortraits(lines.map(l => [lookOfSpeaker(l.by ?? npc.id)?.face ?? '', l.mood]));
     this.drawTalk();
@@ -1648,13 +1694,13 @@ class WorldScene extends Phaser.Scene {
     const look = lookOfSpeaker(id), last = at === lines.length - 1;
     const npcs: { id: string; name: string; map: string }[] = [];
     if (this.room?.state) (this.room.state as any).npcs.forEach((n: any) => npcs.push({ id: n.id, name: n.name, map: n.map }));
-    const nextNpc = last && this.storyInfo ? nextNpcFor({
-      chapter: this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
+    const nextNpc = last && this.storyInfo && !this.storyInfo.awaitClaim ? nextNpcFor({
+      chapter: this.storyInfo.lesson ? 2 : this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
       scenes: SCENES, npcs, mapNames: MAP_NAMES,
     }) : undefined;
     this.pendingNextNpc = nextNpc;
     this.hud.talk({ name: who.name, role: who.role || '', realm: look?.realm ?? '', face: look?.face, mood: line.mood, line: line.text, more: !last,
-      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.current}: ${this.objective()}` : '',
+      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.lesson?.name ?? this.storyInfo.current}: ${this.objective()}` : '',
       nextNpc: nextNpc ? { label: `Đi tới ${nextNpc.npcName} (${nextNpc.mapName})` } : undefined });
   }
   /** Returns false when the conversation is over and closes. */
@@ -1775,7 +1821,9 @@ class WorldScene extends Phaser.Scene {
       if (choice?.kind === 'travel') this.ask('travel', undefined, undefined, 'interact');
       else if (choice?.kind === 'farm') void this.runFarm(choice.action);
     });
-    this.hud.prompt(decision.prompt, decision.info);
+    const state = this.self()?.dungeonChestState;
+    if (state === 'ready' || state === 'claimed') this.hud.prompt(state === 'ready' ? 'Mở rương' : 'Rời Bí cảnh');
+    else this.hud.prompt(decision.prompt, decision.info);
     this.refreshOnboarding();
   }
   tickClock() {
@@ -2282,6 +2330,11 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
+    room.onMessage('defeat', (message: string) => {
+      if (this.room !== room) return;
+      this.hud.defeat(message);
+      (window as any).__sysLog?.(message);
+    });
     room.onMessage('toast', (m: any) => (window as any).__sysLog?.(String(m)));
     room.onMessage('tribulation', (m: { leftMs?: number }) => { if (this.room === room) this.showToast(`Thiên kiếp: trụ ${Math.round((m.leftMs || 20000) / 1000)} giây, né vòng đỏ`, 5000); });
     room.onMessage('tribulationBolt', (m: { x: number; y: number }) => { if (this.room === room) this.tribulation.bolt(m.x, m.y); });
@@ -2354,6 +2407,7 @@ class WorldScene extends Phaser.Scene {
       lastHp = me.hp; lastLayer = me.layer;
       if (me.hp <= 0 || me.map !== lastMap) { this.closeDialogue(); this.stopWalk(); } // here and not in update(), which sleeps in a hidden tab
       if (me.map !== lastMap) {
+        if (me.dungeonChestState) this.panel.close();
         this.hud.toggleMap(false); lastMap = me.map; this.renderWorld(me.map); this.warnRealm(me);
         const next = this.fetchMap(me.map); loading.open(next.title, next.parts, { delay: SHOW_DELAY_MS });
       }
