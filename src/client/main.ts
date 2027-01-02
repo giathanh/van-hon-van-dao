@@ -185,7 +185,6 @@ class WorldScene extends Phaser.Scene {
   npcNav = new NpcNavigator(); pendingNextNpc?: NextNpcTarget;
   hud!: ReturnType<typeof mountHud>;
   /** `bossJoined`: the appearance (BossTurn.at) of the world boss we have hit, `lastSkillAt`: scene time of the last skill sent. */
-  private attackers = new WeakMap<object, number>();
   autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
   autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
   atlases = new Atlases(this);
@@ -733,9 +732,8 @@ class WorldScene extends Phaser.Scene {
     const peaceful = !!this.npcNav.active || (now >= this.manualCombatUntil && npcDist <= NPC_SAFE_RADIUS);
     const approachingNpc = npcDist <= NPC_TALK_RANGE;
     const counter = this.hud.covered;
-    let mobs = [...(this.room!.state as any).monsters.values()];
-    if (counter) mobs = mobs.filter(m => (this.attackers.get(m) ?? 0) > now);
-    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID, bodyOf }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true, counter);
+    const mobs = [...(this.room!.state as any).monsters.values()];
+    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID, bodyOf, covered: counter }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true, counter);
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
@@ -2306,7 +2304,7 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('struck', (id: string) => {
       if (room !== this.room) return;
       const attacker = (room.state as any).monsters.get(id);
-      if (attacker) this.attackers.set(attacker, performance.now() + COUNTER_WINDOW_MS);
+      if (attacker) this.autoStrike.struckBy(attacker, performance.now() + COUNTER_WINDOW_MS);
       this.hud.warnHit();
     });
     room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });

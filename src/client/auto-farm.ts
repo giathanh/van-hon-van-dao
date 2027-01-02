@@ -210,16 +210,18 @@ export class AutoFarm {
 // Positions here lag behind the server's, so the margins keep blows off the air and off the world boss.
 const STRIKE_MARGIN = 30, WORLD_BOSS_MARGIN = 60;
 /** `busy`: seated, talking or offline. `peaceful`: inside an NPC safe zone or auto-navigating to an NPC. `spared`: id of a monster only the player may strike first (the world boss). */
-export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean; peaceful?: boolean; spared?: string; approachingNpc?: boolean; bodyOf?: BodyOf };
+export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean; peaceful?: boolean; spared?: string; approachingNpc?: boolean; bodyOf?: BodyOf; covered?: boolean };
 /** The plain attack without a key: the player walks, this strikes whatever comes within reach. Never moves, heals or spends spirit power. */
 export class AutoStrike {
+  private attackers = new WeakMap<Mob, number>();
+  struckBy(mob: Mob, until: number) { this.attackers.set(mob, until); }
   private nextAt = 0;
   /** Any skill was sent or confirmed, by hand as well. */
   used(now: number, cooldown?: number) { this.nextAt = now + (cooldown === undefined ? ACTION_GAP_MS : cooldown + 50); }
   /** Whether to send the plain attack now. The server strikes whatever stands nearest. */
-  due({ me, mobs, now, busy, peaceful, spared, approachingNpc, bodyOf }: StrikeView, reach: number): boolean {
+  due({ me, mobs, now, busy, peaceful, spared, approachingNpc, bodyOf, covered }: StrikeView, reach: number): boolean {
     if (busy || peaceful || me.hp <= 0 || now < this.nextAt) return false;
-    const here = mobs.filter(m => m.alive && !m.hidden && m.map === me.map);
+    const here = mobs.filter(m => m.alive && !m.hidden && m.map === me.map && (!covered || (this.attackers.get(m) ?? 0) > now));
     const avoid = (m: Mob) => m.id === spared || (approachingNpc && m.boss);
     const target = nearest(here.filter(m => !avoid(m)), me, bodyOf);
     if (target?.spikes || !target || gap(target, me) - (bodyOf?.(target) ?? 0) > reach - STRIKE_MARGIN) return false;

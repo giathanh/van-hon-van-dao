@@ -250,6 +250,15 @@ test('with water in between the hero walks where headFor points, not straight at
 
 const due = (mobs: Mob[], more: Partial<Parameters<AutoStrike['due']>[0]> = {}, strike = new AutoStrike()) => strike.due({ me: hero(), mobs, now: 1000, busy: false, ...more }, REACH);
 
+test('a minute behind a panel never starts a fight and closing it restores auto-strike', () => {
+  const strike = new AutoStrike(), idle = mob('idle', 30), attacker = mob('attacker', 50);
+  for (let now = 0; now <= 60_000; now += 16) assert.equal(due([idle], { now, covered: true }, strike), false);
+  strike.struckBy(attacker, 63_500);
+  assert.equal(due([idle, attacker], { now: 61_000, covered: true }, strike), true);
+  assert.equal(due([idle, attacker], { now: 63_500, covered: true }, strike), false);
+  assert.equal(due([idle], { now: 63_500, covered: false }, strike), true);
+});
+
 test('auto-strike: only at a living monster of this map well within reach, ordinary bosses too', () => {
   assert.equal(due([mob('a', 100)]), true);
   assert.equal(due([mob('b', 100, { boss: true })]), true);

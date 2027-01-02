@@ -27,6 +27,7 @@ export const TAB_ICONS: Partial<Record<PanelName | typeof SHELVES[number] | type
   'Âm thanh': 'M4 9v6h4l5 5V4L8 9zM17 9c1 2 1 4 0 6M20 6c2 4 2 8 0 12',
   'Treo máy': 'M4 20L18 6l2-3-3 2L3 19zM20 20L6 6 4 3l3 2 14 14M15 18l3-3M6 15l3 3',
   'Phím tắt': 'M3 7h18v10H3zM7 11h1M11 11h1M15 11h1M8 14h8',
+  'Giao diện': 'M3 4h18v13H3zM12 17v3M8 20h8M3 8h18M9 8v9',
   'Nông trại': 'M12 21V9M12 13c-5 0-7-3-7-7 5 0 7 3 7 7zM12 10c0-4 2-6 7-7 0 4-2 7-7 7z',
   'Chợ': 'M4 11v9h16v-9M3 10l2-6h14l2 6zM9 20v-5h6v5',
   'Xếp hạng': 'M4 20v-7h5v7M9 20V6h6v14M15 20v-10h5v10M3 20h18',
