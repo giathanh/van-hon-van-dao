@@ -20,7 +20,7 @@ import { wornDaoAnh } from './dao-anh.js';
 import { lookCode } from './fashion-rules.js';
 import { MapChannels, PARTY_LIMIT, SWITCH_CALM_MS, SWITCH_COOLDOWN_MS, WORLD_CAPACITY, channelMonsterId, limitFor, sameChannel, zoneOf, type ChannelEntry } from './map-channels.js';
 import { MonsterCamps } from './monster-camps.js';
-import { CHIEFTAIN_SLAM, Fight, kindHit, kindPay, reachTo, bodyOf, rearFactor, roleRules, type Role, type Tier } from './monster-kinds.js';
+import { CHIEFTAIN_SLAM, COUNTER_WINDOW_MS, Fight, kindHit, kindPay, reachTo, bodyOf, rearFactor, roleRules, type Role, type Tier } from './monster-kinds.js';
 import { BOSS_RESPAWN_MS, DUNGEON, MAPS, MOB_RESPAWN_MS, MONSTER_CAMPS, MONSTERS, NPCS, PORTALS } from './world.js';
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
@@ -120,6 +120,8 @@ export class Player extends Schema implements PlayerFields {
   @type('number') domainUntil = 0;
   @type('number') domainRadius = 0;
   @type('string') domainFamily = '';
+  @view(OWNER) @type('uint16') dungeonSeconds = 0;
+  @view(OWNER) @type('string') dungeonChestState = '';
   @view(OWNER) @type('string') yiJing = '';
   @type('boolean') guest = false;
   @type('string') banner = ''; // phe tại Huyết Sa
@@ -325,6 +327,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const now = Date.now();
     this.state.players.forEach((p, id) => {
       this.settleChannel(id, p); // whoever changed map by a way that did not do it at once
+      const readyAt = this.dungeonReadyAt.get(this.dungeonKey(id)) ?? 0;
+      p.dungeonSeconds = Math.max(0, Math.ceil((readyAt - now) / 1000));
       const left = this.staffHealWait(p, id, now);
       p.staffHealState = left === Infinity ? 'unavailable' : left > 0 ? 'waiting' : 'ready';
     });
@@ -737,6 +741,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (scheduled) { void scheduled.slay(mob, finisherId); return; }
     if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(finisherId, mob.map); return; }
     if (isTribulation(mob.map)) { this.monsterDamage.delete(mob.id); return; }
+    if (mob.map.startsWith('bicanh:')) {
+      // The owner may be too far away to see the last guardian die.
+      let guarded = false;
+      for (const m of this.state.monsters.values()) if (m.alive && sameChannel(m, mob)) { guarded = true; break; }
+      if (!guarded) this.state.players.forEach(p => {
+        if (sameChannel(p, mob) && p.dungeonChestState === 'guarded') p.dungeonChestState = 'ready';
+      });
+    }
     this.payKill(mob, finisherId);
     if (this.camps.killed(mob.id, now)) return;
     if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
@@ -944,6 +956,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   /** Forgets this player's visit. The realm itself goes with the last one inside; people who are down or reconnecting still count. */
   private leaveDungeon(sessionId: string, map: string) {
+    const player = this.state.players.get(sessionId);
+    if (player) player.dungeonChestState = '';
     this.sessions.dungeonReturn.delete(sessionId); this.sessions.dungeonClaimed.delete(sessionId);
     this.sessions.towerRuns.get(sessionId)?.timer.clear(); this.sessions.towerRuns.delete(sessionId);
     for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
@@ -977,6 +991,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     for (const sessionId of sessionIds) {
       const p = this.state.players.get(sessionId)!;
+      p.dungeonChestState = 'guarded';
       this.dungeonReadyAt.set(this.dungeonKey(sessionId), Date.now() + DUNGEON_COOLDOWN_MS);
       this.sessions.dungeonReturn.set(sessionId, { map: p.map, x: p.x, y: p.y });
       if (this.characterIds.has(sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
@@ -1204,7 +1219,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     return prey;
   }
   private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void, shotChannel?: number) {
+    const fight = m.fight;
     void this.damage(id, victim, m.blow, dealt => {
+      fight.victim = id;
+      fight.counterUntil = Date.now() + COUNTER_WINDOW_MS;
       onHit?.(dealt);
       if (this.isDown(victim) && !m.hit) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
     }, m.hit || shotChannel !== undefined ? m.map : undefined, false, shotChannel);
@@ -1598,7 +1616,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const soul = action === 'soul1' || action === 'soul2' ? action : undefined;
       const chosen = soul && soulSlots(p)[soul === 'soul1' ? 0 : 1];
       if (soul && (!chosen || isTribulation(p.map))) return this.reply(client, soul, false, 'Không thể dùng hồn kỹ lúc này');
-      const skill = chosen ? 'normal' : action;
+      const counter = action === 'counter';
+      if (counter && arenaName(p.map)) return;
+      const skill = chosen || counter ? 'normal' : action;
       if (skill !== 'normal' && skill !== 'q' && skill !== 'w' && skill !== 'e' && skill !== 'r') return;
       this.endDialogue(p);
       const now = Date.now();
@@ -1650,7 +1670,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       // Only monsters: no strike ever lands on another player.
       let target: Monster | undefined; let best = 1e9;
-      this.state.monsters.forEach(m => { if (m.alive && !m.hidden && sameChannel(m, p)) { const d = reachTo(p, m); if (d < best) { best = d; target = m; } } });
+      this.state.monsters.forEach(m => {
+        if (!m.alive || m.hidden || !sameChannel(m, p)) return;
+        if (counter && (m.returning || m.fight.victim !== client.sessionId || now >= m.fight.counterUntil)) return;
+        const d = reachTo(p, m);
+        if (d < best) { best = d; target = m; }
+      });
+      if (counter && (!target || best > range)) return;
       if (!target || best > range) { this.reply(client, action, false, skillName + ': không có quái trong tầm'); return; }
       if (!payCost()) return;
       p.lastCombatAt = now;
@@ -1658,7 +1684,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       p.npcSafeBlockedUntil = Math.max(p.npcSafeBlockedUntil, now + NPC_SAFE_COMBAT_MS);
       if (target.boss) p.dialogueBlockedUntil = Math.max(p.dialogueBlockedUntil, now + TALK_REENTRY_MS);
       if (chosen) cast.multiplier *= soulBonus(p.weapon, best, target);
-      const targets = chosen ? [target] : this.strikeList(client.sessionId, p, skill, target);
+      const targets = chosen || counter ? [target] : this.strikeList(client.sessionId, p, skill, target);
       const [main, ...others] = targets.map((mob, i) => {
         const { dmg, tier, behind, ticks, reduced, trueShare } = this.strikeOn(p, mob, skill, cast, strikeSharePct(i), client.sessionId);
         // Splash goes through hitMonster() like a main hit, so a chieftain's shield and thorns count it the same way. Control and drain stay on the main target.
@@ -1803,6 +1829,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         let alive = 0, level = 1; this.state.monsters.forEach(m => { if (m.map === p.map) { level = m.level; if (m.alive) alive++; } });
         if (alive > 0) { this.reply(client, 'dungeon', false, 'Còn ' + alive + ' quái trong bí cảnh'); return; }
         this.sessions.dungeonClaimed.add(client.sessionId);
+        p.dungeonChestState = 'claimed';
         const { stones, cultivation, pills } = dungeonChest(level);
         p.spiritStones += stones; p.cultivation += cultivation; this.levelUp(client.sessionId, p);
         p.pendingItems['Ngưng Khí Đan'] = (p.pendingItems['Ngưng Khí Đan'] || 0) + pills;

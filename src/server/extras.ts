@@ -1,5 +1,5 @@
 import { ACTIVITY_SPOTS, HERB_REGROW_MS, encounterAt, inReach, type Activity } from './activity-spots.js';
-import { advanceDaily, type DailyQuest } from './daily-quests.js';
+import { advanceDaily, dailyReward, weeklyReward, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
 import { HONOR_PRICES, honorLeft } from './guild-rules.js';
 import { FASHION, notForSale } from './fashion-rules.js';
@@ -169,11 +169,13 @@ extrasRouter.post('/checkin', async (req, res) => {
 
 function weeklyProgress(c: Character) {
   const q = c.state.quests.weekly;
-  return { kills: 30, herbs: 15, reward: 500, doneKills: c.state.stats.kills - q.kills, doneHerbs: c.state.stats.herbs - q.herbs, claimed: q.claimed };
+  return { kills: 30, herbs: 15, ...weeklyReward(c.realm), doneKills: c.state.stats.kills - q.kills, doneHerbs: c.state.stats.herbs - q.herbs, claimed: q.claimed };
 }
 extrasRouter.get('/quests', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => ({
-    stamp: c.state.quests.daily.stamp, daily: c.state.quests.daily.tasks, weekly: weeklyProgress(c),
+    stamp: c.state.quests.daily.stamp,
+    daily: (c.state.quests.daily.tasks as DailyQuest[]).map(task => ({ ...task, ...dailyReward(c.realm, task.reward) })),
+    weekly: weeklyProgress(c),
   })));
 });
 /** What waits for the player, for the numbers on the menu bar. Asked every minute, so it reads the last save and locks nothing. */
@@ -192,7 +194,7 @@ extrasRouter.post('/quests/claim', async (req, res) => {
   const kind = req.body?.kind;
   if (kind !== 'daily' && kind !== 'weekly') throw new GameError('Loại nhiệm vụ không hợp lệ');
   res.json(await withMyCharacter(req, (c) => {
-    let reward: number;
+    let payout: ReturnType<typeof dailyReward>;
     if (kind === 'daily') {
       const daily = c.state.quests.daily;
       if (daily.stamp !== req.body.stamp) throw new GameError('Ngày đã đổi, hãy mở lại bảng nhiệm vụ');
@@ -201,7 +203,7 @@ extrasRouter.post('/quests/claim', async (req, res) => {
       if (task.claimed) throw new GameError('Đã nhận thưởng hôm nay');
       if (task.done < task.goal) throw new GameError(`Tiến độ: ${task.done}/${task.goal}`);
       task.claimed = true;
-      reward = task.reward;
+      payout = dailyReward(c.realm, task.reward);
     } else {
       const q = weeklyProgress(c);
       if (q.claimed) throw new GameError('Đã nhận thưởng kỳ này');
@@ -209,11 +211,11 @@ extrasRouter.post('/quests/claim', async (req, res) => {
         throw new GameError(`Tiến độ: ${q.doneKills}/${q.kills} quái, ${q.doneHerbs}/${q.herbs} Linh Thảo`);
       }
       c.state.quests.weekly.claimed = true;
-      reward = q.reward;
+      payout = { reward: q.reward, cultivationGain: q.cultivationGain };
     }
-    c.spirit_stones += reward;
-    c.cultivation += reward;
-    return { kind, reward };
+    c.spirit_stones += payout.reward;
+    c.cultivation += payout.cultivationGain;
+    return { kind, ...payout };
   }));
 });
 
