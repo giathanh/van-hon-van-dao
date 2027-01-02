@@ -1,3 +1,4 @@
+import { skillTitle } from './keys';
 import { resolveDamage } from '../server/damage-rules';
 import { SKILLS, healAmount, type Cast } from '../server/rules';
 import { areaText } from '../server/skill-area';
@@ -20,8 +21,7 @@ export function skillRows(sheet: Sheet) {
       return `${value} · ${vi(cast.cooldown / 1000)} giây`;
     };
     const branch = (x: Learned) => branchName(!!def.healPct, x.mutation);
-    const name = slot === 'normal' ? 'Đánh thường' : slot.toUpperCase();
-    const title = `${name} · ${def.name}`;
+    const title = slot === 'normal' ? 'Đánh thường · ' + def.name : skillTitle(slot, def.name);
     const extra = areaText(weapon, slot);
     const text = `${stats(current)} · ${current.mp} linh lực · ${own.level < MUTATION_LEVELS[0] ? 'Mở nhánh ở cấp ' + MUTATION_LEVELS[0] : branch(own)}${extra ? ' · ' + extra : ''}`;
     const header = { title, text, tag: `Cấp ${own.level}/${cap}` };
