@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { HERO, innerTabs, panelRoute, panelTabs } from '../src/client/panel-navigation.ts';
+import { COUNTERS, SHELVES, TAB_ICONS } from '../src/client/tab-icons.ts';
 
 const source = (name: string) => fs.readFileSync(new URL(`../src/client/${name}`, import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -68,13 +69,26 @@ test('overview keeps titles and live currencies without duplicating the HUD bars
   assert.match(panel, /data-live=honor/);
 });
 
-test('a popup ends above the menu bar, has one height for every tab, and keeps its tabs in view', () => {
+test('a popup has one height for every tab, keeps its tabs beside the view, and covers the menu bar only on a phone', () => {
   const css = source('hud.css');
   assert.match(css, /#system\.hoso\{--tren:\d+px;--duoi:\d+px;--cao:min\(640px,calc\(100dvh - var\(--tren\) - var\(--duoi\)\)\);[^}]*left:50%;[^}]*height:var\(--cao\)/);
   assert.doesNotMatch(css, /#system\.hoso[^{]*\{[^}]*min-height:min\(/); // a height that follows the content moves the tabs under the pointer
-  assert.match(css, /\.the\.muc-con\{position:sticky;/);
+  assert.match(css, /#systabs\{grid-area:2\/1;/);
+  assert.match(css, /#system\.hoso #sysrows\{grid-area:2\/2;/);
+  assert.match(html, /<nav id="systabs"[^>]*><\/nav>\s*<div id="sysrows"/); // outside the list that scrolls
   const phone = css.slice(css.lastIndexOf('@media(pointer:coarse) and (orientation:landscape) and (max-height:560px){'));
-  assert.match(phone, /#system\.hoso\{[^}]*right:calc\(\(100vw - var\(--rong\)\)\/2\);bottom:56px/);
+  assert.match(phone, /#system\.hoso\{[^}]*right:calc\(\(100vw - var\(--rong\)\)\/2\);bottom:8px/);
+});
+
+test('a message floats over the view, goes by itself when the action worked, and keeps clear of the item column', () => {
+  const css = source('hud.css'), panel = source('panel.ts');
+  assert.match(css, /#sysstatus\.cho\{visibility:hidden\}/);
+  assert.match(css, /#system:has\(\.tui-than\) #sysstatus\{margin-right:calc\(var\(--ta\)/);
+  assert.match(panel, /readingTime/);
+});
+
+test('every tab of the column has an icon', () => {
+  for (const name of [...HERO.flatMap(panelTabs), ...SHELVES, ...COUNTERS]) assert.ok(name in TAB_ICONS, name);
 });
 
 test('closing the popup keeps its layout classes until reopened so it fades out in place', () => {
