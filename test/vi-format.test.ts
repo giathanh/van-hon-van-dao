@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { viNumber, viTime } from '../dist-server/vi-format.js';
+import { viNumber, viSeconds, viTime } from '../dist-server/vi-format.js';
 import { muteText } from '../dist-server/chat.js';
 
 test('numbers read as Intl writes them in Vietnamese', () => {
+  assert.equal(viSeconds(4562), '4,6');
+  assert.equal(viSeconds(3000), '3');
   for (const n of [0, 5, 999, 1000, 1234567, 1.5, 0.35, 1234.5678, -12345]) assert.equal(viNumber(n), n.toLocaleString('vi'));
   assert.equal(viNumber(1234567.5), '1.234.567,5');
 });

@@ -1,3 +1,4 @@
+import { chapterReward } from './daily-quests.js';
 import { skillSheet, trainSkill } from './skill-training.js';
 import { claimHold, equipSoul, discardUnused, soulSheet } from './soul-rings.js';
 import { Router } from 'express';
@@ -7,7 +8,7 @@ import { GameError, pick, spendStones, withMyCharacter, myCharacterId } from './
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
 import { ONBOARDING_DONE, nextOnboardingStep, onboardingProgress } from './onboarding-rules.js';
-import { CHAPTERS, storyLack } from './story.js';
+import { CHAPTERS, mountainLesson, storyLack } from './story.js';
 import { derivedStats } from './stats.js';
 import { onlineCharacters } from './character.js';
 import { trialSheet } from './tribulation.js';
@@ -52,11 +53,14 @@ progressionRouter.get('/story', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const chapter = c.state.story.chapter, ch = CHAPTERS[chapter - 1];
     const lack = ch ? storyLack(c, ch) : 'Đã hoàn thành toàn bộ chính tuyến';
+    const lesson = chapter === 3 && lack ? mountainLesson(c) : undefined;
     return {
+      lesson, awaitClaim: chapter === 2 && !lack && REALMS.indexOf(c.realm) < 3,
       chapter, total: CHAPTERS.length, current: ch?.name ?? 'Hoàn thành', realm: ch?.realm,
-      objective: ch ? lack || 'Nhận thưởng chương' : '', claimable: !lack, lack,
+      ...(ch && chapterReward(ch)),
+      objective: lesson?.objective ?? (ch ? lack || 'Nhận thưởng chương' : ''), claimable: !lack, lack,
       daoAnh: c.state.daoAnh, activeDaoAnh: wornDaoAnh(c.state), catalog: DAO_ANH,
-      upcoming: CHAPTERS.slice(chapter).map(({ name, realm, reward, unlock }) => ({ name, realm, reward, unlock: unlock && daoAnhName(unlock) })),
+      upcoming: CHAPTERS.slice(chapter).map(ch => ({ name: ch.name, realm: ch.realm, ...chapterReward(ch), unlock: ch.unlock && daoAnhName(ch.unlock) })),
     };
   }));
 });
@@ -66,12 +70,13 @@ progressionRouter.post('/story/claim', async (req, res) => {
     if (!ch) throw new GameError('Đã hoàn thành cốt truyện');
     const lack = storyLack(c, ch);
     if (lack) throw new GameError(`Chưa đạt mục tiêu chương ${ch.name}: ${lack}`);
-    c.spirit_stones += ch.reward;
-    c.cultivation += ch.reward;
+    const payout = chapterReward(ch);
+    c.spirit_stones += payout.reward;
+    c.cultivation += payout.cultivationGain;
     if (ch.unlock && !c.state.daoAnh.includes(ch.unlock)) c.state.daoAnh.push(ch.unlock);
     c.state.story.chapter++;
     c.state.story.kills = 0;
-    return { completed: ch.name, reward: ch.reward, unlocked: ch.unlock ? daoAnhName(ch.unlock) : null, nextChapter: c.state.story.chapter };
+    return { completed: ch.name, ...payout, unlocked: ch.unlock ? daoAnhName(ch.unlock) : null, nextChapter: c.state.story.chapter };
   }));
 });
 progressionRouter.post('/daoanh/unlock', async (req, res) => {

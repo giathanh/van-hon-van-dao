@@ -3,7 +3,8 @@
 type KeyLike = { code: string; metaKey?: boolean };
 type EventSource = Pick<EventTarget, 'addEventListener'>;
 
-const MOVE_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+const ARROWS = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+const MOVE_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', ...ARROWS];
 const META_CODES = ['MetaLeft', 'MetaRight'];
 
 /**
@@ -28,13 +29,26 @@ export class HeldKeys {
 
   /** Direction on each axis: -1, 0 or 1. Up and left are negative. */
   axis() {
-    const on = (code: string) => (this.held.has(code) ? 1 : 0);
-    return { x: on('KeyD') - on('KeyA'), y: on('KeyS') - on('KeyW') };
+    const on = (code: string, arrow: string) => (this.held.has(code) || this.held.has(arrow) ? 1 : 0);
+    return { x: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y: on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') };
   }
 
   /** Listens on `win`, and lets go of everything whenever the page may miss a keyup. */
   listen(win: EventSource, doc: EventSource) {
-    win.addEventListener('keydown', e => this.press(e as KeyboardEvent));
+    win.addEventListener('keydown', event => {
+      const e = event as KeyboardEvent;
+      const target = e.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.closest?.('input,textarea,select,dialog')) return;
+      if (ARROWS.includes(e.code)) {
+        if (e.defaultPrevented || e.metaKey || e.altKey || e.ctrlKey || target?.closest?.('#system,#chat,[role="tablist"],[popover]')) return;
+        e.preventDefault();
+      }
+      this.press(e);
+    });
+    // Entering a text field or a tab list must also stop an already-held direction.
+    doc.addEventListener('focusin', e => {
+      if ((e.target as HTMLElement | null)?.closest?.('input,textarea,select,dialog,[contenteditable],#system,#chat,[role="tablist"],[popover]')) this.clear();
+    });
     // Capture: a release counts even when something on the page stops the event.
     win.addEventListener('keyup', e => this.release(e as KeyboardEvent), true);
     const clear = () => this.clear();

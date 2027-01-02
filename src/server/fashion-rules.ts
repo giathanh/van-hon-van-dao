@@ -5,7 +5,7 @@ export type Slot = keyof typeof FASHION_SLOTS;
 /** Where the picture comes from, told to the player: `new` drawn after the sheet of issue #54, `tint` a colour variant, `art` a sprite the game already had. */
 export type Source = 'new' | 'tint' | 'art';
 export type FashionItem = {
-  slot: Slot; name: string; price: number; source: Source; rare?: boolean;
+  slot: Slot; name: string; price: number; source: Source; rare?: boolean; visibleOnMap?: boolean;
   ramp?: [number, number, number]; // dark, middle and light of the recoloured layer
   hem?: number; stars?: boolean; // robe only: colour of the border, specks of light in the cloth
   art?: string; tint?: number;
@@ -72,7 +72,8 @@ export function figureCode(look: string, weapon: string): string {
 export const heldWeapon = (code: string): string | undefined => code.split(',').find(part => part.startsWith(HELD_SLOT))?.slice(HELD_SLOT.length);
 /** Why the shop does not sell this piece, '' when it does. */
 export const notForSale = (item: FashionItem): string =>
-  item.floor ? `Thưởng khi qua tầng ${item.floor} Tháp Thử Thách` : item.prize ? 'Thưởng mùa Tháp Thử Thách' : '';
+  item.floor ? `Thưởng khi qua tầng ${item.floor} Tháp Thử Thách` : item.prize ? 'Thưởng mùa Tháp Thử Thách' :
+  item.visibleOnMap ? '' : 'Tạm ngừng bán, chờ hình mới';
 export const isRare = (worn: Worn) => Object.values(worn).some(id => FASHION[id!].rare);
 export type Items = Partial<Record<Slot, FashionItem>>;
 export const itemsOf = (code: string): Items => Object.fromEntries(Object.entries(parseLook(code)).map(([slot, id]) => [slot, FASHION[id]]));

@@ -227,3 +227,8 @@ blockquote p+p { margin-top:12px }
 @media(max-height:339px) and (min-width:570px) {
   .landscape { display:none }
 }
+
+.confirm-action { width:min(400px,calc(100vw - 32px)); border:1px solid var(--line); border-radius:12px; padding:22px; color:var(--ink); background:var(--paper); overflow-wrap:anywhere }
+.confirm-action::backdrop { background:#16393480 }
+.confirm-action .nut { display:flex; justify-content:end; flex-wrap:wrap; gap:8px; margin-top:18px }
+.confirm-action .lam { color:white; background:var(--red); border-color:transparent }

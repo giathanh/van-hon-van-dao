@@ -92,7 +92,7 @@ test('the numbers over a guarded player are what the blows really take', async (
 
 test('the skill sheet says what the numbers are', () => {
   assert.deepEqual(['Kiếm', 'Quyền', 'Quạt', 'Cung', 'Đao'].map((w) => healSkillText(healSkill(w))), [
-    'Trong 6 giây, mỗi đòn trúng làm chiêu Q, W, R khác hồi nhanh hơn 0,3 giây', 'Giảm 20% sát thương phải chịu trong 4 giây',
+    'Trong 6 giây, mỗi đòn trúng làm các chiêu tấn công khác hồi nhanh hơn 0,3 giây', 'Giảm 20% sát thương phải chịu trong 4 giây',
     'Hồi 25% linh lực tối đa', 'Chạy nhanh hơn 20% trong 3 giây', '']);
   assert.deepEqual(['Bút', 'Thương'].map(w => [healSkill(w).healPct, healSkillText(healSkill(w))]), [
     [18, 'Hồi 8% máu tối đa cho tối đa 4 đồng đội gần nhất trong tầm 160, mỗi người nhận một lần trong 5 giây'],

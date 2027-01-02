@@ -17,7 +17,7 @@ test('the menu bar opens seven popups, each with its own tabs', () => {
     ['Tổng quan', 'Trang bị', 'Kỹ năng', 'Hồn hoàn', 'Ngoại hình', 'Đồng hành', 'Tu luyện'], [],
     ['Chính tuyến', 'Hằng ngày', 'Hoạt động'], [],
     ['Tông môn', 'Bang hội', 'Tổ đội', 'Quầy chiến công'],
-    ['Tài khoản', 'Âm thanh', 'Treo máy', 'Phím tắt'],
+    ['Tài khoản', 'Âm thanh', 'Treo máy', 'Phím tắt', 'Giao diện'],
     ['Nông trại', 'Chợ', 'Xếp hạng', 'Bạn bè', 'Hộp thư'],
   ]);
   assert.deepEqual(innerTabs('Nông trại'), ['Nông trại', 'Động phủ']);

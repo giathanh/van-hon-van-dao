@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYS, KEY_ACTIONS } from '../src/client/keys.ts';
+import { KEYS, KEY_ACTIONS, skillKey, weaponDescription } from '../src/client/keys.ts';
+import { WEAPON_RULES } from '../src/server/weapon-rules.ts';
+
+test('weapon descriptions refer to the bound shortcuts or touch skill names', () => {
+  const names: Record<string, string> = { q: 'Một', w: 'Hai', e: 'Ba', r: 'Bốn' };
+  for (const { role } of Object.values(WEAPON_RULES)) {
+    const keyboard = weaponDescription(role, names, false), touch = weaponDescription(role, names, true);
+    for (const text of [keyboard, touch]) assert.doesNotMatch(text, /(?<!\p{L})[QWER](?!\p{L})|[{}]|undefined/u);
+    assert.doesNotMatch(touch, /Chiêu \d|phím/);
+    for (const [, slot] of role.matchAll(/\{([qwer])\}/g)) {
+      assert.ok(keyboard.includes('Chiêu ' + skillKey(slot)));
+      assert.ok(touch.includes(names[slot]));
+    }
+  }
+});
 
 const NAMES: Record<string, string> = { SPACE: 'Space', ONE: '1', TWO: '2', THREE: '3', FOUR: '4', FIVE: '5', SIX: '6', SEVEN: '7', ESC: 'Esc' };
 

@@ -3,7 +3,7 @@
 // The server still decides every hit, cooldown and reward; this only presses the same buttons a player would.
 
 import type { Tier } from '../server/monster-kinds';
-import { fixedMonsterId } from '../server/map-channels.ts'; // with its extension, for Node
+import { fixedMonsterId, sameChannel } from '../server/map-channels.ts'; // with its extension, for Node
 
 /** Skills the player may allow. The plain attack is free and always allowed. */
 export const AUTO_SKILLS = ['q', 'w', 'r'] as const;
@@ -39,11 +39,11 @@ export function readSettings(json: string | null): Settings {
 }
 
 export type Point = { x: number; y: number };
-export type Mob = Point & { id: string; map: string; alive: boolean; boss: boolean; spikes?: string; hidden?: boolean; tier?: Tier | '' };
+export type Mob = Point & { id: string; name?: string; map: string; alive: boolean; boss: boolean; spikes?: string; hidden?: boolean; tier?: Tier | '' };
 /** How far the body of a larger monster reaches towards us, bodyOf() in monster-kinds.ts: the server measures to its edge. */
 type BodyOf = (m: Mob) => number;
 /** Where a monster lives, from the static data: the server sends only the monsters near the player. */
-export type Camp = Point & { id: string; map: string; boss: boolean; radius?: number };
+export type Camp = Point & { id: string; name?: string; map: string; boss: boolean; radius?: number };
 export type Fighter = Point & { map: string; hp: number; maxHp: number; mp: number; weapon?: string; staffHealState?: string; power?: number; bonus?: number };
 /** The skills of the weapon in hand, from autoSkills() in src/server/damage-rules.ts. */
 type SkillInfo = Record<string, { mp: number; range: number; strike: (power: number, bonus: number) => number }>;
@@ -57,16 +57,20 @@ export function huntSites(fixed: readonly Camp[], camps: readonly DynamicCamp[])
 }
 
 /** The quest arrow uses the predicted position and the monsters in the player's view. */
-export function guideTarget(pos: Point, map: string, monsters: ReadonlyMap<string, Mob>, sites: readonly Camp[]) {
+export function guideTarget(pos: Point, map: string, monsters: ReadonlyMap<string, Mob>, sites: readonly Camp[], species?: string) {
   let best: Camp | undefined, dist = Infinity;
   const consider = (m: Camp) => {
+    if (species && m.name !== species) return;
     const d = gap(m, pos);
     if (d < dist) { dist = d; best = m; }
   };
   monsters.forEach(m => { if (m.alive && m.map === map) consider(m); });
-  const sent = new Set([...monsters.keys()].map(fixedMonsterId)); // another map channel has other ids for the same spots
-  if (!best) for (const m of sites) {
-    if (m.map === map && !sent.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
+  if (!best) {
+    // A species lesson keeps pointing at its spawn even while the whole group is respawning.
+    const sent = species ? undefined : new Set([...monsters.keys()].map(fixedMonsterId));
+    for (const m of sites) {
+      if (m.map === map && !sent?.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
+    }
   }
   return best ? { mob: best, dist } : null;
 }
@@ -77,11 +81,14 @@ const nearest = <T extends Point>(list: T[], to: Point, body: (x: T) => number =
   return found;
 };
 
+// Only enterDungeon creates these monsters. Tower floors and trials share the map prefix.
+const dungeonGuard = (m: Mob) => m.boss && m.map.startsWith('bicanh:') && m.id.startsWith('dungeon-');
+
 /** Nearest valid monster. Area splash is extra and decided by the server; this never aims at a second target, and never opens a world-boss or event fight.
  *  A hidden one only when nothing else is left: nobody can strike it, but it comes out for whoever walks up to its mark. */
 export function chooseTarget(me: Fighter, mobs: Mob[], anchor: Point, s: Settings, bodyOf?: BodyOf): Mob | undefined {
-  const fit = mobs.filter(m => m.alive && m.map === me.map && (s.boss || !m.boss)
-    && (s.scope === 'map' || gap(m, anchor) <= SPOT_RADIUS));
+  const fit = mobs.filter(m => m.alive && sameChannel(m, me) && (dungeonGuard(m)
+    || ((s.boss || !m.boss) && (s.scope === 'map' || gap(m, anchor) <= SPOT_RADIUS))));
   return nearest(fit.filter(m => !m.hidden), me, bodyOf) ?? nearest(fit, me);
 }
 
@@ -159,7 +166,7 @@ export class AutoFarm {
     const walk = (goal: Point) => { const to = v.headFor?.(goal) ?? goal, d = gap(to, me) || 1; return { dx: (to.x - me.x) / d, dy: (to.y - me.y) / d }; };
     const target = chooseTarget(me, v.mobs, this.anchor, s, v.bodyOf);
     if (!target) {
-      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => fixedMonsterId(m.id)));
+      const near = v.mobs.filter(m => sameChannel(m, me)), sent = new Set(near.map(m => fixedMonsterId(m.id)));
       // A monster we are not sent may be alive: go and look. One we are sent is dead here, so its camp is no reason to walk.
       const unseen = (v.camps ?? []).filter(c => c.map === me.map && !sent.has(c.id));
       // Remember an empty camp even after it leaves view. After exhausting the map,
@@ -177,8 +184,10 @@ export class AutoFarm {
       this.heading = camp?.id;
       if (camp) return { ...(gap(camp, me) > CAMP_NEAR ? walk(camp) : still), noPill, note: 'Đang tới bãi quái' };
       if (this.searched.size) this.retryAt ??= now + 20_000;
-      const here = [...near, ...unseen];
-      const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày' : !here.length ? 'Nơi này không có quái' : 'Đang chờ quái';
+      const here = [...near.filter(m => m.alive), ...unseen];
+      const empty = !here.length && (!near.length || me.map.startsWith('bicanh:'));
+      const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày'
+        : empty ? 'Nơi này không có quái' : 'Đang chờ quái';
       const home = s.scope === 'spot' && gap(me, this.anchor) > 20;
       return { ...(home ? walk(this.anchor) : still), noPill, note };
     }
@@ -186,11 +195,12 @@ export class AutoFarm {
     this.searched.clear();
     this.retryAt = undefined;
     // The server strikes whatever stands nearest, not what we picked. While that is a boss we must not touch, step closer to the target instead.
-    const dist = gap(target, me) - (v.bodyOf?.(target) ?? 0), struck = nearest(v.mobs.filter(m => m.alive && !m.hidden && m.map === me.map), me, v.bodyOf);
+    const dist = gap(target, me) - (v.bodyOf?.(target) ?? 0), struck = nearest(v.mobs.filter(m => m.alive && !m.hidden && sameChannel(m, me)), me, v.bodyOf);
     if (struck?.spikes) return { ...still, noPill, note: 'Chờ hết gai phản' };
     if (target.hidden) return { ...walk(target), noPill, note: 'Đang dò quái ẩn' };
-    const blocked = !!struck?.boss && !s.boss;
-    const move = dist > (blocked ? 16 : this.info.normal.range - STAND_MARGIN) ? walk(target) : still, note = 'Đang cày';
+    const blocked = !!struck?.boss && !s.boss && !dungeonGuard(struck);
+    const move = dist > (blocked ? 16 : this.info.normal.range - STAND_MARGIN) ? walk(target) : still;
+    const note = dungeonGuard(target) ? (move === still ? 'Đang đánh boss Bí cảnh' : 'Đang tới boss Bí cảnh') : 'Đang cày';
     if (blocked || move !== still || now < this.nextAt) return { ...move, noPill, note };
     const skill = chooseSkill(me, dist, s, ready, this.info);
     return { ...still, noPill, note, action: skill && act(skill) };
@@ -200,16 +210,18 @@ export class AutoFarm {
 // Positions here lag behind the server's, so the margins keep blows off the air and off the world boss.
 const STRIKE_MARGIN = 30, WORLD_BOSS_MARGIN = 60;
 /** `busy`: seated, talking or offline. `peaceful`: inside an NPC safe zone or auto-navigating to an NPC. `spared`: id of a monster only the player may strike first (the world boss). */
-export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean; peaceful?: boolean; spared?: string; approachingNpc?: boolean; bodyOf?: BodyOf };
+export type StrikeView = { me: Fighter; mobs: Mob[]; now: number; busy: boolean; peaceful?: boolean; spared?: string; approachingNpc?: boolean; bodyOf?: BodyOf; covered?: boolean };
 /** The plain attack without a key: the player walks, this strikes whatever comes within reach. Never moves, heals or spends spirit power. */
 export class AutoStrike {
+  private attackers = new WeakMap<Mob, number>();
+  struckBy(mob: Mob, until: number) { this.attackers.set(mob, until); }
   private nextAt = 0;
   /** Any skill was sent or confirmed, by hand as well. */
   used(now: number, cooldown?: number) { this.nextAt = now + (cooldown === undefined ? ACTION_GAP_MS : cooldown + 50); }
   /** Whether to send the plain attack now. The server strikes whatever stands nearest. */
-  due({ me, mobs, now, busy, peaceful, spared, approachingNpc, bodyOf }: StrikeView, reach: number): boolean {
+  due({ me, mobs, now, busy, peaceful, spared, approachingNpc, bodyOf, covered }: StrikeView, reach: number): boolean {
     if (busy || peaceful || me.hp <= 0 || now < this.nextAt) return false;
-    const here = mobs.filter(m => m.alive && !m.hidden && m.map === me.map);
+    const here = mobs.filter(m => m.alive && !m.hidden && m.map === me.map && (!covered || (this.attackers.get(m) ?? 0) > now));
     const avoid = (m: Mob) => m.id === spared || (approachingNpc && m.boss);
     const target = nearest(here.filter(m => !avoid(m)), me, bodyOf);
     if (target?.spikes || !target || gap(target, me) - (bodyOf?.(target) ?? 0) > reach - STRIKE_MARGIN) return false;

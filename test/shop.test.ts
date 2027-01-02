@@ -59,9 +59,11 @@ test('shop', async (t) => {
     assert.deepEqual((await ok(b.get('/api/shop'))).state.equipment.boots, { name: 'Đạp Vân Ngoa', grade: 'Linh Khí', plus: 3, atk: 2 });
   });
 
-  await t.test('buying an outfit says what was bought', async () => {
+  await t.test('an unavailable outfit cannot be bought even with enough stones', async () => {
     const a = await player({ spirit_stones: 120 });
-    assert.equal((await ok(a.post('/api/extras/fashion/buy', { id: 'y-huyen' }))).bought, 'Huyền Kim Bào');
+    await refused(a.post('/api/extras/fashion/buy', { id: 'y-huyen' }), /Tạm ngừng bán, chờ hình mới/);
+    assert.equal((await a.me()).spirit_stones, 120);
+    assert.ok(!(await a.me()).state.fashion?.owned?.includes('y-huyen'));
   });
 
   await t.test('supplies stop at the daily limit, start again the next day and do not count as gathered', async () => {

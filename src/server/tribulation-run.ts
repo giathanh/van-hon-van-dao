@@ -1,6 +1,7 @@
 // One tribulation challenge in the room: private map, lightning, tâm ma, success or failure (#404).
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@colyseus/core';
+import { viNumber } from './vi-format.js';
 import { DUNGEON } from './world.js';
 import { REALMS } from './realms.js';
 import { abortAttempt, beginAttempt, finishAttempt } from './tribulation.js';
@@ -217,7 +218,7 @@ export class Tribulations {
     if (success) { p.hp = p.maxHp; p.mp = p.maxMp; }
     else { p.hp = Math.min(run.before.hp, p.maxHp); p.mp = Math.min(run.before.mp, p.maxMp); }
     this.host.send(sessionId, 'tribulationEnd', { success, realm: done.realm, cultivation: done.cultivation, woundUntil: done.woundUntil });
-    this.host.toast(sessionId, success ? `Đột phá thành công, đạt ${done.realm}` : `Độ kiếp thất bại, còn ${done.cultivation} tu vi. Trọng thương 10 phút`);
+    this.host.toast(sessionId, success ? `Đột phá thành công, đạt ${done.realm}` : `Độ kiếp thất bại, còn ${viNumber(done.cultivation)} tu vi. Trọng thương 10 phút`);
     void this.host.save(sessionId);
   }
 

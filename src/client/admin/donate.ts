@@ -1,3 +1,4 @@
+import { confirmAction } from '../confirm-action';
 import './donate.css';
 import type { AdminApi } from './sections';
 import { button, el } from './ui';
@@ -12,7 +13,7 @@ export async function donate(api: AdminApi) {
       : 'Liên kết Ủng hộ đang ẩn, trang /donate chỉ báo tạm đóng.', 'hint'),
     enabled
       ? button('Tắt trang Ủng hộ', 'close', () => {
-        if (window.confirm('Tắt trang Ủng hộ? Người chơi sẽ không thấy thông tin nhận tiền nữa.')) api.act('donate', { enabled: false });
+        void confirmAction('Tắt trang Ủng hộ? Người chơi sẽ không thấy thông tin nhận tiền nữa.', 'Tắt trang Ủng hộ', 'Hủy').then(ok => { if (ok) api.act('donate', { enabled: false }); });
       }, 'danger')
       : button('Bật trang Ủng hộ', 'check', () => api.act('donate', { enabled: true }), 'primary'),
   );
