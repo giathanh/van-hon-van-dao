@@ -15,6 +15,8 @@ const VILLAGE = mapSize('village');
 const SHADOW_DEPTH = -1.5, LIGHT_DEPTH = 8, GLOW_DEPTH = 8.1; // names are at 8.5
 const CONTACT_W = 200; // width of the soft contact shadow at scale 1; figures are 246 px high
 const SHADOWS = 'light/shadows', LIGHT = 'light/map', GLOW = 'light/glow', CONTACT = 'light/contact';
+// Before the V4 sweep, legacy frames may still be supplying dimensions only.
+const castsShadow = (o: Img) => /^(v4|farm)\//.test(o.texture.key);
 const SHADE = 0x0b1420;
 const css = (c: number, a = 1) => `rgba(${c >> 16 & 255},${c >> 8 & 255},${c & 255},${a})`;
 
@@ -76,7 +78,7 @@ export class WorldLighting {
   /** Once a second, at world time `ms`. Redraws only when the minute, the weather or the lit houses changed or more scenery art has arrived. */
   tick(ms: number) {
     const hour = Math.floor(hourAt(ms) * 60) / 60, season = seasonAt(ms);
-    const still = (this.scene.worldObjects as Img[]).filter(o => ['cover', 'light'].some(k => o.getData?.(k)) && o.texture.key !== '__clear');
+    const still = (this.scene.worldObjects as Img[]).filter(o => ['cover', 'light'].some(k => o.getData?.(k)) && castsShadow(o));
     const state = `${hour.toFixed(3)}|${season}|${this.tint}|${this.awake && [...this.awake].sort()}|${still.length}|${still.reduce((n, o) => n + (o.texture.key.endsWith('~hd') ? 1 : 0), 0)}`;
     if (state === this.drawn) return;
     this.drawn = state; this.now = daylight(hour, season);
@@ -95,7 +97,7 @@ export class WorldLighting {
       }
       if (s.img.texture !== a.body.texture) s.img.setTexture(a.body.texture.key);
       s.img.setOrigin(0.5, 1).setScale(Math.abs(a.body.scaleX), a.body.scaleY).setFlipX(a.body.flipX).setRotation(m.inner);
-      const { lift = 0, weight = 1 } = a, shown = a.visible && a.body.texture.key !== '__clear', wide = a.body.scaleY * CONTACT_W;
+      const { lift = 0, weight = 1 } = a, shown = a.visible && castsShadow(a.body), wide = a.body.scaleY * CONTACT_W;
       s.box.setPosition(a.x + x * lift, a.feet - y * lift).setRotation(m.outer).setScale(m.sx, m.sy).setAlpha(alpha * a.body.alpha).setVisible(shown && !a.plain);
       s.contact.setPosition(a.x, a.feet - 3).setDisplaySize(wide, wide * 0.36).setAlpha(0.6 * weight * a.body.alpha).setVisible(shown);
     }
