@@ -779,6 +779,10 @@ class WorldScene extends Phaser.Scene {
       }
       return;
     }
+    if (arenaName(self?.map ?? '')) { // both health bars and the clock of a fight stand where the guide does; it comes back afterwards
+      if (this.lastOnboardingKey !== 'arena') { this.lastOnboardingKey = 'arena'; this.clearOnboardingGuide(); this.hud.onboarding(null); }
+      return;
+    }
     const decision = this.interactDecision();
     const nearNpc = decision.action.kind === 'talk';
     const view = this.onboarding.view({
