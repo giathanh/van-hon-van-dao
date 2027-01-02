@@ -597,11 +597,18 @@ class WorldScene extends Phaser.Scene {
     this.room?.send(type, payload);
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
-    if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
+    const refused = !m.ok && (Object.hasOwn(COOLDOWN_MS, m.action) || ['soul1', 'soul2', 'domain', 'counter'].includes(m.action));
+    if (refused) {
+      this.hud.skillRefused(m.action === 'counter' ? 'normal' : m.action, m.text);
+      this.showToast(m.text);
+    } else if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
     if (m.ok && m.action === 'domain') this.hud.cooldown('domain');
     if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
-    if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
+    if (asked?.action !== m.action) {
+      if (!refused) (window as any).__sysLog?.(m.text);
+      return;
+    }
     clearTimeout(asked.timer); this.asked = undefined;
     asked.report(asked.label, m.text, m.ok);
   }

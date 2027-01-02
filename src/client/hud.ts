@@ -472,6 +472,11 @@ export function mountHud(run: (action: string) => void) {
       if (!sheetBox.hidden) drawSheet(me);
       for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
     },
+    skillRefused(skill: string, text: string) {
+      const tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+      tab?.animate([{ boxShadow: 'inset 0 0 0 3px #ffe9a8' }, { boxShadow: 'none' }], 350);
+      put($('skill-live'), text);
+    },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
     cooldown(skill: string) {
       const ms = skill === 'domain' ? DOMAIN.cooldownMs : soulOf(skill)?.cooldown ?? castOf(skill)?.cooldown ?? COOLDOWN_MS[skill], tab = $('chieu').querySelector(`[data-do="${skill}"]`);
