@@ -119,6 +119,8 @@ Thử trên máy phát triển bằng Apple container, không phải Docker Comp
 
 CI build image này và chạy một lần sao lưu thật với database của CI. Chưa thử: chạy service bằng Docker Compose, nơi cất thật trên cloud, webhook Discord/Slack thật. Thử lại các bước trên khi đưa lên production.
 
+Nâng phiên bản chính của PostgreSQL: sửa mọi chỗ mà `test/postgres-version.test.ts` kiểm tra, vì `pg_dump` cũ hơn server sẽ không sao lưu được. Volume của bản cũ không dùng thẳng được, cách chuyển ở mục [Chuyển dữ liệu từ PostgreSQL 17 sang 18](README.md#chuyển-dữ-liệu-từ-postgresql-17-sang-18).
+
 Máy chủ mới tinh: chạy `docker compose up -d postgres`, tạo lại `backup.env`, rồi làm từ bước 1.
 
 ## Số liệu

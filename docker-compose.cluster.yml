@@ -9,13 +9,13 @@ x-service: &service
 services:
   postgres:
     <<: *service
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       CLUSTER_ID: ${CLUSTER_ID}
       GAME_DB_PASSWORD: ${GAME_DB_PASSWORD}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
       - ./db/cluster-init.sql:/docker-entrypoint-initdb.d/cluster-init.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]

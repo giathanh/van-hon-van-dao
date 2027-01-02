@@ -36,6 +36,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 ```
 
 - CI (`.github/workflows/ci.yml`) chia file test cho hai máy, mỗi máy chạy 3 file cùng lúc. Một file quá dài thì tách ra; đừng tăng số file chạy cùng lúc vì nhiều test đánh theo thời gian thật, máy bận là lỗi.
+- PostgreSQL 18, cùng một phiên bản chính ở mọi file compose, CI và `pg_dump` của image sao lưu (`test/postgres-version.test.ts`). Volume mount vào `/var/lib/postgresql`, không thêm `/data`.
 - Test yêu cầu PostgreSQL thật (mỗi file test tự tạo và xóa DB riêng). Đổi địa chỉ bằng `TEST_DATABASE_URL` nếu khác `postgres://cuutieu:cuutieu_dev@127.0.0.1:5432/cuutieu`.
 
 ## Cấu trúc chính

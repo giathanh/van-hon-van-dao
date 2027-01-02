@@ -122,6 +122,37 @@ docker image prune        # Xóa image cũ không còn tên
 
 Nhân vật nằm trong volume `van-hon-van-dao_pgdata`. Đừng chạy `docker volume prune -a`, `docker system prune --volumes`, hay **Clean / Purge data** trong app nếu muốn giữ.
 
+### Chuyển dữ liệu từ PostgreSQL 17 sang 18
+
+Chỉ cần làm một lần, nếu máy đã chạy game bằng Docker Compose từ trước khi dự án lên PostgreSQL 18. Dấu hiệu: `postgres` không khởi động được, `docker compose logs postgres` báo `there appears to be PostgreSQL data in: /var/lib/postgresql`. Dữ liệu cũ vẫn còn nguyên.
+
+**Không cần giữ nhân vật cũ**: `docker compose down -v` rồi `docker compose up -d --build --wait`.
+
+**Cần giữ**: chạy từng khối, khối nào lỗi thì dừng lại.
+
+```bash
+# 1. Mở dữ liệu cũ bằng bản 17 và sao lưu ra file
+docker compose down
+docker run -d --rm --name pg17 -v van-hon-van-dao_pgdata:/var/lib/postgresql/data postgres:17-alpine
+docker exec pg17 sh -c 'until pg_isready -q -U cuutieu; do sleep 1; done'
+docker exec pg17 pg_dump -U cuutieu -Fc cuutieu > ~/cuutieu.dump
+docker stop pg17
+ls -lh ~/cuutieu.dump   # nặng 0B thì dừng lại
+
+# 2. Chép volume cũ sang tên khác, phòng khi cần quay lại
+docker run --rm -v van-hon-van-dao_pgdata:/from:ro -v van-hon-van-dao_pgdata17:/to postgres:17-alpine cp -a /from/. /to/
+
+# 3. Tạo volume mới và khôi phục
+docker volume rm van-hon-van-dao_pgdata
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U cuutieu -d cuutieu --clean --if-exists --exit-on-error < ~/cuutieu.dump
+docker compose up -d --build --wait
+```
+
+Vào game thấy đủ nhân vật rồi thì xóa `~/cuutieu.dump` (có dữ liệu tài khoản, không gửi cho ai) và chạy `docker volume rm van-hon-van-dao_pgdata17`.
+
+Server test dùng dữ liệu riêng, xóa đi tạo lại là đủ: `docker compose -f test-server/docker-compose.yml down -v`. Nhánh cũ còn dùng bản 17 thì không mở được volume của bản 18, nên hãy merge `main` vào nhánh đó trước khi chạy `docker compose up`.
+
 ### Dọn ổ cứng
 
 Hướng dẫn từng bước, kèm cách chuyển từ Apple `container` sang Docker Desktop: [docs/disk-cleanup.md](docs/disk-cleanup.md).
