@@ -678,10 +678,11 @@ export function mountHud(run: (action: string) => void) {
     },
     toggleMap(open = bigMap.hidden) {
       bigMap.hidden = !open; tip.hidden = true;
-      if (open) { destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
+      if (open) { $('destination-hint').hidden = true; destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
     },
     destinations(maps: { id: string; name: string; realm: string }[]) {
       destination.replaceChildren(...maps.map(({ id, name, realm }) => new Option(realm ? `${name} (${mapAdvice(id, realm)})` : name, id)));
+      $('destination-hint').hidden = !!maps.length;
       if (!maps.length) destination.add(new Option('Chưa có điểm đến', ''));
       teleport.disabled = destination.disabled = !maps.length;
     },

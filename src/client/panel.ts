@@ -17,9 +17,8 @@ import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-r
 import { dungeonNote, type DropSource } from '../server/drops';
 import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearNeed, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
 import { HONOR_PRICES, RITUAL_GOAL, honorLeft } from '../server/guild-rules';
-import { FASHION, lookCode } from '../server/fashion-rules';
-import { drawDoll } from './dressing';
-import { FIGURE_SCALE } from './fx';
+import { FASHION, notForSale } from '../server/fashion-rules';
+import { drawHero } from './hero-preview';
 import { hudIcon, weaponIcons } from './hud';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
@@ -68,7 +67,7 @@ const MENU_ICONS: Record<string, string> = {
   'Cửa hàng': 'cua-hang', 'Tông bang': 'tong-bang', 'Khác': 'khac',
   'Cài đặt': 'phim-tat', 'Treo máy': 'treo-may', 'Tài khoản': 'tai-khoan',
 };
-type Sheet = { name: string; realm: string; layer: number; gender: string; weapon: string; look: string; title: string; titles: string[]; equipment: Record<string, Piece | undefined> };
+type Sheet = { name: string; realm: string; layer: number; gender: string; weapon: string; title: string; titles: string[]; equipment: Record<string, Piece | undefined> };
 
 /** The trial tower, the goal after the last realm (issue #242). */
 function towerCard(realm: string, layer: number, t: any): Card {
@@ -357,11 +356,11 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
   'Tổng quan': async () => {
     const c = await me();
     return [{ sheet: { name: c.name, realm: c.realm, layer: c.layer, gender: c.gender, weapon: c.weapon,
-      look: lookCode(c.state.fashion?.worn), title: c.state.title || '', titles: c.state.titles ?? [], equipment: c.state.equipment ?? {} } }];
+      title: c.state.title || '', titles: c.state.titles ?? [], equipment: c.state.equipment ?? {} } }];
   },
   'Trang bị': async () => {
     const items = dropItems(await me());
-    return items.length ? items : [{ title: 'Chưa có trang bị rơi', text: 'Hạ quái hoặc boss từ Xích Sa Mạc để tìm trang bị.' }];
+    return items.length ? items : [{ title: 'Chưa có trang bị rơi', text: 'Xem đồ đang mặc ở Tổng quan. Hạ quái hoặc boss từ Xích Sa Mạc để tìm trang bị mới.' }];
   },
   'Túi đồ': async () => {
     const [c, r] = await Promise.all([me(), get('/life/alchemy/recipes')]);
@@ -513,7 +512,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     });
     return [
       { form: 'Mở phiên đấu giá', path: '/economy/auction/create', submit: 'Mở đấu giá', fields: [tradeItem(c), { name: 'startPrice', label: 'Giá khởi điểm', type: 'number' }] },
-      ...auctions,
+      ...(auctions.length ? auctions : [{ title: 'Chưa có phiên đấu giá nào', text: 'Chọn vật phẩm và giá khởi điểm để mở phiên. Khi hết giờ, người trả giá cao nhất nhận vật phẩm.' }]),
     ];
   },
   'Giao dịch': async () => {
@@ -523,7 +522,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { label: 'Hủy', path: '/economy/trade/cancel', body: { id: x.id }, quiet: true }] }));
     return [
       { form: 'Gửi đề nghị', path: '/economy/trade/offer', submit: 'Gửi đề nghị', fields: [tradeItem(c), { name: 'to', label: 'Tên người mua' }, { name: 'price', label: 'Giá', type: 'number' }] },
-      ...trades,
+      ...(trades.length ? trades : [{ title: 'Chưa có đề nghị nào', text: 'Chọn vật phẩm, nhập tên người mua và giá bán. Khi người mua chấp nhận, họ nhận vật phẩm và bạn nhận Linh Thạch sau thuế.' }]),
     ];
   },
   'Hộp thư': async () => {
@@ -570,8 +569,9 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { head: 'Quầy chiến công', note: 'Còn ' + honorLeft(c.state) + ' · Đổi ngoại hình vẫn giữ thành tích. Mặc ở Nhân vật > Ngoại hình.' },
       ...Object.entries(HONOR_PRICES).map(([id, cost]): Card => {
         const owned = c.state.fashion?.owned?.includes(id) ?? false;
+        const why = owned ? '' : notForSale(FASHION[id]);
         return { title: FASHION[id].name, tag: cost + ' chiến công', actions: [
-          { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, off: owned || honorLeft(c.state) < cost,
+          { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, why, off: owned || !!why || honorLeft(c.state) < cost,
             confirm: 'Đổi ' + cost + ' chiến công lấy ' + FASHION[id].name + '?' },
         ] };
       }),
@@ -721,12 +721,17 @@ const LABELS: Record<string, string> = {
   bridge: 'cầu', bodyStar: 'sao', activeMount: 'thú cưỡi', activeWing: 'cánh', caveLevel: 'cấp động phủ', insight: 'ngộ', title: 'danh hiệu', message: '',
 };
 export function summarize(data: any): string {
+  if (data?.mail) return 'Đã gửi thư tới ' + data.mail.to_name + (data.mail.spirit_stones ? ' kèm ' + viNumber(data.mail.spirit_stones) + ' Linh Thạch' : '');
+  if (data?.trade) return 'Đã đề nghị bán ' + data.trade.item_name + ' cho ' + data.trade.buyer_name + ' với giá ' + viNumber(data.trade.price) + ' Linh Thạch';
+  if (data?.auction) return 'Đã mở phiên đấu giá ' + data.auction.item_name;
+  if (data?.listing) return 'Đã rao bán ' + viNumber(data.listing.quantity) + ' ' + data.listing.item_name;
   if (data?.incoming === true) return 'người này đã gửi lời mời cho bạn';
   if (data?.started) return `đã vào thiên kiếp, trụ ${Math.round((data.durationMs || 20000) / 1000)} giây`;
   if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${viNumber(data.cultivation)} tu vi`;
-  const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
-  if (typeof data?.reward === 'number') parts.push(`thưởng ${viNumber(data.reward)}${data.cultivationGain ? " Linh Thạch" : ""}`);
-  return parts.join(' · ') || 'xong';
+  const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${typeof data[k] === 'number' ? viNumber(data[k]) : data[k]}`.trim());
+  if (typeof data?.reward === 'number') parts.push(`Nhận ${viNumber(data.reward)} Linh Thạch`);
+  if (typeof data?.reward?.pills === 'number') parts.push(`Nhận ${viNumber(data.reward.stones)} Linh Thạch và ${data.reward.pills} Ngưng Khí Đan`);
+  return parts.join(' · ') || 'Đã thực hiện thành công.';
 }
 
 /** Posts an action, tells the player the result and lets the game refresh. */
@@ -937,8 +942,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       const restore = keepFocus(box), me = live() ?? {}, item = gearOf(worn, sheet.equipment[worn], sheet.weapon);
       const board = el('div', '', 'hoso-trang'), figure = el('div', '', 'hoso-hinh'), canvas = el('canvas');
       canvas.width = 240; canvas.height = 264; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
-      // Source pixels at most; smaller when a halo, treasure or footprints would leave the canvas.
-      void drawDoll(canvas, sheet.gender, sheet.weapon, me.look || sheet.look, 'down', 1 / FIGURE_SCALE, true).catch(() => {});
+      drawHero(canvas, sheet.gender, 'down');
       figure.append(canvas, el('b', sheet.name), el('span', `${sheet.realm}, tầng ${sheet.layer}`));
       if (sheet.title) figure.append(el('em', sheet.title));
       const slotButton = (slot: GearSlot) => {
@@ -1122,7 +1126,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       to.value = name;
       const form = to.closest('form')!;
       form.scrollIntoView({ block: 'center' });
-      form.querySelector<HTMLElement>(what === 'mail' ? 'input[name="body"]' : 'select')?.focus({ preventScroll: true });
+      form.querySelector<HTMLElement>(what === 'mail' ? 'textarea[name="body"]' : 'select')?.focus({ preventScroll: true });
     });
   };
   // A name pressed in the chat or a report/block action from the player menu.
@@ -1244,18 +1248,24 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     if (row.form) form.append(el('h3', row.form));
     for (const f of row.fields) {
       const label = el('label', f.label);
-      const input = f.options ? el('select') : el('input');
+      const input = f.options ? el('select') : f.name === 'body' ? el('textarea') : el('input');
       if (input instanceof HTMLInputElement) {
         input.type = f.type ?? 'text';
         if (f.name === 'search') input.maxLength = 80;
         if (f.type === 'number') { input.min = f.optional ? '0' : '1'; input.step = '1'; }
+      } else if (input instanceof HTMLTextAreaElement) {
+        input.rows = 3;
+        input.maxLength = 200;
+        const count = el('small', '0/200');
+        input.oninput = () => { count.textContent = input.value.length + '/' + input.maxLength; };
+        label.append(' ', count);
       } else for (const o of f.options!) input.append(new Option(o, o));
       if (f.value !== undefined) input.value = f.value;
       if (f.max !== undefined && input instanceof HTMLInputElement) input.max = String(f.max);
       input.name = f.name; input.required = !f.optional;
       label.append(input); form.append(label);
     }
-    const submit = el('button', row.submit, 'lam'); form.append(submit);
+    const submit = el('button', row.submit, row.path === '/auth/delete-account' ? 'lam danger' : 'lam'); form.append(submit);
     if (row.unitPrice) {
       const quantity = form.querySelector<HTMLInputElement>('[name=quantity]')!, price = row.unitPrice;
       const total = () => { submit.textContent = quantity.validity.valid ? `Mua · ${viNumber(quantity.valueAsNumber * price)} Linh Thạch` : 'Mua'; };
