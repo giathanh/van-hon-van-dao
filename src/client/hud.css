@@ -369,9 +369,17 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .thanh::before,.thanh::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;border-radius:2px;background:var(--men-toi)}
 .thanh::after{width:calc(var(--v) * 100%);background:var(--ngoc)}
 #sysrows>.nua{grid-column:auto}
-.tam.nua{flex-direction:column;justify-content:flex-start;text-align:center;gap:6px}
-.nua .chu{flex:1 0 auto;width:100%}.nua .chu h3{justify-content:center}
-.nua .nut{margin:0;justify-content:center}
+.nua .chu{flex-basis:120px}
+.tam.hinh{flex-direction:column;justify-content:flex-start;text-align:center;gap:6px} /* the look is what is chosen: large, over its name */
+.hinh .chu{flex:1 0 auto;width:100%}.hinh .chu h3{justify-content:center}
+.hinh .nut{margin:0;justify-content:center}
+.tam .con{align-self:center;max-width:210px;padding:2px 4px;text-align:right}
+.nua:not(.hinh) .nut:has(.con){flex:1 0 100%}.nua .con{max-width:none} /* two to a line there is no room for it beside the words */
+.lam svg{filter:drop-shadow(0 0 1px #06211a) drop-shadow(0 0 1px #06211a)} /* the spirit stone is jade too */
+.su-that{margin:3px 0 0;font-size:var(--co-14);line-height:1.35}
+.su-that>div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:0 10px;padding:2px 0}
+.su-that dt{font-weight:700}.su-that dd{margin:0;opacity:.85}
+.mau p{flex:1 1 100%;margin:0;font-size:var(--co-14);line-height:1.3;opacity:.85}
 /* a sect: its flag on the left over the whole height, words and button beside it */
 .tam.co{display:grid;grid-template-columns:81px minmax(0,1fr);grid-template-rows:1fr auto;gap:6px 14px;text-align:left}
 .tam.co>img{grid-row:1/-1;align-self:center;width:81px;height:108px;image-rendering:auto}
@@ -953,7 +961,7 @@ body:has(#onboarding:not([hidden])) #system.hoso{--tren:70px}
 /* Glaze with a gold thread instead of the wooden frame of the other surfaces: the title across the top, the tabs in a column, the view beside them. */
 #system.hoso{display:grid;grid-template:auto minmax(0,1fr)/auto minmax(0,1fr);overflow:hidden;background:var(--men);border:1px solid #d9a93f99;border-radius:var(--bo-the);box-shadow:0 18px 48px #06120fa6}
 body.dem #system{--men:#10241f;--men-sang:#1a372f;--men-toi:#0a1815}
-body.dem #system .lam:not(:disabled){background:#58c9a5;color:#06211a}body.dem #system .lam:not(:disabled):hover{background:#74dab9}
+body.dem #system .lam:not(:disabled,.danger){background-color:#58c9a5;color:#06211a}body.dem #system .lam:not(:disabled,.danger):hover{background-color:#74dab9} /* not the shorthand: on a phone the clear border round a button is background-clip */
 /* a carved corner of two gold lines in each corner */
 #system.hoso::before{content:"";position:absolute;inset:4px;z-index:1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d9a93f'%3E%3Cpath d='M1 23V7l6-6h16M5 19V10l5-5h9'/%3E%3C/svg%3E") 0 0,
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d9a93f'%3E%3Cpath d='M23 23V7l-6-6H1M19 19V10l-5-5H5'/%3E%3C/svg%3E") 100% 0,
@@ -1075,6 +1083,7 @@ body.dem #system .lam:not(:disabled){background:#58c9a5;color:#06211a}body.dem #
   .tui-than.hoso-than .ta{display:flex;gap:8px}.mon-dau{gap:8px}.mon-dau img{width:48px;height:48px;padding:5px}#system .mon-cap{padding:4px 10px 5px}
   .hoso-so-luoi>div{padding:2px 0 3px}
   .nv{--nv-nut:104px;gap:10px;padding:6px 6px 6px 12px}.nv .nut{gap:6px;margin:0}.nv h3{font-size:var(--co-14)!important;line-height:1.25}.nv p,.nv .thanh,.con{font-size:var(--co-12)}.nv .thanh{margin-top:1px;padding-bottom:5px}.nv-thuong{margin-top:3px!important}
+  .su-that,.mau p{font-size:var(--co-12);line-height:1.3}.su-that>div{grid-template-columns:84px minmax(0,1fr);padding:0}.tam:not(.nua) .con{max-width:150px}
   .tam .bieu{width:30px;height:30px}.buoc{padding:3px 4px 3px 8px}.buoc p{font-size:var(--co-12);line-height:1.3}
 }
 

@@ -54,8 +54,9 @@ type Item = { name: string; icon: string; badge?: string; text: string; empty?: 
 type Shelf = typeof SHELVES[number];
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text,
- * `steps` what can be changed next, each with its own price and button, or `left` in place of the button. `skill` shows the icon of that skill instead of a picture, `flag` is the address of a sect flag in place of the icon. */
-type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; flag?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[]; skill?: [slot: string, weapon: string]; steps?: { title: string; text: string; action?: Action; left?: string }[] };
+ * `steps` what can be changed next, each with its own price and button, or `left` in place of the button. `skill` shows the icon of that skill instead of a picture, `flag` is the address of a sect flag in place of the icon.
+ * `facts` are short lines of a name and its value. An action that is `off` shows its `why` as plain text, or its label when that says it all: no dead buttons. */
+type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; flag?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[]; skill?: [slot: string, weapon: string]; steps?: { title: string; text: string; action?: Action; left?: string }[]; facts?: [name: string, value: string][] };
 /** A quest: how far it is and what it pays on the left, the one thing to do next on the right. A reward that can be taken is `ready`.
  * `left` says what is missing when the game has no place to send the player to, `over` that the reward is taken: neither is a button. */
 type Task = { task: string; text?: string; meters?: [label: string, have: number, need: number][]; rewards?: string[]; ready?: boolean; over?: string; actions?: Action[]; left?: string };
@@ -71,7 +72,7 @@ type Row =
   | { rank: number; title: string; text: string; value: string; on?: boolean }
   | Card
   | Task
-  | { form: string; path: string; fields: Field[]; submit: string; unitPrice?: number; stock?: Record<string, number>; prices?: Record<string, number[]> };
+  | { form: string; note?: string; path: string; fields: Field[]; submit: string; unitPrice?: number; stock?: Record<string, number>; prices?: Record<string, number[]> };
 
 const MENU_ART = import.meta.glob<string>('./menu/*.{webp,svg}', { eager: true, query: '?url', import: 'default' }); // the .webp ones are made by design/anh-hud.py
 const MENU_ICONS: Record<string, string> = {
@@ -180,6 +181,9 @@ const toShop = (to: Counter, label = 'Mở Cửa hàng'): Action => ({ label, qu
 const wardrobeOf = (c: any): Wardrobe => ({ owned: c.state.fashion?.owned ?? [], worn: c.state.fashion?.worn ?? {}, gender: c.gender, weapon: c.weapon });
 /** A button that is off, with the reason under the card, as soon as there is one. */
 const buy = (label: string, path: string, body: Record<string, unknown>, why: string, quiet = false): Action => ({ label, path, body, quiet, off: !!why, why });
+/** The price stands on the button, or beside the name when the player cannot buy it yet. */
+const sale = (price: number, path: string, body: Record<string, unknown>, why: string): Pick<Card, 'tag' | 'actions'> =>
+  why ? { tag: `${viNumber(price)} Linh Thạch`, actions: [buy('Mua', path, body, why)] } : { actions: [{ ...buy('Mua', path, body, ''), price: `${viNumber(price)} Linh Thạch` }] };
 /** What the game sells, by counter. `c` is the character as the server has it right now. */
 const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> = {
   'Trang phục': (c, stones) => [{ wardrobe: wardrobeOf(c), stones }],
@@ -188,20 +192,23 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
     if (!goods.length) return []; // the grades above only drop
     return [{ head: grade, note: `từ ${gearNeed(goods[0][1])}, giữ nguyên cấp cường hóa` }, ...goods.map(([id, x]): Row => {
       const worn: Piece | undefined = c.state.equipment[x.slot], refusal = gearRefusal(x, c.realm, worn, c.layer), have = worn?.name === x.name;
-      return { half: true, title: x.name, icon: x.slot === 'weapon' ? weaponIcons(c.weapon)[gradeRank(x) - 1] : GEAR_ICONS[x.slot][gradeRank(x) - 1], on: have, tag: have ? 'Đang đeo' : `${x.price.toLocaleString('vi')} Linh Thạch`,
-        text: `${GEAR_SLOTS[x.slot]}. ${compareGear(x, worn)}.`,
-        actions: have ? [] : [buy('Mua', '/shop/buy', { id }, refusal || stonesShort(x.price, stones))] };
+      return { half: true, title: x.name, icon: x.slot === 'weapon' ? weaponIcons(c.weapon)[gradeRank(x) - 1] : GEAR_ICONS[x.slot][gradeRank(x) - 1], on: have, tag: have ? 'Đang đeo' : undefined,
+        text: `${GEAR_SLOTS[x.slot]}. ${compareGear(x, worn)}.`, ...(have ? {} : sale(x.price, '/shop/buy', { id }, refusal || stonesShort(x.price, stones))) };
     })];
   }).concat({ title: 'Bậc cao hơn Địa phẩm', text: 'Không bán ở đây. Quái và boss từ Xích Sa Mạc trở đi làm rơi, xem tỉ lệ ở quầy Đồ rơi.' }),
   'Đồ rơi': async c => {
     const { sources } = await get('/extras/equipment/drops') as { sources: DropSource[] }, have: Record<string, number> = c.state.inventory ?? {};
-    return [{ title: 'Trang bị rơi từ quái', text: `Hạ quái có tỉ lệ ra một món ngẫu nhiên trong bốn món của bậc. Đánh chung thì mỗi con vẫn ra nhiều nhất một món, gây sát thương càng nhiều càng dễ nhận. Trong Bí cảnh, bậc đồ theo cấp quái, tức cảnh giới của người thấp nhất trong đội; tỉ lệ nhân theo số người vào. Phân giải món thừa ở Nhân vật > Trang bị được 1 mảnh, ${SHARDS_PER_PIECE} mảnh đổi một món tự chọn.` },
+    return [{ title: 'Trang bị rơi từ quái', facts: [
+      ['Hạ quái', 'Có tỉ lệ ra một món ngẫu nhiên trong bốn món của bậc.'],
+      ['Đánh chung', 'Mỗi con ra nhiều nhất một món, gây sát thương càng nhiều càng dễ nhận.'],
+      ['Bí cảnh', 'Bậc đồ theo cảnh giới của người thấp nhất trong đội, tỉ lệ nhân theo số người vào.'],
+      ['Món thừa', `Phân giải ở Nhân vật > Trang bị được 1 mảnh, ${SHARDS_PER_PIECE} mảnh đổi một món tự chọn.`]] },
       ...GRADES.flatMap((grade): Row[] => {
         const goods = Object.values(DROP_GEAR).filter(x => x.grade === grade), from = sources.filter(s => s.grade === grade);
         if (!goods.length) return []; // sold, not dropped
         const shard = shardOf(grade), shards = have[shard] ?? 0;
         return [{ head: grade, note: `mặc từ ${gearNeed(goods[0])}` },
-          { title: 'Tỉ lệ mỗi lần hạ', tag: `${shards} mảnh`, text: [...new Set(from.map(s => s.place))].map(place => `${place}: ${from.filter(s => s.place === place).map(s => `${s.monster} ${s.chance.toLocaleString('vi')}%`).join(', ')}.`).join(' ') },
+          { title: 'Tỉ lệ mỗi lần hạ', tag: `Có ${shards} mảnh`, facts: [...new Set(from.map(s => s.place))].map(place => [place, from.filter(s => s.place === place).map(s => `${s.monster} ${s.chance.toLocaleString('vi')}%`).join(', ')]) },
           ...goods.map((x): Row => {
             const worn: Piece | undefined = c.state.equipment[x.slot], on = worn?.name === x.name;
             return { half: true, title: x.name, icon: dropIcon(x, c.weapon), on, tag: on ? 'Đang đeo' : have[x.name] ? `Có ${have[x.name]}` : undefined, text: `${GEAR_SLOTS[x.slot]}. ${compareGear(x, worn)}.`,
@@ -211,7 +218,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
   },
   'Vật phẩm': (c, stones) => [{ head: 'Đan dược và nguyên liệu', note: 'có thêm lượt lúc nửa đêm' }, ...Object.entries(SUPPLIES).map(([id, x]): Row => {
     const left = leftToday(id, c.state.shop);
-    return { title: id, icon: itemIcon(id), tag: `${x.price} Linh Thạch`, meters: [['Còn lượt hôm nay', left, x.daily]], text: `${SUPPLY_USE[id]} Đang có ${c.state.inventory[id] ?? 0}.`, actions: [
+    return { title: id, icon: itemIcon(id), tag: `${viNumber(x.price)} Linh Thạch`, meters: [['Còn lượt hôm nay', left, x.daily]], text: `${SUPPLY_USE[id]} Đang có ${c.state.inventory[id] ?? 0}.`, actions: [
       buy('Mua 1', '/shop/buy', { id, quantity: 1 }, left ? stonesShort(x.price, stones) : 'Hết lượt hôm nay'),
       ...(left >= 5 && stones >= x.price * 5 ? [buy(`Mua 5 (${x.price * 5} Linh Thạch)`, '/shop/buy', { id, quantity: 5 }, '', true)] : [])] };
   })],
@@ -219,7 +226,7 @@ const SHOP: Record<Counter, (c: any, stones: number) => Row[] | Promise<Row[]>> 
     const m = await get('/extras/mounts');
     const rows = (list: Record<string, number>, owned: string[], icon: (name: string) => string): Row[] => Object.entries(list).map(([name, price]) => {
       const has = owned.includes(name); // the API puts away what is already owned, so those get no button here
-      return { half: true, show: true, title: name, icon: icon(name), on: has, tag: has ? 'Đã có' : `${price.toLocaleString('vi')} Linh Thạch`, actions: has ? [] : [buy('Mua', '/extras/mounts/buy', { name }, stonesShort(price, stones))] };
+      return { half: true, show: true, title: name, icon: icon(name), on: has, tag: has ? 'Đã có' : undefined, ...(has ? {} : sale(price, '/extras/mounts/buy', { name }, stonesShort(price, stones))) };
     });
     return [{ head: 'Thú cưỡi', note: 'Cùng tăng ' + MOUNT_SPEED_PCT + '% tốc độ, chỉ khác ngoại hình' }, ...rows(m.mounts, c.state.mounts, mountIcon), { head: 'Cánh', note: 'tốc độ +15%' }, ...rows(m.wings, c.state.wings, wingIcon)];
   },
@@ -425,13 +432,16 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const c = await me();
     const plots: any[] = c.state.cave.plots;
     const empty = plots.filter(p => !p).length, sowable = Math.min(empty, Math.floor(stones() / CAVE_SEED_COST));
+    const ripe = plots.filter(p => p && p.readyAt <= Date.now()).length;
     const noSeed = empty ? stonesShort(CAVE_SEED_COST, stones()) : ''; // a full garden shows in the meter, not as an error
     return [
       { title: `Dược viên cấp ${c.state.cave.level}`, icon: 'item4-2',
-        meters: [['Đang trồng', plots.filter(Boolean).length, plots.length], ['Đã chín', plots.filter(p => p && p.readyAt <= Date.now()).length, plots.length]],
-        actions: [{ ...buy(`Trồng (${CAVE_SEED_COST} Linh Thạch)`, '/life/cave/plant', {}, noSeed), off: !empty || !!noSeed },
-          { ...buy(sowable ? `Trồng tất cả (${sowable} ô, ${sowable * CAVE_SEED_COST} Linh Thạch)` : 'Trồng tất cả', '/life/cave/plant', { all: true }, noSeed), off: !empty || !!noSeed },
-          { label: 'Thu hoạch', path: '/life/cave/harvest' },
+        meters: [['Đang trồng', plots.filter(Boolean).length, plots.length], ['Đã chín', ripe, plots.length]],
+        actions: [
+          ...(noSeed ? [buy('Trồng', '/life/cave/plant', {}, noSeed)] : []),
+          ...(sowable > 1 ? [{ label: `Trồng tất cả (${sowable} ô, ${sowable * CAVE_SEED_COST} Linh Thạch)`, path: '/life/cave/plant', body: { all: true } }] : []),
+          ...(sowable ? [{ label: `Trồng (${CAVE_SEED_COST} Linh Thạch)`, path: '/life/cave/plant', quiet: sowable > 1 }] : []),
+          { label: 'Thu hoạch', path: '/life/cave/harvest', quiet: !ripe },
           { label: `Nâng cấp (${c.state.cave.level * 100} Linh Thạch)`, path: '/life/cave/upgrade', quiet: true }] },
     ];
   },
@@ -446,7 +456,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { head: 'Ruộng' },
       { title: `${plots.length}/${PLOTS.length} ô ruộng`, icon: 'soil', text: `Tưới nước miễn phí, giảm 30% giờ. Bón phân ${FERTILIZE_COST} Linh Thạch mỗi ô, giảm 25% giờ và thêm 1 sản lượng.`,
         meters: [['Đang trồng', plots.filter(Boolean).length, plots.length], ['Đã chín', ripe, plots.length]], actions: [
-        { label: 'Thu hoạch tất cả', path: '/farm/harvest' },
+        { label: 'Thu hoạch tất cả', path: '/farm/harvest', quiet: !ripe },
         ...(needWater ? [{ label: `Tưới nước (${needWater})`, path: '/farm/water' }] : []),
         ...(needFert ? [{ label: `Bón phân (${needFert} · ${needFert * FERTILIZE_COST} Linh Thạch)`, path: '/farm/fertilize' }] : []),
         ...(plots.length < PLOTS.length ? [{ label: `Khai hoang (${expandCost(plots.length)} Linh Thạch)`, path: '/farm/expand', quiet: true }] : [])] },
@@ -567,8 +577,8 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     return [
       { head: 'Thư đến' },
       ...(m.more || mailPage ? [{ title: `Trang ${mailPage + 1}`, text: 'Thư còn Linh Thạch chưa nhận luôn ở trang 1.', actions: [
-        { label: 'Mới hơn', quiet: true, off: !mailPage, run: () => `trang ${mailPage--}` },
-        { label: 'Cũ hơn', quiet: true, off: !m.more, run: () => `trang ${++mailPage + 1}` }] }] : []),
+        ...(mailPage ? [{ label: 'Mới hơn', quiet: true, run: () => `trang ${mailPage--}` }] : []),
+        ...(m.more ? [{ label: 'Cũ hơn', quiet: true, run: () => `trang ${++mailPage + 1}` }] : [])] }] : []),
       ...(m.mails.length ? m.mails.map((x: any): Row => ({ title: x.from_name, text: x.body, tag: x.spirit_stones ? `+${x.spirit_stones} Linh Thạch` : undefined, on: !x.claimed_at,
         actions: x.claimed_at ? [] : [{ label: 'Nhận', path: '/extras/mail/claim', body: { id: x.id } }] })) : [{ title: 'Chưa có thư' }]),
       { form: 'Gửi thư', path: '/extras/mail/send', submit: 'Gửi', fields: [{ name: 'to', label: 'Tên người nhận' },
@@ -584,12 +594,13 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     return [
       { title: c.state.sect ? currentSect(c.state.sect) : 'Chọn tông môn', flag: sectFlag(c.state.sect),
         tag: c.state.sect ? `${sectRank(c.state.sectContribution)} · ${c.state.sectContribution ?? 0} cống hiến` : undefined,
-        text: 'Chỉ số áp dụng từ Nội môn (40 cống hiến), gấp đôi ở Chân truyền (100). Công chịu trần cộng thêm. Đổi tông mất hạng và toàn bộ cống hiến, giữ số lượt nhiệm vụ đã dùng.' },
+        facts: [['Nội môn', 'Từ 40 cống hiến, nhận chỉ số của tông. Công chịu trần cộng thêm.'], ['Chân truyền', 'Từ 100 cống hiến, chỉ số gấp đôi.'],
+          ['Đổi tông', 'Mất hạng và toàn bộ cống hiến, giữ số lượt nhiệm vụ đã dùng.']] },
       { head: 'So sánh tông môn', note: 'Mỗi tông có thêm một nhiệm vụ riêng bên cạnh nộp 2 Linh Thảo.' },
       ...SECTS.map((sect): Card => {
         const { atk, hp, mp, task, amount, item } = SCHOOLS[sect], joined = sect === currentSect(c.state.sect);
         return { title: sect, flag: sectFlag(sect), half: true, on: joined, tag: joined ? 'Đã bái nhập' : undefined,
-          text: `+${atk} công · +${hp} máu · +${mp} linh lực. ${task} cần ${amount} ${item}.`,
+          text: `${[[atk, 'công'], [hp, 'máu'], [mp, 'linh lực']].filter(([n]) => n).map(([n, unit]) => `+${n} ${unit}`).join(' · ')}. ${task} cần ${amount} ${item}.`,
           actions: joined ? [] : [{ label: c.state.sect ? 'Đổi tông' : 'Bái nhập', path: '/social/sect/join', body: { sect },
             confirm: c.state.sect ? `Gia nhập ${sect} sẽ mất ${c.state.sectContribution ?? 0} cống hiến và trở về Ngoại môn. Vẫn đổi tông?` : undefined }] };
       }),
@@ -606,9 +617,9 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { head: 'Quầy chiến công', note: 'Còn ' + honorLeft(c.state) + ' · Đổi ngoại hình vẫn giữ thành tích. Mặc ở Nhân vật > Ngoại hình.' },
       ...Object.entries(HONOR_PRICES).map(([id, cost]): Card => {
         const owned = c.state.fashion?.owned?.includes(id) ?? false;
-        const why = owned ? '' : notForSale(FASHION[id]);
+        const spare = honorLeft(c.state), why = owned ? 'Đã có' : notForSale(FASHION[id]) || (spare < cost ? `Còn thiếu ${cost - spare} chiến công` : '');
         return { title: FASHION[id].name, tag: cost + ' chiến công', actions: [
-          { label: owned ? 'Đã có' : 'Đổi', path: '/extras/fashion/honor', body: { id }, why, off: owned || !!why || honorLeft(c.state) < cost,
+          { label: 'Đổi', path: '/extras/fashion/honor', body: { id }, why, off: !!why,
             confirm: 'Đổi ' + cost + ' chiến công lấy ' + FASHION[id].name + '?' },
         ] };
       }),
@@ -673,8 +684,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const remove: Row[] = deleteAt ? [{ title: 'Tài khoản đang chờ xóa', on: true,
       text: `Sẽ xóa vĩnh viễn sau ${new Date(deleteAt).toLocaleString('vi')}. Trước lúc đó vẫn chơi và hủy được.${guest ? ' Đăng xuất là không hủy được nữa.' : ''}`,
       actions: [{ label: 'Hủy xóa tài khoản', path: '/auth/delete-account/cancel' }] }] : [
-      { title: 'Xóa tài khoản', text: `Sau 7 ngày, ${guest ? 'nhân vật và vật phẩm' : 'nhân vật, vật phẩm và email'} bị xóa hẳn. Trong 7 ngày đó hủy được. ${guest ? `Gõ đúng tên ${character.name} để xác nhận.` : 'Nhập lại mật khẩu để xác nhận.'}` },
-      { form: '', path: '/auth/delete-account', submit: 'Xóa sau 7 ngày', fields: [
+      { form: 'Xóa tài khoản', note: `Sau 7 ngày, ${guest ? 'nhân vật và vật phẩm' : 'nhân vật, vật phẩm và email'} bị xóa hẳn. Trong 7 ngày đó hủy được. ${guest ? `Gõ đúng tên ${character.name} để xác nhận.` : 'Nhập lại mật khẩu để xác nhận.'}`, path: '/auth/delete-account', submit: 'Xóa sau 7 ngày', fields: [
         guest ? { name: 'name', label: 'Tên nhân vật' } : { name: 'password', label: 'Mật khẩu', type: 'password' }] },
     ];
     return guest ? [
@@ -749,13 +759,13 @@ function guildRows(g: GuildView, state: { ritualClaim?: string; ritualGift?: { w
   const count = g.mine.ritual_week === g.week ? g.mine.ritual_count : 0;
   const claimed = state.ritualClaim === g.week;
   const contributed = state.ritualGift?.week === g.week && state.ritualGift.guild === id;
-  rows.push({ title: 'Tụ Linh Trận', tag: Math.min(count, RITUAL_GOAL) + '/' + RITUAL_GOAL + ' lượt góp quỹ',
+  rows.push({ title: 'Tụ Linh Trận', meters: [['Lượt góp quỹ tuần này', count, RITUAL_GOAL]],
     text: 'Mỗi lượt góp 20 Linh Thạch. Người góp nhận 1 Hồi Xuân Đan khi đủ lượt. Mỗi tuần một lần dù đổi bang, đặt lại lúc 0 giờ thứ Hai.',
-    actions: [{ label: claimed ? 'Đã nhận' : contributed ? 'Nhận đan' : 'Cần góp quỹ', path: '/social/guild/ritual',
+    actions: [{ label: 'Nhận đan', path: '/social/guild/ritual', why: claimed ? 'Đã nhận' : contributed ? 'Chờ đủ lượt góp' : 'Cần góp quỹ',
       off: claimed || !contributed || count < RITUAL_GOAL }] });
   if (g.applications.length) rows.push({ head: 'Đơn xin vào bang' },
     ...g.applications.map((a): Card => ({ title: a.name, tag: a.online ? 'Đang online' : 'Ngoại tuyến', actions: [
-      { label: 'Duyệt', path: '/social/guild/approve', body: { id, name: a.name }, off: g.members.length >= g.limit },
+      { label: 'Duyệt', path: '/social/guild/approve', body: { id, name: a.name }, off: g.members.length >= g.limit, why: 'Bang đã đầy' },
       { label: 'Từ chối', path: '/social/guild/reject', body: { id, name: a.name }, quiet: true },
     ] })), { head: 'Thành viên bang' });
   return rows.concat(roster(g.members, g.leader, id));
@@ -1191,6 +1201,11 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     else if (task.over || task.left) box.append(el('span', task.over ?? task.left, 'con'));
     return box;
   };
+  /** The buttons of a card. What cannot be done now says why in the place of its button, once for the same reason. */
+  const choices = (actions: Action[], subject: string): Node[] => {
+    const stops = new Set(actions.filter(a => a.off).map(a => a.why || a.label));
+    return [...[...stops].map(why => el('span', why, 'con')), ...actions.filter(a => !a.off).map(a => actionButton(a, subject))];
+  };
   let updateLiveActions: (() => void) | undefined;
   const renderCard = (card: Card) => {
     const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.flag ? ' co' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
@@ -1200,6 +1215,11 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     if (card.tag) name.append(compactPrice(el('em', card.tag)));
     words.append(name);
     if (card.text) words.append(el('p', card.text));
+    if (card.facts) {
+      const facts = el('dl', '', 'su-that');
+      for (const [name, value] of card.facts) { const line = el('div'); line.append(el('dt', name), el('dd', value)); facts.append(line); }
+      words.append(facts);
+    }
     for (const m of card.meters ?? []) words.append(renderMeter(m));
     box.append(words);
     for (const step of card.steps ?? []) {
@@ -1217,17 +1237,13 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
         const key = JSON.stringify(actions);
         if (key === previous) return;
         previous = key;
-        const buttons = actions.map(a => actionButton(a, card.title));
-        set.replaceChildren(...buttons);
-        words.querySelectorAll('.thieu').forEach(line => line.remove());
-        words.append(...reasons(actions, buttons));
+        set.replaceChildren(...choices(actions, card.title));
       };
       update();
       updateLiveActions = () => { if (box.isConnected) update(); };
     }
     if (card.actions?.length) {
-      const set = el('div', '', 'nut'), buttons = card.actions.map(a => actionButton(a, card.title));
-      set.append(...buttons); words.append(...reasons(card.actions, buttons)); box.append(set);
+      const set = el('div', '', 'nut'); set.append(...choices(card.actions, card.title)); box.append(set);
     }
     return box;
   };
@@ -1301,7 +1317,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     content.append(renderRow({ form: 'Kết bạn', path: '/extras/friends/add', submit: 'Gửi lời mời', fields: [{ name: 'name', label: 'Tên nhân vật' }] }));
     for (const [title, names, received] of [['Lời mời đến', incoming, true], ['Đã gửi', outgoing, false]] as const) {
       content.append(renderRow({ head: title, note: String(names.length) }));
-      if (!names.length) content.append(el('p', received ? 'Chưa có lời mời đến.' : 'Chưa gửi lời mời nào.'));
+      if (!names.length) content.append(renderCard({ title: received ? 'Chưa có lời mời đến' : 'Chưa gửi lời mời nào' }));
       for (const name of names) {
         const card = renderCard({ title: name, actions: received
           ? [action(name, 'accept', 'Đồng ý'), action(name, 'decline', 'Từ chối', true), block(name)]
@@ -1311,7 +1327,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       }
     }
     content.append(renderRow({ head: 'Bạn bè', note: `${friends.length}/50` }));
-    if (!friends.length) content.append(el('p', 'Chưa có bạn.'));
+    if (!friends.length) content.append(renderCard({ title: 'Chưa có bạn' }));
     for (const { name, online } of friends) {
       content.append(renderCard({ title: name, tag: online ? 'Trực tuyến' : 'Ngoại tuyến', on: online, actions: [
         { label: 'Gửi thư', run: () => writeTo(name, 'mail') },
@@ -1361,6 +1377,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     if (!('form' in row)) return renderCard(row);
     const form = el('form', '', 'mau');
     if (row.form) form.append(el('h3', row.form));
+    if (row.note) form.append(el('p', row.note));
     for (const f of row.fields) {
       const label = el('label', f.label);
       const input = f.options ? el('select') : f.name === 'body' ? el('textarea') : el('input');

@@ -111,6 +111,12 @@ test('a quest has a bright button only when its reward can be taken, and never o
   assert.deepEqual(ids.filter(id => !places.includes(`${id}: `)), ['hunt']); // every other daily quest leads somewhere
 });
 
+test('a card never draws a button that is off: the reason stands in its place', () => {
+  const panel = source('panel.ts'), choices = panel.split('const choices = ')[1].split('\n  };')[0], card = panel.split('const renderCard = ')[1].split('\n  };')[0];
+  assert.match(choices, /filter\(a => a\.off\)\.map\(a => a\.why \|\| a\.label\)[\s\S]*filter\(a => !a\.off\)\.map\(a => actionButton/);
+  assert.match(card, /choices\(actions, card\.title\)[\s\S]*choices\(card\.actions, card\.title\)/);
+});
+
 test('each skill is one card that holds its own next steps', () => {
   assert.match(source('skill-panel.ts'), /return \{ title, text, tag: [^\n]*skill: \[slot, weapon\][^\n]*, steps \};/);
   assert.match(source('panel.ts'), /for \(const step of card\.steps \?\? \[\]\)[\s\S]{0,400}reasons\(\[step\.action!\]/); // a step that cannot be paid says what is missing
