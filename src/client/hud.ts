@@ -435,8 +435,16 @@ export function mountHud(run: (action: string) => void) {
   window.addEventListener('resize', placeBanner);
   void document.fonts?.ready.then(() => { spotKey = ''; placeBanner(); });
 
+  let defeatTimer: number | undefined;
+  const defeatNews = $('defeat-news');
   return {
     channels,
+    defeat(message: string) {
+      clearTimeout(defeatTimer);
+      defeatNews.textContent = message;
+      defeatNews.hidden = false;
+      defeatTimer = window.setTimeout(() => { defeatNews.hidden = true; }, 8000);
+    },
     show() { hud.hidden = false; },
     /** Back to the state before the first player, for the login screen. */
     reset() {
@@ -447,6 +455,7 @@ export function mountHud(run: (action: string) => void) {
       quest = undefined; news(false);
       stopCooldowns(); this.effect(0);
       weapon = ''; beads = -1; domainReady = false; // the next update() redraws both, which also drops running cooldowns
+      clearTimeout(defeatTimer); defeatNews.hidden = true;
       channels.reset();
       announcer.reset();
     },

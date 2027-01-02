@@ -382,7 +382,8 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .hang>b{flex:0 0 24px;text-align:center;font:700 var(--co-18) Alegreya,serif}
 .hang>span{font-weight:700}
 @container (max-width:300px){#sysrows>.nua{grid-column:1/-1}}
-#sale-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:var(--bo-the);background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
+#sale-news,#defeat-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:var(--bo-the);background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
+#defeat-news{top:30%;z-index:7;line-height:1.35}
 .am-luong{display:grid;gap:8px}
 .am-luong .tam{display:grid;grid-template-columns:1fr 1.2fr 3em auto}
 .am-luong input{min-width:0;margin:0;padding:0;height:38px;accent-color:var(--chu-ngoc);cursor:pointer}

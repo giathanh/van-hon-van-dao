@@ -2289,6 +2289,11 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
+    room.onMessage('defeat', (message: string) => {
+      if (this.room !== room) return;
+      this.hud.defeat(message);
+      (window as any).__sysLog?.(message);
+    });
     room.onMessage('toast', (m: any) => (window as any).__sysLog?.(String(m)));
     room.onMessage('tribulation', (m: { leftMs?: number }) => { if (this.room === room) this.showToast(`Thiên kiếp: trụ ${Math.round((m.leftMs || 20000) / 1000)} giây, né vòng đỏ`, 5000); });
     room.onMessage('tribulationBolt', (m: { x: number; y: number }) => { if (this.room === room) this.tribulation.bolt(m.x, m.y); });

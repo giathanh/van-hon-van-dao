@@ -258,6 +258,7 @@ document.addEventListener('pointerdown',e=>{const b=e.button===0&&e.target.close
 <div id="loading" hidden><img src="/logo.webp" alt="" width="64" height="64"><p id="loading-title" role="status" aria-live="polite"></p>
 <div id="loading-bar" role="progressbar" aria-labelledby="loading-title" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="loading-percent" aria-hidden="true"></span></div>
 <div id="hud" hidden>
+<div id="defeat-news" role="alert" hidden></div>
 <div id="sale-news" role="status" hidden></div>
 <div id="announce-live" class="an" role="status" aria-live="polite" aria-atomic="true"></div>
 <section class="announce" id="announce" aria-label="Thông báo từ quản trị viên" hidden><p id="announce-body"><b id="announce-kind"></b> <span id="announce-text"></span></p><button class="them-chu" id="announce-more" type="button" aria-controls="announce-body" aria-expanded="false" hidden>Xem thêm</button><button class="dong" id="announce-close" type="button" aria-label="Đóng thông báo">×</button></section>
