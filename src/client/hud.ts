@@ -458,6 +458,12 @@ export function mountHud(run: (action: string) => void) {
       const p = realmProgress(me.realm, me.layer, me.cultivation);
       put($('hudname'), me.name); put($('hudrealm'), realmText(me));
       drawGoal(p.goal);
+      const timer = $('trial-clock');
+      timer.hidden = !isTribulation(me.map) || !me.trialSeconds;
+      if (!timer.hidden) {
+        put(timer, `${me.trialSeconds}s`);
+        timer.classList.toggle('trial-urgent', me.trialSeconds <= 5);
+      }
       put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;

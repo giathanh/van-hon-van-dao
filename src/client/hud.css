@@ -87,6 +87,8 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .minh{position:fixed;left:24px;top:20px;z-index:2;display:flex;align-items:center}
 .vong.men{box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 16px #0b1f1c80}
 .vong{position:relative;width:100px;height:100px;z-index:1;flex:none;border-radius:50%}
+#trial-clock:not([hidden]){position:absolute;inset:13%;display:grid;place-content:center;border-radius:50%;background:var(--ngoc);color:#fff;font-size:var(--co-18);font-variant-numeric:tabular-nums}
+#trial-clock.trial-urgent{background:var(--son);outline:2px solid var(--kim)}
 .vong svg{position:absolute;inset:0}
 .vong img{position:absolute;inset:13px;width:74px;height:74px}
 .than{margin-left:-18px;padding:6px 12px 8px 28px;width:252px;font-size:var(--co-14)}
@@ -184,7 +186,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #chu-giai{margin:0;padding:0;list-style:none;font-size:var(--co-16)}
 #chu-giai li{display:flex;align-items:center;gap:8px;padding:4px 0}#chu-giai canvas{width:22px;height:22px;flex:none}
 /* carved cloud corners on the large surfaces. The frame is the corner of a framed surface: its ground keeps 4px, or a gap shows inside the wood */
-:is(#system,.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;border-radius:4px;box-shadow:0 8px 26px #0b1f1c99}
+:is(#system,.to,.thoai,#more,.card,.ban-lon,.giai,#logout,.confirm-action).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;border-radius:4px;box-shadow:0 8px 26px #0b1f1c99}
 :is(.viec,.than,.ru).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/34px/7px stretch;border-radius:4px;box-shadow:0 6px 16px #0b1f1c80}
 .giai.men{border-image-width:34px}
 .goi{position:fixed;left:50%;bottom:142px;transform:translateX(-50%);padding:6px 16px 7px;white-space:nowrap}
@@ -483,8 +485,10 @@ body.dem .che-do{--che-do-chu:var(--go-chu)}
 .che-do button{flex:1;padding:7px 4px 8px;color:var(--che-do-chu);font-weight:700;transition:background .15s,color .15s}
 .che-do button:hover{background:color-mix(in srgb,var(--men-sang) 65%,transparent)}
 #modehint{color:color-mix(in srgb,var(--muc) 86%,transparent);margin:6px 0 4px}
-#logout{width:min(400px,calc(100vw - 32px));box-sizing:border-box;border:0;padding:18px 22px 20px;color:var(--muc)}
-#logout::backdrop{background:#0b1f1cb0}
+.confirm-action p{white-space:pre-line;margin:0 0 12px;overflow-wrap:anywhere}
+.confirm-action{font:inherit;max-height:calc(100dvh - 32px)}
+:is(#logout,.confirm-action){width:min(400px,calc(100vw - 32px));box-sizing:border-box;border:0;padding:18px 22px 20px;color:var(--muc)}
+:is(#logout,.confirm-action)::backdrop{background:#0b1f1cb0}
 #logout :is(h2,p){margin:0 0 6px}#logout.canh-bao p{color:var(--chu-son);font-weight:700}
 .row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
 .weapons{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
@@ -663,6 +667,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .bai .hon-ky{font-size:var(--co-12)}
   #hud{--chat-l:54px;--chat-r:min(290px,calc(50vw - 124px));--chat-b:8px} /* left and right edge of the chat frame, its distance from the bottom */
   .minh{left:8px;top:8px;transform:none}
+  #trial-clock:not([hidden]){font-size:var(--co-14)}
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
   .minh:not(.gon) .than{width:max-content;min-width:138px;max-width:170px;margin-left:-8px;padding:1px 6px 4px 12px;font-size:var(--co-10);line-height:1.15}.than .ten{font-size:var(--co-12)}
   .minh .than p{gap:4px;margin-bottom:0}.minh:not(.gon) .do{height:10px;margin-top:2px;padding:0 4px;font-size:var(--co-10);line-height:10px}.do i{inset:1px}
