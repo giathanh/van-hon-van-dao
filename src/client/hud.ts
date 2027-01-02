@@ -435,8 +435,16 @@ export function mountHud(run: (action: string) => void) {
   window.addEventListener('resize', placeBanner);
   void document.fonts?.ready.then(() => { spotKey = ''; placeBanner(); });
 
+  let defeatTimer: number | undefined;
+  const defeatNews = $('defeat-news');
   return {
     channels,
+    defeat(message: string) {
+      clearTimeout(defeatTimer);
+      defeatNews.textContent = message;
+      defeatNews.hidden = false;
+      defeatTimer = window.setTimeout(() => { defeatNews.hidden = true; }, 8000);
+    },
     show() { hud.hidden = false; },
     /** Back to the state before the first player, for the login screen. */
     reset() {
@@ -447,6 +455,7 @@ export function mountHud(run: (action: string) => void) {
       quest = undefined; news(false);
       stopCooldowns(); this.effect(0);
       weapon = ''; beads = -1; domainReady = false; // the next update() redraws both, which also drops running cooldowns
+      clearTimeout(defeatTimer); defeatNews.hidden = true;
       channels.reset();
       announcer.reset();
     },
@@ -459,6 +468,12 @@ export function mountHud(run: (action: string) => void) {
       const p = realmProgress(me.realm, me.layer, me.cultivation);
       put($('hudname'), me.name); put($('hudrealm'), realmText(me));
       drawGoal(p.goal);
+      const timer = $('trial-clock');
+      timer.hidden = !isTribulation(me.map) || !me.trialSeconds;
+      if (!timer.hidden) {
+        put(timer, `${me.trialSeconds}s`);
+        timer.classList.toggle('trial-urgent', me.trialSeconds <= 5);
+      }
       put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;
@@ -472,6 +487,11 @@ export function mountHud(run: (action: string) => void) {
       if (me.weapon !== weapon || ready !== domainReady || (active ? active !== souls : souls.length)) { souls = active ?? []; weapon = me.weapon; domainReady = ready; drawSkills(); }
       if (!sheetBox.hidden) drawSheet(me);
       for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
+    },
+    skillRefused(skill: string, text: string) {
+      const tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+      tab?.animate([{ boxShadow: 'inset 0 0 0 3px #ffe9a8' }, { boxShadow: 'none' }], 350);
+      put($('skill-live'), text);
     },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
     cooldown(skill: string) {

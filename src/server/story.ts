@@ -1,4 +1,9 @@
 import type { Character } from './character.js';
+import { REALMS } from './realms.js';
+import { tribulationReady, tribulationText } from './rules.js';
+import { MAX_UNUSED_RINGS, readBag, RING_YEARS } from './soul-ring-rules.js';
+import { pickRing } from './tribulation-rules.js';
+import { viNumber } from './vi-format.js';
 import { MAPS, NPCS } from './world.js';
 
 interface Chapter {
@@ -27,6 +32,27 @@ export const CHAPTERS: Chapter[] = [
   { name: 'Diêu Quang Chi Mộng', giver: 'npc-thanhlam', map: 'dongphugioi', kills: 5, realm: 'Chí Tôn', reward: 400 },
   { name: 'Tân Ước', giver: 'npc-vuonglam-end', map: 'dapthien', kills: 6, realm: 'Chí Tôn', reward: 400 },
 ];
+
+// These lessons follow existing milestones. They neither gate chapter 3 nor create a second reward claim.
+export function mountainLesson(c: Character) {
+  const rank = REALMS.indexOf(c.realm);
+  const name = ['Nửa tín vật', 'Gió trên đỉnh núi', 'Tiếng chuông trong cát'][rank];
+  if (!name) return;
+  const goal = REALMS[rank + 1], years = RING_YEARS[rank];
+  const { rings, hold } = readBag(c.state);
+  const ready = tribulationReady(c.realm, c.layer, c.cultivation);
+  const hasRing = pickRing(rings, c.realm);
+  const hunt = rank === 0 ? 'Hạ Linh Thỏ ở Sương Khẩu' : rank === 1 ? 'Hạ Thủ Sơn Khôi Lỗi ở Thiên Phong Sơn' : 'Hạ Huyễn Điệp ở Thiên Phong Sơn';
+  let objective = hunt + ' để tích tu vi';
+  if (hasRing && ready) objective = 'Nhân vật → Tu luyện → Độ thiên kiếp';
+  else if (!hasRing && (ready || rank === 2)) {
+    if (rings.length >= MAX_UNUSED_RINGS) objective = 'Dọn túi ở Nhân vật → Hồn hoàn';
+    else if (pickRing(hold, c.realm)) objective = 'Nhận vòng chờ ở Nhân vật → Hồn hoàn';
+    else objective = `Cùng đội săn ${rank ? 'Huyễn Điệp' : 'Phong Điêu'} ở Thiên Phong Sơn`;
+  }
+  const ring = hasRing ? 'Đã có hồn hoàn phù hợp' : `Cần hồn hoàn ${viNumber(years.standard[0])}–${viNumber(years.safeMax)} năm`;
+  return { rank, name, goal, objective, detail: `${ring}. Để lên ${goal}, đạt ${tribulationText(c.realm)} rồi độ thiên kiếp.` };
+}
 
 // Count only server-confirmed contributions in the active chapter. A reset at claim also
 // separates the two village hunts. Old saves already store the next chapter to play.
