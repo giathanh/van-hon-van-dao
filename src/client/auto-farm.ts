@@ -3,7 +3,7 @@
 // The server still decides every hit, cooldown and reward; this only presses the same buttons a player would.
 
 import type { Tier } from '../server/monster-kinds';
-import { fixedMonsterId } from '../server/map-channels.ts'; // with its extension, for Node
+import { fixedMonsterId, sameChannel } from '../server/map-channels.ts'; // with its extension, for Node
 
 /** Skills the player may allow. The plain attack is free and always allowed. */
 export const AUTO_SKILLS = ['q', 'w', 'r'] as const;
@@ -77,11 +77,14 @@ const nearest = <T extends Point>(list: T[], to: Point, body: (x: T) => number =
   return found;
 };
 
+// Only enterDungeon creates these monsters. Tower floors and trials share the map prefix.
+const dungeonGuard = (m: Mob) => m.boss && m.map.startsWith('bicanh:') && m.id.startsWith('dungeon-');
+
 /** Nearest valid monster. Area splash is extra and decided by the server; this never aims at a second target, and never opens a world-boss or event fight.
  *  A hidden one only when nothing else is left: nobody can strike it, but it comes out for whoever walks up to its mark. */
 export function chooseTarget(me: Fighter, mobs: Mob[], anchor: Point, s: Settings, bodyOf?: BodyOf): Mob | undefined {
-  const fit = mobs.filter(m => m.alive && m.map === me.map && (s.boss || !m.boss)
-    && (s.scope === 'map' || gap(m, anchor) <= SPOT_RADIUS));
+  const fit = mobs.filter(m => m.alive && sameChannel(m, me) && (dungeonGuard(m)
+    || ((s.boss || !m.boss) && (s.scope === 'map' || gap(m, anchor) <= SPOT_RADIUS))));
   return nearest(fit.filter(m => !m.hidden), me, bodyOf) ?? nearest(fit, me);
 }
 
@@ -159,7 +162,7 @@ export class AutoFarm {
     const walk = (goal: Point) => { const to = v.headFor?.(goal) ?? goal, d = gap(to, me) || 1; return { dx: (to.x - me.x) / d, dy: (to.y - me.y) / d }; };
     const target = chooseTarget(me, v.mobs, this.anchor, s, v.bodyOf);
     if (!target) {
-      const near = v.mobs.filter(m => m.map === me.map), sent = new Set(near.map(m => fixedMonsterId(m.id)));
+      const near = v.mobs.filter(m => sameChannel(m, me)), sent = new Set(near.map(m => fixedMonsterId(m.id)));
       // A monster we are not sent may be alive: go and look. One we are sent is dead here, so its camp is no reason to walk.
       const unseen = (v.camps ?? []).filter(c => c.map === me.map && !sent.has(c.id));
       // Remember an empty camp even after it leaves view. After exhausting the map,
@@ -177,8 +180,10 @@ export class AutoFarm {
       this.heading = camp?.id;
       if (camp) return { ...(gap(camp, me) > CAMP_NEAR ? walk(camp) : still), noPill, note: 'Đang tới bãi quái' };
       if (this.searched.size) this.retryAt ??= now + 20_000;
-      const here = [...near, ...unseen];
-      const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày' : !here.length ? 'Nơi này không có quái' : 'Đang chờ quái';
+      const here = [...near.filter(m => m.alive), ...unseen];
+      const empty = !here.length && (!near.length || me.map.startsWith('bicanh:'));
+      const note = here.length && here.every(m => m.boss) && !s.boss ? 'Chỉ có boss, bật Đánh boss để cày'
+        : empty ? 'Nơi này không có quái' : 'Đang chờ quái';
       const home = s.scope === 'spot' && gap(me, this.anchor) > 20;
       return { ...(home ? walk(this.anchor) : still), noPill, note };
     }
@@ -186,11 +191,12 @@ export class AutoFarm {
     this.searched.clear();
     this.retryAt = undefined;
     // The server strikes whatever stands nearest, not what we picked. While that is a boss we must not touch, step closer to the target instead.
-    const dist = gap(target, me) - (v.bodyOf?.(target) ?? 0), struck = nearest(v.mobs.filter(m => m.alive && !m.hidden && m.map === me.map), me, v.bodyOf);
+    const dist = gap(target, me) - (v.bodyOf?.(target) ?? 0), struck = nearest(v.mobs.filter(m => m.alive && !m.hidden && sameChannel(m, me)), me, v.bodyOf);
     if (struck?.spikes) return { ...still, noPill, note: 'Chờ hết gai phản' };
     if (target.hidden) return { ...walk(target), noPill, note: 'Đang dò quái ẩn' };
-    const blocked = !!struck?.boss && !s.boss;
-    const move = dist > (blocked ? 16 : this.info.normal.range - STAND_MARGIN) ? walk(target) : still, note = 'Đang cày';
+    const blocked = !!struck?.boss && !s.boss && !dungeonGuard(struck);
+    const move = dist > (blocked ? 16 : this.info.normal.range - STAND_MARGIN) ? walk(target) : still;
+    const note = dungeonGuard(target) ? (move === still ? 'Đang đánh boss Bí cảnh' : 'Đang tới boss Bí cảnh') : 'Đang cày';
     if (blocked || move !== still || now < this.nextAt) return { ...move, noPill, note };
     const skill = chooseSkill(me, dist, s, ready, this.info);
     return { ...still, noPill, note, action: skill && act(skill) };
