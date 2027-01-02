@@ -33,7 +33,7 @@ import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from '
 import { spreadTags, type Memory, type Tag } from './labels';
 import { monsterLook, monsterTexKey } from './monster-tex';
 import { drawMarks, kindLine, lookOf as monsterColours, markKey, signOf } from './monster-marks';
-import { bodyOf, sizeOf } from '../server/monster-kinds';
+import { bodyOf, COUNTER_WINDOW_MS, sizeOf } from '../server/monster-kinds';
 import { isTower } from '../server/tower-rules';
 import { isTribulation } from '../server/tribulation-rules';
 import { artUrl, hasArtFile } from './repo-art';
@@ -180,6 +180,7 @@ class WorldScene extends Phaser.Scene {
   npcNav = new NpcNavigator(); pendingNextNpc?: NextNpcTarget;
   hud!: ReturnType<typeof mountHud>;
   /** `bossJoined`: the appearance (BossTurn.at) of the world boss we have hit, `lastSkillAt`: scene time of the last skill sent. */
+  private attackers = new WeakMap<object, number>();
   autoStrike = new AutoStrike(); bossJoined = 0; lastSkillAt = 0; dropped = false;
   autoFarm?: AutoFarm; nextAutoDraw = 0; pills?: number; lighting = new WorldLighting(this);
   atlases = new Atlases(this);
@@ -560,7 +561,7 @@ class WorldScene extends Phaser.Scene {
     this.activityMarkers.clear(); this.activityCooldowns = {};
     this.tribulation.forget(); this.refreshHud = undefined;
     this.skillFx.endWarning(); this.skillFx.clearHolds(); this.otherFx.clearHolds(); this.sky.forget(); // stop boss zones and weather effects (and their update listeners) before the objects are destroyed
-    this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
+    this.toasts.clear(); this.tweens.killAll(); this.ambient.clear(); this.time.removeAllEvents();
     this.cameras.main.stopFollow(); this.cameras.main.resetFX();
     this.mapFade.reset(); this.fadeCurtain = undefined;
     this.leaveTiles(); // not before the wait above: the world is still on screen there
@@ -596,11 +597,18 @@ class WorldScene extends Phaser.Scene {
     this.room?.send(type, payload);
   }
   onResult(m: { action: string; ok: boolean; text: string }) {
-    if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
+    const refused = !m.ok && (Object.hasOwn(COOLDOWN_MS, m.action) || ['soul1', 'soul2', 'domain', 'counter'].includes(m.action));
+    if (refused) {
+      this.hud.skillRefused(m.action === 'counter' ? 'normal' : m.action, m.text);
+      this.showToast(m.text);
+    } else if (m.action === 'soul1' || m.action === 'soul2' || m.action === 'teleport' || m.action === 'domain') this.showToast(m.text);
     if (m.ok && m.action === 'domain') this.hud.cooldown('domain');
     if (!m.ok && m.action === 'r' && this.self()?.weapon === 'Trượng') this.autoFarm?.rejected('r');
     const { asked } = this;
-    if (asked?.action !== m.action) { (window as any).__sysLog?.(m.text); return; }
+    if (asked?.action !== m.action) {
+      if (!refused) (window as any).__sysLog?.(m.text);
+      return;
+    }
     clearTimeout(asked.timer); this.asked = undefined;
     asked.report(asked.label, m.text, m.ok);
   }
@@ -621,7 +629,7 @@ class WorldScene extends Phaser.Scene {
       case 'domain': {
         const why = canOpenDomain(me ?? {});
         if (why) { say(why, false); this.showToast(why); break; }
-        this.closeDialogue(); this.ask('domain', undefined, ask); this.showToast('Đang mở Lĩnh Vực');
+        this.closeDialogue(); this.ask('domain', undefined, ask);
         break;
       }
       case 'artifact': this.closeDialogue(); this.ask('artifact', undefined, ask); this.selfBody.pressSkill('artifact', this.self()?.weapon ?? '', this.myDirWay(), this.time.now); break;
@@ -714,8 +722,10 @@ class WorldScene extends Phaser.Scene {
     const npcDist = this.nearestNpc()?.dist ?? Infinity;
     const peaceful = !!this.npcNav.active || (now >= this.manualCombatUntil && npcDist <= NPC_SAFE_RADIUS);
     const approachingNpc = npcDist <= NPC_TALK_RANGE;
-    const mobs = [...(this.room!.state as any).monsters.values()];
-    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID, bodyOf }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true);
+    const counter = this.hud.covered;
+    let mobs = [...(this.room!.state as any).monsters.values()];
+    if (counter) mobs = mobs.filter(m => (this.attackers.get(m) ?? 0) > now);
+    if (this.autoStrike.due({ me: self, mobs, now, busy, peaceful, approachingNpc, spared: joined ? undefined : WORLD_BOSS_ID, bodyOf }, castStats(self, 'normal').range)) this.sendSkill('normal', undefined, true, counter);
   }
   /** One frame of auto-farm: sends at most one action and returns where to walk. */
   runAuto(self: any, steering: boolean): { dx: number; dy: number } {
@@ -1070,13 +1080,31 @@ class WorldScene extends Phaser.Scene {
 
 
 
-  // ---- Đạo Ảnh: phím V đổi tạo hình, cast khi đánh ----
-  showToast(text: string, ms = 1500, y = 120, color = '#ffe9a8') {
-    const view = fixedView(this.cameras.main), k = view.height / VIEW_H; // `y` is measured on a screen VIEW_H high
-    const t = this.add.text(this.scale.width / 2, view.y + y * k, text, { ...TYPE, fontSize: '22px', color, stroke: '#3a2a10', strokeThickness: 4, align: 'center' })
-      .setOrigin(0.5).setScale(k).setDepth(31).setScrollFactor(0);
-    this.tweens.add({ targets: t, alpha: 0, duration: ms, ease: ms > 1500 ? 'Quint.In' : undefined, onComplete: () => t.destroy() });
+  // Keep the visible message in the queue until it fades, so repeats never extend a burst.
+  private readonly toasts = new Map<string, { ms: number; y: number; color: string }>();
+  showToast(text: string, ms = 2000, y = 540, color = '#ffe9a8') {
+    if (!text || this.toasts.has(text)) return;
+    this.toasts.set(text, { ms, y, color });
+    if (this.toasts.size === 1) this.nextToast();
   }
+  private nextToast() {
+    const next = this.toasts.entries().next();
+    if (next.done) return;
+    const [text, { ms, y, color }] = next.value;
+    const view = fixedView(this.cameras.main), k = view.height / VIEW_H;
+    const height = this.game.canvas.getBoundingClientRect().height || VIEW_H;
+    const fontSize = Math.max(22, Math.ceil(14 * VIEW_H / height));
+    const t = this.add.text(this.scale.width / 2, view.y + y * k, text, {
+      ...TYPE, fontSize: fontSize + 'px', color, stroke: '#3a2a10', strokeThickness: 4,
+      align: 'center', wordWrap: { width: view.width * 0.74 / k, useAdvancedWrap: true },
+    }).setOrigin(0.5).setScale(k).setDepth(WARN_EDGE_DEPTH - 0.05).setScrollFactor(0);
+    this.tweens.add({
+      targets: t, alpha: 0, duration: Math.max(ms, Math.min(5000, text.length * 45)), ease: 'Quint.In',
+      onComplete: () => { t.destroy(); this.toasts.delete(text); this.nextToast(); },
+    });
+  }
+
+  // ---- Đạo Ảnh: phím V đổi tạo hình, cast khi đánh ----
   myBody(): Phaser.GameObjects.Image | undefined {
     if (!this.room) return undefined;
     return (this.sprites.get(this.room.sessionId) as any)?.figure as Phaser.GameObjects.Image | undefined;
@@ -1130,13 +1158,13 @@ class WorldScene extends Phaser.Scene {
     const body = this.myBody(); if (!body || this.selfBody.isRaging(this.time.now)) return; // the rage shadow stays; animatePlayer() shows the outfit after it
     this.applyTexture(body, this.lookOf((this.room!.state as any).players.get(this.room!.sessionId), true, (body as any).dir), FIGURE_SCALE);
   }
-  sendSkill(skill: string, ask?: Ask, auto = false) {
+  sendSkill(skill: string, ask?: Ask, auto = false, counter = false) {
     if (this.hud.talking) this.closeDialogue();
     this.stopMeditate(false);
     const now = performance.now();
     const staffHeal = skill === 'r' && this.self()?.weapon === 'Trượng';
     if (!auto && skill !== 'e' && !staffHeal) this.manualCombatUntil = now + NPC_SAFE_COMBAT_MS;
-    this.room?.send('skill', skill); this.autoStrike.used(now, skill === 'normal' ? castStats(this.self() ?? { weapon: '' }, skill).cooldown : undefined); this.lastSkillAt = this.time.now;
+    this.room?.send('skill', counter ? 'counter' : skill); this.autoStrike.used(now, skill === 'normal' ? castStats(this.self() ?? { weapon: '' }, skill).cooldown : undefined); this.lastSkillAt = this.time.now;
     if (ask) { // the server answers only a miss, a heal or missing MP
       clearTimeout(this.asked?.timer);
       this.asked = { ...ask, action: skill, timer: window.setTimeout(() => { this.asked = undefined; }, 1500) };
@@ -2233,10 +2261,16 @@ class WorldScene extends Phaser.Scene {
         this.damageMeter?.(v);
         for (const hit of v.others ?? []) this.damageMeter?.({ skill: v.skill, weapon: v.weapon, hpDamage: hit.hpDamage, absorbedByShield: hit.absorbedByShield, burst: hit.burst, hitTier: hit.hitTier, trueShare: hit.trueShare, side: true });
       }
+      if (room === this.room && v.fromKind === 'monster' && v.targetKind === 'player' && v.targetId === room.sessionId) {
+        const attacker = (room.state as any).monsters.get(v.fromId);
+        if (attacker) this.attackers.set(attacker, performance.now() + COUNTER_WINDOW_MS);
+        this.hud.warnHit();
+      }
       this.playVfx(v);
     });
     room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
+      if (room === this.room && hit.map === this.posMap && hit.targetId === room.sessionId) this.hud.warnHit();
       const target = this.sprites.get(hit.targetId);
       if (room === this.room && hit.map === this.posMap && target?.active) this.damageText(target.x, target.y, hit.dmg, false);
     });
@@ -2255,6 +2289,11 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('npcTalk', (m: any) => this.onNpcTalk(m));
     room.onMessage('npcTalkProtection', m => this.onTalkProtection(m));
     room.onMessage('syncState', () => { this.updateQuestTracker(); void this.fetchStory(); });
+    room.onMessage('defeat', (message: string) => {
+      if (this.room !== room) return;
+      this.hud.defeat(message);
+      (window as any).__sysLog?.(message);
+    });
     room.onMessage('toast', (m: any) => (window as any).__sysLog?.(String(m)));
     room.onMessage('tribulation', (m: { leftMs?: number }) => { if (this.room === room) this.showToast(`Thiên kiếp: trụ ${Math.round((m.leftMs || 20000) / 1000)} giây, né vòng đỏ`, 5000); });
     room.onMessage('tribulationBolt', (m: { x: number; y: number }) => { if (this.room === room) this.tribulation.bolt(m.x, m.y); });

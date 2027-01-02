@@ -1,3 +1,5 @@
+import { DAILY_WEIGHTS, chapterReward, dailyReward, weeklyReward } from '../dist-server/daily-quests.js';
+import { CHAPTERS } from '../dist-server/story.js';
 import { strikeTargets, strikeSharePct, splashMayHit } from '../dist-server/skill-area.js';
 import { monsterDefense } from '../dist-server/defense-rules.js';
 // How long the road to Chí Tôn T9 is. Run: pnpm run build:server && node design/mo-phong-tu-vi.ts
@@ -133,13 +135,25 @@ export const HABITS: Habit[] = [
 /** Estimated trial survival with one Ngưng Khí Đan. Actual victories depend on movement. */
 const CHANCE = 0.85;
 
+// Assume every task is completed once per period and chapters at the recommended realm.
+const questIncome = REALMS.map(name => ({
+  daily: DAILY_WEIGHTS.reduce((sum, weight) => sum + dailyReward(name, weight).cultivationGain, 0),
+  weekly: weeklyReward(name).cultivationGain,
+  chapters: CHAPTERS.filter(ch => ch.realm === name).reduce((sum, ch) => sum + chapterReward(ch).cultivationGain, 0),
+}));
+
 /** Minutes played when each realm was reached, by index in REALMS. */
 function live(habit: Habit, rates: Rate[][], random: () => number): number[] {
   const reached = [0], day = habit.hoursPerDay * 60;
   let realm = 0, layer = 1, have = 0, bridges = 0, hunted = 0, sat = 0, extra = 0;
   for (let minute = 0; bridges < TOP_LAYER; minute++) {
     const name = REALMS[realm];
-    if (minute % day === 0) hunted = sat = extra = 0;
+    if (minute % day === 0) {
+      hunted = sat = extra = 0;
+      have += questIncome[realm].daily;
+      if (minute % (7 * day) === 0) have += questIncome[realm].weekly;
+    }
+    if (minute === reached[realm]) have += questIncome[realm].chapters;
     if (habit.caps) { // what a new realm adds to the caps is taken too
       const more = Math.max(0, pillDailyCap(name) + activityDailyCap(name) - extra);
       have += more; extra += more;
