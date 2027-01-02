@@ -1,4 +1,5 @@
 import type { Character } from './character.js';
+import { tribulationNeed } from './rules.js';
 import { REALMS } from './stats.js';
 import { MAPS } from './world.js';
 
@@ -7,6 +8,22 @@ export type DailyQuest = {
   id: DailyId; title: string; goal: number; done: number; reward: number; claimed: boolean;
   map?: string;
 };
+
+// Saved tasks keep their original 40/30/30 weights. Quote and pay at the current realm.
+export const DAILY_WEIGHTS = [40, 30, 30] as const;
+export function dailyReward(realm: string, weight: number) {
+  const rank = Math.max(0, REALMS.indexOf(realm));
+  return { reward: weight + rank, cultivationGain: Math.ceil(tribulationNeed(rank) * weight / 10_000) };
+}
+
+export function weeklyReward(realm: string) {
+  const rank = Math.max(0, REALMS.indexOf(realm));
+  return { reward: 500 + 10 * rank, cultivationGain: Math.ceil(tribulationNeed(rank) * 3 / 100) };
+}
+
+export function chapterReward(ch: { realm: string; reward: number }) {
+  return { reward: ch.reward, cultivationGain: Math.ceil(tribulationNeed(REALMS.indexOf(ch.realm)) / 100) };
+}
 
 export function dailyQuests(stamp: string, realm: string, claimed = false): DailyQuest[] {
   const rank = REALMS.indexOf(realm);
@@ -20,7 +37,7 @@ export function dailyQuests(stamp: string, realm: string, claimed = false): Dail
   ];
   // Rotate by the Vietnam calendar date, including across year boundaries.
   const start = Date.parse(stamp) / 86400_000 % pool.length;
-  return [40, 30, 30].map((reward, i) => ({
+  return DAILY_WEIGHTS.map((reward, i) => ({
     ...pool[(start + i) % pool.length], reward, claimed, done: 0,
   }));
 }
