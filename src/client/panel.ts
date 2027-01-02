@@ -1,5 +1,6 @@
 import { skillRows } from './skill-panel';
 import { soulRingRows } from './soul-ring-panel';
+import { confirmAction } from './confirm-action';
 import { isTribulation } from '../server/tribulation-rules';
 import type { Activity } from '../server/activity-spots';
 import { gameAudio } from './game-audio';
@@ -301,10 +302,23 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
   },
   'Tu luyện': async () => {
     const odds = await get('/progression/tribulation'), c = await me(); // in this order: the first call saves the room's progress, the second reads the save
-    const risk = odds && ` Độ kiếp cần ${odds.need || tribulationText(c.realm)}. Thử thách ${Math.round((odds.durationMs || 20000) / 1000)} giây: né vòng đỏ, trụ đến hết là thành công. Máu thử thách ${Number(odds.trialHp || 0).toLocaleString('vi')}${odds.pill ? ', đã tính Ngưng Khí Đan' : ''}${odds.daoTam ? `, Đạo Tâm +${Number(odds.daoTam) * Number(odds.daoTamHp || 10)} máu` : ''}. Nếu thành công, tu vi về 0 và hấp thụ hồn hoàn. Nếu thất bại, mất 30% tu vi (${Number(odds.loss || 0).toLocaleString('vi')}), giữ hồn hoàn, trọng thương 10 phút.${odds.wound ? ` ${odds.wound}.` : ''}${odds.lack ? ` ${odds.lack}` : ''}`;
+    const ring = odds?.ring;
+    const ringName = ring ? `${ring.species} · ${ring.quality} ${viNumber(ring.years)} năm` : 'Chưa có vòng phù hợp';
+    const risk = odds && [
+      `Né vòng đỏ trong ${odds.durationMs / 1000} giây với ${viNumber(odds.trialHp)} máu.`,
+      odds.pill ? 'Dùng 1 Ngưng Khí Đan khi vào.' : 'Không dùng Ngưng Khí Đan.',
+      `Thành công: lên ${REALMS[REALMS.indexOf(c.realm) + 1]}, tu vi về 0, hấp thụ hồn hoàn ${ringName}.`,
+      `Thất bại: mất 30% tu vi (${viNumber(odds.loss)}), giữ hồn hoàn, trọng thương 10 phút.`,
+    ].join('\n');
     const origins: string[] = c.state.origins ?? [];
     const artifact = c.state.artifact || ARTIFACTS[0];
     const done: string[] = c.state.hoaPhamDone ?? [];
+    const conditions = odds ? [
+      `${tribulationLack(c.realm, c.layer, c.cultivation) ? '○' : '✓'} ${tribulationText(c.realm)}`,
+      `${ring ? '✓' : '○'} Hồn hoàn: ${ringName}`,
+      `Máu thử thách: ${viNumber(odds.trialHp)}${odds.daoTam ? ` (Đạo Tâm +${viNumber(odds.daoTam * odds.daoTamHp)})` : ''}`,
+      odds.wound,
+    ].filter(Boolean).join(' · ') : '';
     const crossed = c.state.bridge || 0, noBridge = bridgeLack(c.realm, crossed, c.cultivation);
     const shown = cultivationShown(c.realm, c.state), noTribulation = odds?.lack || tribulationLack(c.realm, c.layer, c.cultivation);
     const hunted = c.state.hunt?.gained ?? 0;
@@ -312,7 +326,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
     const bridgeRank = crossed && !REALMS.slice(-1).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Chí Tôn.' : '';
     const rows: (Row | false)[] = [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, liveActions: player => isTribulation(player.map) ? [{ label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] : [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch. ${conditions}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, liveActions: player => isTribulation(player.map) ? [{ label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] : [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', confirm: risk, off: !risk || !!noTribulation, why: noTribulation }] },
       { title: 'Săn quái hôm nay', icon: 'ui4-3', text: `Vượt hạn mức, tu vi từ đánh quái còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên. Tính lại lúc nửa đêm.`,
         meters: [['Đã săn', Math.min(hunted, huntDailyCap(c.realm)), huntDailyCap(c.realm)]] },
       { head: 'Rèn luyện' },
@@ -700,7 +714,7 @@ const LABELS: Record<string, string> = {
 export function summarize(data: any): string {
   if (data?.incoming === true) return 'người này đã gửi lời mời cho bạn';
   if (data?.started) return `đã vào thiên kiếp, trụ ${Math.round((data.durationMs || 20000) / 1000)} giây`;
-  if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`;
+  if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${viNumber(data.cultivation)} tu vi`;
   const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
   if (typeof data?.reward === 'number') parts.push(`thưởng ${viNumber(data.reward)}${data.cultivationGain ? " Linh Thạch" : ""}`);
   return parts.join(' · ') || 'xong';
@@ -837,8 +851,8 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const actionButton = (a: Action, subject = '') => {
     const label = subject && subject !== a.label ? `${subject} · ${a.label}` : a.label;
     const b = el('button', a.label, a.quiet ? 'phu' : 'lam'); b.type = 'button'; b.disabled = !!a.off;
-    b.onclick = () => {
-      if (a.confirm && !window.confirm(a.confirm)) return;
+    b.onclick = async () => {
+      if (a.confirm && (!await confirmAction(a.confirm, a.label) || !b.isConnected || b.disabled || b.closest('[hidden]'))) return;
       if (a.run) { const done = a.run(action => press(action, { label, report }), open); if (done) { report(label, done === true ? 'đã lưu' : done, true); void load(true); } }
       else if (a.act) {
         busy(label); send(a.act[0], a.act[1], { label, report });

@@ -31,6 +31,7 @@ export interface PlayerFields {
   meditation: { day: string; gained: number };
   huntDay: string;
   huntUsed: number;
+  trialSeconds: number;
   dungeonSeconds: number;
   dungeonChestState: string;
   dungeonMinions: number;
@@ -141,6 +142,7 @@ const PLAYER_RULES: Record<Exclude<keyof PlayerFields, 'maxHp' | 'maxMp'>, Field
     load: (p, c) => { p.huntUsed = c.state.hunt.gained; },
     save: (snap, c) => { if (snap.huntDay === c.state.hunt.day) c.state.hunt.gained = snap.huntUsed; },
   },
+  trialSeconds: { takeover: 'copy' },
   dungeonSeconds: { takeover: 'copy' },
   dungeonChestState: { takeover: 'copy' },
   dungeonMinions: { takeover: 'copy' },

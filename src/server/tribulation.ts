@@ -103,6 +103,7 @@ export function trialSheet(c: Character, maxHp: number) {
   const lack = trialLack(look);
   const woundUntil = look.woundUntil ?? 0;
   return {
+    ring: pickRing(look.rings, c.realm),
     lack, pill, daoTam, trialHp: trialHp(maxHp, pill, daoTam), durationMs: plan.durationMs,
     clone: plan.clone, loss: failLoss(c.cultivation), need: trialNeedText(c.realm), daoTamHp: TRIBULATION.daoTamHp,
     kienTuongMs: look.kienTuongMs ?? 0, kienTuongNeed: TRIBULATION.meditateGateMs,

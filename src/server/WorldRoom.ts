@@ -120,6 +120,7 @@ export class Player extends Schema implements PlayerFields {
   @type('number') domainUntil = 0;
   @type('number') domainRadius = 0;
   @type('string') domainFamily = '';
+  @view(OWNER) @type('uint8') trialSeconds = 0;
   @view(OWNER) @type('uint16') dungeonSeconds = 0;
   @view(OWNER) @type('string') dungeonChestState = '';
   @view(OWNER) @type('uint8') dungeonMinions = 0;
@@ -330,6 +331,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.settleChannel(id, p); // whoever changed map by a way that did not do it at once
       const readyAt = this.dungeonReadyAt.get(this.dungeonKey(id)) ?? 0;
       p.dungeonSeconds = Math.max(0, Math.ceil((readyAt - now) / 1000));
+      const trial = this.tribulations.runOf(id);
+      p.trialSeconds = trial && !trial.done ? Math.max(0, Math.ceil((trial.startedAt + CHALLENGE_MS - now) / 1000)) : 0;
       const left = this.staffHealWait(p, id, now);
       p.staffHealState = left === Infinity ? 'unavailable' : left > 0 ? 'waiting' : 'ready';
     });
