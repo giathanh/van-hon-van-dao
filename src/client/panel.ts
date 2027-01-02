@@ -1,5 +1,6 @@
 import { skillRows } from './skill-panel';
 import { soulRingRows } from './soul-ring-panel';
+import { isTribulation } from '../server/tribulation-rules';
 import type { Activity } from '../server/activity-spots';
 import { gameAudio } from './game-audio';
 // Panel behind the menu bar: every tab sits in one centered popup. Plain lists and buttons over the REST API.
@@ -46,7 +47,7 @@ type Field = { name: string; label: string; type?: 'number' | 'email' | 'passwor
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; actions?: Action[] };
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text. */
-type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
+type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
 type Row =
   | { bag: Record<string, Item[]> }
   | { contacts: Friends }
@@ -286,8 +287,15 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}. ${left}`, actions: [visitActivity('herb')] },
       { head: 'Phiêu lưu' },
       { title: 'Kỳ ngộ', icon: 'item4-10', text: `Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây. ${left} Còn ${today.stoneLeft}/${today.stoneLimit} lần có thể nhận Linh Thạch.`, actions: [visitActivity('encounter')] },
-      { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, actions: [
-        { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
+      { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, liveActions: player => {
+        if (player.dungeonChestState) {
+          const why = player.dungeonChestState === 'claimed' ? 'Bạn đã mở rương.' : player.dungeonChestState === 'guarded' ? 'Hạ hết thủ vệ để mở rương.' : '';
+          return [{ label: 'Mở rương', act: ['dungeon', 'chest'], off: !!why, why }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }];
+        }
+        const seconds = player.dungeonSeconds;
+        const why = seconds > 0 ? `Chờ ${Math.floor(seconds / 60)} phút ${seconds % 60} giây để vào lại.` : player.map.startsWith('bicanh:') ? 'Hãy hoàn tất thử thách trước.' : '';
+        return [{ label: 'Vào', act: ['dungeon', 'enter'], off: !!why, why }, { label: 'Vào cùng đội', act: ['dungeon', 'party'], off: !!why, why }];
+      } },
       towerCard(c.realm, c.layer, await get('/tower')),
     ];
   },
@@ -304,7 +312,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
     const bridgeRank = crossed && !REALMS.slice(-1).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Chí Tôn.' : '';
     const rows: (Row | false)[] = [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }, { label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, liveActions: player => isTribulation(player.map) ? [{ label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] : [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
       { title: 'Săn quái hôm nay', icon: 'ui4-3', text: `Vượt hạn mức, tu vi từ đánh quái còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên. Tính lại lúc nửa đêm.`,
         meters: [['Đã săn', Math.min(hunted, huntDailyCap(c.realm)), huntDailyCap(c.realm)]] },
       { head: 'Rèn luyện' },
@@ -1018,6 +1026,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     bar.append(el('span', label), el('b', `${shown.toLocaleString('vi')}/${need.toLocaleString('vi')}`));
     return bar;
   };
+  let updateLiveActions: (() => void) | undefined;
   const renderCard = (card: Card) => {
     const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
     if (card.icon) box.append(picture(card.icon));
@@ -1027,6 +1036,23 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     for (const m of card.meters ?? []) words.append(renderMeter(m));
     box.append(words);
     if (card.chips?.length) { const set = el('div', '', 'chips'); set.append(...card.chips.map(a => chip(a, card.title))); box.append(set); }
+    if (card.liveActions) {
+      const actionsFor = card.liveActions, set = el('div', '', 'nut');
+      box.append(set);
+      let previous = '';
+      const update = () => {
+        const actions = actionsFor(live() ?? { map: '', dungeonSeconds: 0, dungeonChestState: '' });
+        const key = JSON.stringify(actions);
+        if (key === previous) return;
+        previous = key;
+        const buttons = actions.map(a => actionButton(a, card.title));
+        set.replaceChildren(...buttons);
+        words.querySelectorAll('.thieu').forEach(line => line.remove());
+        words.append(...reasons(actions, buttons));
+      };
+      update();
+      updateLiveActions = () => { if (box.isConnected) update(); };
+    }
     if (card.actions?.length) {
       const set = el('div', '', 'nut'), buttons = card.actions.map(a => actionButton(a, card.title));
       set.append(...buttons); words.append(...reasons(card.actions, buttons)); box.append(set);
@@ -1261,6 +1287,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     },
     /** Live currencies on the overview without rebuilding the gear or the titles. */
     pulse() {
+      if (!root.hidden && (current.view === 'Hoạt động' || current.view === 'Tu luyện')) updateLiveActions?.();
       if (root.hidden || current.view !== 'Tổng quan') return;
       const box = list.querySelector<HTMLElement>('.hoso-than'); if (box) paintCurrencies(box);
     },
