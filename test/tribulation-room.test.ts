@@ -5,7 +5,7 @@ import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { boot, sleep, waitFor } from './helpers.ts';
 import { trialRing, trialRoute } from './trial-helper.ts';
-import { isTribulation } from '../dist-server/tribulation-rules.js';
+import { isTribulation, TRIBULATION } from '../dist-server/tribulation-rules.js';
 
 const { player, ws, close } = await boot();
 after(close);
@@ -18,9 +18,10 @@ async function attempt() {
   const client = new Client(ws), options = { token: hero.token };
   const room = roomId ? await client.joinById<any>(roomId, options) : await client.create<any>('world', options);
   roomId = room.roomId;
-  const warnings: any[] = [], ends: any[] = [];
+  const warnings: any[] = [], ends: any[] = [], bolts: any[] = [], numbers: any[] = [];
   room.onMessage('*', () => {});
-  room.onMessage('vfx', m => { if (m.skill === 'telegraph') warnings.push(m); });
+  room.onMessage('vfx', m => { if (m.skill === 'telegraph') warnings.push(m); else if (m.from === 'Thiên kiếp') bolts.push(m); });
+  room.onMessage('shotHit', m => numbers.push(m));
   room.onMessage('tribulationEnd', m => ends.push(m));
   const world: any = matchMaker.getLocalRoomById(room.roomId), id = room.sessionId;
   await waitFor(() => room.state?.players?.get(id), 'join');
@@ -29,7 +30,7 @@ async function attempt() {
   assert.ok(isTribulation(p.map));
   const settled = () => waitFor(async () => !isTribulation((world.state.players.get(id) ?? home).map) && !(await hero.me()).state.tribulationTrial, 'settled', 30_000);
   const fell = () => waitFor(() => p.hp <= 0, 'fell', 20_000);
-  return { hero, room, world, id, p, body, warnings, ends, settled, fell };
+  return { hero, room, world, id, p, body, trial: { map: p.map as string, maxHp: p.maxHp as number }, warnings, bolts, numbers, ends, settled, fell };
 }
 type Attempt = Awaited<ReturnType<typeof attempt>>;
 
@@ -56,6 +57,9 @@ test('a whole attempt with real lightning and the real clock', { concurrency: tr
       await idle.settled();
       assert.equal((await waitFor(() => idle.ends[0], 'result')).success, false);
       await expectFailed(idle);
+      const { trial, bolts, numbers, id } = idle, dmg = Math.round(trial.maxHp * TRIBULATION.boltDamagePct / 100);
+      assert.ok(bolts.length > 0 && bolts.every(m => m.dmg === undefined), 'the bolt itself carries no number');
+      assert.deepEqual(numbers, Array.from({ length: Math.ceil(trial.maxHp / dmg) }, () => ({ map: trial.map, targetId: id, dmg })), 'one number for each hit, the blow as it landed');
     }),
     t.test('walking out of every circle after 400 ms lasts the 20 seconds and breaks through', async () => {
       const { hero, room, p, warnings, ends } = dodger, started = Date.now();
@@ -74,6 +78,8 @@ test('a whole attempt with real lightning and the real clock', { concurrency: tr
       const c = await hero.me();
       assert.deepEqual([c.realm, c.layer, c.cultivation], ['Ngưng Hồn', 1, 0]);
       assert.deepEqual([c.state.soulRings, c.state.soulAbsorbed], [[], [trialRing()]]);
+      assert.ok(dodger.bolts.length > 0);
+      assert.deepEqual(dodger.numbers, [], 'a bolt that misses shows no number');
     }),
     t.test('a connection lost while still standing costs nothing and is no success', async () => {
       await waitFor(() => dropped.p.hp < dropped.p.maxHp, 'first hit', 10_000);

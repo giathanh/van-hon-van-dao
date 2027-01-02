@@ -1445,7 +1445,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     reply: (client, ok, text) => this.reply(client, 'tribulation', ok, text),
     send: (sessionId, type, message) => { this.clients.getById(sessionId)?.send(type, message); },
     vfx: (map, payload) => this.vfx(map, payload),
-    damage: (sessionId, p, amount, onlyOn) => { void this.damage(sessionId, p, amount, undefined, onlyOn); },
+    damage: (sessionId, p, amount, onlyOn) => { void this.damage(sessionId, p, amount, dmg => this.clients.getById(sessionId)?.send('shotHit', { map: onlyOn, targetId: sessionId, dmg }), onlyOn); },
     save: sessionId => this.savePlayer(sessionId),
     reload: sessionId => this.reloadPlayer(sessionId),
     addMonster: m => this.addMonster(m),
