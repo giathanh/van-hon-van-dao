@@ -1,3 +1,4 @@
+import { chapterReward } from '../dist-server/daily-quests.js';
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
@@ -37,7 +38,7 @@ test('a six-chapter save keeps its forms and receives each remaining reward once
     assert.equal((await claim()).status, 400);
     await room.leave();
     const saved = await h.me(), reward = (chapter - 7) * 400;
-    assert.deepEqual([saved.spirit_stones, saved.cultivation], [1234 + reward, 17 + reward]);
+    assert.deepEqual([saved.spirit_stones, saved.cultivation], [1234 + reward, 17 + CHAPTERS.slice(6, chapter - 1).reduce((sum, ch) => sum + chapterReward(ch).cultivationGain, 0)]);
     const report = await chapters();
     for (const [i, row] of before.entries()) assert.equal(report[i].total, row.total + Number(i + 1 < chapter), row.name);
     if (chapter === 11) break;

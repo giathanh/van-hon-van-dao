@@ -50,14 +50,14 @@ body.login-bg>canvas{position:fixed;inset:0;width:100vw!important;height:100dvh!
 [hidden]{display:none!important}
 /* The four panels open and close alike. `hidden` changes at once and stays the truth: a closing panel is only a fading picture that takes no press.
    `translate` adds to the transform that centres some of them. A browser that cannot animate `display` switches at once. */
-:is(.to,.thoai,.ban-lon){transition:opacity .18s ease-out,translate .18s ease-out,display .18s allow-discrete}
-:is(.to,.thoai,.ban-lon)[hidden]{opacity:0;translate:0 10px;pointer-events:none;transition-duration:.12s}
-@starting-style{:is(.to,.thoai,.ban-lon):not([hidden]){opacity:0;translate:0 10px}}
+:is(#system,.to,.thoai,.ban-lon){transition:opacity .18s ease-out,translate .18s ease-out,display .18s allow-discrete}
+:is(#system,.to,.thoai,.ban-lon)[hidden]{opacity:0;translate:0 10px;pointer-events:none;transition-duration:.12s}
+@starting-style{:is(#system,.to,.thoai,.ban-lon):not([hidden]){opacity:0;translate:0 10px}}
 /* A pressed button dips once (index.html adds the class). The clear layer keeps the edge that moves away under the finger, so no click is lost there. */
 @keyframes nhun{40%{translate:0 3px}}
 .nhun{translate:0;animation:nhun .16s ease-out} /* 0 and not none: the clear layer must measure from its button, even with no animation */
 .nhun:not(.thu,#chattoggle,#resume)::before,.nhun:is(.thu,#chattoggle,#resume)::after{all:unset;content:"";position:absolute;inset:-7px 0 0} /* 3px, and the 4px clear border of the buttons on a phone. These three draw with ::before */
-@media(prefers-reduced-motion:reduce){:is(.to,.thoai,.ban-lon){transition:none}.nhun{animation:none}}
+@media(prefers-reduced-motion:reduce){:is(#system,.to,.thoai,.ban-lon){transition:none}.nhun{animation:none}}
 #hud,#login,#system,#lost{color:var(--muc)}
 :is(#hud,#login,#system,#lost) :is(*,*::before){box-sizing:border-box}
 :is(#hud,#system) :is(p,h2){margin:0}
