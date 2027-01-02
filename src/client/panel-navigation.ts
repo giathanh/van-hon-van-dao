@@ -26,6 +26,7 @@ export const HERO_ALIAS = {
   'Thời trang': 'Ngoại hình',
   'Thú cưỡi': 'Đồng hành',
   'Thư & bạn': 'Hộp thư',
+  'Luyện đan': 'Túi đồ',
 } as const satisfies Record<string, PanelView>;
 
 export type PanelName = Section | Tab | PanelView | keyof typeof HERO_ALIAS;
