@@ -21,6 +21,7 @@ Phần chi tiết của `AGENTS.md`, tách ra để file đó vừa giới hạn
 | `src/server/domain-rules.ts` | Lĩnh Vực từ Thiên Tượng (luật thuần, dùng chung, số tạm ở `DOMAIN`): mở từ R7, bán kính/thời gian theo đại cảnh, ba nhóm Ý Cảnh (`YI_JING_FAMILY`), chậm/hồi/sát thương không cộng dồn, kéo quái, chân thương R ở R9. Phòng chơi chỉ mở, hết hạn và gọi các hàm này. Cấm Huyết Sa và Vấn Kiếm Đài. Mô phỏng thu nhập: `design/mo-phong-linh-vuc.ts` |
 | `src/server/vi-format.ts` | Số và giờ kiểu Việt Nam (dùng chung). Node trong image chỉ có dữ liệu tiếng Anh nên code server không gọi `toLocaleString` hay `Intl` (`test/vi-format.test.ts`) |
 | `src/server/sects.ts` | 9 tông môn và bảng đổi tên tông cũ (dùng chung). Lý do ghép: `docs/story/game-name-mapping.md` |
+| `src/client/sect-flags.ts`, `src/client/co-tong-mon/` | Cờ của 9 tông môn (SVG). Do `design/co-tong-mon.ts` vẽ theo mục "Biểu tượng" của từng file `docs/story/factions/SEC-*.md`; đừng sửa tay file SVG, sửa script rồi chạy lại `node design/co-tong-mon.ts` |
 | `src/server/world.ts` | Dữ liệu 12 bản đồ, cổng, NPC và quái (`bicanh:*` tạo động trong room, `nongtrai:<characterId>` là nông trại riêng) |
 | `src/server/farm.ts`, `farm-rules.ts` | Nông trại: API `/api/farm/*` và luật thuần dùng chung với client (giống cây, vật nuôi, giá, vị trí ô ruộng và chuồng, `baseMap`) |
 | `src/server/shop.ts`, `shop-rules.ts` | Cửa hàng: API `/api/shop` và luật thuần dùng chung với client (trang bị theo bậc `GRADES`, vật phẩm có lượt mua mỗi ngày). Giá trang phục vẫn ở `fashion-rules.ts`, thú cưỡi và cánh ở `extras.ts` |
