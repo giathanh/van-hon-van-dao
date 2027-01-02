@@ -252,6 +252,7 @@ extrasRouter.post('/fashion/buy', async (req, res) => {
 extrasRouter.post('/fashion/honor', async (req, res) => {
   const id = req.body?.id, cost = pick(HONOR_PRICES, id, 'Quầy chiến công');
   const item = pick(FASHION, id, 'Thời trang');
+  if (notForSale(item)) throw new GameError(notForSale(item));
   res.json(await withMyCharacter(req, c => {
     if (c.state.fashion.owned.includes(id)) throw new GameError('Đã có ' + item.name);
     if (honorLeft(c.state) < cost) throw new GameError('Không đủ chiến công');
