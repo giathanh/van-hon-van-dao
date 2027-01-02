@@ -54,7 +54,7 @@ type Row =
   | { audio: true }
   | { keys: KeyRow[] }
   | { wardrobe: Wardrobe; stones?: number } // with `stones` it sells, without it is the closet
-  | { counters: Counter[]; stones: number }
+  | { counters: Counter[] }
   | { lookTabs: true }
   | { sheet: Sheet }
   | { head: string; note?: string }
@@ -468,9 +468,9 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const [mounts, beasts] = await Promise.all([TABS['Thú cưỡi'](stones), get('/life/beasts')]);
     return [...mounts, { head: 'Linh thú' }, ...beastRows(beasts)];
   },
-  'Cửa hàng': async () => {
-    const c = await get('/shop'), stones: number = c.spirit_stones;
-    return [{ counters: COUNTERS, stones }, ...(await SHOP[counter](c, stones))];
+  'Cửa hàng': async stones => {
+    const c = await get('/shop');
+    return [{ counters: COUNTERS }, ...(await SHOP[counter](c, stones()))];
   },
   'Sạp hàng': async () => {
     const { search, category, sort } = marketFilters;
@@ -836,6 +836,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       if (id !== loadId) return; // another tab was opened meanwhile
       data = JSON.stringify(rows);
       if (quiet && (data === shown || (periodic && !stale()))) return;
+      if (periodic) restore = keepFocus(list);
       nodes = rows.map(renderRow);
     } catch (e) {
       if (quiet || id !== loadId || (keepFriendDraft && list.querySelector('form'))) return;
@@ -849,6 +850,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       }
     }
     const draft = keepFriendDraft ? list.querySelector<HTMLInputElement>('input[name="name"]')?.value : undefined;
+    const scroll = list.scrollTop;
     shown = data;
     list.replaceChildren(...subtabs(), ...(nodes.length ? nodes : [el('p', 'Chưa có gì ở đây')]));
     if (draft) {
@@ -856,6 +858,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       if (input) input.value = draft;
     }
     restore();
+    if (periodic) list.scrollTop = scroll;
   };
   const run = async (label: string, path: string, body: Record<string, unknown>, button: HTMLButtonElement) => {
     const restore = keepFocus(list); // taken before the button turns itself off and drops the focus
@@ -994,6 +997,10 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   };
   const renderBag = (bag: Record<string, Item[]>): Node => {
     const box = el('div', '', 'tui-than'), shelves = el('div', '', 'the muc-con'), grid = el('div', '', 'luoi'), detail = el('div', '', 'ta');
+    // A new stack may appear before the selected one while the bag is open.
+    const selected = list.querySelector('.luoi [aria-pressed=true]')?.getAttribute('aria-label');
+    const index = bag[shelf]?.findIndex(x => x.name === selected) ?? -1;
+    if (index >= 0) picked = index;
     const draw = () => {
       const restore = keepFocus(box);
       if (!bag[shelf]) { shelf = Object.keys(bag)[0]; picked = 0; }
@@ -1220,7 +1227,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
           show('Cửa hàng', () => list.querySelector<HTMLButtonElement>('.quay [aria-pressed=true]')?.focus({ preventScroll: true }));
         };
         return b;
-      }), el('span', `${row.stones.toLocaleString('vi')} Linh Thạch`, 'tien'));
+      }), el('span', `${stones().toLocaleString('vi')} Linh Thạch`, 'tien'));
       return bar;
     }
     if ('audio' in row) return volumeControls;
@@ -1323,7 +1330,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     const { view } = current;
     if (list.querySelector('form:focus-within')) return false;
     // A focused button in the cave or companion tab should not hold up progress meters.
-    if (view === 'Động phủ' || view === 'Đồng hành') return true;
+    if (view === 'Động phủ' || view === 'Đồng hành' || view === 'Túi đồ') return true;
     // Subtab and shop counter bars live inside #sysrows and receive focus on click.
     if (list.contains(document.activeElement) && !document.activeElement?.closest('.the')) return false;
     if (current.section === 'Tông bang') return !Array.from(list.querySelectorAll('input')).some(input => input.value);
@@ -1345,11 +1352,15 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
       if (!root.hidden && there && !changesLook) close();
       else open(tab);
     },
-    /** Live currencies on the overview without rebuilding the gear or the titles. */
+    /** Refresh balances in place from the same room patch as the HUD. */
     pulse() {
       if (!root.hidden && (current.view === 'Hoạt động' || current.view === 'Tu luyện')) updateLiveActions?.();
-      if (root.hidden || current.view !== 'Tổng quan') return;
-      const box = list.querySelector<HTMLElement>('.hoso-than'); if (box) paintCurrencies(box);
+      if (root.hidden) return;
+      if (current.view === 'Tổng quan') paintCurrencies(list);
+      if (current.view === 'Túi đồ' || current.view === 'Cửa hàng') {
+        const balance = list.querySelector('.muc-con .tien');
+        if (balance) putText(balance, `${stones().toLocaleString('vi')} Linh Thạch`);
+      }
     },
     writeTo,
     retryRead,
