@@ -7,7 +7,8 @@ export const KEY_ACTIONS: Record<string, string> = { SPACE: 'normal', ONE: 'q', 
 /** One line of the key list. Lines with `touch` also make up the guide on touch screens, under that name and without the key. */
 export type KeyRow = { key: string; action?: string; text: string; touch?: string };
 export const KEYS: KeyRow[] = [
-  { key: 'W A S D', text: 'Di chuyển' }, { key: 'Chuột trái', text: 'Đi tới chỗ bấm trên bản đồ, bấm vào người chơi khác để mở menu' },
+  { key: 'W A S D', text: 'Di chuyển' }, { key: '↑ ← ↓ →', text: 'Di chuyển bằng phím mũi tên' },
+  { key: 'Chuột trái', text: 'Đi tới chỗ bấm trên bản đồ, bấm vào người chơi khác để mở menu' },
   { key: 'Space', action: 'normal', text: 'Đánh thường (tới gần quái thì tự đánh)' },
   { key: '1', action: 'q', text: 'Chiêu 1' }, { key: '2', action: 'w', text: 'Chiêu 2' }, { key: '3', action: 'e', text: 'Chiêu 3, hồi khí huyết' }, { key: '4', action: 'r', text: 'Tuyệt kỹ' },
   { key: '5', action: 'domain', text: 'Mở Lĩnh Vực từ Thiên Tượng Cảnh', touch: 'Mở Lĩnh Vực' },
