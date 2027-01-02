@@ -47,7 +47,7 @@ sub('character.ts',
 sub('sects.ts', ['SECT_TASKS_PER_DAY = 20', 'SECT_TASKS_PER_DAY = 1e9']);
 sub('transfer.ts',
   ['RECEIVE_DAILY_STONE_CAP = 10_000', 'RECEIVE_DAILY_STONE_CAP = 1e9'],
-  ['if (REALMS.indexOf(c.realm) > 0) return;', 'if (true) return;']);
+  ['if (REALMS.indexOf(c.realm) > 0) return;', 'if (REALMS.indexOf(c.realm) >= 0) return;']);
 sub('extras.ts',
   ['MAIL_DAILY_STONE_CAP = 10_000', 'MAIL_DAILY_STONE_CAP = 1e9'],
   ["    if (last.last === today) throw new GameError('Đã điểm danh hôm nay');\n", ''],

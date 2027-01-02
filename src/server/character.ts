@@ -2,8 +2,10 @@ import { dailyQuests } from './daily-quests.js';
 import { seasonAt } from './rules.js';
 import type { Client } from '@colyseus/core';
 import type { Request } from 'express';
+import { sql, type Updateable } from 'kysely';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
+import { first, now, qb, run, type DB } from './query.js';
 import { appearanceOf } from './appearance.js';
 import { newFarm } from './farm-rules.js';
 import { GEAR } from './shop-rules.js';
@@ -131,31 +133,38 @@ export function withDefaults(c: Character): Character {
 }
 
 export async function myCharacterId(userId: string): Promise<string> {
-  const { rows } = await pool.query('select id from characters where user_id=$1 order by created_at limit 1', [userId]);
-  if (!rows[0]) throw new GameError('Chưa có nhân vật', 404);
-  return rows[0].id;
+  const mine = await first(pool, qb.selectFrom('characters').select('id').where('user_id', '=', userId).orderBy('created_at').limit(1));
+  if (!mine) throw new GameError('Chưa có nhân vật', 404);
+  return mine.id;
 }
 
 /** Locks rows in id order so two concurrent transfers cannot deadlock. */
 export async function lockCharacters(client: PoolClient, ids: string[]): Promise<Map<string, Character>> {
   const found = new Map<string, Character>();
   for (const id of [...new Set(ids)].sort()) {
-    const { rows } = await client.query('select * from characters where id=$1 for update', [id]);
-    if (!rows[0]) throw new GameError('Không tìm thấy nhân vật', 404);
-    found.set(id, withDefaults(rows[0]));
+    const row = await first(client, qb.selectFrom('characters').selectAll().where('id', '=', id).forUpdate());
+    if (!row) throw new GameError('Không tìm thấy nhân vật', 404);
+    found.set(id, withDefaults(row));
   }
   return found;
 }
 
+/** Leaves a row alone that already holds these values: every API call saves, mostly with nothing new. */
+export function updateCharacter(client: PoolClient, id: string, values: Updateable<DB['characters']>) {
+  const columns = Object.keys(values).map(column => sql.ref(column));
+  return run(client, qb.updateTable('characters').set({ ...values, updated_at: now }).where('id', '=', id)
+    .where(sql<boolean>`(${sql.join(columns)}) is distinct from (${sql.join(Object.values(values))})`));
+}
+
 /**
- * Only call with a row obtained from lockCharacters in the same transaction. A row that already holds these values is
- * left alone. Compared with the stored row, not with the locked copy: withDefaults may have started a quest period on it.
+ * Only call with a row obtained from lockCharacters in the same transaction. Compared with the stored row,
+ * not with the locked copy: withDefaults may have started a quest period on it.
  */
 export async function saveCharacter(client: PoolClient, c: Character) {
-  await client.query(
-    `update characters set realm=$1,layer=$2,cultivation=$3,spirit_stones=$4,state=$5,onboarding_step=$6,updated_at=now() where id=$7
-      and (realm,layer,cultivation,spirit_stones,state,onboarding_step) is distinct from ($1,$2,$3,$4,$5,$6)`,
-    [c.realm, c.layer, c.cultivation, c.spirit_stones, JSON.stringify(c.state), normalizeOnboardingStep(c.onboarding_step), c.id]);
+  await updateCharacter(client, c.id, {
+    realm: c.realm, layer: c.layer, cultivation: c.cultivation, spirit_stones: c.spirit_stones,
+    state: JSON.stringify(c.state), onboarding_step: normalizeOnboardingStep(c.onboarding_step),
+  });
 }
 
 /** Runs fn with the player's row locked, then saves it. */
@@ -254,8 +263,9 @@ export function cooldown(c: Character, action: string, ms: number) {
 // Run before accepting connections. Legacy receipts already include a committed heal.
 export async function recoverReservedPills() {
   // Finish cleanup if the process stopped between account deletion and session removal.
-  await pool.query('delete from damage_checkpoints d where not exists (select 1 from characters c where c.id=d.character_id)');
-  const { rows } = await pool.query("select id from characters where state->'vitals'->>'pillReserved' = 'true'");
+  await run(pool, qb.deleteFrom('damage_checkpoints as d')
+    .where(eb => eb.not(eb.exists(eb.selectFrom('characters as c').select('c.id').whereRef('c.id', '=', 'd.character_id')))));
+  const rows = await run(pool, qb.selectFrom('characters').select('id').where(sql<boolean>`state->'vitals'->>'pillReserved' = 'true'`));
   for (const { id } of rows) await recoverReservedPill(id);
 }
 
@@ -266,8 +276,8 @@ export async function recoverReservedPill(id: string) {
     const vitals = c.state.vitals;
     if (!vitals?.pillReserved || !vitals.pillId) return;
     // A hit recorded after live healing already includes the effect of this pill.
-    const hit = await client.query('select applied_pill from damage_checkpoints where character_id=$1', [id]);
-    if (hit.rows[0]?.applied_pill !== vitals.pillId) giveItem(c, 'Hồi Xuân Đan');
+    const hit = await first(client, qb.selectFrom('damage_checkpoints').select('applied_pill').where('character_id', '=', id));
+    if (hit?.applied_pill !== vitals.pillId) giveItem(c, 'Hồi Xuân Đan');
     delete vitals.pillId;
     delete vitals.pillReserved;
   });

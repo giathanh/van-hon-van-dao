@@ -28,7 +28,7 @@ export const qb = new Kysely<DB>({
 });
 
 /** A query of `qb`, or sql`...` with the type of its rows for what the builder cannot say clearly. */
-type Query<Row> = { compile(executor: QueryExecutorProvider): CompiledQuery<Row> };
+export type Query<Row> = { compile(executor: QueryExecutorProvider): CompiledQuery<Row> };
 const send = <Row>(db: Queryable, query: Query<Row>) => {
   const { sql: text, parameters } = query.compile(qb);
   return db.query(text, [...parameters]);

@@ -125,6 +125,19 @@ test('crashes preserve lethal and nonlethal damage and return an interrupted pil
     await back.room.leave();
   });
 
+  await t.test('a hit taken without a pill clears the receipt of an older one', async () => {
+    const e = await player(EDGE);
+    const target = await enter(e.token);
+    const fullHp = target.self().maxHp, { id } = await e.me();
+    await pool.query(`insert into damage_checkpoints(character_id,hit_id,hp,mp,last_combat_at,applied_pill)
+      values ($1,gen_random_uuid(),1,1,1,gen_random_uuid())`, [id]);
+    await walkIntoBite(target, () => target.self().hp < fullHp, 'hit over an old checkpoint');
+    const row = (await pool.query('select hp, applied_pill from damage_checkpoints where character_id=$1', [id])).rows[0];
+    assert.ok(row.hp > 1, 'the checkpoint was written again');
+    assert.equal(row.applied_pill, null);
+    await target.room.leave();
+  });
+
   await t.test('a hit visible to the client survives an immediate SIGKILL without logout', async () => {
     const d = await player(EDGE);
     const target = await enter(d.token);

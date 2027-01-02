@@ -1,7 +1,9 @@
 import type { Client } from '@colyseus/core';
+import { sql } from 'kysely';
 import type { PoolClient } from 'pg';
 import { afterTax, onlineCharacters, withCharacters, type Character } from './character.js';
 import { pool } from './db.js';
+import { qb, run } from './query.js';
 
 export type Notify = (recipient: Character, text: string) => void;
 export const auctionWon = (item: string, price: number) => `Bạn đã thắng đấu giá ${item} với giá ${price} Linh Thạch.`;
@@ -13,7 +15,7 @@ export async function withNotices<T>(ids: string[], fn: (chars: Map<string, Char
   const result = await withCharacters(ids, async (chars, client) => {
     const out = await fn(chars, client, (recipient, text) => notices.push({ id: recipient.id, text }));
     for (const { id, text } of notices) {
-      await client.query('insert into economy_notices(character_id, text) values($1, $2)', [id, text]);
+      await run(client, qb.insertInto('economy_notices').values({ character_id: id, text }));
     }
     return out;
   });
@@ -40,8 +42,8 @@ export function openInbox(client: Client, characterId: string) {
       do {
         dirty = false;
         // db.ts parses bigint as Number. Cast to text for the wire, but order by the numeric column.
-        const { rows } = await pool.query<{ id: string; text: string }>(
-          'select id::text, text from economy_notices n where character_id=$1 order by n.id limit 20', [characterId]);
+        const rows = await run(pool, qb.selectFrom('economy_notices as n').select(eb => [eb.cast<string>('n.id', 'text').as('id'), 'n.text'])
+          .where('n.character_id', '=', characterId).orderBy('n.id').limit(20));
         if (!current()) return;
         if (rows.length) {
           client.send('economyNotices', rows);
@@ -59,7 +61,8 @@ export function openInbox(client: Client, characterId: string) {
     if (!pending || busy || !current() || !Array.isArray(ids) || ids.length !== pending.length || pending.some((id, i) => id !== ids[i])) return;
     busy = true;
     try {
-      await pool.query('delete from economy_notices where character_id=$1 and id=any($2::bigint[])', [characterId, pending]);
+      // The ids stay text: a bigint beyond JavaScript's precision would not survive Number().
+      await run(pool, qb.deleteFrom('economy_notices').where('character_id', '=', characterId).where(sql<boolean>`id = any(${pending}::bigint[])`));
       pending = undefined;
     } catch (error) {
       console.error('[economy] notice acknowledgement failed:', error);
