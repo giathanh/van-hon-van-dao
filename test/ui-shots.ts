@@ -81,7 +81,7 @@ const tour: Scene = async ({ run, shot, tap, problem }) => {
       for (const text of await run(covered('#system'))) problem(`${section} > ${tab}: ${text}`);
       for (const text of await run(covered('#muc'))) if (!sideways || !hidden(text)) problem(`${section} > ${tab}, menu bar: ${text}`);
       if (await run(`(e => e.scrollWidth > e.clientWidth + 1)(document.getElementById('sysrows'))`)) problem(`${section} > ${tab}: wider than the popup`);
-      tops.add(await run(`Math.round(document.querySelector('#systabs button')?.getBoundingClientRect().top ?? 0)`));
+      tops.add(await run(`Math.round((document.querySelector('#systabs button')?.getBoundingClientRect().top ?? 0) + document.getElementById('systabs').scrollTop)`));
     }
     if (tops.size > 1) problem(`${section}: its tabs jump: ${[...tops].join(', ')} px`);
   }
