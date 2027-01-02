@@ -1,5 +1,6 @@
 import { skillRows } from './skill-panel';
 import { soulRingRows } from './soul-ring-panel';
+import { isTribulation } from '../server/tribulation-rules';
 import type { Activity } from '../server/activity-spots';
 import { gameAudio } from './game-audio';
 // Panel behind the menu bar: every tab sits in one centered popup. Plain lists and buttons over the REST API.
@@ -46,7 +47,7 @@ type Field = { name: string; label: string; type?: 'number' | 'email' | 'passwor
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; actions?: Action[] };
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text. */
-type Card = { title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
+type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
 type Row =
   | { bag: Record<string, Item[]> }
   | { contacts: Friends }
@@ -221,31 +222,36 @@ function visitActivity(kind: Activity): Action {
   return { label, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-activity', { detail: kind })); } };
 }
 
+type QuestReward = { reward: number; cultivationGain: number };
+function rewardText(x: QuestReward) {
+  return `Thưởng ${viNumber(x.reward)} Linh Thạch và ${viNumber(x.cultivationGain)} tu vi.`;
+}
+
 let mailPage = 0;
 let lastTribulation = ''; // told again on the tribulation card, as the scene takes the panel away
 const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi', (stones: () => number) => Promise<Row[]>> = {
   'Chính tuyến': async () => {
     const story = await get('/progression/story');
     const nextNpc = nextNpcFor({ chapter: story.chapter, claimable: story.claimable, scenes: SCENES, npcs: NPCS, mapNames: MAP_NAMES });
-    const upcoming: { name: string; realm: string; reward: number; unlock?: string }[] = story.upcoming;
+    const upcoming: (QuestReward & { name: string; realm: string; unlock?: string })[] = story.upcoming;
     return [
       { title: story.chapter > story.total ? story.current : `Chương ${story.chapter}: ${story.current}`, icon: 'item4-10', on: story.claimable,
-        text: story.objective ? `${story.objective}. Nên có ${story.realm}.` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
+        text: story.objective ? `${story.objective}. Nên có ${story.realm}. ${rewardText(story)}` : 'Đã xong toàn bộ chính tuyến.', meters: [['Chương', Math.min(story.chapter, story.total), story.total]],
         actions: [
           ...(story.chapter > story.total ? [] : [{ label: 'Nhận thưởng chương', path: '/progression/story/claim', off: !story.claimable, why: story.lack }]),
           ...(story.chapter === 5 && !story.claimable ? [visitActivity('herb')] : []),
           ...(nextNpc ? [{ label: `Đi tới ${nextNpc.npcName}`, quiet: true, run: () => { window.dispatchEvent(new CustomEvent('cuutieu-goto-npc', { detail: nextNpc })); } }] : []),
         ] },
       ...(upcoming.length ? [{ head: 'Các chương sắp tới', note: 'thưởng khi hoàn thành' }] : []),
-      ...upcoming.map((x, i): Row => ({ rank: story.chapter + i + 1, title: x.name, text: `Nên có ${x.realm}${x.unlock ? ` · mở Đạo Ảnh ${x.unlock}` : ''}`, value: `+${viNumber(x.reward)} LT` })),
+      ...upcoming.map((x, i): Row => ({ rank: story.chapter + i + 1, title: x.name, text: `Nên có ${x.realm} · +${viNumber(x.cultivationGain)} tu vi${x.unlock ? ` · mở Đạo Ảnh ${x.unlock}` : ''}`, value: `+${viNumber(x.reward)} LT` })),
     ];
   },
   'Hằng ngày': async () => {
     const [q, c] = await Promise.all([get('/extras/quests'), me()]);
-    const daily = q.daily.map((task: DailyQuest): Row => {
+    const daily = q.daily.map((task: DailyQuest & QuestReward): Row => {
       const done = task.done >= task.goal;
       return { title: task.title, icon: 'ui4-10', tag: task.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !task.claimed,
-        text: `Thưởng ${task.reward} Linh Thạch và ${task.reward} tu vi.`,
+        text: rewardText(task),
         meters: [['Tiến độ', task.done, task.goal]],
         actions: task.claimed ? [] : [...(!done && task.id === 'fish' ? [visitActivity('fish')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim',
           body: { kind: 'daily', id: task.id, stamp: q.stamp }, off: !done, why: `Còn thiếu ${task.goal - task.done} lượt` }] };
@@ -254,7 +260,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       const x = q.weekly;
       const lacks = ([[x.kills - x.doneKills, 'quái'], [x.herbs - x.doneHerbs, 'Linh Thảo']] as [number, string][]).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`), done = !lacks.length;
       return { title: 'Nhiệm vụ tuần', icon: 'ui4-10', tag: x.claimed ? 'Đã nhận' : done ? 'Hoàn thành' : undefined, on: done && !x.claimed,
-        text: `Thưởng ${x.reward} Linh Thạch và ${x.reward} tu vi.`,
+        text: rewardText(x),
         meters: [['Hạ quái', x.doneKills, x.kills], ['Linh Thảo', x.doneHerbs, x.herbs]],
         actions: x.claimed ? [] : [...(x.doneHerbs < x.herbs ? [visitActivity('herb')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
@@ -281,8 +287,15 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { half: true, title: 'Hái linh thảo', icon: 'item4-2', text: `Linh Thảo, đang có ${have['Linh Thảo'] ?? 0}. ${left}`, actions: [visitActivity('herb')] },
       { head: 'Phiêu lưu' },
       { title: 'Kỳ ngộ', icon: 'item4-10', text: `Nhận tu vi, có khi thêm Linh Thạch. Chờ 60 giây. ${left} Còn ${today.stoneLeft}/${today.stoneLimit} lần có thể nhận Linh Thạch.`, actions: [visitActivity('encounter')] },
-      { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, actions: [
-        { label: 'Vào', act: ['dungeon', 'enter'] }, { label: 'Vào cùng đội', act: ['dungeon', 'party'] }, { label: 'Mở rương', act: ['dungeon', 'chest'], quiet: true }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }] },
+      { title: 'Bí cảnh', icon: 'ui2-2', text: `Với cảnh giới của bạn: ${dungeonNote(dungeonLevel([c]))}. Vào cùng đội: cấp quái theo người có cảnh giới thấp nhất, máu và thưởng nhân theo số người, ai cũng mở được rương. Chờ 10 phút kể từ khi vào.`, liveActions: player => {
+        if (player.dungeonChestState) {
+          const why = player.dungeonChestState === 'claimed' ? 'Bạn đã mở rương.' : player.dungeonChestState === 'guarded' ? 'Hạ hết thủ vệ để mở rương.' : '';
+          return [{ label: 'Mở rương', act: ['dungeon', 'chest'], off: !!why, why }, { label: 'Rời', act: ['dungeon', 'leave'], quiet: true }];
+        }
+        const seconds = player.dungeonSeconds;
+        const why = seconds > 0 ? `Chờ ${Math.floor(seconds / 60)} phút ${seconds % 60} giây để vào lại.` : player.map.startsWith('bicanh:') ? 'Hãy hoàn tất thử thách trước.' : '';
+        return [{ label: 'Vào', act: ['dungeon', 'enter'], off: !!why, why }, { label: 'Vào cùng đội', act: ['dungeon', 'party'], off: !!why, why }];
+      } },
       towerCard(c.realm, c.layer, await get('/tower')),
     ];
   },
@@ -299,7 +312,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     const bodyCost = star < BODY_STARS ? ` Lần luyện kế cần ${BODY_BONES} Thú Cốt (đang có ${bones}) và ${bodyStoneCost(star).toLocaleString('vi')} Linh Thạch.` : '';
     const bridgeRank = crossed && !REALMS.slice(-1).includes(c.realm) ? ' Cầu đã vượt được tính vào xếp hạng khi đạt Chí Tôn.' : '';
     const rows: (Row | false)[] = [
-      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, actions: [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }, { label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] },
+      { title: `${c.realm}, tầng ${c.layer}`, icon: 'ui4-5', text: `Tu vi ${c.cultivation.toLocaleString('vi')}. Tầng 3, 6 và 9 có thưởng Linh Thạch.${tribulationText(c.realm) && ' Độ thiên kiếp để lên cảnh giới mới.'}${risk ?? ''}${lastTribulation && ` Lần độ kiếp vừa rồi: ${lastTribulation}.`}`, liveActions: player => isTribulation(player.map) ? [{ label: 'Bỏ cuộc', act: ['tribulation', 'leave'], quiet: true }] : [{ label: 'Độ thiên kiếp', path: '/progression/tribulation', off: !!noTribulation, why: noTribulation }] },
       { title: 'Săn quái hôm nay', icon: 'ui4-3', text: `Vượt hạn mức, tu vi từ đánh quái còn ${HUNT_OVER_PCT}%, Linh Thạch và đồ rơi giữ nguyên. Tính lại lúc nửa đêm.`,
         meters: [['Đã săn', Math.min(hunted, huntDailyCap(c.realm)), huntDailyCap(c.realm)]] },
       { head: 'Rèn luyện' },
@@ -689,7 +702,7 @@ export function summarize(data: any): string {
   if (data?.started) return `đã vào thiên kiếp, trụ ${Math.round((data.durationMs || 20000) / 1000)} giây`;
   if (typeof data?.success === 'boolean') return data.success ? `thành công, đạt ${data.realm}` : `thất bại, còn ${data.cultivation} tu vi`;
   const parts = Object.entries(LABELS).filter(([k]) => ['string', 'number'].includes(typeof data?.[k])).map(([k, label]) => `${label} ${data[k]}`.trim());
-  if (typeof data?.reward === 'number') parts.push(`thưởng ${data.reward}`);
+  if (typeof data?.reward === 'number') parts.push(`thưởng ${viNumber(data.reward)}${data.cultivationGain ? " Linh Thạch" : ""}`);
   return parts.join(' · ') || 'xong';
 }
 
@@ -1013,6 +1026,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     bar.append(el('span', label), el('b', `${shown.toLocaleString('vi')}/${need.toLocaleString('vi')}`));
     return bar;
   };
+  let updateLiveActions: (() => void) | undefined;
   const renderCard = (card: Card) => {
     const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
     if (card.icon) box.append(picture(card.icon));
@@ -1022,6 +1036,23 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     for (const m of card.meters ?? []) words.append(renderMeter(m));
     box.append(words);
     if (card.chips?.length) { const set = el('div', '', 'chips'); set.append(...card.chips.map(a => chip(a, card.title))); box.append(set); }
+    if (card.liveActions) {
+      const actionsFor = card.liveActions, set = el('div', '', 'nut');
+      box.append(set);
+      let previous = '';
+      const update = () => {
+        const actions = actionsFor(live() ?? { map: '', dungeonSeconds: 0, dungeonChestState: '' });
+        const key = JSON.stringify(actions);
+        if (key === previous) return;
+        previous = key;
+        const buttons = actions.map(a => actionButton(a, card.title));
+        set.replaceChildren(...buttons);
+        words.querySelectorAll('.thieu').forEach(line => line.remove());
+        words.append(...reasons(actions, buttons));
+      };
+      update();
+      updateLiveActions = () => { if (box.isConnected) update(); };
+    }
     if (card.actions?.length) {
       const set = el('div', '', 'nut'), buttons = card.actions.map(a => actionButton(a, card.title));
       set.append(...buttons); words.append(...reasons(card.actions, buttons)); box.append(set);
@@ -1256,6 +1287,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     },
     /** Live currencies on the overview without rebuilding the gear or the titles. */
     pulse() {
+      if (!root.hidden && (current.view === 'Hoạt động' || current.view === 'Tu luyện')) updateLiveActions?.();
       if (root.hidden || current.view !== 'Tổng quan') return;
       const box = list.querySelector<HTMLElement>('.hoso-than'); if (box) paintCurrencies(box);
     },

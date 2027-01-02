@@ -1,3 +1,4 @@
+import { skillKey } from './keys.ts';
 // New player onboarding flow (issue #238). Pure on purpose (no DOM or Phaser at load time): test/onboarding.test.ts loads this file directly.
 import type { OnboardingStep } from '../server/onboarding-rules';
 
@@ -80,7 +81,7 @@ export function onboardingCopy(step: OnboardingStep, ctx: OnboardingContext): { 
         title: 'Đánh quái',
         body: touch
           ? 'Đi theo mũi tên vàng ra bìa rừng, tới gần Linh Thỏ rồi chạm nút chiêu phía dưới để đánh.'
-          : 'Đi theo mũi tên vàng ra bìa rừng, tới gần Linh Thỏ rồi bấm Space hoặc 1–4 để ra chiêu.',
+          : `Đi theo mũi tên vàng ra bìa rừng, tới gần Linh Thỏ rồi bấm ${skillKey('normal')} hoặc ${['q', 'w', 'e', 'r'].map(skillKey).join(', ')} để ra chiêu.`,
       };
     case 'pill':
       if (!hasHealPill) {
@@ -95,8 +96,8 @@ export function onboardingCopy(step: OnboardingStep, ctx: OnboardingContext): { 
         return {
           title: 'Dùng đan',
           body: touch
-            ? 'Khí huyết và linh lực đang đầy — chạm chiêu 3 để hao chút linh lực rồi chạm ô Hồi Xuân Đan.'
-            : 'Khí huyết và linh lực đang đầy — bấm 3 để hao chút linh lực rồi bấm H uống Hồi Xuân Đan.',
+            ? 'Khí huyết và linh lực đang đầy — chạm chiêu hồi máu để hao chút linh lực rồi chạm ô Hồi Xuân Đan.'
+            : `Khí huyết và linh lực đang đầy — bấm ${skillKey('e')} để hao chút linh lực rồi bấm H uống Hồi Xuân Đan.`,
         };
       }
       return {

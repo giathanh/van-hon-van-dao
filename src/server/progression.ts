@@ -1,3 +1,4 @@
+import { chapterReward } from './daily-quests.js';
 import { skillSheet, trainSkill } from './skill-training.js';
 import { claimHold, equipSoul, discardUnused, soulSheet } from './soul-rings.js';
 import { Router } from 'express';
@@ -54,9 +55,10 @@ progressionRouter.get('/story', async (req, res) => {
     const lack = ch ? storyLack(c, ch) : 'Đã hoàn thành toàn bộ chính tuyến';
     return {
       chapter, total: CHAPTERS.length, current: ch?.name ?? 'Hoàn thành', realm: ch?.realm,
+      ...(ch && chapterReward(ch)),
       objective: ch ? lack || 'Nhận thưởng chương' : '', claimable: !lack, lack,
       daoAnh: c.state.daoAnh, activeDaoAnh: wornDaoAnh(c.state), catalog: DAO_ANH,
-      upcoming: CHAPTERS.slice(chapter).map(({ name, realm, reward, unlock }) => ({ name, realm, reward, unlock: unlock && daoAnhName(unlock) })),
+      upcoming: CHAPTERS.slice(chapter).map(ch => ({ name: ch.name, realm: ch.realm, ...chapterReward(ch), unlock: ch.unlock && daoAnhName(ch.unlock) })),
     };
   }));
 });
@@ -66,12 +68,13 @@ progressionRouter.post('/story/claim', async (req, res) => {
     if (!ch) throw new GameError('Đã hoàn thành cốt truyện');
     const lack = storyLack(c, ch);
     if (lack) throw new GameError(`Chưa đạt mục tiêu chương ${ch.name}: ${lack}`);
-    c.spirit_stones += ch.reward;
-    c.cultivation += ch.reward;
+    const payout = chapterReward(ch);
+    c.spirit_stones += payout.reward;
+    c.cultivation += payout.cultivationGain;
     if (ch.unlock && !c.state.daoAnh.includes(ch.unlock)) c.state.daoAnh.push(ch.unlock);
     c.state.story.chapter++;
     c.state.story.kills = 0;
-    return { completed: ch.name, reward: ch.reward, unlocked: ch.unlock ? daoAnhName(ch.unlock) : null, nextChapter: c.state.story.chapter };
+    return { completed: ch.name, ...payout, unlocked: ch.unlock ? daoAnhName(ch.unlock) : null, nextChapter: c.state.story.chapter };
   }));
 });
 progressionRouter.post('/daoanh/unlock', async (req, res) => {

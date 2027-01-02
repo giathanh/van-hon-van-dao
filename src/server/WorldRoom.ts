@@ -120,6 +120,8 @@ export class Player extends Schema implements PlayerFields {
   @type('number') domainUntil = 0;
   @type('number') domainRadius = 0;
   @type('string') domainFamily = '';
+  @view(OWNER) @type('uint16') dungeonSeconds = 0;
+  @view(OWNER) @type('string') dungeonChestState = '';
   @view(OWNER) @type('string') yiJing = '';
   @type('boolean') guest = false;
   @type('string') banner = ''; // phe tại Huyết Sa
@@ -325,6 +327,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const now = Date.now();
     this.state.players.forEach((p, id) => {
       this.settleChannel(id, p); // whoever changed map by a way that did not do it at once
+      const readyAt = this.dungeonReadyAt.get(this.dungeonKey(id)) ?? 0;
+      p.dungeonSeconds = Math.max(0, Math.ceil((readyAt - now) / 1000));
       const left = this.staffHealWait(p, id, now);
       p.staffHealState = left === Infinity ? 'unavailable' : left > 0 ? 'waiting' : 'ready';
     });
@@ -737,6 +741,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (scheduled) { void scheduled.slay(mob, finisherId); return; }
     if (isTower(mob.map)) { this.monsterDamage.delete(mob.id); void this.clearFloor(finisherId, mob.map); return; }
     if (isTribulation(mob.map)) { this.monsterDamage.delete(mob.id); return; }
+    if (mob.map.startsWith('bicanh:')) {
+      // The owner may be too far away to see the last guardian die.
+      let guarded = false;
+      for (const m of this.state.monsters.values()) if (m.alive && sameChannel(m, mob)) { guarded = true; break; }
+      if (!guarded) this.state.players.forEach(p => {
+        if (sameChannel(p, mob) && p.dungeonChestState === 'guarded') p.dungeonChestState = 'ready';
+      });
+    }
     this.payKill(mob, finisherId);
     if (this.camps.killed(mob.id, now)) return;
     if (!mob.map.startsWith('bicanh:')) this.clock.setTimeout(() => { // hồi sinh ngay tại bãi (điểm spawn)
@@ -945,6 +957,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
   /** Forgets this player's visit. The realm itself goes with the last one inside; people who are down or reconnecting still count. */
   private leaveDungeon(sessionId: string, map: string) {
+    const player = this.state.players.get(sessionId);
+    if (player) player.dungeonChestState = '';
     this.sessions.dungeonReturn.delete(sessionId); this.sessions.dungeonClaimed.delete(sessionId);
     this.sessions.towerRuns.get(sessionId)?.timer.clear(); this.sessions.towerRuns.delete(sessionId);
     for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
@@ -978,6 +992,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     for (const sessionId of sessionIds) {
       const p = this.state.players.get(sessionId)!;
+      p.dungeonChestState = 'guarded';
       this.dungeonReadyAt.set(this.dungeonKey(sessionId), Date.now() + DUNGEON_COOLDOWN_MS);
       this.sessions.dungeonReturn.set(sessionId, { map: p.map, x: p.x, y: p.y });
       if (this.characterIds.has(sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
@@ -1814,6 +1829,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         let alive = 0, level = 1; this.state.monsters.forEach(m => { if (m.map === p.map) { level = m.level; if (m.alive) alive++; } });
         if (alive > 0) { this.reply(client, 'dungeon', false, 'Còn ' + alive + ' quái trong bí cảnh'); return; }
         this.sessions.dungeonClaimed.add(client.sessionId);
+        p.dungeonChestState = 'claimed';
         const { stones, cultivation, pills } = dungeonChest(level);
         p.spiritStones += stones; p.cultivation += cultivation; this.levelUp(client.sessionId, p);
         p.pendingItems['Ngưng Khí Đan'] = (p.pendingItems['Ngưng Khí Đan'] || 0) + pills;
