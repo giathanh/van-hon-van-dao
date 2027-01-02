@@ -129,7 +129,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .treo span{flex:0 0 100%}
 
 /* skills */
-.chieu{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:7px;padding-bottom:8px}
+.chieu{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:7px}
 .bai,.bai.lon{width:43px;height:43px}
 .bai{position:relative;background:var(--go);box-shadow:0 0 0 1px var(--kim),0 0 0 2px var(--go-toi);overflow:hidden;touch-action:none}
 .bai .hinh{position:absolute;inset:0;box-shadow:0 0 0 1px #0008 inset,0 -8px 10px #0006 inset}
@@ -140,8 +140,6 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .bai em{position:absolute;right:3px;top:-2px;font-size:var(--co-14);font-style:normal;font-weight:700;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
 .bai.het .hinh{filter:grayscale(1);opacity:.5}
 .cach{width:4px}
-/* no stand: the map shows between the tablets, and the way to the next realm is a thin line under them */
-.chieu::after{content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:3px;box-shadow:0 0 0 1px #0009;background:linear-gradient(90deg,#4fd0ae,#d8f6a8) 0/calc(var(--tu,0) * 100%) 100% no-repeat #1a0f0a}
 .giai{position:fixed;z-index:4;width:min(320px,100vw - 24px);padding:10px 14px 12px;font-size:var(--co-14);pointer-events:none}
 .giai h3{margin:0 0 4px;font:700 var(--co-22)/1.15 Charm,Alegreya,serif;color:var(--chu-ngoc)}
 .giai dl{margin:0}.giai dl div{display:flex;justify-content:space-between;gap:10px;break-inside:avoid;padding-top:1px}
@@ -694,7 +692,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .menu{inset:auto 8px 54px auto;padding:6px}.menu button{min-height:56px}
   .zoom{right:auto;left:-40px}
   .toan:not([hidden]){display:grid;place-items:center;position:absolute;left:4px;top:4px;width:44px;height:44px;padding:0}.toan svg{width:22px;height:22px}
-  .chieu{left:min(50%,calc(100vw - 298px));bottom:8px;transform:translateX(-50%);gap:0;padding-bottom:5px}.cach{display:none}
+  .chieu{left:min(50%,calc(100vw - 298px));bottom:8px;transform:translateX(-50%);gap:0}.cach{display:none}
   .goi{left:50%;right:auto;bottom:62px;transform:translateX(-50%)}
   .chon{left:50%;right:auto;bottom:112px;transform:translateX(-50%);max-width:calc(100vw - 300px);flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;white-space:nowrap}
   .chon .lam{flex:none}

@@ -470,7 +470,6 @@ export function mountHud(run: (action: string) => void) {
       const active = me.soulBook && me.map !== FIELD ? soulSlots(me) : undefined;
       if (me.weapon !== weapon || ready !== domainReady || (active ? active !== souls : souls.length)) { souls = active ?? []; weapon = me.weapon; domainReady = ready; drawSkills(); }
       if (!sheetBox.hidden) drawSheet(me);
-      $('chieu').style.setProperty('--tu', String(p.beads / TOP_LAYER));
       for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
     },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
