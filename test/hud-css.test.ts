@@ -23,7 +23,7 @@ const OWN_CORNER: Record<string, string> = {
   // the wooden frame is the corner; a rounder ground leaves a gap inside it
   ':is(#system,.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men': '4px', ':is(.viec,.than,.ru).men': '4px',
   // bars and lines
-  '.do': '2px', '.do i': '1px', '.chieu::after': '3px', '.thanh::before,.thanh::after': '2px', '#chat-tabs [aria-selected=true]::after': '2px', '#loading-bar': '6px',
+  '.do': '2px', '.do i': '1px', '.thanh::before,.thanh::after': '2px', '#chat-tabs [aria-selected=true]::after': '2px', '#loading-bar': '6px',
   // the portrait mount and its gold corners
   '.mat': '5px', '.mat::before': '6px 0 0', '.mat::after': '0 0 6px', '.mat span': '2px',
   // pills; on a phone held sideways 4px of the chip is a clear border
