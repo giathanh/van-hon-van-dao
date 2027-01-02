@@ -1493,7 +1493,11 @@ class WorldScene extends Phaser.Scene {
   }
   updateQuestTracker() {
     if (!this.storyInfo) { this.hud.quest('Nhiệm vụ thôn', `Gặp Trưởng thôn ở quảng trường, đứng gần rồi ${byDevice('bấm F', 'chạm Nói chuyện')}`, '', false); return; }
-    const { chapter, total, current } = this.storyInfo;
+    const { chapter, total, current, lesson } = this.storyInfo;
+    if (lesson) {
+      this.hud.quest(lesson.name, lesson.objective, 'Đạt ' + lesson.goal);
+      return;
+    }
     const hint = this.storyInfo.realm && !this.storyInfo.claimable ? 'Nên có ' + this.storyInfo.realm : '';
     this.hud.quest(`Chính tuyến ${Math.min(chapter, total)}/${total}: ${current}`, this.objective(), hint);
   }
@@ -1637,7 +1641,7 @@ class WorldScene extends Phaser.Scene {
   talk = { npc: undefined as any, lines: [] as Line[], at: 0, reward: '' };
   /** The greeting comes from the server, what follows from story-lines.ts. */
   startTalk(npc: any, greeting: string) {
-    const lines = linesFor(npc.id, greeting, this.storyInfo?.chapter ?? 0);
+    const lines = linesFor(npc.id, greeting, this.storyInfo?.chapter ?? 0, this.storyInfo?.lesson?.rank);
     this.talk = { npc, lines, at: 0, reward: '' };
     warmPortraits(lines.map(l => [lookOfSpeaker(l.by ?? npc.id)?.face ?? '', l.mood]));
     this.drawTalk();
@@ -1648,13 +1652,13 @@ class WorldScene extends Phaser.Scene {
     const look = lookOfSpeaker(id), last = at === lines.length - 1;
     const npcs: { id: string; name: string; map: string }[] = [];
     if (this.room?.state) (this.room.state as any).npcs.forEach((n: any) => npcs.push({ id: n.id, name: n.name, map: n.map }));
-    const nextNpc = last && this.storyInfo ? nextNpcFor({
-      chapter: this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
+    const nextNpc = last && this.storyInfo && !this.storyInfo.awaitClaim ? nextNpcFor({
+      chapter: this.storyInfo.lesson ? 2 : this.storyInfo.chapter, claimable: this.storyInfo.claimable, currentNpcId: npc.id,
       scenes: SCENES, npcs, mapNames: MAP_NAMES,
     }) : undefined;
     this.pendingNextNpc = nextNpc;
     this.hud.talk({ name: who.name, role: who.role || '', realm: look?.realm ?? '', face: look?.face, mood: line.mood, line: line.text, more: !last,
-      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.current}: ${this.objective()}` : '',
+      reward: at === 0 ? reward : '', step: last && this.storyInfo ? `${this.storyInfo.lesson?.name ?? this.storyInfo.current}: ${this.objective()}` : '',
       nextNpc: nextNpc ? { label: `Đi tới ${nextNpc.npcName} (${nextNpc.mapName})` } : undefined });
   }
   /** Returns false when the conversation is over and closes. */
