@@ -4,7 +4,7 @@ import { SKILLS, healAmount, type Cast } from '../server/rules';
 import { areaText } from '../server/skill-area';
 import { branchName, breakthroughTier, grownCast, levelCap, MUTATION_LEVELS, skillChanges, skillDef, STAGES, type Learned, type Stage } from '../server/skill-growth-rules';
 import type { skillSheet } from '../server/skill-training';
-import { viNumber as vi } from '../server/vi-format';
+import { viNumber as vi, viSeconds } from '../server/vi-format';
 
 type Sheet = ReturnType<typeof skillSheet>;
 
@@ -18,7 +18,7 @@ export function skillRows(sheet: Sheet) {
     const stats = (cast: Cast) => {
       const value = cast.healPct ? `hồi ${healAmount(maxHp, cast.healPct)} HP (${vi(cast.healPct)}%)`
         : `${resolveDamage({ weapon, skill: slot, power, bonus, multiplier: cast.multiplier }).finalDamage} sát thương (×${vi(cast.multiplier)})`;
-      return `${value} · ${vi(cast.cooldown / 1000)} giây`;
+      return `${value} · ${viSeconds(cast.cooldown)} giây`;
     };
     const branch = (x: Learned) => branchName(!!def.healPct, x.mutation);
     const title = slot === 'normal' ? 'Đánh thường · ' + def.name : skillTitle(slot, def.name);
@@ -37,7 +37,7 @@ export function skillRows(sheet: Sheet) {
     return [header, ...changes];
   });
   return [
-    { title: `${STAGES[stage.realm - 1]} tầng ${stage.layer} · Bậc ${breakthroughTier(stage.realm)}`, tag: `${vi(stones)} LT · ${vi(herbs)} Linh Thảo`,
+    { title: `${STAGES[stage.realm - 1]} tầng ${stage.layer} · Bậc ${breakthroughTier(stage.realm)}`, tag: `${vi(stones)} Linh Thạch · ${vi(herbs)} Linh Thảo`,
       text: `Chiêu tự lên bậc theo đại cảnh. Chọn nhánh ở cấp ${MUTATION_LEVELS[0]}, nhánh mạnh thêm ở cấp ${MUTATION_LEVELS.slice(1).join(' và ')}. Số liệu bên dưới tính khi đánh quái ngoài Lĩnh Vực.` },
     ...rows.flat(),
   ];

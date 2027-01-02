@@ -62,7 +62,7 @@ export function renderWardrobe({ owned, worn, gender, weapon }: Wardrobe, stones
       const look = node('button', '', 'tudo-xem'); look.type = 'button'; look.setAttribute('aria-label', 'Thử ' + item.name); look.setAttribute('aria-pressed', String((trying[slot] ?? worn[slot]) === id));
       look.append(swatch(item)); look.onclick = () => { trying = { ...trying, [slot]: id }; draw(); };
       if (item.rare) title.append(node('em', 'Hiếm'));
-      words.append(title, node('p', `${SOURCE[item.source]} · ${on ? 'đang mặc' : have ? 'đã có' : notForSale(item) || item.price + ' LT'}`));
+      words.append(title, node('p', `${SOURCE[item.source]} · ${on ? 'đang mặc' : have ? 'đã có' : notForSale(item) || item.price + ' Linh Thạch'}`));
       if (!shop) set.append(...button(on ? 'Cởi' : 'Mặc', '/extras/fashion/wear', id, item.name, on, ''));
       else if (!have && !notForSale(item)) set.append(...button('Mua', '/extras/fashion/buy', id, item.name, true, stonesShort(item.price, stones)));
       box.append(look, words, set);

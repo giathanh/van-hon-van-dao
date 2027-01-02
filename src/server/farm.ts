@@ -45,7 +45,7 @@ farmRouter.post('/plant', async (req, res) => {
     const now = Date.now();
     advanceDaily(c, 'plant', sown.length);
     for (const i of sown) farm.plots[i] = { crop: name, plantedAt: now, readyAt: now + crop.ms };
-    return answer(c, `Đã gieo ${sown.length} ô ${name} (-${crop.seed * sown.length} LT)`);
+    return answer(c, `Đã gieo ${sown.length} ô ${name} (-${crop.seed * sown.length} Linh Thạch)`);
   }));
 });
 
@@ -73,7 +73,7 @@ farmRouter.post('/fertilize', async (req, res) => {
       p.fertilized = true;
       p.readyAt = now + Math.max(1000, Math.round((p.readyAt - now) * FERTILIZE_SPEEDUP));
     }
-    return answer(c, `Đã bón phân ${done.length} ô (-${FERTILIZE_COST * done.length} LT, +${FERTILIZE_BONUS} sản lượng/ô)`);
+    return answer(c, `Đã bón phân ${done.length} ô (-${FERTILIZE_COST * done.length} Linh Thạch, +${FERTILIZE_BONUS} sản lượng/ô)`);
   }));
 });
 
@@ -99,7 +99,7 @@ farmRouter.post('/expand', async (req, res) => {
     const cost = expandCost(farm.plots.length);
     spendStones(c, cost);
     farm.plots.push(null);
-    return answer(c, `Khai hoang ô thứ ${farm.plots.length} (-${cost} LT)`);
+    return answer(c, `Khai hoang ô thứ ${farm.plots.length} (-${cost} Linh Thạch)`);
   }));
 });
 
@@ -110,7 +110,7 @@ farmRouter.post('/animal/buy', async (req, res) => {
     if (pen.length >= PEN_SIZE) throw new GameError(`Chuồng ${name} đã đủ ${PEN_SIZE} con`);
     spendStones(c, kind.cost);
     pen.push({ readyAt: 0 });
-    return answer(c, `Mua 1 ${name} (-${kind.cost} LT)`);
+    return answer(c, `Mua 1 ${name} (-${kind.cost} Linh Thạch)`);
   }));
 });
 
@@ -172,7 +172,7 @@ farmRouter.post('/animal/sell', async (req, res) => {
     const wasOld = beastStage(sold, now, kind) === 'gia';
     const gain = animalSellValue(kind, sold);
     c.spirit_stones += gain;
-    return answer(c, `Đã bán 1 ${name}${wasOld ? ' già' : ''} (+${gain} LT)`);
+    return answer(c, `Đã bán 1 ${name}${wasOld ? ' già' : ''} (+${gain} Linh Thạch)`);
   }));
 });
 
@@ -185,7 +185,7 @@ farmRouter.post('/task/milk', async (req, res) => {
     if (task.claimed) throw new GameError('Đã nhận thưởng nhiệm vụ vắt sữa hôm nay');
     task.claimed = true;
     c.spirit_stones += MILK_TASK_REWARD;
-    return answer(c, `Hoàn thành nhiệm vụ vắt sữa Bò (+${MILK_TASK_REWARD} LT)`);
+    return answer(c, `Hoàn thành nhiệm vụ vắt sữa Bò (+${MILK_TASK_REWARD} Linh Thạch)`);
   }));
 });
 
@@ -196,6 +196,6 @@ farmRouter.post('/sell', async (req, res) => {
     const n = c.state.inventory[item] ?? 0;
     takeItem(c, item, Math.max(1, n));
     c.spirit_stones += n * price;
-    return answer(c, `Bán ${n} ${item} (+${n * price} LT)`);
+    return answer(c, `Bán ${n} ${item} (+${n * price} Linh Thạch)`);
   }));
 });

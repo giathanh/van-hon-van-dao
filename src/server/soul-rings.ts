@@ -1,4 +1,5 @@
 // Persist unused soul rings on the character. REST writes go through withMyCharacter.
+import { REALMS } from './realms.js';
 import { soulBook, soulSkill } from './soul-skill-rules.js';
 import { arenaName } from './duel-rules.js';
 import { SWITCH_CALM_MS } from './map-channels.js';
@@ -31,7 +32,7 @@ export function soulSheet(c: Character) {
     pity: bag.pity,
     grant: bag.grant,
     nextSlot: slot,
-    nextNeed: next ? `Vòng ${next.slot} để vào ${next.enter}: ${vi(next.standard[0])}–${vi(next.standard[1])} năm, tối đa an toàn ${vi(next.safeMax)}` : 'Đã đủ tám vòng',
+    nextNeed: next ? `Vòng ${next.slot} để vào ${REALMS[next.slot]}: ${vi(next.standard[0])}–${vi(next.standard[1])} năm, tối đa an toàn ${vi(next.safeMax)}` : 'Đã đủ tám vòng',
     years: RING_YEARS,
   };
 }

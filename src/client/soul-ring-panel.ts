@@ -1,6 +1,6 @@
 import type { SoulSkill } from '../server/soul-skill-rules';
 import { MAX_UNUSED_RINGS, SOUL_DROP, type SoulRing } from '../server/soul-ring-rules';
-import { viNumber as vi } from '../server/vi-format';
+import { viNumber as vi, viSeconds } from '../server/vi-format';
 
 type SheetRing = SoulRing & { slotText: string; line: string };
 type Sheet = {
@@ -25,7 +25,7 @@ export function soulRingRows(sheet: Sheet) {
     rows.push({
       title: 'Vòng ' + skill.slot + ' · ' + skill.name,
       tag: skill.passivePct ? 'Bị động' : index < 0 ? 'Chưa dùng' : 'Ô ' + (index + 1),
-      text: skill.text + (skill.cooldown ? ' Hồi chiêu ' + String(skill.cooldown / 1000).replace('.', ',') + ' giây. Vấn Kiếm Đài bỏ phẩm và hiệu ứng phụ. Huyết Sa khóa hồn kỹ.' : ''),
+      text: skill.text + (skill.cooldown ? ' Hồi chiêu ' + viSeconds(skill.cooldown) + ' giây. Vấn Kiếm Đài bỏ phẩm và hiệu ứng phụ. Huyết Sa khóa hồn kỹ.' : ''),
       actions: skill.passivePct ? [] : [0, 1].filter(i => i !== index).map(i => ({
         label: 'Đặt vào ô ' + (i + 1), path: '/progression/soul-rings/equip', body: { index: i, slot: skill.slot },
       })),
