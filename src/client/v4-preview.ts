@@ -6,7 +6,7 @@ import type { Pose } from './poses';
 
 type Source = HTMLImageElement | HTMLCanvasElement;
 type Img = Phaser.GameObjects.Image;
-type Host = Phaser.Scene;
+type Host = Phaser.Scene & { loginBg?: boolean };
 
 export const FOLDER = 'assets/v4/';
 const MOB_FILES = ['idle', 'run', 'windup', 'attack', 'hurt', 'down'];
@@ -65,9 +65,20 @@ function rowsOf(src: Source): Box {
 const WHOLE = /^map\/(nen\/|ground)/; // painted for the size they are shown at
 
 /** What a missing picture is called, by the start of its name. */
-const ALT: [RegExp, string][] = [[/^charf?-|^anim-|^cast-|^donghua|^npc/, 'Nhân vật'], [/^boss/, 'Boss'], [/^mob/, 'Quái'], [/^beast|^linhthu/, 'Linh thú'], [/^tree/, 'Cây'],
-  [/^building|^house/, 'Nhà'], [/^prop|^village\//, 'Đạo cụ'], [/^cuoi|^mount/, 'Thú cưỡi'], [/^nen\//, 'Nền'], [/^island/, 'Đảo'], [/^portal/, 'Cổng']];
-export const altText = (art: string) => ALT.find(([re]) => re.test(art.replace(/^.*\|/, '')))?.[1] ?? art.replace(/^.*\//, '');
+const ALT: [RegExp, string][] = [
+  [/^(char|anim-|cast-|donghua|npc)/, 'Nhân vật'], [/^boss/, 'Thủ lĩnh'], [/^mob/, 'Quái'],
+  [/^(beast|linhthu)/, 'Linh thú'], [/^(cuoi|mount)/, 'Thú cưỡi'], [/^tree/, 'Cây'],
+  [/^(building|house)/, 'Nhà'], [/^prop/, 'Đạo cụ'], [/^nen\/|^ground/, 'Nền'], [/^island/, 'Đảo'],
+  [/^(portal|gate)/, 'Cổng'], [/^pavilion/, 'Đình'], [/^herbs/, 'Linh thảo'], [/^stele/, 'Bia đá'],
+  [/^(lantern|den-?long)/, 'Đèn lồng'], [/^crane/, 'Chim hạc'], [/^furnace/, 'Lò luyện'],
+  [/^flowers/, 'Hoa'], [/^boat/, 'Thuyền'], [/^bridge/, 'Cầu'], [/^bamboo/, 'Tre'],
+  [/^rock/, 'Đá'], [/^puff/, 'Khói'], [/^tile-wood/, 'Sàn gỗ'], [/^tile-path/, 'Đường'],
+  [/^tile-water/, 'Nước'], [/^tile-farm/, 'Ruộng'],
+];
+export function altText(art: string) {
+  const key = art.replace(/^.*\|/, '').replace(/^(village|life)\//, '');
+  return ALT.find(([re]) => re.test(key))?.[1] ?? 'Vật cảnh';
+}
 
 export class V4Preview {
   private pics = new Map<string, HTMLImageElement>();
@@ -143,6 +154,13 @@ export class V4Preview {
   }
   /** Like the `alt` text of an <img>: a faint frame that says what is missing, as large as what it stands for. */
   private pend(scene: Host, img: Img, width: number, height: number, art: string) {
+    // Preserve frame dimensions while a backdrop image loads. Entering the world rebuilds the scene.
+    if (scene.loginBg) {
+      const blank = `pending/login/${width}x${height}`;
+      if (!scene.textures.exists(blank)) scene.textures.createCanvas(blank, width, height);
+      if (img.texture.key !== blank) img.setTexture(blank);
+      return;
+    }
     const name = altText(art), key = `pending/${name}/${width}x${height}`;
     if (!scene.textures.exists(key)) {
       const tex = scene.textures.createCanvas(key, width, height)!, ctx = tex.context;

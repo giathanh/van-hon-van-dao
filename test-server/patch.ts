@@ -71,7 +71,7 @@ sub('WorldRoom.ts',
   ['  maxClients = WORLD_CAPACITY;\n', '  maxClients = WORLD_CAPACITY;\n  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) { return admits(context.headers); }\n'],
   ['  onCreate() {\n', '  onCreate() {\n    devRoom.it = this;\n    prepareTraining(this);\n'],
   // Nobody dies unless /dev says so (god=0 or hp=0).
-  ['  private defeat(sessionId: string, p: Player) {\n', '  private defeat(sessionId: string, p: Player) {\n    if ((p as any).god !== false) { p.hp = p.maxHp; return; }\n'],
+  ['  private defeat(sessionId: string, p: Player, attacker?: string) {\n', '  private defeat(sessionId: string, p: Player, attacker?: string) {\n    if ((p as any).god !== false) { p.hp = p.maxHp; return; }\n'],
   // No monster in reach: still play the effect, 150 px to the right. Not with the real limits, where such a blow is free and would spoil the rhythm.
   ["{ this.reply(client, action, false, skillName + ': không có quái trong tầm'); return; }",
     '{ if (testLimits.real) { this.reply(client, action, false, skillName + ": không có quái trong tầm"); return; } this.sessions.setCooldown(client.sessionId, key, now); this.vfx(p.map, { skillName, skill, soul, weapon: p.weapon, realm: p.realm, vfxTier, from: p.name, fromId: client.sessionId, fromKind: "player", x: p.x, y: p.y, tx: p.x + 150, ty: p.y }); return; }']);

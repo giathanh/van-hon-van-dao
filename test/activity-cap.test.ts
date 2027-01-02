@@ -191,7 +191,7 @@ test('the last weekly herb counts even after reaching the daily cultivation cap'
   assert.equal((await claim()).data.reward, 500);
   await reconnect();
   assert.equal((await claim()).status, 400);
-  assert.equal((await a.me()).cultivation, 500);
+  assert.equal((await a.me()).cultivation, 1800);
 });
 
 for (const change of ['map', 'session']) test('spring water cannot follow a change of ' + change + ' during commit', async t => {

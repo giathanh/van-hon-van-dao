@@ -42,6 +42,28 @@ async function enter(t: TestContext, weapon: string, roomId?: string) {
   return { id, room, world, p, mobs, place, vfx, ticks, results, strike };
 }
 
+test('a covered player only counters a recent attacker, even if another target is closer', async t => {
+  const h = await enter(t, 'Kiếm'), ally = await enter(t, 'Kiếm', h.room.roomId);
+  h.place(3, 200);
+  const [idle, expired, attacker] = h.mobs;
+  h.room.send('skill', 'counter');
+  await h.strike('e'); // barrier after an ignored counter
+  assert.deepEqual([idle.hp, expired.hp, attacker.hp, h.world.sessions.cooldownAt(h.id, 'normal')], [200, 200, 200, 0]);
+  const struck: string[] = [];
+  h.room.onMessage('struck', id => struck.push(id));
+  h.world.monsterHit(expired, h.id, h.p);
+  await h.p.hits;
+  expired.fight.counterUntil.set(h.p, Date.now() - 1);
+  h.world.monsterHit(attacker, h.id, h.p, undefined, h.p.channel);
+  h.world.monsterHit(attacker, ally.id, ally.p);
+  await Promise.all([h.p.hits, ally.p.hits]);
+  await waitFor(() => struck.includes(attacker.id), 'ranged hit landed');
+  h.room.send('skill', 'counter');
+  await waitFor(() => attacker.hp < 200, 'counter hit');
+  assert.deepEqual([idle.hp, expired.hp], [200, 200]);
+  assert.ok(h.world.sessions.cooldownAt(h.id, 'normal') > 0);
+});
+
 test('an out-of-range cast costs no MP or cooldown, bow reaches a target at 230', async t => {
   const h = await enter(t, 'Quyền');
   h.place(1, 100);

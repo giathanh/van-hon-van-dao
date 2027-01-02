@@ -127,7 +127,10 @@ test('every class weapon has its picture', () => {
   for (const kind of Object.values(FIST)) assert.equal(Object.keys(kind).length, 4);
 });
 
-test('buying, wearing and taking off; stats never move', async () => {
+test('buying, wearing and taking off; stats never move', async t => {
+  const robe = FASHION['y-hong'];
+  t.after(() => { FASHION['y-hong'] = robe; });
+  FASHION['y-hong'] = { ...robe, visibleOnMap: true };
   const p = await app.player({ spirit_stones: 200 });
   const wear = (id: string) => p.post('/api/extras/fashion/wear', { id }), buy = (id: string) => p.post('/api/extras/fashion/buy', { id });
   assert.equal((await wear('y-hong')).status, 400);
@@ -135,20 +138,20 @@ test('buying, wearing and taking off; stats never move', async () => {
   const bought = await buy('y-hong');
   assert.deepEqual(bought.data.fashion, { owned: ['y-hong'], worn: { y: 'y-hong' } });
   assert.equal((await buy('y-hong')).status, 400);
-  assert.equal((await buy('canh-bach')).status, 400); // too dear
+  assert.equal((await buy('canh-bach')).status, 400); // still unavailable
   assert.equal((await p.me()).spirit_stones, 80);
   assert.deepEqual((await wear('y-hong')).data.fashion.worn, {});
 });
 
 test('another client sees new clothes at once', async () => {
-  const [a, b] = await Promise.all([app.player({ spirit_stones: 900 }), app.player()]);
+  const [a, b] = await Promise.all([app.player({ spirit_stones: 900 }, { fashion: { owned: ['canh-bach'], worn: {} } }), app.player()]);
   const [ra, rb] = [await new Client(app.ws).joinOrCreate('world', { token: a.token }), await new Client(app.ws).joinOrCreate('world', { token: b.token })];
   for (const r of [ra, rb]) r.onMessage('*', () => {});
   const seen = () => rb.state.players?.get(ra.sessionId);
   await waitFor(seen, 'both on the map');
   const before = { hp: seen().maxHp, speed: seen().speed };
   assert.equal(seen().look, '');
-  await a.post('/api/extras/fashion/buy', { id: 'canh-bach' });
+  assert.equal((await a.post('/api/extras/fashion/wear', { id: 'canh-bach' })).status, 200);
   ra.send('syncState');
   await waitFor(() => seen().look === 'canh:canh-bach', 'the look on the other client');
   assert.deepEqual({ hp: seen().maxHp, speed: seen().speed }, before);

@@ -64,8 +64,8 @@ body.login-bg>canvas{position:fixed;inset:0;width:100vw!important;height:100dvh!
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;border-radius:var(--bo-nut);touch-action:manipulation}
 /* An ink ring between two light ones: 12:1 against its own halo, so it shows on glaze, jade, a selected cell or the canvas.
    :root raises it above the box-shadow and outline of every control below. */
-:root :is(button,input,select,[tabindex]):focus-visible{outline:3px solid var(--muc);outline-offset:2px;box-shadow:0 0 0 2px var(--men-sang),0 0 0 7px var(--men-sang)}
-input,select{font:inherit;color:inherit;width:100%;box-sizing:border-box;padding:7px 10px 8px;border:1px solid var(--ngoc);border-radius:var(--bo-nut);background:var(--men-sang)}
+:root :is(button,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--muc);outline-offset:2px;box-shadow:0 0 0 2px var(--men-sang),0 0 0 7px var(--men-sang)}
+input,select,textarea{font:inherit;color:inherit;width:100%;box-sizing:border-box;padding:7px 10px 8px;border:1px solid var(--ngoc);border-radius:var(--bo-nut);background:var(--men-sang)}
 /* The one look of a chosen tab, slot or button: jade ground, a gold line inside and a tick on the corner. The id-free :root outranks the ground each button has of its own. */
 :root [aria-pressed=true]{position:relative;background:var(--ngoc);color:#fff;font-weight:700;outline:2px solid var(--kim);outline-offset:var(--lui,-2px)}
 [aria-pressed=true]::after{content:"✓";position:absolute;z-index:1;right:var(--dau,-6px);top:var(--dau,-6px);width:15px;border-radius:50%;background:var(--kim);color:#15302f;font:700 var(--co-12)/15px "Alegreya Sans",sans-serif;text-align:center;text-shadow:none}
@@ -87,12 +87,14 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .minh{position:fixed;left:24px;top:20px;z-index:2;display:flex;align-items:center}
 .vong.men{box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 16px #0b1f1c80}
 .vong{position:relative;width:100px;height:100px;z-index:1;flex:none;border-radius:50%}
+#trial-clock:not([hidden]){position:absolute;inset:13%;display:grid;place-content:center;border-radius:50%;background:var(--ngoc);color:#fff;font-size:var(--co-18);font-variant-numeric:tabular-nums}
+#trial-clock.trial-urgent{background:var(--son);outline:2px solid var(--kim)}
 .vong svg{position:absolute;inset:0}
 .vong img{position:absolute;inset:13px;width:74px;height:74px}
 .than{margin-left:-18px;padding:6px 12px 8px 28px;width:252px;font-size:var(--co-14)}
 .than .ten{font-size:var(--co-18)}
 .ten{font-size:var(--co-22);line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.minh .than p{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;white-space:nowrap}
+.minh .than p{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;margin-bottom:4px;line-height:1.15;white-space:nowrap}
 .do{position:relative;height:16px;margin-top:4px;background:var(--ngoc);border-radius:2px;color:#fff;font-size:var(--co-12);line-height:16px;padding:0 7px;display:flex;justify-content:space-between}
 .do i{position:absolute;inset:2px;border-radius:1px;transform-origin:0 0;transition:transform .2s}
 .do span{position:relative;text-shadow:0 1px 1px #0008}
@@ -184,7 +186,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 #chu-giai{margin:0;padding:0;list-style:none;font-size:var(--co-16)}
 #chu-giai li{display:flex;align-items:center;gap:8px;padding:4px 0}#chu-giai canvas{width:22px;height:22px;flex:none}
 /* carved cloud corners on the large surfaces. The frame is the corner of a framed surface: its ground keeps 4px, or a gap shows inside the wood */
-:is(.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;border-radius:4px;box-shadow:0 8px 26px #0b1f1c99}
+:is(.to,.thoai,#more,.card,.ban-lon,.giai,#logout,.confirm-action).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/52px/9px stretch;border-radius:4px;box-shadow:0 8px 26px #0b1f1c99}
 :is(.viec,.than,.ru).men{border:0 solid;border-image:url(./giao-dien/khung.webp) 90/34px/7px stretch;border-radius:4px;box-shadow:0 6px 16px #0b1f1c80}
 .giai.men{border-image-width:34px}
 .goi{position:fixed;left:50%;bottom:142px;transform:translateX(-50%);padding:6px 16px 7px;white-space:nowrap}
@@ -373,13 +375,18 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .mau{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:9px 12px 12px}
 .mau h3{flex:1 1 100%;font-size:var(--co-14)!important;font-weight:700}
 .mau label{flex:1 1 110px;margin:0;font-size:var(--co-14)}
-.mau :is(input,select){padding:4px 8px 5px;font-size:var(--co-14);background:var(--men)}
+.mau textarea{display:block;resize:vertical}
+.mau label:has(textarea){flex-basis:220px}
+.mau .lam.danger{background:#942f28;color:white}
+.mau .lam.danger:hover{background:#76201b}
+.mau :is(input,select,textarea){padding:4px 8px 5px;font-size:var(--co-14);background:var(--men)}
 .mau .lam{margin-left:auto}
 .hang{display:flex;gap:12px;align-items:center;padding:7px 12px}
 .hang>b{flex:0 0 24px;text-align:center;font:700 var(--co-18) Alegreya,serif}
 .hang>span{font-weight:700}
 @container (max-width:300px){#sysrows>.nua{grid-column:1/-1}}
-#sale-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:var(--bo-the);background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
+#sale-news,#defeat-news{position:fixed;z-index:6;top:18%;left:50%;transform:translateX(-50%);width:max-content;max-width:min(86vw,460px);padding:6px 12px;border-radius:var(--bo-the);background:var(--go-toi);color:var(--go-chu);border:1px solid var(--kim);text-align:center;pointer-events:none;font-size:var(--co-14)}
+#defeat-news{top:30%;z-index:7;line-height:1.35}
 .am-luong{display:grid;gap:8px}
 .am-luong .tam{display:grid;grid-template-columns:1fr 1.2fr 3em auto}
 .am-luong input{min-width:0;margin:0;padding:0;height:38px;accent-color:var(--chu-ngoc);cursor:pointer}
@@ -397,6 +404,7 @@ kbd{font:700 var(--co-16)/1.4 "Alegreya Sans",sans-serif}
 .phim>*{display:flex;gap:12px;align-items:baseline;padding:4px 6px 5px;border-radius:var(--bo-nut);text-align:left}
 .phim button:hover{background:var(--men-sang)}
 .phim kbd{flex:0 0 66px;white-space:nowrap;text-align:center;background:var(--men-toi);border-radius:3px}
+#connection-status{position:fixed;z-index:9;top:0;left:50%;transform:translateX(-50%);padding:3px 12px;background:var(--go-toi);color:var(--go-chu);border-bottom:2px solid var(--kim);font-size:var(--co-12);pointer-events:none;white-space:nowrap}
 .err{color:var(--chu-son);font-weight:700}
 .err::before{content:"⚠ "}
 .the{margin:8px 0 14px}
@@ -474,8 +482,10 @@ body.dem .che-do{--che-do-chu:var(--go-chu)}
 .che-do button{flex:1;padding:7px 4px 8px;color:var(--che-do-chu);font-weight:700;transition:background .15s,color .15s}
 .che-do button:hover{background:color-mix(in srgb,var(--men-sang) 65%,transparent)}
 #modehint{color:color-mix(in srgb,var(--muc) 86%,transparent);margin:6px 0 4px}
-#logout{width:min(400px,calc(100vw - 32px));box-sizing:border-box;border:0;padding:18px 22px 20px;color:var(--muc)}
-#logout::backdrop{background:#0b1f1cb0}
+.confirm-action p{white-space:pre-line;margin:0 0 12px;overflow-wrap:anywhere}
+.confirm-action{font:inherit;max-height:calc(100dvh - 32px)}
+:is(#logout,.confirm-action){width:min(400px,calc(100vw - 32px));box-sizing:border-box;border:0;padding:18px 22px 20px;color:var(--muc)}
+:is(#logout,.confirm-action)::backdrop{background:#0b1f1cb0}
 #logout :is(h2,p){margin:0 0 6px}#logout.canh-bao p{color:var(--chu-son);font-weight:700}
 .row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
 .weapons{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
@@ -580,12 +590,12 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .do{height:13px;margin-top:3px;padding:0 6px;font-size:var(--co-12);line-height:13px}
   .lt{margin-top:3px;font-size:var(--co-12)}.lt svg{width:13px;height:13px}
   .minh:not(.gon) .thu{width:22px;height:22px;font-size:var(--co-16)}
-  .treo{top:128px;width:244px}
+  .treo{top:140px;width:244px}
   .phai{width:156px}.ban-do{width:108px;height:108px;box-shadow:0 0 0 2px var(--kim),0 0 0 6px var(--go),0 0 0 7px var(--go-toi),0 6px 14px #0b1f1c80}
   .gio{padding:3px 8px 4px;margin-top:11px;font-size:var(--co-12);line-height:1.3}
   .o-viec{margin-top:8px}.viec{padding:5px 9px 7px;font-size:var(--co-14);line-height:1.3}.viec b{font-size:var(--co-14);line-height:1.25}.viec em{margin-top:2px}
   .o-viec .thu{width:24px;height:24px}
-  .to{top:128px;width:244px;min-height:0;max-height:calc(100vh - 328px);padding:13px 17px 18px;font-size:var(--co-14);line-height:1.35}.to h2{font-size:var(--co-18)}.to dl{gap:1px 12px;margin-top:4px}
+  .to{top:140px;width:244px;min-height:0;max-height:calc(100vh - 340px);padding:13px 17px 18px;font-size:var(--co-14);line-height:1.35}.to h2{font-size:var(--co-18)}.to dl{gap:1px 12px;margin-top:4px}
   .to .dong{width:28px;height:28px;font-size:var(--co-22)}
   .goi{bottom:92px;padding:4px 13px 5px;font-size:var(--co-16)}.chon{bottom:130px;font-size:var(--co-14)}
   #chat{bottom:18px;width:clamp(170px,calc(50vw - 290px),340px);font-size:var(--co-14)}#chatlog{font-size:var(--co-14)}
@@ -607,7 +617,11 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   /* four lines in the height of three: the boss bar starts right below */
   .than{padding-block:4px 6px}.do{height:13px;margin-top:3px;line-height:13px}.lt{margin-top:2px;line-height:1.15}
   .treo{left:10px;top:124px;width:190px;font-size:var(--co-12)}.treo em{flex-basis:100%;text-align:left}
-  .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em,.o-viec{display:none}
+  .phai{right:10px;top:8px;width:150px}.ban-do{width:106px;height:106px}.gio span,.gio em{display:none}
+  .o-viec{margin-top:8px}
+  .viec{padding:6px 8px;font-size:var(--co-12);line-height:1.25}
+  .viec b{font-size:var(--co-14);line-height:1.2}
+  .viec :is(span,em){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   .chieu{bottom:10px}.muc{right:10px;bottom:10px}.menu{inset:auto 10px 64px auto}
   .boss{top:104px;width:300px}.boss p{font-size:var(--co-12)}.boss .ten{font-size:var(--co-16)}.mau-boss span{font-size:var(--co-12)}
   body:has(.boss:not([hidden])) .dan-duong-thanh{top:164px}
@@ -654,9 +668,10 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .bai .hon-ky{font-size:var(--co-12)}
   #hud{--chat-l:54px;--chat-r:min(290px,calc(50vw - 124px));--chat-b:8px} /* left and right edge of the chat frame, its distance from the bottom */
   .minh{left:8px;top:8px;transform:none}
+  #trial-clock:not([hidden]){font-size:var(--co-14)}
   .minh .vong{width:38px;height:38px}.minh .vong img{inset:5px;width:28px;height:28px}
   .minh:not(.gon) .than{width:max-content;min-width:138px;max-width:170px;margin-left:-8px;padding:1px 6px 4px 12px;font-size:var(--co-10);line-height:1.15}.than .ten{font-size:var(--co-12)}
-  .minh .than p{gap:4px;margin-bottom:0}.minh:not(.gon) .do{height:10px;margin-top:2px;padding:0 4px;font-size:var(--co-10);line-height:10px}.do i{inset:1px}
+  .minh .than p{column-gap:4px;margin-bottom:0}.minh:not(.gon) .do{height:10px;margin-top:2px;padding:0 4px;font-size:var(--co-10);line-height:10px}.do i{inset:1px}
   .minh:not(.gon) .lt{margin-top:2px;gap:3px;font-size:var(--co-10);line-height:1.15}.minh:not(.gon) .lt svg{width:11px;height:11px}
   .minh:not(.gon) .thu{padding:0 7px;font-size:var(--co-14);line-height:14px}
   /* as wide as the menu below it, so it stays clear of whatever keeps clear of the menu */
@@ -668,6 +683,9 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
   .treo .san{display:none} /* no room for a fourth line above the boss bar; the Nhân vật sheet tells it */
   #hud:has(.treo:not([hidden])) .boss{top:56px}
   .phai{right:8px;top:8px;width:138px;pointer-events:none}.phai :is(button,.gio){pointer-events:auto}.ban-do{width:64px;height:64px;margin:6px 8px 0 auto;box-shadow:0 0 0 2px var(--kim),0 0 0 5px var(--go),0 0 0 6px var(--go-toi),0 6px 14px #0b1f1c80}.gio em{display:none}.gio{width:max-content;max-width:100%;padding:0 6px 1px;margin:8px 4px 0 auto;font-size:var(--co-10);line-height:1.2;white-space:nowrap}
+  #hudkenh{font-size:inherit;line-height:1.2;padding-inline:4px}
+  .gio :is(#hudtime,#hudtroi){display:block;flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .gio{gap:1px 6px;justify-content:flex-end}
   #chattoggle{left:8px;top:auto;bottom:var(--chat-b);width:40px;min-width:0;height:40px;min-height:0}
   #hud:has(#chat.go:not([hidden])) #chattoggle{display:none}
   #chat{left:var(--chat-l);right:auto;top:auto;bottom:var(--chat-b);width:calc(var(--chat-r) - var(--chat-l));padding:3px 7px;border-radius:var(--bo-the)}#chat:is(.mo,.go){padding:4px 5px 5px}
@@ -875,7 +893,7 @@ body.dem .btn2:hover:not(:disabled){background:linear-gradient(180deg,color-mix(
 .gio #hudsk:not([hidden]){display:block;white-space:normal}
 
 /* New player onboarding guide (issue #238): compact non-intrusive card and pulse ring on the target control. */
-.huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 560px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
+.huong-dan{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;width:min(420px,calc(100vw - 624px));min-width:260px;padding:8px 12px 9px;font-size:var(--co-14);line-height:1.35}
 body:has(#giai:not([hidden])) .huong-dan{z-index:3}
 .hd-dau{display:flex;align-items:center;gap:8px}
 .hd-buoc{flex:none;padding:1px 7px;border-radius:var(--bo-nut);background:var(--ngoc);color:#fff;font-size:var(--co-12);font-weight:700;white-space:nowrap}
@@ -889,10 +907,10 @@ body:has(#giai:not([hidden])) .huong-dan{z-index:3}
 @keyframes hd-chay{0%,100%{box-shadow:0 0 0 2px var(--kim),0 0 0 5px #d9a93f55,0 0 14px #ffe08a99}50%{box-shadow:0 0 0 3px var(--kim),0 0 0 9px #d9a93f22,0 0 22px #ffe08acc}}
 .huong-dan-diem{outline:2px solid var(--kim)!important;outline-offset:2px;animation:hd-chay 1.4s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.huong-dan-diem{animation:none;box-shadow:0 0 0 3px var(--kim),0 0 0 6px #d9a93f44}}
-@media(max-width:1000px),(max-height:560px){.huong-dan{top:104px;width:min(380px,calc(100vw - 320px))}}
-@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.huong-dan{left:10px;transform:none;width:calc(100vw - 150px);min-width:0}}
+@media(max-width:1000px),(max-height:560px){.huong-dan{top:118px;width:min(380px,calc(100vw - 340px))}}
+@media(max-width:700px) and (not ((pointer:coarse) and (orientation:landscape) and (max-height:560px))){.huong-dan{left:316px;top:8px;transform:none;width:calc(100vw - 326px);min-width:0}}
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
-  .huong-dan{top:8px;width:min(300px,calc(100vw - 360px));min-width:180px;padding:5px 8px 6px;font-size:var(--co-12);line-height:1.25}
+  .huong-dan{top:8px;width:min(300px,calc(100vw - 432px));min-width:180px;padding:5px 8px 6px;font-size:var(--co-12);line-height:1.25}
   .hd-buoc{padding:1px 5px;font-size:var(--co-10)}
   .hd-ten{font-size:var(--co-14)}
   .hd-bo{min-width:0;min-height:28px;padding:2px 8px;font-size:var(--co-10)}
@@ -900,18 +918,27 @@ body:has(#giai:not([hidden])) .huong-dan{z-index:3}
   .hd-thanh{margin-top:5px;gap:3px}
 }
 /* While a panel is open the guide is one line above it, on no button: the panel leaves room for it (--le). */
-body:has(#system:not([hidden])) #hud .huong-dan{top:8px;display:flex;align-items:center;gap:8px;width:min(560px,calc(100vw - 20px));padding:5px 10px 6px}
+body:has(#system:not([hidden])) #hud .huong-dan{top:8px;display:flex;align-items:center;gap:8px;left:316px;right:174px;transform:none;margin-inline:auto;min-width:0;width:min(560px,calc(100vw - 490px));padding:5px 10px 6px}
 body:has(#system:not([hidden])) .huong-dan :is(.hd-ten,.hd-thanh){display:none}
 body:has(#system:not([hidden])) .hd-dau{display:contents}
 body:has(#system:not([hidden])) .hd-bo{order:1}
 body:has(#system:not([hidden])) .hd-loi{flex:1;margin-top:0!important}
-@media(pointer:coarse){body:has(#system:not([hidden])) #hud .huong-dan{width:min(720px,calc(100vw - 16px))}}
+@media(max-width:900px){
+  body:has(#system:not([hidden])) #hud .huong-dan{right:8px;width:calc(100vw - 324px);font-size:var(--co-12)}
+  body:has(#system:not([hidden])) .hd-buoc{display:none}
+  body:has(#system:not([hidden])) .hd-loi{font-size:inherit;line-height:1.2}
+}
 @media(pointer:coarse) and (orientation:landscape) and (max-height:560px){
   /* a panel or the big map leaves no free spot for it here; the ringed control still shows the way */
   body:has(#system:not([hidden])) #hud .huong-dan,#hud:has(.ban-lon:not([hidden])) .huong-dan{display:none}
 }
-#hud:has(.boss:not([hidden])) .huong-dan{top:106px}
-#hud:has(.announce:not([hidden])) .huong-dan{top:68px}
+#hud:has(.announce:not([hidden])) .huong-dan{top:118px}
+#hud:has(.boss:not([hidden])) .huong-dan{top:154px}
+/* Keep the target ring during combat when the guide would obscure the boss name or panel. */
+body:has(#system:not([hidden])) #hud:has(.boss:not([hidden])) .huong-dan{display:none}
+@media(max-width:1000px),(max-height:560px){
+  #hud:has(.boss:not([hidden])) .huong-dan{display:none}
+}
 
 /* A popup of the menu bar: centred in the room above the bar, so the next one is a press away.
    --tren and --duoi: what stays free above and below. One height for every tab, or the tabs would move under the pointer. */
@@ -1053,4 +1080,23 @@ body.dem #system .lam:not(:disabled){background:#58c9a5;color:#06211a}body.dem #
   .chieu:has(.hon-ky){max-width:calc(100vw - 24px);gap:3px}
   .chieu:has(.hon-ky) .bai{width:calc((100vw - 60px)/10);min-width:0}
   .chieu:has(.hon-ky) .cach{display:none}
+}
+
+/* Only scale the desktop interface. Keep the map canvas and pointer coordinates in screen pixels. */
+@media(min-width:1001px) and (min-height:561px) and (not (pointer:coarse)){
+  html[data-ui-size] :is(.minh,.phai,.treo,.muc,.chieu,.goi,.chon,.thoai,#system,.to,#chattoggle,#chat>:not(#emo)){zoom:var(--ui-scale)}
+  html[data-ui-size] #system.hoso{
+    --space:calc(100dvh / var(--ui-scale) - var(--tren) - var(--duoi));
+    --cao:min(640px,var(--space));
+    top:calc(var(--tren) + (var(--space) - var(--cao))/2);
+    width:min(780px,calc(100vw / var(--ui-scale) - 16px))
+  }
+  html[data-ui-size] #system:not(.hoso){max-height:calc(100dvh / var(--ui-scale) - 118px)}
+  html[data-ui-size] .thoai{max-height:calc(100dvh / var(--ui-scale) - 118px)}
+  html[data-ui-size] .to{max-height:calc(100dvh / var(--ui-scale) - 102px)}
+  html[data-ui-size] #chat{left:calc(74px * var(--ui-scale));bottom:calc(18px * var(--ui-scale));width:clamp(206px,calc(50vw - 290px * var(--ui-scale)),calc(340px * var(--ui-scale)))}
+  html[data-ui-size] #chat-tabs button{padding-inline:1px}
+  html[data-ui-size] #chatlog{height:clamp(90px,calc(100vh / var(--ui-scale) - 560px),190px)}
+  html[data-ui-size] .huong-dan{left:calc(316px * var(--ui-scale));right:calc(180px * var(--ui-scale));width:auto;max-width:420px;margin-inline:auto;transform:none}
+  html[data-ui-size] body:has(#system:not([hidden])) #hud .huong-dan{left:calc(316px * var(--ui-scale));right:calc(180px * var(--ui-scale));width:auto;max-width:560px}
 }

@@ -21,7 +21,7 @@ test('one rule draws the chosen tab, slot or button', () => {
 // Whatever is pressed or typed in has one corner, cards and small panels the other. These keep their own, with the reason.
 const OWN_CORNER: Record<string, string> = {
   // the wooden frame is the corner; a rounder ground leaves a gap inside it
-  ':is(.to,.thoai,#more,.card,.ban-lon,.giai,#logout).men': '4px', ':is(.viec,.than,.ru).men': '4px',
+  ':is(.to,.thoai,#more,.card,.ban-lon,.giai,#logout,.confirm-action).men': '4px', ':is(.viec,.than,.ru).men': '4px',
   // bars and lines
   '.do': '2px', '.do i': '1px', '.thanh::before,.thanh::after': '2px', '#chat-tabs [aria-selected=true]::after': '2px', '#loading-bar': '6px',
   // the portrait mount and its gold corners
@@ -37,7 +37,7 @@ const OWN_CORNER: Record<string, string> = {
 test('every corner is one of the two variables, a circle, or a listed exception', () => {
   assert.match(css, /--bo-nut:6px;--bo-the:10px/);
   assert.match(css, /(?:^|\})\s*button\{[^}]*border-radius:var\(--bo-nut\)/);
-  assert.match(css, /(?:^|\})\s*input,select\{[^}]*border-radius:var\(--bo-nut\)/);
+  assert.match(css, /(?:^|\})\s*input,select,textarea\{[^}]*border-radius:var\(--bo-nut\)/);
   const own: Record<string, string> = {};
   for (const [, selector, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g))
     for (const [, value] of body.matchAll(/(?:^|;)\s*border(?:-[a-z]+){0,2}-radius:([^;]*)/g))

@@ -7,7 +7,7 @@ const SUBTABS = {
   'Nhân vật': ['Tổng quan', 'Trang bị', 'Kỹ năng', 'Hồn hoàn', 'Ngoại hình', 'Đồng hành', 'Tu luyện'],
   'Nhiệm vụ': ['Chính tuyến', 'Hằng ngày', 'Hoạt động'],
   'Tông bang': ['Tông môn', 'Bang hội', 'Tổ đội', 'Quầy chiến công'],
-  'Cài đặt': ['Tài khoản', 'Âm thanh', 'Treo máy', 'Phím tắt'],
+  'Cài đặt': ['Tài khoản', 'Âm thanh', 'Treo máy', 'Phím tắt', 'Giao diện'],
   'Khác': ['Nông trại', 'Chợ', 'Xếp hạng', 'Bạn bè', 'Hộp thư'],
 } as const;
 type Group = keyof typeof SUBTABS;

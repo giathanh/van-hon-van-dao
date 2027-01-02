@@ -1,7 +1,16 @@
 // Which V4 picture shows a pose, and that the sets keep the same height and ground line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { V4Preview, drawnRows, filesOf, fitTo, mapFile, v4File } from '../src/client/v4-preview.ts';
+import { V4Preview, altText, drawnRows, filesOf, fitTo, mapFile, v4File } from '../src/client/v4-preview.ts';
+import { SCENERY } from '../src/server/scenery.ts';
+
+test('every V4 scenery placeholder has a translated category', () => {
+  for (const pieces of Object.values(SCENERY)) for (const [art] of pieces) {
+    if (mapFile(art)) assert.notEqual(altText(art), 'Vật cảnh', art);
+  }
+  assert.equal(altText('village/den-long'), 'Đèn lồng');
+  assert.equal(altText('new-art-key'), 'Vật cảnh');
+});
 
 const all = (file: string) => filesOf(file.startsWith('char/') ? 'char' : file.split('/')[0]).includes(file);
 

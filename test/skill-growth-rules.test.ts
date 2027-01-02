@@ -114,6 +114,7 @@ test('failure preserves the original stage and allows a retry, R10 is never play
 
 test('live growth keeps the base cast, scales milestones once and normalizes both arenas', async () => {
   const { castStats } = await import('../dist-server/cast-rules.js');
+  assert.deepEqual(castStats({ weapon: 'Kiếm', realm: 'Khai Hồn', layer: 3 }, 'r').notes?.[0], ['Đại cảnh', 'Khai Hồn tầng 3']);
   const { plainCast } = await import('../dist-server/rules.js');
   const { FIELD } = await import('../dist-server/battlefield.js');
   const { duelMap } = await import('../dist-server/duel-rules.js');

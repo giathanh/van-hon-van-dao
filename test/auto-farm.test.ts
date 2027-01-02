@@ -4,6 +4,8 @@ import { AutoFarm, AutoStrike, DEFAULTS, SPOT_RADIUS, chooseHeal, chooseSkill, c
 import { autoSkills } from '../dist-server/damage-rules.js';
 import { COOLDOWN_MS, TOP_LAYER, realmProgress, staffHealTargets, tribulationReady } from '../dist-server/rules.js';
 import { REALMS } from '../dist-server/stats.js';
+import { MONSTERS, NPCS } from '../dist-server/world.js';
+import { headFor, walk } from '../dist-server/terrain.js';
 
 const hero = (x = 0, more: Partial<Fighter> = {}): Fighter => ({ x, y: 0, map: 'village', hp: 100, maxHp: 100, mp: 80, ...more });
 const mob = (id: string, x: number, more: Partial<Mob> = {}): Mob => ({ id, x, y: 0, map: 'village', alive: true, boss: false, ...more });
@@ -13,6 +15,40 @@ const REACH = KIEM.normal.range, always = (_skill: string) => true;
 const target = (me: Fighter, mobs: Mob[], s = set(), anchor = { x: 0, y: 0 }) => chooseTarget(me, mobs, anchor, s)?.id;
 const start = (me = hero()) => new AutoFarm(me, 0, KIEM, COOLDOWN_MS);
 const view = (me: Fighter, mobs: Mob[], now: number, more: Partial<View> = {}): View => ({ me, mobs, pills: 3, now, steering: false, ...more });
+
+test('the lesson leads around village obstacles to a western rabbit, including during respawn', () => {
+  const elder = NPCS.find(n => n.id === 'npc-truong')!;
+  let pos = { x: elder.x, y: elder.y };
+  const fox = mob('fox', pos.x, { y: pos.y + 5, name: 'Linh Hồ' });
+  const sent = new Map<string, Mob>([[fox.id, fox]]);
+  for (const m of MONSTERS) if (m.name === 'Linh Thỏ') sent.set(m.id, { ...m, alive: false });
+  const aim = () => guideTarget(pos, 'village', sent, MONSTERS, 'Linh Thỏ')!;
+  assert.equal(aim().mob.name, 'Linh Thỏ');
+  assert.ok(aim().mob.x < elder.x);
+  for (let step = 0; step < 1000 && aim().dist > 185; step++) {
+    const waypoint = headFor('village', pos, aim().mob);
+    pos = walk('village', pos, waypoint, 4);
+  }
+  assert.ok(aim().dist <= 185, JSON.stringify(pos));
+  const live = mob('rabbit', pos.x, { y: pos.y, name: 'Linh Thỏ' });
+  sent.set(live.id, live);
+  assert.equal(aim().mob.id, live.id);
+});
+
+test('auto-farm closes on the dungeon guardian even outside the spot, but ignores an outdoor boss', () => {
+  const map = 'bicanh:abc', me = hero(0, { map }), run = start(me);
+  const guard = mob('dungeon-abc-2', SPOT_RADIUS + 90, { map, boss: true });
+  const dead = mob('minion', 5, { map, alive: false }), settings = set({ scope: 'spot', boss: false });
+  const approach = run.step(view(me, [dead, guard], 0), settings);
+  assert.equal(approach.dx, 1);
+  assert.match(approach.note, /tới boss Bí cảnh/);
+  const attack = run.step(view(me, [dead, { ...guard, x: 50 }], 1000), settings);
+  assert.ok(attack.action);
+  assert.match(attack.note, /đánh boss Bí cảnh/);
+  const idle = start().step(view(hero(), [mob('dead', 5, { alive: false }), mob('boss', 60, { boss: true })], 0), set());
+  assert.deepEqual([idle.action, idle.dx, idle.dy], [undefined, 0, 0]);
+  assert.match(idle.note, /Chỉ có boss/);
+});
 
 test('target: the nearest living monster of this map, bosses only when asked for', () => {
   const mobs = [mob('dead', 10, { alive: false }), mob('away', 20, { map: 'sea' }), mob('boss', 50, { boss: true }), mob('far', 900), mob('near', 300)];
@@ -213,6 +249,15 @@ test('with water in between the hero walks where headFor points, not straight at
 });
 
 const due = (mobs: Mob[], more: Partial<Parameters<AutoStrike['due']>[0]> = {}, strike = new AutoStrike()) => strike.due({ me: hero(), mobs, now: 1000, busy: false, ...more }, REACH);
+
+test('a minute behind a panel never starts a fight and closing it restores auto-strike', () => {
+  const strike = new AutoStrike(), idle = mob('idle', 30), attacker = mob('attacker', 50);
+  for (let now = 0; now <= 60_000; now += 16) assert.equal(due([idle], { now, covered: true }, strike), false);
+  strike.struckBy(attacker, 63_500);
+  assert.equal(due([idle, attacker], { now: 61_000, covered: true }, strike), true);
+  assert.equal(due([idle, attacker], { now: 63_500, covered: true }, strike), false);
+  assert.equal(due([idle], { now: 63_500, covered: false }, strike), true);
+});
 
 test('auto-strike: only at a living monster of this map well within reach, ordinary bosses too', () => {
   assert.equal(due([mob('a', 100)]), true);

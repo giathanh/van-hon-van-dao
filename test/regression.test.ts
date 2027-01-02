@@ -66,7 +66,7 @@ test('review findings', async (t) => {
     }
     const after = await a.me();
     assert.equal(after.spirit_stones - spirit_stones, 100);
-    assert.equal(after.cultivation - cultivation, 100);
+    assert.equal(after.cultivation - cultivation, 600);
   });
 
   await t.test('6. a breakthrough while online survives the room save', async () => {

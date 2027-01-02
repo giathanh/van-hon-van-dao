@@ -1,3 +1,4 @@
+import { Fight } from '../dist-server/monster-kinds.js';
 // Regression tests for the review fixes.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
@@ -24,7 +25,7 @@ async function enter(token: string) {
 /** A monster's blow of 4 + 2 * level, whenever the test wants it. */
 function bite(who: Awaited<ReturnType<typeof enter>>, level: number) {
   const world: any = matchMaker.getLocalRoomById(who.room.roomId), id = who.room.sessionId;
-  world.monsterHit({ name: 'Quái thử', level, blow: 4 + 2 * level, map: who.self().map }, id, world.state.players.get(id));
+  world.monsterHit({ id: 'test-mob', fight: new Fight(), name: 'Quái thử', level, blow: 4 + 2 * level, map: who.self().map }, id, world.state.players.get(id));
 }
 const DEADLY = 1e6;
 
