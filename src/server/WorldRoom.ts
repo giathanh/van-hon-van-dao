@@ -1230,11 +1230,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     });
     return prey;
   }
-  private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void, shotChannel?: number) {
+  private monsterHit(m: Monster, id: string, victim: Player, onHit?: (dealt: number) => void, shotChannel?: number, amount = m.blow) {
     const fight = m.fight;
-    void this.damage(id, victim, m.blow, dealt => {
-      fight.victim = id;
-      fight.counterUntil = Date.now() + COUNTER_WINDOW_MS;
+    void this.damage(id, victim, amount, dealt => {
+      // A projectile in flight or a warning circle is not a hit. Notify only the actual victims.
+      fight.counterUntil.set(victim, Date.now() + COUNTER_WINDOW_MS);
+      this.clients.getById(id)?.send('struck', m.id);
       onHit?.(dealt);
     }, m.hit || shotChannel !== undefined ? m.map : undefined, false, shotChannel, m.name);
   }
@@ -1683,7 +1684,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       let target: Monster | undefined; let best = 1e9;
       this.state.monsters.forEach(m => {
         if (!m.alive || m.hidden || !sameChannel(m, p)) return;
-        if (counter && (m.returning || m.fight.victim !== client.sessionId || now >= m.fight.counterUntil)) return;
+        if (counter && (m.returning || now >= (m.fight.counterUntil.get(p) ?? 0))) return;
         const d = reachTo(p, m);
         if (d < best) { best = d; target = m; }
       });
@@ -1816,7 +1817,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast, guarded });
           this.state.players.forEach((pl, id) => {
             if (!sameChannel(pl, m) || this.isDown(pl) || pl.retryingHit || this.sessions.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= slam.radius) return;
-            void this.damage(id, pl, blast, undefined, m.hit ? map : undefined, false, undefined, m.name);
+            this.monsterHit(m, id, pl, undefined, undefined, blast);
           });
         }, slam.warningMs);
       });

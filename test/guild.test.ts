@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
+import { FASHION } from '../dist-server/fashion-rules.js';
 import { boot, waitFor } from './helpers.ts';
 
 const { pool, player, ws, close } = await boot();
@@ -165,10 +166,20 @@ test('a shared ritual requires personal contribution and pays once per week even
   assert.ok((await claim(c)).status >= 400);
 });
 
-test('honor purchases preserve lifetime rank and reject duplicate charges', async () => {
+test('honor purchases preserve lifetime rank and reject duplicate charges', async t => {
   const h = await player({}, { honor: 100 });
   const buy = (id: string) => h.post('/api/extras/fashion/honor', { id });
   assert.ok((await buy('constructor')).status >= 400);
+  const denied = await buy('dau-hoa');
+  assert.equal(denied.status, 400);
+  assert.match(denied.data.error, /Tạm ngừng bán/);
+  assert.equal((await h.me()).state.honorSpent ?? 0, 0);
+  // Simulate adding map art, preserving coverage for the eventual reopening.
+  for (const id of ['dau-hoa', 'quang-hoa']) {
+    const original = FASHION[id];
+    t.after(() => { FASHION[id] = original; });
+    FASHION[id] = { ...original, visibleOnMap: true };
+  }
   const results = await Promise.all([buy('dau-hoa'), buy('dau-hoa')]);
   assert.equal(results.filter(r => r.status === 200).length, 1);
   assert.equal((await buy('quang-hoa')).data.left, 10);
@@ -194,13 +205,13 @@ test('leaving for another guild cannot pay a second ritual in the same Vietnam w
 });
 
 test('an online buyer cannot spend honor on previously bought items or overdraw the balance', async () => {
-  const h = await player({ spirit_stones: 2000 }, { honor: 100, honorSpent: 41, story: { chapter: 6 } });
+  const h = await player({ spirit_stones: 2000 }, { honor: 100, honorSpent: 41, fashion: { owned: ['dau-hoa'], worn: {} }, story: { chapter: 6 } });
   const room = await new Client(ws).joinOrCreate('world', { token: h.token });
   room.onMessage('*', () => {});
   try {
     const me = () => room.state?.players?.get(room.sessionId);
     await waitFor(() => me()?.honor === 100, 'initial honor');
-    assert.equal((await h.post('/api/extras/fashion/buy', { id: 'dau-hoa' })).status, 200);
+    assert.equal((await h.post('/api/extras/fashion/buy', { id: 'dau-hoa' })).status, 400);
     for (const id of ['dau-hoa', 'quang-hoa']) assert.equal((await h.post('/api/extras/fashion/honor', { id })).status, 400);
     assert.equal(me().honor, 100);
   } finally { await room.leave(); }

@@ -106,8 +106,7 @@ export const COUNTER_WINDOW_MS = 3500;
 /** What a monster remembers of the fight it is in. Thrown away when it comes back to life and when it is home again, so a new state of a fight
  *  (shields, thorns) only needs a field here. */
 export class Fight {
-  victim = '';
-  counterUntil = 0;
+  readonly counterUntil = new WeakMap<object, number>();
   blowAt = 0; // earliest next blow
   shotAt = 0; // earliest next shot
   mendAt = 0; // support: earliest next healing

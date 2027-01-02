@@ -58,6 +58,13 @@ const cutOff = (ids: string[]) => `${JSON.stringify(ids)}.flatMap(id => { const 
 
 const tour: Scene = async ({ run, shot, tap, problem }) => {
   await shot('world');
+  if (!await run(`document.querySelector('#viec b')?.checkVisibility({ visibilityProperty: true }) && document.querySelector('#viec b').textContent.trim()`)) problem('world: missing current quest');
+  if (await run(`(() => {
+    const guide = document.getElementById('onboarding');
+    if (!guide.checkVisibility({ visibilityProperty: true })) return false;
+    const a = guide.getBoundingClientRect(), b = document.getElementById('minh').getBoundingClientRect();
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  })()`)) problem('world: onboarding overlaps the character panel');
   for (const text of await run(covered('#hud'))) problem(`world: ${text}`);
   const names = (selector: string): Promise<string[]> => run(`[...document.querySelectorAll('${selector}')].map(b => b.dataset.section || b.firstChild.textContent)`);
   const sections = await names('#muc [data-section]');

@@ -124,18 +124,19 @@ export function huntingRates(minutes = 6): Rate[][] {
 }
 
 /** `busy`: part of the time spent hunting, the rest goes to gates, bags and talks. `caps`: also fills the daily caps of pills and activities, beside the hunt. */
-export type Habit = { name: string; hoursPerDay: number; busy: number; caps: boolean };
+export type Habit = { name: string; hoursPerDay: number; busy: number; caps: boolean; quests?: boolean };
 export const HABITS: Habit[] = [
   { name: '1 h a day', hoursPerDay: 1, busy: 0.85, caps: false },
   { name: '1 h a day, all daily caps', hoursPerDay: 1, busy: 0.85, caps: true },
   { name: 'auto-farm 10 h a day', hoursPerDay: 10, busy: 1, caps: false },
   { name: 'auto-farm 10 h, all daily caps', hoursPerDay: 10, busy: 1, caps: true },
   { name: 'auto-farm 24 h, all daily caps', hoursPerDay: 24, busy: 1, caps: true },
+  { name: "1 h a day, all quests", hoursPerDay: 1, busy: 0.85, caps: false, quests: true },
 ];
 /** Estimated trial survival with one Ngưng Khí Đan. Actual victories depend on movement. */
 const CHANCE = 0.85;
 
-// Assume every task is completed once per period and chapters at the recommended realm.
+// Keep the original hunting benchmark comparable. In the extra scenario assume every task is completed once per period and chapters at the recommended realm.
 const questIncome = REALMS.map(name => ({
   daily: DAILY_WEIGHTS.reduce((sum, weight) => sum + dailyReward(name, weight).cultivationGain, 0),
   weekly: weeklyReward(name).cultivationGain,
@@ -150,10 +151,12 @@ function live(habit: Habit, rates: Rate[][], random: () => number): number[] {
     const name = REALMS[realm];
     if (minute % day === 0) {
       hunted = sat = extra = 0;
-      have += questIncome[realm].daily;
-      if (minute % (7 * day) === 0) have += questIncome[realm].weekly;
+      if (habit.quests) {
+        have += questIncome[realm].daily;
+        if (minute % (7 * day) === 0) have += questIncome[realm].weekly;
+      }
     }
-    if (minute === reached[realm]) have += questIncome[realm].chapters;
+    if (habit.quests && minute === reached[realm]) have += questIncome[realm].chapters;
     if (habit.caps) { // what a new realm adds to the caps is taken too
       const more = Math.max(0, pillDailyCap(name) + activityDailyCap(name) - extra);
       have += more; extra += more;

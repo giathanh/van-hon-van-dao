@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Client } from '@colyseus/sdk';
 import { boot, waitFor } from './helpers.ts';
-import { dailyQuests, type DailyQuest, type DailyId } from '../dist-server/daily-quests.js';
+import { tribulationNeed } from '../dist-server/rules.js';
+import { dailyReward, weeklyReward, dailyQuests, type DailyQuest, type DailyId } from '../dist-server/daily-quests.js';
 import { REALMS } from '../dist-server/stats.js';
 import { MONSTERS } from '../dist-server/world.js';
 
@@ -48,7 +49,20 @@ test('a legacy payout blocks new claims until rollover, then a breakthrough pres
   const fresh = await read();
   assert.ok(fresh.every(t => !t.claimed && !t.done));
   await pool.query('update characters set realm=$1 where name=$2', [REALMS[4], a.name]);
-  assert.deepEqual(await read(), fresh);
+  assert.deepEqual(await read(), fresh.map(t => ({ ...t, ...dailyReward(REALMS[4], t.reward) })));
+  assert.deepEqual((await a.me()).state.quests.daily.tasks, dailyQuests(stamp, REALMS[0]));
+});
+
+test('daily and weekly cultivation stay in range at every realm', () => {
+  for (const [rank, realm] of REALMS.entries()) {
+    const need = tribulationNeed(rank);
+    const awards = dailyQuests(stamp, realm).map(t => dailyReward(realm, t.reward));
+    const day = awards.reduce((sum, x) => sum + x.cultivationGain, 0) / need;
+    const week = weeklyReward(realm).cultivationGain / need;
+    assert.ok(day >= 0.01 && day <= 0.02, realm);
+    assert.ok(week >= 0.03 && week <= 0.05, realm);
+    assert.equal(awards.reduce((sum, x) => sum + x.reward, 0), 100 + 3 * rank);
+  }
 });
 
 // Seed a specific rotation so every activity is exercised regardless of the test date.

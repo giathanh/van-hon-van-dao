@@ -825,7 +825,6 @@ class WorldScene extends Phaser.Scene {
     this.lastOnboardingKey = key;
     this.hud.onboarding(view);
   }
-  /** The nearest living monster we are sent, otherwise the nearest camp that is too far away to be sent. */
   /** Draws a non-intrusive golden world beacon for map-based steps (move, talk, attack). */
   drawOnboardingGuide(self: any, me: Phaser.GameObjects.Container, now: number) {
     const step = this.onboarding.current;
@@ -2302,16 +2301,17 @@ class WorldScene extends Phaser.Scene {
         this.damageMeter?.(v);
         for (const hit of v.others ?? []) this.damageMeter?.({ skill: v.skill, weapon: v.weapon, hpDamage: hit.hpDamage, absorbedByShield: hit.absorbedByShield, burst: hit.burst, hitTier: hit.hitTier, trueShare: hit.trueShare, side: true });
       }
-      if (room === this.room && v.fromKind === 'monster' && v.targetKind === 'player' && v.targetId === room.sessionId) {
-        const attacker = (room.state as any).monsters.get(v.fromId);
-        if (attacker) this.attackers.set(attacker, performance.now() + COUNTER_WINDOW_MS);
-        this.hud.warnHit();
-      }
       this.playVfx(v);
+    });
+    room.onMessage('struck', (id: string) => {
+      if (room !== this.room) return;
+      const attacker = (room.state as any).monsters.get(id);
+      if (attacker) this.attackers.set(attacker, performance.now() + COUNTER_WINDOW_MS);
+      this.hud.warnHit();
     });
     room.onMessage('ticks', (m: TicksMessage) => { if (this.room === room) this.playTicks(m); });
     room.onMessage('shotHit', (hit: { map: string; targetId: string; dmg: number }) => {
-      if (room === this.room && hit.map === this.posMap && hit.targetId === room.sessionId) this.hud.warnHit();
+      if (room === this.room && isTribulation(hit.map) && hit.map === this.posMap && hit.targetId === room.sessionId) this.hud.warnHit();
       const target = this.sprites.get(hit.targetId);
       if (room === this.room && hit.map === this.posMap && target?.active) this.damageText(target.x, target.y, hit.dmg, false);
     });

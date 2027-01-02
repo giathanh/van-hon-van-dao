@@ -62,3 +62,11 @@ test('past the cap a quarter is paid, also for the monster that crosses it', () 
   assert.deepEqual(huntPay(REALMS[0], cap, 100), { paid: HUNT_OVER_PCT, used: cap });
   assert.deepEqual(huntPay(REALMS[1], cap, 100), { paid: 100, used: cap + 100 }, 'a new realm adds only the difference');
 });
+
+test('claiming all quests without spending hunting time still respects progression targets', () => {
+  const questing = pace.find(habit => habit.quests)!;
+  const first = questing.hours[1] * 60;
+  assert.ok(first >= 30 && first <= 45);
+  assert.ok(questing.hours.at(-1)! < pace[0].hours.at(-1)!);
+  assert.ok(questing.hours.at(-1)! >= 28 && questing.slowest <= 42);
+});

@@ -70,7 +70,7 @@ const ALT: [RegExp, string][] = [
   [/^(beast|linhthu)/, 'Linh thú'], [/^(cuoi|mount)/, 'Thú cưỡi'], [/^tree/, 'Cây'],
   [/^(building|house)/, 'Nhà'], [/^prop/, 'Đạo cụ'], [/^nen\/|^ground/, 'Nền'], [/^island/, 'Đảo'],
   [/^(portal|gate)/, 'Cổng'], [/^pavilion/, 'Đình'], [/^herbs/, 'Linh thảo'], [/^stele/, 'Bia đá'],
-  [/^(lantern|denlong)/, 'Đèn lồng'], [/^crane/, 'Chim hạc'], [/^furnace/, 'Lò luyện'],
+  [/^(lantern|den-?long)/, 'Đèn lồng'], [/^crane/, 'Chim hạc'], [/^furnace/, 'Lò luyện'],
   [/^flowers/, 'Hoa'], [/^boat/, 'Thuyền'], [/^bridge/, 'Cầu'], [/^bamboo/, 'Tre'],
   [/^rock/, 'Đá'], [/^puff/, 'Khói'], [/^tile-wood/, 'Sàn gỗ'], [/^tile-path/, 'Đường'],
   [/^tile-water/, 'Nước'], [/^tile-farm/, 'Ruộng'],
