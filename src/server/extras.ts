@@ -3,7 +3,7 @@ import { advanceDaily, type DailyQuest } from './daily-quests.js';
 import { maskBannedWords } from './text-filter.js';
 import { HONOR_PRICES, honorLeft } from './guild-rules.js';
 import { FASHION, notForSale } from './fashion-rules.js';
-import { DROP_GEAR, GEAR, SHARDS_PER_PIECE, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
+import { DROP_GEAR, GEAR, GEAR_MAX_PLUS, SHARDS_PER_PIECE, enhanceCost, gearRefusal, pieceOf, shardOf, type Gear } from './shop-rules.js';
 import { DROP_SOURCES } from './drops.js';
 import { Router } from 'express';
 import { sql } from 'kysely';
@@ -46,8 +46,8 @@ extrasRouter.post('/equipment/craft', async (req, res) => {
 extrasRouter.post('/equipment/enhance', async (req, res) => {
   res.json(await withMyCharacter(req, (c) => {
     const item = pick<any>(c.state.equipment, req.body?.slot, 'Ô trang bị');
-    if (item.plus >= 10) throw new GameError('Đã cường hóa tối đa +10');
-    spendStones(c, (item.plus + 1) * 50);
+    if (item.plus >= GEAR_MAX_PLUS) throw new GameError(`Đã cường hóa tối đa +${GEAR_MAX_PLUS}`);
+    spendStones(c, enhanceCost(item.plus));
     item.plus++;
     return { item };
   }));
