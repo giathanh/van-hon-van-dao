@@ -1,6 +1,7 @@
 // Persist the tribulation trial on the character. The room is the only writer of success or failure.
 import { randomUUID } from 'node:crypto';
 import { GameError, giveItem, lockCharacters, tx, withDefaults, type Character } from './character.js';
+import { now, qb, run } from './query.js';
 import { bridgeLayer } from './realms.js';
 import { REALMS } from './stats.js';
 import { absorbGranted, grantPassed, readBag, takeHold, writeBag, type SoulBag, type SoulRing } from './soul-ring-rules.js';
@@ -114,10 +115,10 @@ async function withLocked<T>(characterId: string, fn: (c: Character) => T): Prom
   return tx(async (client) => {
     const c = (await lockCharacters(client, [characterId])).get(characterId)!;
     const out = fn(c);
-    await client.query(
-      'update characters set realm=$1, layer=$2, cultivation=$3, state=$4, map=$5, x=$6, y=$7, updated_at=now() where id=$8',
-      [c.realm, c.layer, c.cultivation, JSON.stringify(c.state), c.map, Math.round(c.x), Math.round(c.y), characterId],
-    );
+    await run(client, qb.updateTable('characters').set({
+      realm: c.realm, layer: c.layer, cultivation: c.cultivation, state: JSON.stringify(c.state),
+      map: c.map, x: Math.round(c.x), y: Math.round(c.y), updated_at: now,
+    }).where('id', '=', characterId));
     return out;
   });
 }

@@ -8,7 +8,7 @@ import { Duels } from './duel.js';
 import { arenaName, duelRecordText, inDuel } from './duel-rules.js';
 import { countStoryKill } from './story.js';
 import { advanceDaily } from './daily-quests.js';
-import { leaveParty } from './party.js';
+import { leaveParty, partyOf } from './party.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { maskBannedWords } from './text-filter.js';
@@ -25,12 +25,13 @@ import { BOSS_RESPAWN_MS, DUNGEON, MAPS, MOB_RESPAWN_MS, MONSTER_CAMPS, MONSTERS
 import { worldClock } from './clock.js';
 import { placeOf } from './village-life.js';
 import { assertNotBanned, verifyToken } from './auth.js';
-import { ACCOUNT_DELETED, periodStamps, lockCharacters, recoverReservedPill, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withCharacters, withDefaults } from './character.js';
+import { ACCOUNT_DELETED, periodStamps, lockCharacters, recoverReservedPill, updateCharacter, myCharacterId, onlineCharacters, GameError, giveItem, tx, withCharacterLock, withCharacters, withDefaults } from './character.js';
 import { ackEconomyNotices, openInbox } from './economy-notices.js';
 import { countSaveError } from './metrics.js';
 import { announcementState } from './announcement.js';
 import { friendNames, readChat, routeChat } from './chat.js';
 import { pool } from './db.js';
+import { changed, first, qb, run } from './query.js';
 import { viNumber } from './vi-format.js';
 import { TOWER_REALM, TOWER_TIME_MS, floorFor, guardian, isTower } from './tower-rules.js';
 import { Tribulations } from './tribulation-run.js';
@@ -888,13 +889,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           if (gone()) return;
           before = p.hp;
           try {
-            await pool.query(
-              `insert into damage_checkpoints(character_id,hit_id,hp,mp,last_combat_at,applied_pill) values ($1,$2,$3,$4,$5,$6)
-             on conflict (character_id) do update set hit_id=excluded.hit_id,hp=excluded.hp,
-               mp=excluded.mp,last_combat_at=excluded.last_combat_at,applied_pill=excluded.applied_pill`,
-              [characterId, id, Math.max(0, before - amount), p.mp, now, p.appliedPill]);
+            // null, not undefined: Kysely leaves an undefined column out of the update, and the receipt of an older pill would stay.
+            const hit = { hit_id: id, hp: Math.max(0, before - amount), mp: p.mp, last_combat_at: now, applied_pill: p.appliedPill ?? null };
+            await run(pool, qb.insertInto('damage_checkpoints').values({ character_id: characterId, ...hit })
+              .onConflict(oc => oc.column('character_id').doUpdateSet(hit)));
             if (gone()) {
-              await pool.query('delete from damage_checkpoints where character_id=$1 and hit_id=$2', [characterId, id]);
+              await run(pool, qb.deleteFrom('damage_checkpoints').where('character_id', '=', characterId).where('hit_id', '=', id));
               return;
             }
             p.retryingHit = false;
@@ -1171,8 +1171,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     try {
       const picked = await withCharacters([characterId], async (chars, db) => {
         const c = chars.get(characterId)!;
-        const first = (await db.query('insert into night_herb_picks(turn,character_id) values ($1,$2) on conflict do nothing', [turn.at, characterId])).rowCount;
-        if (!first) return false;
+        if (!await changed(db, qb.insertInto('night_herb_picks').values({ turn: turn.at, character_id: characterId }).onConflict(oc => oc.doNothing()))) return false;
         giveItem(c, 'Linh Thảo', NIGHT_HERB.herbs);
         c.state.stats.herbs += NIGHT_HERB.herbs; // gathered, so tasks count it
         return true;
@@ -1949,33 +1948,33 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // Nạp lại số liệu từ DB sau khi API đổi nhân vật. Phần room kiếm được mà chưa lưu (chênh với
   // savedBase) được cộng thêm để không mất công đánh quái.
   private async loadSocial(characterId: string, guildId?: string | null) {
-    const [guildRes, partyRes, friends, moderation] = await Promise.all([
-      guildId ? pool.query('select level from guilds where id=$1', [guildId]) : Promise.resolve({ rows: [] }),
-      pool.query('select party_id from party_members where character_id=$1', [characterId]),
+    const [guild, party, friends, moderation] = await Promise.all([
+      guildId ? first(pool, qb.selectFrom('guilds').select('level').where('id', '=', guildId)) : undefined,
+      first(pool, partyOf(characterId)),
       friendNames(characterId),
       this.loadModeration(characterId),
     ]);
     return {
       ...moderation,
-      friends, guildLevel: Number(guildRes.rows[0]?.level) || 0,
-      partyId: String(partyRes.rows[0]?.party_id || ''),
+      friends, guildLevel: guild?.level ?? 0,
+      partyId: party?.party_id ?? '',
     };
   }
   private async loadModeration(characterId: string) {
     const [blocks, account] = await Promise.all([
-      pool.query<{ id: string; name: string }>('select c.id, c.name from blocks b join characters c on c.id=b.blocked_id where b.blocker_id=$1', [characterId]),
-      pool.query('select u.muted_until from users u join characters c on c.user_id=u.id where c.id=$1', [characterId]),
+      run(pool, qb.selectFrom('blocks as b').innerJoin('characters as c', 'c.id', 'b.blocked_id').select(['c.id', 'c.name']).where('b.blocker_id', '=', characterId)),
+      first(pool, qb.selectFrom('users as u').innerJoin('characters as c', 'c.user_id', 'u.id').select('u.muted_until').where('c.id', '=', characterId)),
     ]);
     return {
-      blocked: new Set(blocks.rows.map(row => row.id)), blockedNames: blocks.rows.map(row => row.name),
-      mutedUntil: (account.rows[0]?.muted_until?.getTime() ?? 0) as number,
+      blocked: new Set(blocks.map(row => row.id)), blockedNames: blocks.map(row => row.name),
+      mutedUntil: account?.muted_until?.getTime() ?? 0,
     };
   }
   private async reloadPlayer(sessionId: string) {
     const characterId = this.characterIds.get(sessionId); if (!characterId) return;
     await withCharacterLock(characterId, async () => {
       try {
-        const c = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
+        const c = await first(pool, qb.selectFrom('characters').selectAll().where('id', '=', characterId));
         const p = this.state.players.get(sessionId);
         if (!c || !p || this.characterIds.get(sessionId) !== characterId) return;
         const base = this.sessions.savedBase.get(sessionId) ?? { spiritStones: p.spiritStones, cultivation: p.cultivation };
@@ -2069,12 +2068,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       for (const ring of rings) bag = receiveRing(bag, ring).bag;
       writeBag(c.state, bag);
       savedBag = { rings: bag.rings, hold: bag.hold };
-      await client.query(
-        `update characters set map=$1,x=$2,y=$3,layer=$4,cultivation=$5,spirit_stones=$6,state=$7,updated_at=now() where id=$8
-          and (map,x,y,layer,cultivation,spirit_stones,state) is distinct from ($1,$2,$3,$4,$5,$6,$7)`, // every API call flushes, mostly with nothing new
-        [...position, p.layer, c.cultivation + deltaCultivation, c.spirit_stones + deltaStones, JSON.stringify(c.state), characterId]);
+      const [map, x, y] = position;
+      await updateCharacter(client, characterId, {
+        map, x, y, layer: p.layer, cultivation: c.cultivation + deltaCultivation,
+        spirit_stones: c.spirit_stones + deltaStones, state: JSON.stringify(c.state),
+      });
       // A newer hit may have landed while the character update was in flight.
-      if (savedHit) await client.query('delete from damage_checkpoints where character_id=$1 and hit_id=$2', [characterId, savedHit]);
+      if (savedHit) await run(client, qb.deleteFrom('damage_checkpoints').where('character_id', '=', characterId).where('hit_id', '=', savedHit));
     });
     try { await write(); } catch (error) {
       if (!leaving) throw error;
@@ -2123,7 +2123,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           if (!Number.isSafeInteger(expected) || expected < 0 || expected > 2_147_483_647) {
             throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
           }
-          const cur = (await pool.query('select session_seq from characters where id=$1', [characterId])).rows[0];
+          const cur = await first(pool, qb.selectFrom('characters').select('session_seq').where('id', '=', characterId));
           if (!cur) throw new Error(ACCOUNT_DELETED);
           if (cur.session_seq !== expected) {
             throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
@@ -2133,7 +2133,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           console.error('[room] join refused, earlier progress not saved yet:', characterId, e);
           throw new Error('Chưa lưu xong tiến độ của lần chơi trước. Hãy thử lại sau giây lát.');
         });
-        const row = (await pool.query('select * from characters where id=$1', [characterId])).rows[0];
+        const row = await first(pool, qb.selectFrom('characters').selectAll().where('id', '=', characterId));
         if (!row) throw new Error(ACCOUNT_DELETED);
         const c = withDefaults(row);
         if (c.state.vitals?.pillReserved) await recoverReservedPill(characterId);
@@ -2144,7 +2144,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         loadPlayerFields(p, c, {});
         Object.assign(p, await this.loadSocial(characterId, c.state.guildId));
         this.applyStats(p, c.state);
-        const hit = (await pool.query('select * from damage_checkpoints where character_id=$1', [characterId])).rows[0];
+        const hit = await first(pool, qb.selectFrom('damage_checkpoints').selectAll().where('character_id', '=', characterId));
         loadPlayerFields(p, c, { hit }, true);
         let dbBase = { spiritStones: p.spiritStones, cultivation: p.cultivation };
         talked = new Set(Array.isArray(c.state.npcTalked) ? c.state.npcTalked : []);
@@ -2152,7 +2152,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const stale = readAttempt(c.state.tribulationTrial);
         if (stale && !(oldSession && this.state.players.get(oldSession))) {
           abortPending(c);
-          await pool.query('update characters set state=$1, map=$2, x=$3, y=$4 where id=$5', [JSON.stringify(c.state), stale.before.map, Math.round(stale.before.x), Math.round(stale.before.y), characterId]);
+          const { before } = stale;
+          await run(pool, qb.updateTable('characters').set({ state: JSON.stringify(c.state), map: before.map, x: Math.round(before.x), y: Math.round(before.y) })
+            .where('id', '=', characterId));
           p.map = stale.before.map; p.x = stale.before.x; p.y = stale.before.y;
           p.hp = stale.before.hp; p.mp = stale.before.mp;
           p.soulRings = readBag(c.state).rings;
@@ -2253,11 +2255,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         const expelled = this.sessions.expelled.get(client.sessionId);
         if (expelled) throw new Error(expelled);
         Object.assign(p, await this.loadModeration(characterId!));
-        const updated = (await (expected !== undefined
-          ? pool.query('update characters set session_seq=session_seq+1 where id=$1 and session_seq=$2 returning session_seq', [characterId, expected])
-          : pool.query('update characters set session_seq=session_seq+1 where id=$1 returning session_seq', [characterId]))).rows[0];
+        const updated = await first(pool, qb.updateTable('characters').set(eb => ({ session_seq: eb('session_seq', '+', 1) })).where('id', '=', characterId!)
+          .$if(expected !== undefined, q => q.where('session_seq', '=', expected!)).returning('session_seq'));
         if (!updated) {
-          const exists = (await pool.query('select 1 from characters where id=$1', [characterId])).rows[0];
+          const exists = await first(pool, qb.selectFrom('characters').select('id').where('id', '=', characterId!));
           if (!exists) throw new Error(ACCOUNT_DELETED);
           throw new ServerError(STALE_SESSION_CODE, 'Nhân vật đã đăng nhập ở phiên khác');
         }

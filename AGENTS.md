@@ -25,6 +25,7 @@ pnpm run lint           # oxlint (.oxlintrc.json): quên await, import và biế
 pnpm run build          # vite build && pnpm run build:server
 pnpm test               # build server rồi chạy test/*.test.ts trên PostgreSQL thật
 node test/load.ts       # load test 20 client (LOAD_CLIENTS=N để đổi số lượng, quá `WORLD_CAPACITY` thì tự nới phòng để thử giới hạn mới)
+pnpm run db:types       # sinh lại src/server/db-types.ts sau khi đổi db/schema.sql (cần PostgreSQL); thêm --verify để chỉ kiểm tra
 pnpm run measure        # build rồi đo lượng tải lần đầu và FPS bằng Chrome (docs/performance.md)
 
 # Khôi phục public/assets (bị gitignore, phân phối qua GitHub Release ghim trong scripts/assets.lock, có kiểm tra SHA-256)
@@ -126,6 +127,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/parallax.ts` | Lớp cảnh trôi lệch tốc độ so với mặt đất, đang thử ở Vực Khởi Nguyên (`test/parallax.test.ts`) |
 | `src/server/world-clock.ts`, `clock.ts`, `src/client/world-time.ts` | Đồng hồ thế giới theo giờ Việt Nam, chung cho mọi người chơi |
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |
+| `src/server/query.ts`, `db-types.ts`, `scripts/db-types.ts` | Mọi truy vấn của server đi qua đây để được kiểm tra kiểu (Kysely, #627): `qb` chỉ dựng câu lệnh; `run` (các hàng), `first` (hàng đầu), `changed` (số hàng bị đổi) chạy nó trên đúng kết nối được đưa vào. `.execute()` và `qb.transaction()` cố ý báo lỗi. `db-types.ts` sinh tự động, không sửa tay (`test/query.test.ts`) |
 | `src/server/metrics.ts` | Số liệu vận hành và `GET /metrics` (cần `METRICS_TOKEN`, không chứa tên, email hay token). Linh Thạch sinh/tiêu đếm bằng trigger trong `db/schema.sql`: thêm chỗ mới giữ Linh Thạch thì thêm trigger và cộng vào `stonesTotal` |
 | `src/server/play-time.ts`, `player-stats.ts` | Người chơi đi tới đâu và có quay lại không, ở tab Tổng quan của `/admin` (chỉ số tổng, bỏ tài khoản quản trị và demo). Mốc đầu tiên do trigger trong `db/schema.sql` ghi vào `character_milestones` (`milestones_of`); thời gian chơi và phần treo máy cộng trong bộ nhớ, ghi vào `play_days` mỗi phút và khi rời (`test/player-stats.test.ts`) |
 | `scripts/backup.ts`, `backup.Dockerfile` | Sao lưu database mỗi ngày (compose profile `backup`, chỉ cho production). Khôi phục: `DEPLOY.md` |
@@ -149,11 +151,12 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Lint dùng `oxlint` với `oxlint-tsgolint`, không dùng `typescript-eslint` vì nó chưa hỗ trợ TypeScript 7. Lời gọi `async` không cần chờ thì ghi `void`, và hàm đó phải tự bắt lỗi. Luật nào tắt thì ghi lý do trong `.oxlintrc.json`. Không định dạng lại code hàng loạt.
 
 ### 2. PostgreSQL, Transaction & Đồng bộ online
+- **Viết truy vấn**: dùng `qb` với `run`, `first`, `changed` của `query.ts`, không gọi `.query()` với chuỗi SQL. Trong `tx()` hay `withCharacters` thì đưa `client` của nó, không đưa `pool`. Câu nào viết bằng `qb` khó đọc hơn SQL (báo cáo, CTE, JSON) thì dùng `` sql`...` `` của Kysely kèm kiểu của hàng; kiểu đó tự khai nên không được kiểm tra. Kysely bỏ qua cột có giá trị `undefined` khi cập nhật: muốn xóa giá trị thì ghi `null`. Chỉ `db.ts`, `tx()`, `cluster-lock.ts` và hai file đổi dữ liệu lúc khởi động (`realm-migration.ts`, `soul-ring-migrate.ts`) giữ SQL thường.
 - **Thứ tự khóa chống deadlock**: luôn khóa hàng `characters` trước (đã sort theo `id` qua `lockCharacters`/`withCharacters`), sau đó mới khóa bảng khác (`market_listings`, `auctions`, `trades`, `parties`).
 - Mọi REST API thay đổi nhân vật phải đi qua `withMyCharacter` hoặc `withCharacters`. Không ghi trực tiếp bảng `characters` bỏ qua cơ chế flush/reload.
 - `WorldRoom.savePlayer` lưu theo phần chênh (`delta`) so với `savedBase` và **không** ghi đè `realm`.
 - API chỉ đọc không được kích hoạt `reload()` (tránh vòng lặp client `syncState` → `GET /story`).
-- Thay đổi schema trong `db/schema.sql` phải idempotent (`add column if not exists`, `create index if not exists`) và đặt ở cuối file.
+- Thay đổi schema trong `db/schema.sql` phải idempotent (`add column if not exists`, `create index if not exists`) và đặt ở cuối file. Đổi xong thì chạy `pnpm run db:types` và commit file kiểu.
 
 ### 3. Server Authority & Bảo mật
 - Không tin chỉ số chiến đấu gửi từ client (`setBonus` cố ý là handler rỗng). Mọi bonus tính trên server trong `src/server/stats.ts`.

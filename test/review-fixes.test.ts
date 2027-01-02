@@ -544,6 +544,9 @@ test('issue #420: tokenless room join, market/auction caps, idle artifact cultiv
     assert.equal(overAuction.status, 400);
     assert.match(overAuction.data.error, /Tối đa 20 phiên/);
     assert.equal((await seller.post('/api/economy/auction/close', { id: auctionIds[0] })).status, 200);
+    // An auction from before there was an end counts as over, so anybody may have it settled.
+    await pool.query('update auctions set ends_at=null where id=$1', [auctionIds[1]]);
+    assert.equal((await (await player()).post('/api/economy/auction/close', { id: auctionIds[1] })).status, 200);
     assert.equal((await seller.post('/api/economy/auction/create', { item: 'Linh Thảo', startPrice: 50 })).status, 201);
   });
 

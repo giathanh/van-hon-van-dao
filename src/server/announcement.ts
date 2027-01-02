@@ -1,11 +1,14 @@
 // The server-wide announcement of the admins. The database holds it; every room of this process shows the copy in memory.
 import { randomUUID } from 'node:crypto';
+import type { Selectable } from 'kysely';
 import type { PoolClient } from 'pg';
 import { GameError, amount, pick, text, tx, uuid } from './character.js';
 import { pool } from './db.js';
+import type { ServerAnnouncement } from './db-types.js';
+import { first, now, qb, run } from './query.js';
 import { ANNOUNCEMENT_COOLDOWN_MS, ANNOUNCEMENT_KINDS, ANNOUNCEMENT_MAX_LENGTH, ANNOUNCEMENT_MAX_MINUTES, type Announcement } from './moderation-rules.js';
 
-type Row = { id: string; kind: string; text: string; created_at: Date; expires_at: Date; removed_at: Date | null };
+type Row = Selectable<ServerAnnouncement>;
 type Log = (db: PoolClient, announcement: Announcement) => Promise<unknown>;
 
 let current: Announcement | null = null, encoded = '';
@@ -36,8 +39,8 @@ export function announcementState(): string {
 
 export function loadAnnouncement() {
   return inTurn(async () => {
-    const { rows } = await pool.query<Row>('select * from server_announcement where removed_at is null and expires_at > now()');
-    show(rows[0] ? fromRow(rows[0]) : null);
+    const row = await first(pool, qb.selectFrom('server_announcement').selectAll().where('removed_at', 'is', null).where('expires_at', '>', now));
+    show(row ? fromRow(row) : null);
   });
 }
 
@@ -49,15 +52,13 @@ export async function sendAnnouncement(body: any, log: Log): Promise<Announcemen
   if (minutes > ANNOUNCEMENT_MAX_MINUTES) throw new GameError(`Thời hạn hiển thị tối đa ${ANNOUNCEMENT_MAX_MINUTES} phút`);
   return inTurn(async () => {
     const sent = await tx(async (db) => {
-      const { rows } = await db.query<Row>('select * from server_announcement for update');
-      const now = Date.now();
-      const wait = rows[0] ? rows[0].created_at.getTime() + ANNOUNCEMENT_COOLDOWN_MS - now : 0;
+      const last = await first(db, qb.selectFrom('server_announcement').select('created_at').forUpdate());
+      const sentAt = Date.now();
+      const wait = last ? last.created_at.getTime() + ANNOUNCEMENT_COOLDOWN_MS - sentAt : 0;
       if (wait > 0) throw new GameError(`Vừa gửi thông báo, hãy chờ ${Math.ceil(wait / 1000)} giây`, 429);
-      const next: Announcement = { id: randomUUID(), kind: body.kind, text: words, expiresAt: now + minutes * 60_000 };
-      await db.query(`insert into server_announcement(id,kind,text,created_at,expires_at) values($1,$2,$3,$4,$5)
-        on conflict (singleton) do update set id=excluded.id, kind=excluded.kind, text=excluded.text,
-        created_at=excluded.created_at, expires_at=excluded.expires_at, removed_at=null`,
-      [next.id, next.kind, next.text, new Date(now), new Date(next.expiresAt)]);
+      const next: Announcement = { id: randomUUID(), kind: body.kind, text: words, expiresAt: sentAt + minutes * 60_000 };
+      const row = { id: next.id, kind: next.kind, text: next.text, created_at: new Date(sentAt), expires_at: new Date(next.expiresAt) };
+      await run(db, qb.insertInto('server_announcement').values(row).onConflict(oc => oc.column('singleton').doUpdateSet({ ...row, removed_at: null })));
       await log(db, next);
       return next;
     });
@@ -71,10 +72,10 @@ export async function removeAnnouncement(id: unknown, log: Log) {
   const wanted = uuid(id);
   await inTurn(async () => {
     await tx(async (db) => {
-      const { rows } = await db.query<Row>(`update server_announcement set removed_at=now()
-        where id=$1 and removed_at is null and expires_at > now() returning *`, [wanted]);
-      if (!rows[0]) throw new GameError('Thông báo đã hết hạn hoặc đã thay đổi, hãy tải lại', 409);
-      await log(db, fromRow(rows[0]));
+      const removed = await first(db, qb.updateTable('server_announcement').set({ removed_at: now })
+        .where('id', '=', wanted).where('removed_at', 'is', null).where('expires_at', '>', now).returningAll());
+      if (!removed) throw new GameError('Thông báo đã hết hạn hoặc đã thay đổi, hãy tải lại', 409);
+      await log(db, fromRow(removed));
     });
     show(null);
   });

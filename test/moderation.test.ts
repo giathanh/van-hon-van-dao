@@ -141,7 +141,7 @@ test('a mute that lands while its player is joining still holds', async () => {
     await gate.query('lock table party_members in access exclusive mode');
     const joining = enter(a.token);
     await waitFor(async () => (await pool.query(`select 1 from pg_stat_activity
-      where datname=current_database() and wait_event_type='Lock' and query like '%from party_members%'`)).rows.length, 'join is held');
+      where datname=current_database() and wait_event_type='Lock' and query like '%from "party_members"%'`)).rows.length, 'join is held');
     await sleep(100); // the queries beside the held one finish
     assert.equal((await admin.post(api + '/admin/mute', { name: a.name, minutes: 5 })).status, 200);
     await gate.query('commit');

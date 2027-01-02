@@ -1,11 +1,14 @@
 import type { Client } from '@colyseus/core';
 import { onlineCharacters } from './character.js';
 import { pool } from './db.js';
+import { guildIdOf, qb, run } from './query.js';
 import { viTime } from './vi-format.js';
 
-const acceptedFriends = `select c.id, c.name from friendships f
-  join characters c on c.id = case when f.sender_id = $1 then f.receiver_id else f.sender_id end
-  where f.accepted and (f.sender_id = $1 or f.receiver_id = $1)`;
+const acceptedFriends = (id: string) => qb.selectFrom('friendships as f')
+  .innerJoin('characters as c', join => join.on(eb => eb('c.id', '=',
+    eb.case().when('f.sender_id', '=', id).then(eb.ref('f.receiver_id')).else(eb.ref('f.sender_id')).end())))
+  .select(['c.id', 'c.name']).where('f.accepted', '=', true)
+  .where(eb => eb.or([eb('f.sender_id', '=', id), eb('f.receiver_id', '=', id)]));
 
 export const muteText = (until: number) => 'Bạn đang bị cấm chat đến ' + viTime(until);
 
@@ -37,7 +40,7 @@ export function recentChat(senderId: string, viewerId: string) {
 }
 
 export async function friendNames(id: string): Promise<string[]> {
-  const { rows } = await pool.query<{ name: string }>(acceptedFriends + ' order by c.name', [id]);
+  const rows = await run(pool, acceptedFriends(id).orderBy('c.name'));
   return rows.map(row => row.name);
 }
 
@@ -74,11 +77,10 @@ export async function routeChat(client: Client, id: string | undefined, from: st
   // Each query checks both ends against a single committed snapshot. Never
   // rely on the recipient list or guild cached by a client or a room.
   if (request.channel === 'guild') {
-    const { rows } = await pool.query<{ id: string; guild: string }>(
-      `select member.id, sender.state->>'guildId' as guild
-       from characters sender join characters member
-         on member.state->>'guildId' = sender.state->>'guildId'
-       where sender.id = $1 and member.id = any($2::uuid[])`, [id, [...onlineCharacters.keys()]]);
+    const rows = await run(pool, qb.selectFrom('characters as sender')
+      .innerJoin('characters as member', join => join.on(guildIdOf('member'), '=', guildIdOf('sender')))
+      .select(['member.id', guildIdOf('sender').as('guild')])
+      .where('sender.id', '=', id).where('member.id', '=', eb => eb.fn.any(eb.val([...onlineCharacters.keys()]))));
     if (!current()) return;
     const guildId = rows[0]?.guild;
     if (!guildId) return client.send('toast', 'Hãy gia nhập bang hội trước khi nhắn tin');
@@ -99,8 +101,7 @@ export async function routeChat(client: Client, id: string | undefined, from: st
     return;
   }
 
-  const { rows } = await pool.query<{ id: string }>(
-    acceptedFriends + ' and c.name = $2', [id, request.to]);
+  const rows = await run(pool, acceptedFriends(id).where('c.name', '=', request.to));
   if (!current()) return;
   if (!rows.length) return client.send('toast', 'Cả hai cần thêm nhau vào danh sách bạn bè để nhắn riêng');
   const sender = onlineCharacters.get(id)!;

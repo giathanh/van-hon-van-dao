@@ -3,18 +3,17 @@ import { Router } from 'express';
 import type { PoolClient } from 'pg';
 import { tx } from './character.js';
 import { pool } from './db.js';
+import { changed, first, qb, run } from './query.js';
 
 export async function donateOpen(): Promise<boolean> {
-  const { rows } = await pool.query<{ enabled: boolean }>('select enabled from donate_page');
-  return rows[0]?.enabled ?? true;
+  return (await first(pool, qb.selectFrom('donate_page').select('enabled')))?.enabled ?? true;
 }
 
 /** `log` runs in the same transaction, and only when the switch really moved. */
 export function setDonateOpen(enabled: boolean, log: (db: PoolClient) => Promise<unknown>) {
   return tx(async (db) => {
-    await db.query('insert into donate_page(enabled) values(true) on conflict do nothing');
-    const { rowCount } = await db.query('update donate_page set enabled=$1 where enabled<>$1', [enabled]);
-    if (rowCount) await log(db);
+    await run(db, qb.insertInto('donate_page').values({ enabled: true }).onConflict(oc => oc.doNothing()));
+    if (await changed(db, qb.updateTable('donate_page').set({ enabled }).where('enabled', '<>', enabled))) await log(db);
   });
 }
 

@@ -2,6 +2,7 @@ import { skillSheet, trainSkill } from './skill-training.js';
 import { claimHold, equipSoul, discardUnused, soulSheet } from './soul-rings.js';
 import { Router } from 'express';
 import { authMiddleware } from './auth.js';
+import { qb, run } from './query.js';
 import { GameError, pick, spendStones, withMyCharacter, myCharacterId } from './character.js';
 import { REALMS } from './stats.js';
 import { daoAnhName, wornDaoAnh } from './dao-anh.js';
@@ -131,7 +132,7 @@ progressionRouter.post('/onboarding', async (req, res) => {
     if (next === null) throw new GameError('Bước hướng dẫn không hợp lệ');
     // The step jumps to the end either way, so only this tells a skipped tutorial from a finished one.
     if (input.skip === true && c.onboarding_step < ONBOARDING_DONE) {
-      await client.query("insert into character_milestones(character_id, milestone) values ($1, 'tutorial:skipped') on conflict do nothing", [c.id]);
+      await run(client, qb.insertInto('character_milestones').values({ character_id: c.id, milestone: 'tutorial:skipped' }).onConflict(oc => oc.doNothing()));
     }
     c.onboarding_step = next;
     return onboardingProgress(c.onboarding_step);

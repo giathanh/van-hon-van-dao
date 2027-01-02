@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { sql } from 'kysely';
 import type { PoolClient } from 'pg';
+import { first, now, qb, run } from './query.js';
 import { hashPassword } from './auth.js';
 import { tx } from './character.js';
 import { MOUNTS, WINGS } from './extras.js';
@@ -37,18 +39,18 @@ async function resetCharacter(db: PoolClient, id: string) {
     activeBeast: 'Văn Thú', activeMount: 'Thái Cổ Lôi Long Cưỡi', activeWing: 'Thất Thải Tiên Dực',
   };
   // Keep social links consistent with other players and the guild leader record.
-  await db.query(`update characters set realm='Chí Tôn', layer=9, cultivation=999999, spirit_stones=999999,
-    weapon='Kiếm', gender='nam', map=default, x=default, y=default, updated_at=now(),
-    state=$2::jsonb || jsonb_strip_nulls(jsonb_build_object('guildId', state->'guildId', 'friends', state->'friends'))
-    where id=$1`, [id, state]);
+  await run(db, qb.updateTable('characters').set({
+    realm: 'Chí Tôn', layer: 9, cultivation: 999999, spirit_stones: 999999, weapon: 'Kiếm', gender: 'nam',
+    map: sql`default`, x: sql`default`, y: sql`default`, updated_at: now,
+    state: sql`${JSON.stringify(state)}::jsonb || jsonb_strip_nulls(jsonb_build_object('guildId', state->'guildId', 'friends', state->'friends'))`,
+  }).where('id', '=', id));
 }
 
-async function findDemo(db: PoolClient) {
-  return (await db.query<{ user_id: string; character_id: string; active: boolean }>(`
-    select d.user_id, d.character_id, (u.is_admin or u.password_hash is not null) as active from test_demo d
-    join users u on u.id=d.user_id join characters c on c.id=d.character_id and c.user_id=u.id
-    for update of c`)).rows[0];
-}
+const findDemo = (db: PoolClient) => first(db, qb.selectFrom('test_demo as d')
+  .innerJoin('users as u', 'u.id', 'd.user_id')
+  .innerJoin('characters as c', join => join.onRef('c.id', '=', 'd.character_id').onRef('c.user_id', '=', 'u.id'))
+  .select(eb => ['d.user_id', 'd.character_id', eb.or([eb('u.is_admin', '=', true), eb('u.password_hash', 'is not', null)]).as('active')])
+  .forUpdate('c'));
 
 function passwordHash(password: string) {
   if (password.trim().length < 16 || password.length > 128) throw new Error('DEMO_PASSWORD must contain 16–128 characters');
@@ -56,9 +58,9 @@ function passwordHash(password: string) {
 }
 
 async function setAccess(db: PoolClient, userId: string, hash: string | null) {
-  await db.query('update users set is_admin=$2,password_hash=$3,token_version=token_version+1 where id=$1',
-    [userId, hash !== null, hash]);
-  await db.query('delete from password_resets where user_id=$1', [userId]);
+  await run(db, qb.updateTable('users').set(eb => ({ is_admin: hash !== null, password_hash: hash, token_version: eb('token_version', '+', 1) }))
+    .where('id', '=', userId));
+  await run(db, qb.deleteFrom('password_resets').where('user_id', '=', userId));
 }
 
 export async function provisionDemo(env: NodeJS.ProcessEnv) {
@@ -74,14 +76,15 @@ export async function provisionDemo(env: NodeJS.ProcessEnv) {
     if (demo) return;
     const password = env.DEMO_PASSWORD || randomBytes(24).toString('base64url');
     const hash = await passwordHash(password);
-    const user = await db.query('insert into users(email,password_hash,is_admin) values($1,$2,true) on conflict do nothing returning id', [email, hash]);
-    if (!user.rowCount) throw new Error('Demo email conflict');
-    const userId = user.rows[0].id;
-    const character = await db.query(`insert into characters(user_id,name,gender,weapon) values($1,$2,'nam','Kiếm')
-      on conflict do nothing returning id`, [userId, name]);
-    if (!character.rowCount) throw new Error('Demo character name conflict');
-    const id = character.rows[0].id;
-    await db.query('insert into test_demo(user_id,character_id) values($1,$2)', [userId, id]);
+    const user = await first(db, qb.insertInto('users').values({ email, password_hash: hash, is_admin: true })
+      .onConflict(oc => oc.doNothing()).returning('id'));
+    if (!user) throw new Error('Demo email conflict');
+    const userId = user.id;
+    const character = await first(db, qb.insertInto('characters').values({ user_id: userId, name, gender: 'nam', weapon: 'Kiếm' })
+      .onConflict(oc => oc.doNothing()).returning('id'));
+    if (!character) throw new Error('Demo character name conflict');
+    const id = character.id;
+    await run(db, qb.insertInto('test_demo').values({ user_id: userId, character_id: id }));
     await resetCharacter(db, id);
     if (!env.DEMO_PASSWORD) {
       const file = join(homedir(), `.vhvd-demo-${userId}.password`);
