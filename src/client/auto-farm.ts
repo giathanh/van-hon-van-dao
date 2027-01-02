@@ -39,11 +39,11 @@ export function readSettings(json: string | null): Settings {
 }
 
 export type Point = { x: number; y: number };
-export type Mob = Point & { id: string; map: string; alive: boolean; boss: boolean; spikes?: string; hidden?: boolean; tier?: Tier | '' };
+export type Mob = Point & { id: string; name?: string; map: string; alive: boolean; boss: boolean; spikes?: string; hidden?: boolean; tier?: Tier | '' };
 /** How far the body of a larger monster reaches towards us, bodyOf() in monster-kinds.ts: the server measures to its edge. */
 type BodyOf = (m: Mob) => number;
 /** Where a monster lives, from the static data: the server sends only the monsters near the player. */
-export type Camp = Point & { id: string; map: string; boss: boolean; radius?: number };
+export type Camp = Point & { id: string; name?: string; map: string; boss: boolean; radius?: number };
 export type Fighter = Point & { map: string; hp: number; maxHp: number; mp: number; weapon?: string; staffHealState?: string; power?: number; bonus?: number };
 /** The skills of the weapon in hand, from autoSkills() in src/server/damage-rules.ts. */
 type SkillInfo = Record<string, { mp: number; range: number; strike: (power: number, bonus: number) => number }>;
@@ -57,16 +57,20 @@ export function huntSites(fixed: readonly Camp[], camps: readonly DynamicCamp[])
 }
 
 /** The quest arrow uses the predicted position and the monsters in the player's view. */
-export function guideTarget(pos: Point, map: string, monsters: ReadonlyMap<string, Mob>, sites: readonly Camp[]) {
+export function guideTarget(pos: Point, map: string, monsters: ReadonlyMap<string, Mob>, sites: readonly Camp[], species?: string) {
   let best: Camp | undefined, dist = Infinity;
   const consider = (m: Camp) => {
+    if (species && m.name !== species) return;
     const d = gap(m, pos);
     if (d < dist) { dist = d; best = m; }
   };
   monsters.forEach(m => { if (m.alive && m.map === map) consider(m); });
-  const sent = new Set([...monsters.keys()].map(fixedMonsterId)); // another map channel has other ids for the same spots
-  if (!best) for (const m of sites) {
-    if (m.map === map && !sent.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
+  if (!best) {
+    // A species lesson keeps pointing at its spawn even while the whole group is respawning.
+    const sent = species ? undefined : new Set([...monsters.keys()].map(fixedMonsterId));
+    for (const m of sites) {
+      if (m.map === map && !sent?.has(m.id) && !atDynamicCamp(m, pos)) consider(m);
+    }
   }
   return best ? { mob: best, dist } : null;
 }
