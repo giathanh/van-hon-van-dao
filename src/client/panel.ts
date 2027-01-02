@@ -157,7 +157,7 @@ const dropItems = (c: any): Card[] => {
   });
 };
 
-const NOTHING = { quests: 0, friends: 0, mail: 0 };
+const NOTHING = { quests: 0, story: 0, friends: 0, mail: 0 };
 const mountIcon = (name: string) => artUrl(MOUNT_ART[name]);
 const wingIcon = (name: string) => WING_ICONS[name];
 
@@ -274,8 +274,9 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
         actions: x.claimed ? [] : [...(x.doneHerbs < x.herbs ? [visitActivity('herb')] : []), { label: 'Nhận thưởng', path: '/extras/quests/claim', body: { kind: 'weekly' }, off: !done, why: `Còn thiếu ${lacks.join(' và ')}` }] };
     };
     const school = schoolOf(c.state.sect);
+    const checkedIn = c.state.checkin?.last === q.stamp;
     return [
-      { title: 'Điểm danh', icon: 'ui4-7', text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] },
+      { title: 'Điểm danh', icon: 'ui4-7', on: !checkedIn, tag: checkedIn ? 'Đã điểm danh' : undefined, text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: checkedIn ? [] : [{ label: 'Điểm danh', path: '/extras/checkin' }] },
       { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
       { head: 'Tuần và tông môn' }, weekly(),
       school ? { title: currentSect(c.state.sect), icon: 'ui4-3', tag: sectRank(c.state.sectContribution),
@@ -778,7 +779,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
 
   // Numbers on the menu bar and on the tabs: rewards, invitations and letters that wait for the player.
   let waiting = NOTHING, waitingId = 0;
-  const countOf = (name: string) => ({ 'Nhiệm vụ': waiting.quests, 'Hằng ngày': waiting.quests, 'Bạn bè': waiting.friends, 'Hộp thư': waiting.mail, 'Khác': waiting.friends + waiting.mail })[name] ?? 0;
+  const countOf = (name: string) => ({ 'Nhiệm vụ': waiting.quests, 'Chính tuyến': waiting.story, 'Hằng ngày': waiting.quests - waiting.story, 'Bạn bè': waiting.friends, 'Hộp thư': waiting.mail, 'Khác': waiting.friends + waiting.mail })[name] ?? 0;
   const mark = (button: HTMLElement, n: number) => {
     const old = button.querySelector('.cho-nhan');
     if (!n) { old?.remove(); return; }
