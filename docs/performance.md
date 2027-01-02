@@ -85,7 +85,7 @@ Muốn có clip trước khi sửa thì build bản cũ ở một thư mục kh�
 
 ### FPS ngày 02/01/2027 trên Apple M2
 
-Mỗi ô ghi FPS trung bình và FPS của 5% khung chậm nhất. Mỗi cảnh đo 30 giây với hiệu ứng tự động, không quay video. Chưa có số đo trên điện thoại thật.
+Mỗi ô ghi FPS trung bình và FPS của 5% khung chậm nhất. Mỗi cảnh đo 30 giây với hiệu ứng tự động, không quay video. Số đo trên điện thoại thật ở mục dưới.
 
 | Thiết bị | Số người | main 4f0094c | Tích hợp |
 | --- | ---: | ---: | ---: |
@@ -95,6 +95,22 @@ Mỗi ô ghi FPS trung bình và FPS của 5% khung chậm nhất. Mỗi cảnh 
 | Điện thoại (giả lập) | 60 | 35,9 / 16,5 | 60,0 / 58,9 |
 
 Khi 10 người cùng mở Lĩnh Vực, cả PC và điện thoại giả lập đều đạt trung bình 60 FPS.
+
+### FPS trên điện thoại thật, ngày 02/01/2027
+
+iPhone 14 (iOS 27.2.1), Safari cầm ngang 750×280 còn thanh địa chỉ, cắm dây USB, hiệu ứng tự động, mỗi cảnh 30 giây. Mỗi số là một lần đo.
+
+| Số người | Trung bình | 5% khung chậm nhất | Khung lâu nhất |
+| ---: | ---: | ---: | ---: |
+| 30 | 52,0 | 36,4 | 46 ms |
+| 60 | 39,7 | 30,1 | 42 ms |
+
+Điện thoại giả lập cho 60 FPS ở cùng cảnh, nên không dùng nó để đoán số của máy thật. iPhone 14 mạnh hơn máy tầm trung, nên vẫn cần đo thêm trên một máy Android tầm trung.
+
+```bash
+pnpm run build
+PHONE_HOST=<địa chỉ máy tính mà điện thoại thấy> node test/measure-phone.ts   # rồi mở link được in ra trên điện thoại
+```
 
 ### Tải kết nối và giao tranh ngày 02/01/2027
 

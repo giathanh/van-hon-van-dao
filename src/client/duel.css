@@ -17,6 +17,7 @@
 .dau-ket b{font-size:var(--co-28);color:var(--chu-ngoc)}
 .dau-ket[data-ket=loss] b{color:var(--chu-son)}
 .dau-ket p{margin:0}
+#hud:has(.dau-ket:not([hidden])) .huong-dan{display:none} /* the guide of a new player has the same place and waits for the result */
 @media(max-width:1000px),(max-height:560px){
   .dau-hang{gap:6px}
   .dau-ten{font-size:var(--co-12)}

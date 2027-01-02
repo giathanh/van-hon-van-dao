@@ -134,6 +134,8 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/damage-text.ts` | Màu và cỡ số sát thương theo bậc đòn (số liệu thuần), vẽ bằng `hitText` trong `main.ts`. Không dùng màu đỏ, vì đỏ là màu cảnh báo của boss |
 | `src/client/damage-meter.ts`, `damage-meter-panel.ts` | Bảng đo sát thương của chính mình, chỉ nạp khi mở game bằng `?dps=1`: phần tính (luật thuần) và phần vẽ. Đọc `hpDamage` của message `vfx` và từng phần tử `vfx.others` (`side`) để tách mục tiêu chính với các con khác. Thêm cách chia mới (loại sát thương…) thì thêm trường vào `MeterHit` và một mục vào `BREAKDOWNS`, không sửa phần vẽ |
 | `src/client/wound-view.ts` | Phần nhìn của sát thương theo thời gian: quầng màu dưới chân quái, giọt máu hoặc khói, tên hiệu ứng cạnh tên quái, số nhỏ bay lệch sang bên |
+| `test/measure-phone.ts`, `front-door.ts` | Đo FPS cảnh đông người trên điện thoại thật (`docs/performance.md`), qua một proxy nhỏ đứng trước server đang đo |
+| `test/first-trials.ts` | Mười nhân vật đứng ngay trước lần độ kiếp đầu, cho người chưa từng thử (#619). Luật game thật, database riêng `vhvd_first_trials`, tự ghi kết quả; xem lại bằng `--report` |
 | `test/review-fixes.test.ts` | Test hồi quy cho các lỗi review đã sửa |
 
 ## Quy tắc kỹ thuật & bất biến

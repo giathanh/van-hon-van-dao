@@ -34,6 +34,7 @@ export interface TribulationHost {
   reply(client: Client, ok: boolean, text: string): void;
   send(sessionId: string, type: string, message: unknown): void;
   vfx(map: string, payload: Omit<VfxMessage, 'map'>): void;
+  /** Takes the health, and shows the player the blow as it landed, after any guard. */
   damage(sessionId: string, p: Player, amount: number, onlyOn: string): void;
   save(sessionId: string): Promise<void>;
   reload(sessionId: string): Promise<void>;
@@ -178,7 +179,7 @@ export class Tribulations {
     run.timers.push(this.host.clock.setTimeout(() => {
       const { sessionId } = run, live = this.host.player(sessionId);
       if (!live || run.done || live.map !== run.map) return;
-      this.host.vfx(run.map, { ...area, skillName: 'Thiên lôi!', skill: 'r', dmg: 1 });
+      this.host.vfx(run.map, { ...area, skillName: 'Thiên lôi!', skill: 'r' }); // no number: it may miss, and damage() tells the one that lands
       this.host.send(sessionId, 'tribulationBolt', { x, y });
       if (this.host.isDown(live) || live.retryingHit) return;
       if (Math.hypot(live.x - x, live.y - y) >= strike.radius) return;
