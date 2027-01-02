@@ -24,22 +24,21 @@ export function skillRows(sheet: Sheet) {
     const title = `${name} · ${def.name}`;
     const extra = areaText(weapon, slot);
     const text = `${stats(current)} · ${current.mp} linh lực · ${own.level < MUTATION_LEVELS[0] ? 'Mở nhánh ở cấp ' + MUTATION_LEVELS[0] : branch(own)}${extra ? ' · ' + extra : ''}`;
-    const header = { title, text, tag: `Cấp ${own.level}/${cap}` };
-    const changes = skillChanges(def, stage, own).map(({ action, branch: choice, next, stones: cost, herbs: need }) => {
+    const steps = skillChanges(def, stage, own).map(({ action, branch: choice, next, stones: cost, herbs: need }) => {
       const label = action === 'raise' ? 'Nâng cấp' : own.mutation ? 'Đổi nhánh' : 'Chọn nhánh';
       const price = cost ? `${vi(cost)} Linh Thạch và ${need} Linh Thảo` : 'Miễn phí';
       const target = choice ? branch(next) : 'Cấp ' + next.level;
       const why = stones < cost ? `Thiếu ${vi(cost - stones)} Linh Thạch` : herbs < need ? `Thiếu ${need - herbs} Linh Thảo` : '';
       const confirm = `${def.name} · ${target}\n${stats(current)} → ${stats(preview(next))}\n${price}`;
       const body = { slot, revision: own.revision ?? 0, action, branch: choice };
-      return { title: target, text: `${stats(preview(next))} · ${price}`, actions: [{ label, path: '/progression/skills', body, confirm, off: !!why, why }] };
+      return { title: target, text: `${stats(preview(next))} · ${price}`, action: { label, path: '/progression/skills', body, confirm, off: !!why, why } };
     });
-    return [header, ...changes];
+    return { title, text, tag: `Cấp ${own.level}/${cap}`, skill: [slot, weapon] as [string, string], steps };
   });
   return [
     { title: `${STAGES[stage.realm - 1]} tầng ${stage.layer} · Bậc ${breakthroughTier(stage.realm)}`, tag: `${vi(stones)} LT · ${vi(herbs)} Linh Thảo`,
       text: `Chiêu tự lên bậc theo đại cảnh. Chọn nhánh ở cấp ${MUTATION_LEVELS[0]}, nhánh mạnh thêm ở cấp ${MUTATION_LEVELS.slice(1).join(' và ')}. Số liệu bên dưới tính khi đánh quái ngoài Lĩnh Vực.` },
-    ...rows.flat(),
+    ...rows,
   ];
 }
 
