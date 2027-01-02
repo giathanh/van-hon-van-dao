@@ -120,8 +120,10 @@ export class Player extends Schema implements PlayerFields {
   @type('number') domainUntil = 0;
   @type('number') domainRadius = 0;
   @type('string') domainFamily = '';
+  @view(OWNER) @type('uint8') trialSeconds = 0;
   @view(OWNER) @type('uint16') dungeonSeconds = 0;
   @view(OWNER) @type('string') dungeonChestState = '';
+  @view(OWNER) @type('uint8') dungeonMinions = 0;
   @view(OWNER) @type('string') yiJing = '';
   @type('boolean') guest = false;
   @type('string') banner = ''; // phe tại Huyết Sa
@@ -329,6 +331,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.settleChannel(id, p); // whoever changed map by a way that did not do it at once
       const readyAt = this.dungeonReadyAt.get(this.dungeonKey(id)) ?? 0;
       p.dungeonSeconds = Math.max(0, Math.ceil((readyAt - now) / 1000));
+      const trial = this.tribulations.runOf(id);
+      p.trialSeconds = trial && !trial.done ? Math.max(0, Math.ceil((trial.startedAt + CHALLENGE_MS - now) / 1000)) : 0;
       const left = this.staffHealWait(p, id, now);
       p.staffHealState = left === Infinity ? 'unavailable' : left > 0 ? 'waiting' : 'ready';
     });
@@ -743,10 +747,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (isTribulation(mob.map)) { this.monsterDamage.delete(mob.id); return; }
     if (mob.map.startsWith('bicanh:')) {
       // The owner may be too far away to see the last guardian die.
-      let guarded = false;
-      for (const m of this.state.monsters.values()) if (m.alive && sameChannel(m, mob)) { guarded = true; break; }
-      if (!guarded) this.state.players.forEach(p => {
-        if (sameChannel(p, mob) && p.dungeonChestState === 'guarded') p.dungeonChestState = 'ready';
+      let guardian = false, minions = 0;
+      for (const m of this.state.monsters.values()) if (m.alive && sameChannel(m, mob)) {
+        if (m.boss) guardian = true;
+        else minions++;
+      }
+      this.state.players.forEach(p => {
+        if (!sameChannel(p, mob) || p.dungeonChestState !== 'guarded') return;
+        p.dungeonMinions = minions;
+        if (!guardian && !minions) p.dungeonChestState = 'ready';
       });
     }
     this.payKill(mob, finisherId);
@@ -881,7 +890,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     } finally { clearTimeout(timer); }
   }
   // Serialize hits independently of inventory transactions. Never publish uncommitted HP.
-  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string, nonlethal = false, shotChannel?: number) {
+  private damage(sessionId: string, p: Player, amount: number, onHit?: (dealt: number) => void, onlyOn?: string, nonlethal = false, shotChannel?: number, attacker?: string) {
     if (arenaName(p.map) || this.isProtected(p, Date.now(), shotChannel)) return;
     amount = this.taken(p, amount); // as it lands, not when the write gets through
     const characterId = this.characterIds.get(sessionId);
@@ -926,7 +935,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         p.hitId = id;
       }
       p.hp = Math.max(0, p.hp - amount);
-      if (this.isDown(p)) this.defeat(sessionId, p);
+      if (this.isDown(p)) this.defeat(sessionId, p, attacker);
       onHit?.(amount);
     };
     const pending = (p.hits ?? Promise.resolve()).then(apply).catch(error => {
@@ -936,28 +945,29 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     void pending.then(() => { if (p.hits === pending) p.hits = undefined; });
     return pending;
   }
-  private defeat(sessionId: string, p: Player) {
+  private defeat(sessionId: string, p: Player, attacker?: string) {
     this.endEffect(sessionId, p);
     p.defeats++;
     p.hp = 0;
     const { map } = p;
     this.clock.setTimeout(() => {
       if (this.state.players.get(sessionId) !== p || (isTribulation(map) && p.map !== map)) return; // gone, or back from a trial that was settled meanwhile
-      this.revive(sessionId, p);
+      this.revive(sessionId, p, attacker);
     }, DOWN_MS);
   }
-  private revive(sessionId: string, p: Player) {
+  private revive(sessionId: string, p: Player, attacker?: string) {
     // Falling in the tower costs nothing: the player stands where they entered and may try again at once.
     if (isTower(p.map)) return this.exitTower(sessionId, p, 'Bại trận ở Tháp Thử Thách, hãy thử lại');
     if (isTribulation(p.map)) { void this.tribulations.failIfDown(sessionId, p); return; }
     if (p.map.startsWith('bicanh:')) this.leaveDungeon(sessionId, p.map);
     p.hp = 1; p.lastCombatAt = Date.now(); p.map = 'village'; Object.assign(p, VILLAGE_SPAWN);
     this.settleChannel(sessionId, p);
+    if (attacker) this.clients.getById(sessionId)?.send('defeat', `Bạn bị ${attacker} đánh trọng thương, đã hồi sinh ở ${MAPS.village.name} với 1 khí huyết. Không mất đồ hay tu vi. Hãy thiền định để hồi sức.`);
   }
   /** Forgets this player's visit. The realm itself goes with the last one inside; people who are down or reconnecting still count. */
   private leaveDungeon(sessionId: string, map: string) {
     const player = this.state.players.get(sessionId);
-    if (player) player.dungeonChestState = '';
+    if (player) { player.dungeonChestState = ''; player.dungeonMinions = 0; }
     this.sessions.dungeonReturn.delete(sessionId); this.sessions.dungeonClaimed.delete(sessionId);
     this.sessions.towerRuns.get(sessionId)?.timer.clear(); this.sessions.towerRuns.delete(sessionId);
     for (const [id, p] of this.state.players) if (id !== sessionId && p.map === map) return;
@@ -992,6 +1002,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const sessionId of sessionIds) {
       const p = this.state.players.get(sessionId)!;
       p.dungeonChestState = 'guarded';
+      p.dungeonMinions = DUNGEON.monsters.filter(m => !m.boss).length;
       this.dungeonReadyAt.set(this.dungeonKey(sessionId), Date.now() + DUNGEON_COOLDOWN_MS);
       this.sessions.dungeonReturn.set(sessionId, { map: p.map, x: p.x, y: p.y });
       if (this.characterIds.has(sessionId)) p.pendingDaily.push({ stamp: periodStamps().daily, id: 'dungeon' });
@@ -999,6 +1010,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.endDialogue(p);
       this.endEffect(sessionId, p);
       p.map = map; Object.assign(p, DUNGEON.arrival);
+      this.settleChannel(sessionId, p);
       const client = this.clients.getById(sessionId);
       if (client) this.reply(client, 'dungeon', true, `Đã vào Bí Cảnh${crowd > 1 ? ` cùng đội, ${crowd} người` : ''}: ${dungeonNote(level)}`);
     }
@@ -1224,8 +1236,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       fight.victim = id;
       fight.counterUntil = Date.now() + COUNTER_WINDOW_MS;
       onHit?.(dealt);
-      if (this.isDown(victim) && !m.hit) this.broadcast('toast', victim.name + ' trọng thương, hồi sinh ở Sương Khẩu');
-    }, m.hit || shotChannel !== undefined ? m.map : undefined, false, shotChannel);
+    }, m.hit || shotChannel !== undefined ? m.map : undefined, false, shotChannel, m.name);
   }
   /** A boss that cannot reach its prey throws at it, and so does a monster that fights from afar. The shot is announced as it leaves and always lands, unless the target is gone by then. */
   private shoot(m: Monster, id: string, victim: Player) {
@@ -1805,7 +1816,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.vfx(map, { ...area, skillName: m.name + ' tuyệt kỹ!', skill: 'r', dmg: blast, guarded });
           this.state.players.forEach((pl, id) => {
             if (!sameChannel(pl, m) || this.isDown(pl) || pl.retryingHit || this.sessions.disconnectedAt.has(id) || Math.hypot(pl.x - x, pl.y - y) >= slam.radius) return;
-            void this.damage(id, pl, blast, undefined, m.hit ? map : undefined);
+            void this.damage(id, pl, blast, undefined, m.hit ? map : undefined, false, undefined, m.name);
           });
         }, slam.warningMs);
       });
