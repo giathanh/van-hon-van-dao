@@ -52,6 +52,7 @@ test('a new guild level counts at once for a member who is online', async () => 
   await waitFor(() => [...((room.state as any)?.monsters?.values() ?? [])].find((m) => m.id === 'mob-0')?.alive, 'join');
   const { data } = await a.post('/api/social/guild/contribute');
   assert.equal(data.guild.level, 6);
+  assert.ok(!('old_level' in data.guild), 'the level before is for the server only');
   room.send('skill', 'normal'); // kills mob-0, worth 8
   await waitFor(() => gains.length, 'the kill');
   assert.equal(gains[0].stones, 10, 'level 6 adds 25%');

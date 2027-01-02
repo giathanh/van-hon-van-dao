@@ -356,3 +356,11 @@ create table if not exists realm_backup_402 (
   old_realm text not null, old_layer integer not null, old_cultivation bigint not null,
   new_realm text not null, new_layer integer not null
 );
+
+-- #629. New rows get time-ordered ids (PostgreSQL 18+), old rows keep theirs.
+-- Not for users, characters, guilds or parties: these ids would tell when an account or a group was created.
+alter table mails alter column id set default uuidv7();
+alter table reports alter column id set default uuidv7();
+alter table market_listings alter column id set default uuidv7();
+alter table auctions alter column id set default uuidv7();
+alter table trades alter column id set default uuidv7();

@@ -141,20 +141,20 @@ for (const action of ['approve', 'reject', 'kick', 'transfer']) {
   });
 }
 socialRouter.post('/guild/contribute', async (req, res) => {
-  const guild = await withMyCharacter(req, async (c, client) => {
+  const { old_level, ...guild } = await withMyCharacter(req, async (c, client) => {
     if (!c.state.guildId) throw new GameError('Chưa vào bang');
     spendStones(c, 20);
     const { weekly } = periodStamps();
     const guild = await first(client, qb.updateTable('guilds').set(eb => ({
       fund: eb('fund', '+', 20), level: sql`1+((fund+20)/200)`, ritual_week: weekly,
       ritual_count: eb.case().when('ritual_week', '=', weekly).then(eb('ritual_count', '+', 1)).else(1).end(),
-    })).where('id', '=', c.state.guildId).returningAll());
+    })).where('id', '=', c.state.guildId).returningAll().returning(sql<number>`old.level`.as('old_level')));
     c.state.ritualGift = { week: weekly, guild: c.state.guildId };
     if (!guild) throw new GameError('Không tìm thấy bang', 404);
     return guild;
   });
   // A new level raises the bonus of every member, not only of the one who paid for it.
-  if (guild.fund % 200 < 20) {
+  if (guild.level !== old_level) {
     await Promise.all([...onlineCharacters.values()].filter(p => p.contacts.guildId === guild.id).map(p => p.reload()));
   }
   res.json({ guild });

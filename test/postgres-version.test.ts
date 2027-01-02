@@ -13,6 +13,7 @@ test('PostgreSQL has one major version everywhere', () => {
     found[file] = [...fs.readFileSync(file, 'utf8').matchAll(IMAGE)].map((m) => m[1]);
   }
   found['scripts/backup.Dockerfile'] = [...fs.readFileSync('scripts/backup.Dockerfile', 'utf8').matchAll(/postgresql(\d+)-client/g)].map((m) => m[1]);
+  found['render.yaml'] = [...fs.readFileSync('render.yaml', 'utf8').matchAll(/postgresMajorVersion: "(\d+)"/g)].map((m) => m[1]);
   for (const [file, versions] of Object.entries(found)) assert.ok(versions.length, `${file} names no PostgreSQL version`);
   assert.equal(new Set(Object.values(found).flat()).size, 1, JSON.stringify(found));
 });
