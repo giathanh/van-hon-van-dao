@@ -164,7 +164,7 @@ extrasRouter.post('/checkin', async (req, res) => {
     c.spirit_stones += 50 * streak;
     c.cultivation += 50 * streak;
     giveItem(c, 'Ngưng Khí Đan', streak);
-    return { streak, reward: { stones: 50 * streak, pills: streak } };
+    return { streak, cultivationGain: 50 * streak, reward: { stones: 50 * streak, pills: streak } };
   }));
 });
 
