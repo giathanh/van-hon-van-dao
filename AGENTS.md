@@ -25,6 +25,7 @@ pnpm run lint           # oxlint (.oxlintrc.json): quên await, import và biế
 pnpm run build          # vite build && pnpm run build:server
 pnpm test               # build server rồi chạy test/*.test.ts trên PostgreSQL thật
 node test/load.ts       # load test 20 client (LOAD_CLIENTS=N để đổi số lượng, quá `WORLD_CAPACITY` thì tự nới phòng để thử giới hạn mới)
+pnpm run db:types       # sinh lại src/server/db-types.ts sau khi đổi db/schema.sql (cần PostgreSQL); thêm --verify để chỉ kiểm tra
 pnpm run measure        # build rồi đo lượng tải lần đầu và FPS bằng Chrome (docs/performance.md)
 
 # Khôi phục public/assets (bị gitignore, phân phối qua GitHub Release ghim trong scripts/assets.lock, có kiểm tra SHA-256)
@@ -126,6 +127,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/parallax.ts` | Lớp cảnh trôi lệch tốc độ so với mặt đất, đang thử ở Vực Khởi Nguyên (`test/parallax.test.ts`) |
 | `src/server/world-clock.ts`, `clock.ts`, `src/client/world-time.ts` | Đồng hồ thế giới theo giờ Việt Nam, chung cho mọi người chơi |
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |
+| `src/server/query.ts`, `db-types.ts`, `scripts/db-types.ts` | Truy vấn có kiểm tra kiểu bằng Kysely, đang thử ở `moderation.ts` (#627): `qb` chỉ dựng câu lệnh, `run(client, query)` chạy trên đúng kết nối được đưa vào. Trong `tx()` hay `withCharacters` thì đưa `client` của nó, không đưa `pool`; `.execute()` và `qb.transaction()` cố ý báo lỗi. `db-types.ts` sinh tự động, không sửa tay (`test/query.test.ts`) |
 | `src/server/metrics.ts` | Số liệu vận hành và `GET /metrics` (cần `METRICS_TOKEN`, không chứa tên, email hay token). Linh Thạch sinh/tiêu đếm bằng trigger trong `db/schema.sql`: thêm chỗ mới giữ Linh Thạch thì thêm trigger và cộng vào `stonesTotal` |
 | `src/server/play-time.ts`, `player-stats.ts` | Người chơi đi tới đâu và có quay lại không, ở tab Tổng quan của `/admin` (chỉ số tổng, bỏ tài khoản quản trị và demo). Mốc đầu tiên do trigger trong `db/schema.sql` ghi vào `character_milestones` (`milestones_of`); thời gian chơi và phần treo máy cộng trong bộ nhớ, ghi vào `play_days` mỗi phút và khi rời (`test/player-stats.test.ts`) |
 | `scripts/backup.ts`, `backup.Dockerfile` | Sao lưu database mỗi ngày (compose profile `backup`, chỉ cho production). Khôi phục: `DEPLOY.md` |
@@ -153,7 +155,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 - Mọi REST API thay đổi nhân vật phải đi qua `withMyCharacter` hoặc `withCharacters`. Không ghi trực tiếp bảng `characters` bỏ qua cơ chế flush/reload.
 - `WorldRoom.savePlayer` lưu theo phần chênh (`delta`) so với `savedBase` và **không** ghi đè `realm`.
 - API chỉ đọc không được kích hoạt `reload()` (tránh vòng lặp client `syncState` → `GET /story`).
-- Thay đổi schema trong `db/schema.sql` phải idempotent (`add column if not exists`, `create index if not exists`) và đặt ở cuối file.
+- Thay đổi schema trong `db/schema.sql` phải idempotent (`add column if not exists`, `create index if not exists`) và đặt ở cuối file. Đổi xong thì chạy `pnpm run db:types` và commit file kiểu.
 
 ### 3. Server Authority & Bảo mật
 - Không tin chỉ số chiến đấu gửi từ client (`setBonus` cố ý là handler rỗng). Mọi bonus tính trên server trong `src/server/stats.ts`.
