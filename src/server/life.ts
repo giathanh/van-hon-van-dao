@@ -44,7 +44,7 @@ lifeRouter.post('/cave/plant', async (req, res) => {
     advanceDaily(c, 'plant', sown.length);
     const now = Date.now();
     for (const i of sown) c.state.cave.plots[i] = { plantedAt: now, readyAt: now + CAVE_GROW_SECONDS * 1000 };
-    return { planted: sown.length, message: `Đã trồng ${sown.length} ô (-${CAVE_SEED_COST * sown.length} LT), chín sau ${CAVE_GROW_SECONDS} giây` };
+    return { planted: sown.length, message: `Đã trồng ${sown.length} ô (-${CAVE_SEED_COST * sown.length} Linh Thạch), chín sau ${CAVE_GROW_SECONDS} giây` };
   }));
 });
 lifeRouter.post('/cave/harvest', async (req, res) => {
