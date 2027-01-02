@@ -24,6 +24,7 @@ import { paintIcon } from './skill-icons';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
 import { COUNTERS, SHELVES, tabIcon } from './tab-icons';
+import { sectFlag } from './sect-flags';
 import { HERO, innerTabs, panelRoute, panelTabs, type PanelName, type PanelView } from './panel-navigation';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
@@ -53,8 +54,8 @@ type Item = { name: string; icon: string; badge?: string; text: string; empty?: 
 type Shelf = typeof SHELVES[number];
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
 /** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text,
- * `steps` what can be changed next, each with its own price and button. `skill` shows the icon of that skill instead of a picture. */
-type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[]; skill?: [slot: string, weapon: string]; steps?: { title: string; text: string; action: Action }[] };
+ * `steps` what can be changed next, each with its own price and button. `skill` shows the icon of that skill instead of a picture, `flag` is the address of a sect flag in place of the icon. */
+type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; flag?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[]; skill?: [slot: string, weapon: string]; steps?: { title: string; text: string; action: Action }[] };
 type Row =
   | { bag: Record<Shelf, Item[]> }
   | { contacts: Friends }
@@ -297,7 +298,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { title: 'Điểm danh', icon: 'ui4-7', on: !checkedIn, tag: checkedIn ? 'Đã điểm danh' : undefined, text: 'Mỗi ngày một lần. Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).', actions: checkedIn ? [] : [{ label: 'Điểm danh', path: '/extras/checkin' }] },
       { head: 'Nhiệm vụ ngày · Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
       { head: 'Tuần và tông môn' }, weekly(),
-      school ? { title: currentSect(c.state.sect), icon: 'ui4-3', tag: sectRank(c.state.sectContribution),
+      school ? { title: currentSect(c.state.sect), flag: sectFlag(c.state.sect), tag: sectRank(c.state.sectContribution),
         text: `Mỗi lượt +${SECT_CREDIT} cống hiến, +${SECT_TASK_REWARD} Linh Thạch. Hai nhiệm vụ chung ${SECT_TASKS_PER_DAY} lượt/ngày.`,
         actions: [
           { label: 'Nộp 2 Linh Thảo', path: '/social/sect/task' },
@@ -571,13 +572,13 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
   'Tông môn': async () => {
     const c = await me();
     return [
-      { title: c.state.sect ? currentSect(c.state.sect) : 'Chọn tông môn',
+      { title: c.state.sect ? currentSect(c.state.sect) : 'Chọn tông môn', flag: sectFlag(c.state.sect),
         tag: c.state.sect ? `${sectRank(c.state.sectContribution)} · ${c.state.sectContribution ?? 0} cống hiến` : undefined,
         text: 'Chỉ số áp dụng từ Nội môn (40 cống hiến), gấp đôi ở Chân truyền (100). Công chịu trần cộng thêm. Đổi tông mất hạng và toàn bộ cống hiến, giữ số lượt nhiệm vụ đã dùng.' },
       { head: 'So sánh tông môn', note: 'Mỗi tông có thêm một nhiệm vụ riêng bên cạnh nộp 2 Linh Thảo.' },
       ...SECTS.map((sect): Card => {
         const { atk, hp, mp, task, amount, item } = SCHOOLS[sect], joined = sect === currentSect(c.state.sect);
-        return { title: sect, half: true, on: joined, tag: joined ? 'Đã bái nhập' : undefined,
+        return { title: sect, flag: sectFlag(sect), half: true, on: joined, tag: joined ? 'Đã bái nhập' : undefined,
           text: `+${atk} công · +${hp} máu · +${mp} linh lực. ${task} cần ${amount} ${item}.`,
           actions: joined ? [] : [{ label: c.state.sect ? 'Đổi tông' : 'Bái nhập', path: '/social/sect/join', body: { sect },
             confirm: c.state.sect ? `Gia nhập ${sect} sẽ mất ${c.state.sectContribution ?? 0} cống hiến và trở về Ngoại môn. Vẫn đổi tông?` : undefined }] };
@@ -1170,8 +1171,9 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   };
   let updateLiveActions: (() => void) | undefined;
   const renderCard = (card: Card) => {
-    const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
-    if (card.icon) box.append(picture(card.icon));
+    const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.flag ? ' co' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
+    if (card.flag) { const flag = el('img'); flag.src = card.flag; flag.alt = ''; box.append(flag); } // the title beside it names the sect
+    else if (card.icon) box.append(picture(card.icon));
     if (card.skill) { const icon = el('span', '', 'bieu'); paintIcon(icon, ...card.skill); box.append(icon); }
     if (card.tag) name.append(compactPrice(el('em', card.tag)));
     words.append(name);
