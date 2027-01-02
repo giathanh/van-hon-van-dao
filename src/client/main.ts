@@ -2346,8 +2346,26 @@ class WorldScene extends Phaser.Scene {
     room.onMessage('result', (m: any) => this.onResult(m));
     room.onMessage('chatContacts', this.hud.channels.contacts);
     room.onMessage('chat', this.hud.channels.receive);
-    room.onDrop(() => { this.dropped = true; this.hud.effect(0); this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now()); this.showToast('Mất kết nối, đang thử lại…'); (window as any).__sysLog?.('Mất kết nối, đang thử lại…'); });
-    room.onReconnect(() => { this.dropped = false; room.send('autoFarm', !!this.autoFarm); this.onboarding.retryPending(); this.showToast('Đã kết nối lại'); });
+    const connection = document.getElementById('connection-status')!;
+    const offline = () => {
+      if (this.room !== room || !connection.hidden) return;
+      connection.hidden = false;
+      (window as any).__sysLog?.(connection.textContent);
+    };
+    window.addEventListener('offline', offline, { signal });
+    window.addEventListener('online', () => { if (!this.dropped) connection.hidden = true; }, { signal });
+    signal.addEventListener('abort', () => { connection.hidden = true; }, { once: true });
+    room.onDrop(() => {
+      if (this.room !== room) return;
+      this.dropped = true; this.hud.effect(0); this.closeDialogue(); this.stopWalk(); this.mapFade.reveal(performance.now());
+      offline();
+    });
+    room.onReconnect(() => {
+      if (this.room !== room) return;
+      this.dropped = false; connection.hidden = true;
+      room.send('autoFarm', !!this.autoFarm); this.onboarding.retryPending(); this.panel.retryRead();
+      this.showToast('Đã kết nối lại');
+    });
     room.onLeave((code: number, reason?: string) => {
       if (code === 4000) window.dispatchEvent(new Event('cuutieu-kicked')); // the server pushed this session out
       this.noticeEvents?.abort(); gameAudio.leave();
