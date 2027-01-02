@@ -4,7 +4,7 @@ import { mountChat } from './chat';
 // Every value goes through textContent, because names and talk come from other players and the server.
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText } from '../server/rules';
 import { castStats } from '../server/cast-rules';
-import { viNumber } from '../server/vi-format';
+import { viNumber, viSeconds } from '../server/vi-format';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { resolveDamage } from '../server/damage-rules';
 import { FIELD, arenaHealPct, fieldReach } from '../server/battlefield';
@@ -20,7 +20,7 @@ import { mapSize } from '../server/map-size';
 import type { ChannelEntry } from '../server/map-channels';
 import { LEGEND, mapTransform, mark, type Mark } from './map-sketch';
 import { paintIcon } from './skill-icons';
-import { byDevice, onDevice } from './keys';
+import { byDevice, onDevice, skillKey, skillTitle } from './keys';
 import { Cooldown } from './motion';
 import { MOOD_WORDS, portraitUrl } from './portraits';
 import type { Mood } from './story-lines';
@@ -256,8 +256,8 @@ export function mountHud(run: (action: string) => void) {
       return [button];
     });
     $('chieu').replaceChildren(
-      tablet('normal', 'Space', names.normal), tablet('q', '1', names.q), tablet('w', '2', names.w),
-      tablet('e', '3', names.e), tablet('r', '4', names.r, true), ...(domain ? [domain] : []), ...soulButtons, effectChip,
+      tablet('normal', skillKey('normal'), names.normal), tablet('q', skillKey('q'), names.q), tablet('w', skillKey('w'), names.w),
+      tablet('e', skillKey('e'), names.e), tablet('r', skillKey('r'), names.r, true), ...(domain ? [domain] : []), ...soulButtons, effectChip,
       make('span', '', 'cach'), tablet('artifact', 'G', 'Pháp bảo'), pill);
     if (lastOnboarding) applyHighlights(lastOnboarding.selectors);
   };
@@ -267,7 +267,7 @@ export function mountHud(run: (action: string) => void) {
   const facts = (action: string): [string, string][] => {
     const s = castOf(action), wait = action === 'domain' ? DOMAIN.cooldownMs : s?.cooldown ?? COOLDOWN_MS[action];
     const soul = soulOf(action);
-    if (soul) return [['Vòng', String(soul.slot)], ['Tác dụng', inDuel(now) ? 'Chỉ tính đòn chính, bỏ phẩm hoàn' : soul.text], ['Hồi chiêu', String(soul.cooldown / 1000).replace('.', ',') + ' giây']];
+    if (soul) return [['Vòng', String(soul.slot)], ['Tác dụng', inDuel(now) ? 'Chỉ tính đòn chính, bỏ phẩm hoàn' : soul.text], ['Hồi chiêu', viSeconds(soul.cooldown) + ' giây']];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     if (action === 'domain') {
       const stage = domainStage(realmOf(now ?? {}));
@@ -289,7 +289,7 @@ export function mountHud(run: (action: string) => void) {
     if (s && arenaHeal) {
       const pct = arenaHeal(weapon, action, s.multiplier), damage = now?.map === FIELD ? resolveDamage({ weapon, skill: action, power: now.power, bonus: now.bonus }).finalDamage : duelDamage(weapon, action, s.multiplier);
       return [pct === undefined ? ['Sát thương', String(damage)] : ['Hồi khí huyết', `${healAmount(now!.maxHp, pct)} (riêng mình)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn'],
-        ['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : []), ...(s.notes ?? [])];
+        ['Hồi chiêu', `${viSeconds(wait)} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : []), ...(s.notes ?? [])];
     }
     const heal = staff || !!e;
     const rows: [string, string][] = s ? [heal ? heals(s.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0, multiplier: s.multiplier }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh${s.multiplier === 1 ? '' : `, × ${viNumber(s.multiplier)}`})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
@@ -299,13 +299,13 @@ export function mountHud(run: (action: string) => void) {
     if (truePct(weapon, action)) rows.push(['Chân thương', truePct(weapon, action) + '% bỏ qua phòng thủ']);
     if (piercePct(weapon, action)) rows.push(['Xuyên giáp', piercePct(weapon, action) + '%']);
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
-      ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
+      ['⏳ Chờ nhận lại', `${viSeconds(wait)} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
     if (s && woundOf(weapon, action)) {
       const { first, ticks } = splitOverTime(resolveDamage({ weapon, skill: action, multiplier: s.multiplier, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage);
       rows.splice(1, 0, ['Lên quái', `${first} ngay, rồi ${ticks.reduce((a, b) => a + b, 0)} trong ${ticks.length * OVER_TIME.everyMs / 1000} giây`]);
     }
     const extra = e ? healSkillText(e) : [strikeText(weapon, action, s?.drainPct), overTimeText(weapon, action), areaText(weapon, action, !!now?.inDomain)].filter(Boolean).join('. '); if (extra) rows.push(['Thêm', extra]);
-    if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
+    if (wait) rows.push(['Hồi chiêu', `${viSeconds(wait)} giây`]);
     if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
     rows.push(...(s?.notes ?? []));
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm
@@ -319,7 +319,8 @@ export function mountHud(run: (action: string) => void) {
       row.append(make('dt', k), make('dd', v));
       list.append(row);
     }
-    tip.replaceChildren(make('h3', b.dataset.ten!), list);
+    const slot = b.dataset.do!;
+    tip.replaceChildren(make('h3', Object.hasOwn(SKILL_STATS, slot) ? skillTitle(slot, b.dataset.ten!) : b.dataset.ten!), list);
     const r = b.getBoundingClientRect();
     tip.classList.remove('rong');
     if (tip.offsetHeight + 24 > r.top) tip.classList.add('rong');
@@ -434,8 +435,16 @@ export function mountHud(run: (action: string) => void) {
   window.addEventListener('resize', placeBanner);
   void document.fonts?.ready.then(() => { spotKey = ''; placeBanner(); });
 
+  let defeatTimer: number | undefined;
+  const defeatNews = $('defeat-news');
   return {
     channels,
+    defeat(message: string) {
+      clearTimeout(defeatTimer);
+      defeatNews.textContent = message;
+      defeatNews.hidden = false;
+      defeatTimer = window.setTimeout(() => { defeatNews.hidden = true; }, 8000);
+    },
     show() { hud.hidden = false; },
     /** Back to the state before the first player, for the login screen. */
     reset() {
@@ -446,6 +455,7 @@ export function mountHud(run: (action: string) => void) {
       quest = undefined; news(false);
       stopCooldowns(); this.effect(0);
       weapon = ''; beads = -1; domainReady = false; // the next update() redraws both, which also drops running cooldowns
+      clearTimeout(defeatTimer); defeatNews.hidden = true;
       channels.reset();
       announcer.reset();
     },
@@ -458,6 +468,12 @@ export function mountHud(run: (action: string) => void) {
       const p = realmProgress(me.realm, me.layer, me.cultivation);
       put($('hudname'), me.name); put($('hudrealm'), realmText(me));
       drawGoal(p.goal);
+      const timer = $('trial-clock');
+      timer.hidden = !isTribulation(me.map) || !me.trialSeconds;
+      if (!timer.hidden) {
+        put(timer, `${me.trialSeconds}s`);
+        timer.classList.toggle('trial-urgent', me.trialSeconds <= 5);
+      }
       put($('hudstones'), Number(me.spiritStones ?? 0).toLocaleString('vi'));
       const portrait = hudIcon(me.gender === 'nữ' ? 'portrait4-1' : 'portrait4-0'), img = $('chandung') as HTMLImageElement;
       if (img.getAttribute('src') !== portrait) img.src = portrait;
@@ -471,6 +487,11 @@ export function mountHud(run: (action: string) => void) {
       if (me.weapon !== weapon || ready !== domainReady || (active ? active !== souls : souls.length)) { souls = active ?? []; weapon = me.weapon; domainReady = ready; drawSkills(); }
       if (!sheetBox.hidden) drawSheet(me);
       for (const b of $('chieu').querySelectorAll<HTMLElement>('.bai')) b.classList.toggle('can', me.mp < (castOf(b.dataset.do!)?.mp ?? 0));
+    },
+    skillRefused(skill: string, text: string) {
+      const tab = $('chieu').querySelector(`[data-do="${skill}"]`);
+      tab?.animate([{ boxShadow: 'inset 0 0 0 3px #ffe9a8' }, { boxShadow: 'none' }], 350);
+      put($('skill-live'), text);
     },
     /** Starts when the server confirms the skill, so a miss shows no cooldown. */
     cooldown(skill: string) {
@@ -632,6 +653,12 @@ export function mountHud(run: (action: string) => void) {
       put($('thoaibaove'), text);
       $('thoaihan').hidden = !renew;
     },
+    get covered() { return !$('system').hidden || !sheetBox.hidden || !bigMap.hidden; },
+    warnHit() {
+      for (const panel of [$('system'), sheetBox, bigMap]) {
+        if (!panel.hidden) panel.animate([{ outline: '4px solid #ff754d', outlineOffset: '-4px' }, { outline: '4px solid transparent', outlineOffset: '-4px' }], 1100);
+      }
+    },
     get talking() { return !talk.hidden; },
     endTalk() { talk.hidden = true; },
     toggleSheet(me: any) {
@@ -651,10 +678,11 @@ export function mountHud(run: (action: string) => void) {
     },
     toggleMap(open = bigMap.hidden) {
       bigMap.hidden = !open; tip.hidden = true;
-      if (open) { destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
+      if (open) { $('destination-hint').hidden = true; destination.replaceChildren(); teleport.disabled = true; run('destinations'); }
     },
     destinations(maps: { id: string; name: string; realm: string }[]) {
       destination.replaceChildren(...maps.map(({ id, name, realm }) => new Option(realm ? `${name} (${mapAdvice(id, realm)})` : name, id)));
+      $('destination-hint').hidden = !!maps.length;
       if (!maps.length) destination.add(new Option('Chưa có điểm đến', ''));
       teleport.disabled = destination.disabled = !maps.length;
     },

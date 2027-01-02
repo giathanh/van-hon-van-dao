@@ -51,7 +51,7 @@ const covered = (root: string) => `[...document.querySelectorAll('${root} :is(bu
   const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, rows = e.closest('#sysrows,#systabs')?.getBoundingClientRect();
   if (r.width < 2 || !e.checkVisibility({ visibilityProperty: true }) || x < 0 || y < 0 || x > innerWidth || y > innerHeight || rows && (y < rows.top || y > rows.bottom)) return [];
   const top = document.elementFromPoint(x, y);
-  return !top || e.contains(top) || top.closest('${root}') ? [] : [(e.getAttribute('aria-label') || e.textContent.trim() || e.id).slice(0, 30) + (/^(CANVAS|BODY|HTML)$/.test(top.tagName) ? ' is cut off or scrolled out of sight' : ' is under ' + (top.closest('[id]')?.id || top.tagName))];
+  return !top || e.contains(top) || top.closest('${root}') ? [] : [(e.getAttribute('aria-label') || e.textContent.trim() || e.id).slice(0, 30) + (/^(CANVAS|BODY|HTML)$/.test(top.tagName) ? ' is cut off or scrolled out of sight' : ' is under ' + (top.closest('#system')?.id || top.closest('[id]')?.id || top.tagName))];
 })`;
 /** Controls that must be seen whole without scrolling. */
 const cutOff = (ids: string[]) => `${JSON.stringify(ids)}.flatMap(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth ? [] : [id + ' ends at ' + Math.round(r.bottom) + ' of ' + innerHeight + ' px'] })`;
@@ -59,6 +59,13 @@ const cutOff = (ids: string[]) => `${JSON.stringify(ids)}.flatMap(id => { const 
 const tour: Scene = async ({ run, shot, tap, problem }) => {
   const sideways: boolean = await run(`matchMedia('(pointer:coarse) and (orientation:landscape) and (max-height:560px)').matches`);
   await shot('world');
+  if (!await run(`document.querySelector('#viec b')?.checkVisibility({ visibilityProperty: true }) && document.querySelector('#viec b').textContent.trim()`)) problem('world: missing current quest');
+  if (await run(`(() => {
+    const guide = document.getElementById('onboarding');
+    if (!guide.checkVisibility({ visibilityProperty: true })) return false;
+    const a = guide.getBoundingClientRect(), b = document.getElementById('minh').getBoundingClientRect();
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  })()`)) problem('world: onboarding overlaps the character panel');
   for (const text of await run(covered('#hud'))) problem(`world: ${text}`);
   const names = (selector: string): Promise<string[]> => run(`[...document.querySelectorAll('${selector}')].map(b => b.dataset.section || b.dataset.tab || b.firstChild.textContent)`);
   const sections = await names('#muc [data-section]');

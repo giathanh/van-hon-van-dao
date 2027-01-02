@@ -53,6 +53,11 @@ test('legacy migration and soul grants survive a restart, preserve ranking and c
   }
 });
 
+test('the fourth soul ring names the destination realm without a stage code', async () => {
+  const hero = await player({ realm: 'Thông Mạch' });
+  assert.match((await hero.get(rings)).data.nextNeed, /^Vòng 4 để vào Hóa Linh:/);
+});
+
 test('skill revision is atomic, invalid requests and failed payments cost nothing, online learning persists', async () => {
   const hero = await player({ layer: 3, spirit_stones: 100 }, { inventory: { 'Linh Thảo': 5 } });
   const sheet = async (h = hero) => (await h.get(skills)).data;

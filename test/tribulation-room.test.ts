@@ -64,6 +64,8 @@ test('a whole attempt with real lightning and the real clock', { concurrency: tr
     t.test('walking out of every circle after 400 ms lasts the 20 seconds and breaks through', async () => {
       const { hero, room, p, warnings, ends } = dodger, started = Date.now();
       let seen = 0;
+      const initial = await waitFor(() => room.state.players.get(room.sessionId)?.trialSeconds, 'owner sees trial countdown');
+      assert.ok(initial > 0 && initial <= TRIBULATION.durationMs / 1000);
       while (isTribulation(p.map) && Date.now() - started < 30_000) {
         const strike = warnings[seen];
         if (!strike) { await sleep(20); continue; }
@@ -73,6 +75,7 @@ test('a whole attempt with real lightning and the real clock', { concurrency: tr
         while (Date.now() < until && Math.abs(p.x - strike.tx) < strike.radius + 20) { room.send('move', { x: p.x + way * 40, y: p.y }); await sleep(50); }
       }
       await dodger.settled();
+      await waitFor(() => room.state.players.get(room.sessionId)?.trialSeconds === 0, 'countdown cleared after the trial');
       assert.ok(Date.now() - started > 18_000);
       assert.equal((await waitFor(() => ends[0], 'result')).success, true);
       const c = await hero.me();

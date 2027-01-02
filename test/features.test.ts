@@ -116,7 +116,8 @@ test('features', async (t) => {
       let s = await story();
       assert.deepEqual([s.chapter, s.total, s.current, s.realm], [i + 1, 10, ch.name, ch.realm]);
       assert.equal(s.claimable, false);
-      assert.match(s.objective, /^Gặp /);
+      if (i === 2) assert.match(s.objective, /Linh Thỏ/);
+      else assert.match(s.objective, /^Gặp /);
       await refused(claim());
       await grow('{npcTalked}', [ch.giver]);
       s = await story();

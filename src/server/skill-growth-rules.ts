@@ -159,7 +159,7 @@ export function grownCast(who: { weapon: string; map?: string }, skill: string, 
     ...plain, multiplier, cooldown, mp, range, healPct, vfxTier: vfxTier as Cast['vfxTier'],
     drainPct: effects.reduce((sum, e) => e.kind === 'drain' ? sum + e.pct : sum, plain.drainPct),
     notes: [
-      ['Đại cảnh', `${STAGES[realm - 1]} tầng ${layer} (R${realm}T${layer})`],
+      ['Đại cảnh', `${STAGES[realm - 1]} tầng ${layer}`],
       ['Bậc', `${vfxTier}/${TIERS.length}${vfxTier === TIERS.length && inDomain ? ', trong Lĩnh Vực' : ''}`],
       ['Cấp chiêu', `${live.level}/${cap}`],
       ['Nhánh', live.mutation ? branchName(!!healPct, live.mutation) : live.level >= MUTATION_LEVELS[0] ? 'chưa chọn' : `mở ở cấp ${MUTATION_LEVELS[0]}`],

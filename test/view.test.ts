@@ -10,11 +10,12 @@ test('the canvas has one pixel per screen pixel, up to a cap that is lower for p
   assert.equal(sharpness(1024, 768, 3, true), 1.5);
   assert.ok(Math.abs(sharpness(812, 375, 3, true) - 375 * 3 / VIEW_H) < 0.001);
   assert.equal(sharpness(900, 600, 1, false), 1, 'a small window keeps the 800 lines of the view');
-  assert.ok(Math.abs(sharpness(900, 1200, 2, false) - 900 * 2 / MIN_VIEW_W) < 0.001, 'a tall window is limited by its width');
+  assert.equal(sharpness(900, 1200, 2, false), 2, 'a large portrait window reaches the desktop cap');
+  assert.equal(sharpness(450, 900, 2, false), 450 * 2 / MIN_VIEW_W, 'a narrower window is limited by its width');
 });
 
-test('a tablet held sideways is filled from top to bottom', () => {
-  for (const [w, h] of [[1024, 768], [1180, 820], [1133, 744]])
+test('tablets and small windows are filled from top to bottom in both orientations', () => {
+  for (const [w, h] of [[1024, 768], [1180, 820], [1133, 744], [768, 1024], [640, 800]])
     assert.ok(Math.abs(viewWidth(w, h) / VIEW_H - w / h) < 0.001, `${w}x${h}`);
 });
 

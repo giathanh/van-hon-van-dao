@@ -10,6 +10,24 @@ function page() {
 }
 const STILL = { x: 0, y: 0 }, UP = { x: 0, y: -1 };
 
+test('arrows combine with WASD and leave editing and tab navigation alone', () => {
+  const { win, doc, keys, down, up } = page();
+  const arrow = () => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code: 'ArrowUp' }));
+  assert.equal(arrow(), false, 'moving consumes the scroll key');
+  down('KeyW'); down('ArrowRight'); assert.deepEqual(keys.axis(), { x: 1, y: -1 });
+  up('KeyW'); up('ArrowRight'); assert.deepEqual(keys.axis(), UP);
+  down('ArrowDown'); assert.deepEqual(keys.axis(), STILL);
+  up('ArrowDown'); down('ArrowLeft'); assert.deepEqual(keys.axis(), { x: -1, y: -1 });
+  for (const field of ['input', 'textarea', '#chat', '[role="tablist"]', '#system']) {
+    const closest = (selectors: string) => selectors.split(',').includes(field);
+    Object.assign(doc, { closest });
+    doc.dispatchEvent(new Event('focusin'));
+    Object.assign(win, { closest });
+    assert.equal(arrow(), true, field);
+    assert.deepEqual(keys.axis(), STILL, field);
+  }
+});
+
 test('WASD move while held, and opposite keys cancel out', () => {
   const { keys, down, up } = page();
   down('KeyW'); assert.deepEqual(keys.axis(), UP);
