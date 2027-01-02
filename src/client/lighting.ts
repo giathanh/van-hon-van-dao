@@ -90,7 +90,7 @@ export class WorldLighting {
       let s = this.actors.get(id);
       if (!s) {
         const img = this.scene.add.image(0, 0, a.body.texture.key).setTint(SHADE).setTintMode(Phaser.TintModes.FILL);
-        s = { img, box: this.scene.add.container(0, 0, [img]).setDepth(SHADOW_DEPTH), contact: this.scene.add.image(0, 0, CONTACT).setTint(SHADE).setDepth(SHADOW_DEPTH) };
+        s = { img, box: this.scene.add.container(0, 0, [img]).setBlendMode(Phaser.BlendModes.NORMAL).setDepth(SHADOW_DEPTH), contact: this.scene.add.image(0, 0, CONTACT).setTint(SHADE).setDepth(SHADOW_DEPTH) };
         this.actors.set(id, s);
       }
       if (s.img.texture !== a.body.texture) s.img.setTexture(a.body.texture.key);

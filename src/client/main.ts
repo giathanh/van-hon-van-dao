@@ -28,6 +28,7 @@ import { OnboardingTracker, type OnboardingPayload, type StepChange } from './on
 import type { OnboardingStep } from '../server/onboarding-rules';
 import { HeldKeys } from './held-keys';
 import { PlayerPress, figuresAt, menuFor, type Figure, type MenuAction } from './player-menu';
+import { box, dot, makeShapes, ring } from './shapes';
 import { SteeringFinger, WalkTarget, isWalkClick, pageToMap, type Point } from './walk-target';
 import { spreadTags, type Memory, type Tag } from './labels';
 import { monsterLook, monsterTexKey } from './monster-tex';
@@ -137,7 +138,13 @@ const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/
 const CHORE_MS: Record<Chore, number> = { fish: 2600, plant: 1100, pick: 950, brew: 1700 };
 const FLOATS = new Set(['mob-butterfly', 'mob4-ghost-8']); // these have no feet on the ground
 const GLIDE_MS = MONSTER_STEP_MS * 1.3; // the client spreads each step of a monster over a little more than its time, so a late one leaves no pause
-const TYPE = { fontFamily: '"Alegreya Sans"', fontStyle: '500' };
+const TYPE = { fontFamily: '"Alegreya Sans"', fontStyle: '500', resolution: 1 }; // the resolution follows the canvas; given at birth, a text is drawn and uploaded once and not twice
+function fitText(o: Phaser.GameObjects.Text) {
+  TYPE.resolution = sharp() * ZOOM;
+  if (o.style.resolution !== TYPE.resolution) o.setResolution(TYPE.resolution);
+}
+/** Said out loud for every container that appears in numbers. Without it a container follows the blend mode of whatever was drawn before it: after one glowing picture, each figure of a crowd switches back for itself and ends a batch (#590). Its children cannot glow then. */
+const PLAIN = Phaser.BlendModes.NORMAL;
 const TAG_DEPTH = 8.4; // just under the names of people and gates (8.5), above roofs and the light layer (8)
 const TAG_TOP = -63, TAG_BOTTOM = -14; // a monster's name, bar and numbers, measured from its centre
 const HIT_TEXT_Y = -43; // lower edge of the damage number, just above the health bar
@@ -355,7 +362,7 @@ class WorldScene extends Phaser.Scene {
     this.load.on('complete', () => this.art.flush()); // nạp tiếp các asset lazy xếp hàng trong lúc loader bận
     this.ensureTexture('fx-slash'); // the effects atlas, before the first fight
     this.cameras.main.setBackgroundColor('#183826');
-    this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * ZOOM); });
+    this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Text) fitText(o); });
     this.heldKeys.listen(window, document);
     // On the canvas itself, so a click that lands on the HUD, a panel or the chat never gets here.
     const { canvas } = this.game;
@@ -422,7 +429,7 @@ class WorldScene extends Phaser.Scene {
       else this.refreshOnboarding();
     });
     onDevice(() => { this.lastOnboardingKey = ''; this.refreshOnboarding(); });
-    this.lighting.create();
+    makeShapes(this); this.lighting.create();
     this.createFadeCurtain();
     this.startTimers();
     this.enterLoginBg();
@@ -447,7 +454,7 @@ class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main, { x, y } = cam.midPoint;
     this.scale.setGameSize(width, height);
     this.setZoom(this.zoomState.value); cam.centerOn(x, y);
-    const sharpen = (list: Phaser.GameObjects.GameObject[]) => { for (const o of list) if (o instanceof Phaser.GameObjects.Text) o.setResolution(sharp() * ZOOM); else if (o instanceof Phaser.GameObjects.Container) sharpen(o.list); };
+    const sharpen = (list: Phaser.GameObjects.GameObject[]) => { for (const o of list) if (o instanceof Phaser.GameObjects.Text) fitText(o); else if (o instanceof Phaser.GameObjects.Container) sharpen(o.list); };
     sharpen(this.children.getAll());
   }
   /** The other players drawn under a point of the page. */
@@ -1055,7 +1062,7 @@ class WorldScene extends Phaser.Scene {
       const icon = this.lazyImg(0, -78, 'ui2-0').setScale(0.14);
       const name = this.add.text(0, -52, n.name, { ...TYPE, fontSize: '17px', color: '#ffe9a8', stroke: '#10241a', strokeThickness: 3 }).setOrigin(0.5);
       const mark = this.add.text(30, -86, '!', { ...TYPE, fontSize: '24px', color: '#ffd24a', fontStyle: 'bold', stroke: '#5a3a10', strokeThickness: 3 }).setOrigin(0.5);
-      const tag = this.add.container(n.x, n.y, [icon, name, mark]).setDepth(labelDepth);
+      const tag = this.add.container(n.x, n.y, [icon, name, mark]).setBlendMode(PLAIN).setDepth(labelDepth);
       this.worldObjects.push(tag); this.bodies.set(n.id, { img, tag });
       this.tweens.add({ targets: mark, y: -94, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     });
@@ -1190,14 +1197,14 @@ class WorldScene extends Phaser.Scene {
     const look = this.lookOfMonster(m), marks = this.add.graphics();
     const img = this.add.image(0, 0, '__clear').setScale(look.scale); // syncMonster() dresses it once we share its map
     const label = this.add.text(0, -53, '', { ...TYPE, fontSize: '16px', color: '#ffd0ca', stroke: '#3a1010', strokeThickness: 3 }).setOrigin(0.5);
-    const hpBg = this.add.rectangle(0, -36, barW, 9, 0x2a0f0f, 0.9).setStrokeStyle(1, 0x000000, 0.6);
-    const hpBar = this.add.rectangle(-barW / 2 + 1, -36, barW - 2, 6, 0x6bd96b).setOrigin(0, 0.5);
+    const hpEdge = box(this, 0, -36, barW + 1, 10, 0x000000, 0.6), hpBg = box(this, 0, -36, barW, 9, 0x2a0f0f, 0.9);
+    const hpBar = box(this, -barW / 2 + 1, -36, barW - 2, 6, 0x6bd96b).setOrigin(0, 0.5);
     const hpText = this.add.text(0, -23, '', { ...TYPE, fontSize: '13px', color: '#ffe9a8', stroke: '#3a1010', strokeThickness: 3 }).setOrigin(0.5);
-    const c = this.add.container(m.x, m.y, [marks, img]).setDepth(3).setVisible(false);
+    const c = this.add.container(m.x, m.y, [marks, img]).setBlendMode(PLAIN).setDepth(3).setVisible(false);
     // The tag is apart from the body so that it can move away from other tags, and no other monster stands in front of it.
-    const stem = this.add.rectangle(0, 0, 2, 1, 0xffd0ca, 0.75).setOrigin(0.5, 0).setVisible(false);
-    const tag = this.add.container(m.x, m.y, [stem, label, hpBg, hpBar, hpText]).setDepth(TAG_DEPTH).setVisible(false);
-    this.monsterViews.set(m.id, { c, tag, stem, shift: 0, wantShift: 0, look, marks, markKey: '', tint: 0xffffff, img, label, hpBg, hpBar, hpText, barW, mobKey: '', lastHp: m.hp, lastAlive: m.alive, tx: m.x, ty: m.y, speed: 0, way: 1, float: 0, from: Math.abs(m.x) % 1000, dyingAt: 0 });
+    const stem = box(this, 0, 0, 2, 1, 0xffd0ca, 0.75).setOrigin(0.5, 0).setVisible(false);
+    const tag = this.add.container(m.x, m.y, [stem, label, hpEdge, hpBg, hpBar, hpText]).setBlendMode(PLAIN).setDepth(TAG_DEPTH).setVisible(false);
+    this.monsterViews.set(m.id, { c, tag, stem, shift: 0, wantShift: 0, look, marks, markKey: '', tint: 0xffffff, img, label, hpEdge, hpBg, hpBar, hpText, barW, mobKey: '', lastHp: m.hp, lastAlive: m.alive, tx: m.x, ty: m.y, speed: 0, way: 1, float: 0, from: Math.abs(m.x) % 1000, dyingAt: 0 });
     this.syncMonster(m);
     callbacks.onChange(m, () => this.syncMonster(m)); // HP/alive/pos/name/boss đổi là cập nhật ngay
   }
@@ -1233,12 +1240,13 @@ class WorldScene extends Phaser.Scene {
       v.img.setVisible(!m.hidden);
       if (!m.hidden && shown && visible) { this.animator.motes(v.c.x, v.c.y + FOOT, 16, { spread: 30 }); this.pose(v, 'charge', v.way, 600); }
     }
-    v.barW = colours.barW; v.hpBg.width = v.barW; v.hpBar.x = -v.barW / 2 + 1;
+    v.barW = colours.barW; v.hpEdge.displayWidth = v.barW + 1; v.hpBg.displayWidth = v.barW; v.hpBar.x = -v.barW / 2 + 1;
     const ratio = Math.max(0, Math.min(1, m.maxHp ? m.hp / m.maxHp : 0));
-    v.hpBar.width = Math.max(0, (v.barW - 2) * ratio);
-    v.hpBar.fillColor = ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a;
+    v.hpBar.displayWidth = Math.max(0, (v.barW - 2) * ratio);
+    v.hpBar.setTint(ratio > 0.5 ? 0x6bd96b : ratio > 0.25 ? 0xffc46b : 0xff5a4a);
     v.hpText.setText(`${kindLine(m)}${isTower(m.map) ? `Tầng ${m.level}` : realmOfLevel(m.level)} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`);
-    v.label.setColor(colours.name).setText(`${signOf(m)}${m.name} Lv${m.level}${[m.shield ? 'Khiên ' + m.shield : '', m.spikes, m.status, woundLabel(m.wounds)].filter(Boolean).map(x => ' · ' + x).join('')}`);
+    if (v.label.style.color !== colours.name) v.label.setColor(colours.name); // Phaser draws the text again even for the same colour
+    v.label.setText(`${signOf(m)}${m.name} Lv${m.level}${[m.shield ? 'Khiên ' + m.shield : '', m.spikes, m.status, woundLabel(m.wounds)].filter(Boolean).map(x => ' · ' + x).join('')}`);
     markWounds(this, v, m.alive ? m.wounds : '');
     const far = Math.hypot(m.x - v.c.x, m.y - v.c.y);
     if (!shown || far > 120) v.c.setPosition(m.x, m.y); // hồi sinh, đổi map: tới thẳng chỗ mới
@@ -1449,7 +1457,7 @@ class WorldScene extends Phaser.Scene {
     // A tag that had to leave is tied to its monster by a thin line.
     const line = v.shift < 0 ? -v.shift : v.shift + TAG_TOP - v.look.tagUp - 20; // up to the tag's lower edge, or from the feet down to its upper edge
     v.stem.setVisible(line > 12);
-    if (line > 12) v.stem.setPosition(0, v.shift < 0 ? TAG_BOTTOM : TAG_TOP - line).setSize(2, line);
+    if (line > 12) v.stem.setPosition(0, v.shift < 0 ? TAG_BOTTOM : TAG_TOP - line).setDisplaySize(2, line);
   }
   syncAllMonsters() {
     if (!this.room) return;
@@ -1899,8 +1907,8 @@ class WorldScene extends Phaser.Scene {
       const proj = this.lazyImg(hand.x, hand.y, fxKey).setDepth(15).setScale(size * 0.4).setAngle(flightAngle(fxKey, tx - hand.x, ty - hand.y));
       if (look) this.toAir(proj);
       const trail = plan.trail && this.time.addEvent({ delay: 28, repeat: 9, callback: () => {
-        const ghost = this.add.circle(proj.x, proj.y, 5, color, 0.55).setDepth(14);
-        this.tweens.add({ targets: ghost, alpha: 0, scale: 0.2, duration: 260, onComplete: () => ghost.destroy() }); } });
+        const ghost = dot(this, proj.x, proj.y, 5, color, 0.55).setDepth(14);
+        this.tweens.add({ targets: ghost, alpha: 0, scale: ghost.scale * 0.2, duration: 260, onComplete: () => ghost.destroy() }); } });
       if (trail) proj.once('destroy', () => trail.destroy());
       this.tweens.add({ targets: proj, x: tx, y: ty, scale: size, duration: flight + i * 45,
         onComplete: () => { proj.destroy(); if (i === 0) this.impact(v, color, plan.scale, art, look); else this.burst(v.tx, v.ty - 14, color, 6); } });
@@ -1937,8 +1945,8 @@ class WorldScene extends Phaser.Scene {
   private isHere(x: number, y: number) { const me = this.self(); return !!me && Math.hypot(me.x - x, me.y - y) < 60; }
   /** All that a crowd leaves of a hit: a dot of light that opens where the blow touches. */
   private touch(v: VfxMessage, color: number, size: number) {
-    const { x, y } = touchPoint(v), dot = this.toAir(this.add.circle(x, y - 14, 16 * size, 0xffffff, 0.9).setStrokeStyle(5 * size, color, 1).setDepth(15).setScale(0.5));
-    this.tweens.add({ targets: dot, scale: 1.5, alpha: 0, duration: 260, ease: 'Quad.Out', onComplete: () => dot.destroy() });
+    const { x, y } = touchPoint(v), light = [dot(this, x, y - 14, 8 * size, 0xffffff, 0.9), ring(this, x, y - 14, 'thick', size * 0.5, color)];
+    for (const o of light) { this.toAir(o).setDepth(15); this.tweens.add({ targets: o, scale: o.scale * 3, alpha: 0, duration: 260, ease: 'Quad.Out', onComplete: () => o.destroy() }); }
   }
   /** What a boss throws at a player out of its reach: it flies from the boss after its target and strikes when the server takes the health. */
   bossShot(v: VfxMessage, color: number) {
@@ -1953,8 +1961,8 @@ class WorldScene extends Phaser.Scene {
       ball.setAngle(flightAngle(key, x - ball.x, y - ball.y)).setPosition(x, y);
       if (this.time.now < nextGhost || this.reducedMotion.matches) return;
       nextGhost = this.time.now + 28;
-      const ghost = this.add.circle(x, y, 8, color, 0.6).setDepth(14);
-      this.tweens.add({ targets: ghost, alpha: 0, scale: 0.2, duration: 420, onComplete: () => ghost.destroy() });
+      const ghost = dot(this, x, y, 8, color, 0.6).setDepth(14);
+      this.tweens.add({ targets: ghost, alpha: 0, scale: ghost.scale * 0.2, duration: 420, onComplete: () => ghost.destroy() });
     }, onComplete: () => {
       ball.destroy();
       if (this.room && this.posMap === map) { const { x, y } = aim(); this.impact({ ...v, tx: x, ty: y, dmg: undefined }, color); }
@@ -2174,14 +2182,13 @@ class WorldScene extends Phaser.Scene {
   burst(x: number, y: number, color: number, n: number, put?: (o: Phaser.GameObjects.GameObject) => void) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, d = 24 + Math.random() * 56;
-      const spark = this.add.circle(x, y, 2 + Math.random() * 3, i % 3 ? color : 0xffffff).setDepth(16);
+      const spark = dot(this, x, y, 2 + Math.random() * 3, i % 3 ? color : 0xffffff).setDepth(16);
       put?.(spark);
       this.tweens.add({ targets: spark, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d - 18, alpha: 0, duration: 420 + Math.random() * 260, onComplete: () => spark.destroy() });
     }
-    const ring = this.add.graphics().setDepth(15);
-    put?.(ring);
-    ring.setPosition(x, y).lineStyle(3, color, 0.9).strokeCircle(0, 0, 12); // vẽ quanh gốc để scale không đẩy vòng đi
-    this.tweens.add({ targets: ring, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
+    const wave = ring(this, x, y, 'thin', 1, color, 0.9).setDepth(15);
+    put?.(wave);
+    this.tweens.add({ targets: wave, scale: wave.scale * 3.2, alpha: 0, duration: 380, onComplete: () => wave.destroy() });
   }
   async connect() {
     const wsUrl = (!localWorld && import.meta.env.VITE_COLYSEUS_URL) || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
@@ -2337,7 +2344,7 @@ class WorldScene extends Phaser.Scene {
       const floating = treasureFor('down'), orb = this.lazyImg(floating.x, floating.y + 4, 'artifact-orb');
       const ring = this.lazyImg(0, FOOT, 'trang-suc/phap-tran').setScale(0.34).setVisible(false), wings = [0, 1].map(() => this.add.image(0, 0, '__clear').setVisible(false));
       const mount = this.add.image(0, 0, '__clear').setVisible(false), sword = this.lazyImg(0, FOOT, 'fx-sword').setScale(0.42).setVisible(false);
-      const c = this.add.container(player.x, player.y, [aura, ring, sword, ...wings, body, mount, orb]).setDepth(5); // the rider sits behind the mount's head
+      const c = this.add.container(player.x, player.y, [aura, ring, sword, ...wings, body, mount, orb]).setBlendMode(PLAIN).setDepth(5); // the rider sits behind the mount's head
       Object.assign(c, { figure: body, mount, sword, aura, ring, wings, orb, look: '', worn: {}, lift: 0, bob: 0, lastHp: player.hp, deadAt: 0, plain: false });
       label.setDepth(TAG_DEPTH); (c as any).label = label; // apart from the body, so the night does not darken it
       (c as any).idle = [this.tweens.add({ targets: orb, y: floating.y - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' }),

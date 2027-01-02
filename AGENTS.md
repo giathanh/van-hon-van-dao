@@ -122,6 +122,7 @@ pnpm run art:write      # như trên và tạo lại son-thon, quai, lop, trang-
 | `src/client/ground-tiles.ts`, `ground-tiles/` | Nền bản đồ ghép từ mảnh 1024×1024: chỉ giữ mảnh đang thấy và một vòng quanh đó, mảnh lỗi thì tự tải lại (luật thuần, `test/ground-tiles.test.ts`). Bản đồ nào có `ground-tiles/<map>/overview.webp` thì dùng mảnh, bản đồ nhỏ và bản đồ lớn đọc chính ảnh đó. Hiện chỉ có Sương Khẩu |
 | `design/ground-tiles.ts` | Cắt nền V4 của Sương Khẩu thành các mảnh trên và ảnh thu nhỏ (cần `dwebp`, `cwebp`). Nền V4 của làng (`public/assets/v4/map/ground*.webp`) đổi thì phải chạy lại `node design/ground-tiles.ts` |
 | `src/client/offscreen.ts` | Không vẽ vật cảnh ngoài khung nhìn (qua `cameraFilter`, không đụng `visible`) và dừng tween đứng tại chỗ có data `IDLE_TWEEN` (`test/offscreen.test.ts`). Chỉ gắn data đó cho tween không dời vật đi xa |
+| `src/client/shapes.ts` | Chấm, vòng, ô màu là ảnh trắng nhuộm màu. Thứ gì có nhiều trên màn hình (tia lửa, thanh máu) thì dùng chúng thay cho `add.circle`, `add.rectangle`, `add.graphics`, và khung chứa (`add.container`) thì gọi `setBlendMode(PLAIN)`: quên thì mỗi vật tốn thêm một lần vẽ, rất chậm trên điện thoại (`test/shapes.test.ts`) |
 | `src/client/parallax.ts` | Lớp cảnh trôi lệch tốc độ so với mặt đất, đang thử ở Vực Khởi Nguyên (`test/parallax.test.ts`) |
 | `src/server/world-clock.ts`, `clock.ts`, `src/client/world-time.ts` | Đồng hồ thế giới theo giờ Việt Nam, chung cho mọi người chơi |
 | `db/schema.sql` | Schema idempotent chạy lại mỗi lần server khởi động |
