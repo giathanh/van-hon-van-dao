@@ -308,7 +308,7 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
     };
     return [
       { task: 'Điểm danh', text: `Đi liền nhiều ngày, thưởng càng lớn (tối đa 7).${checkedIn ? ` Đã liền ${checkin.streak} ngày.` : ''}`,
-        ...(checkedIn ? { over: 'Đã nhận' } : { actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] }) },
+        ...(checkedIn ? { over: 'Đã nhận' } : { ready: true, actions: [{ label: 'Điểm danh', path: '/extras/checkin' }] }) },
       { head: 'Nhiệm vụ ngày', note: 'Đổi lúc 0h (giờ Việt Nam)' }, ...daily,
       { head: 'Tuần và tông môn' }, weekly(),
       school ? { title: currentSect(c.state.sect), flag: sectFlag(c.state.sect), tag: sectRank(c.state.sectContribution),
