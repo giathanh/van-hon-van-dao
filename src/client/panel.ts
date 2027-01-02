@@ -15,18 +15,19 @@ import { REPORT_REASONS } from '../server/moderation-rules';
 import { BEAST_MAX_LEVEL, REALMS, VALID_ORIGINS, VALID_YI_JING, MOUNT_SPEED_PCT, ORIGINS, YI_JING, type CultivationBonus, beastBonus } from '../server/stats';
 import { TOWER_PRIZE_RANKS, TOWER_REALM, TOWER_TIME_MS } from '../server/tower-rules';
 import { dungeonNote, type DropSource } from '../server/drops';
-import { DROP_GEAR, GEAR, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, gearNeed, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
+import { DROP_GEAR, GEAR, GEAR_MAX_PLUS, GEAR_SLOTS, GRADES, SHARDS_PER_PIECE, SUPPLIES, enhanceCost, gearNeed, gearRefusal, gradeRank, leftToday, shardOf, stonesShort, type DropGear, type GearSlot, type Piece } from '../server/shop-rules';
 import { HONOR_PRICES, RITUAL_GOAL, honorLeft } from '../server/guild-rules';
 import { FASHION, notForSale } from '../server/fashion-rules';
 import { drawHero } from './hero-preview';
 import { hudIcon, weaponIcons } from './hud';
+import { paintIcon } from './skill-icons';
 import { KEYS, byDevice, isTouch, onDevice, type KeyRow } from './keys';
 import { keepFocus } from './keep-focus';
 import { COUNTERS, SHELVES, tabIcon } from './tab-icons';
 import { HERO, innerTabs, panelRoute, panelTabs, type PanelName, type PanelView } from './panel-navigation';
 import { forgetTrying, renderWardrobe, type Wardrobe } from './fashion-panel';
 import { AUTO_SKILLS, HEAL_STEPS, PILL_STEPS, loadSettings, saveSettings, type Settings } from './auto-farm';
-import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, artifactHealPct, artifactMpPct, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
+import { BODY_BONES, BODY_STARS, CAVE_SEED_COST, HUNT_OVER_PCT, SKILLS, artifactHealPct, artifactMpPct, bodyLack, bodyStoneCost, bridgeLack, cultivationShown, huntDailyCap, huntText, tribulationLack, TOP_LAYER, pillRefusal, tribulationText, dungeonLevel } from '../server/rules';
 import { daoAnhName } from '../server/dao-anh';
 import { SECTS, currentSect, sectRank, schoolOf, SCHOOLS, SECT_TASKS_PER_DAY, SECT_TASK_REWARD, SECT_CREDIT } from '../server/sects';
 import { FARM_ART, ITEM_ART, PRODUCT_ART } from './farm-art';
@@ -42,7 +43,8 @@ import { ANIMALS, CROPS, FARM_PRICES, FERTILIZE_COST, MILK_TASK_GOAL, MILK_TASK_
 /** `act` sends a room message instead of calling the API. `quiet` is a secondary button, `on` marks the choice already taken,
  *  `run` stays on this machine; it returns true, or what to report, when the list has to be drawn again.
  *  `off` disables it and `why` tells the player what is missing. Set `off` only when the data at hand proves the server would refuse. */
-type Action = { label: string; body?: Record<string, unknown>; quiet?: boolean; on?: boolean; off?: boolean; why?: string; confirm?: string }
+/** `price` stands on the button only; the message about the outcome leaves it out. */
+type Action = { label: string; price?: string; body?: Record<string, unknown>; quiet?: boolean; on?: boolean; off?: boolean; why?: string; confirm?: string }
   & ({ path: string; act?: undefined; run?: undefined } | { path?: undefined; act: [string, string?]; run?: undefined } | { path?: undefined; act?: undefined; run: (press: (action: string) => void, open: (tab: PanelName) => void) => boolean | string | void });
 type Field = { name: string; label: string; type?: 'number' | 'email' | 'password'; options?: string[]; optional?: boolean; value?: string; max?: number };
 type ItemKind = 'Nguyên liệu' | 'Đan dược' | 'Nông sản' | 'Mảnh' | 'Khác';
@@ -50,8 +52,9 @@ type ItemKind = 'Nguyên liệu' | 'Đan dược' | 'Nông sản' | 'Mảnh' | '
 type Item = { name: string; icon: string; badge?: string; text: string; empty?: boolean; kind?: ItemKind; needs?: [name: string, have: number, need: number][]; actions?: Action[] };
 type Shelf = typeof SHELVES[number];
 type Friends = { friends: { name: string; online: boolean }[]; incoming: string[]; outgoing: string[]; saved: string[]; blocked?: string[] };
-/** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text. */
-type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[] };
+/** One thing in the panel. `half` cards sit two to a line, `show` ones with a large picture because the look is what is chosen; `chips` are the choices under the text,
+ * `steps` what can be changed next, each with its own price and button. `skill` shows the icon of that skill instead of a picture. */
+type Card = { liveActions?: (player: { map: string; dungeonSeconds: number; dungeonChestState: string }) => Action[]; title: string; text?: string; icon?: string; tag?: string; on?: boolean; half?: boolean; show?: boolean; meters?: [label: string, have: number, need: number][]; chips?: Action[]; actions?: Action[]; skill?: [slot: string, weapon: string]; steps?: { title: string; text: string; action: Action }[] };
 type Row =
   | { bag: Record<Shelf, Item[]> }
   | { contacts: Friends }
@@ -937,7 +940,7 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   /** `subject` is the card or item the button belongs to: "Nhận thưởng" alone does not say which one. */
   const actionButton = (a: Action, subject = '') => {
     const label = subject && subject !== a.label ? `${subject} · ${a.label}` : a.label;
-    const b = compactPrice(el('button', a.label, a.quiet ? 'phu' : 'lam')); b.type = 'button'; b.disabled = !!a.off;
+    const b = compactPrice(el('button', a.price ? `${a.label} · ${a.price}` : a.label, a.quiet ? 'phu' : 'lam')); b.type = 'button'; b.disabled = !!a.off;
     b.onclick = async () => {
       if (a.confirm && (!await confirmAction(a.confirm, a.label) || !b.isConnected || b.disabled || b.closest('[hidden]'))) return;
       if (a.run) { const done = a.run(action => press(action, { label, report }), open); if (done) { report(label, done === true ? 'đã lưu' : done, true); void load(true); } }
@@ -962,68 +965,74 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
     return [...lines.values()];
   };
   const picture = (name: string) => { const img = el('img'); if (PRODUCT_ART.has(name)) img.className = 'nong'; /* farm goods, not the animals */ img.src = FARM_ART[name] ?? (name.includes('/') ? name : hudIcon(name)); img.alt = ''; return img; };
-  const gearOf = (slot: GearSlot, item: Piece | undefined, weapon: string) => {
-    const forged = GEAR[`${slot}-linh`], canCraft = gradeRank(item) < gradeRank(forged); // the forge knows one grade only
-    const stats = [item?.atk ? `+${item.atk} công` : '', item?.hp ? `+${item.hp} HP` : ''].filter(Boolean).join(', ');
-    const actions: Action[] = [];
-    if (item && item.plus < 10) actions.push({ label: 'Cường hóa', path: '/extras/equipment/enhance', body: { slot } });
-    if (canCraft) actions.push({ label: 'Rèn', path: '/extras/equipment/craft', body: { slot } });
-    const desc = item
-      ? `${item.grade || GEAR_SLOTS[slot]}${stats ? ` (${stats})` : ''}.${item.plus < 10 ? ` Cường hóa: ${(item.plus + 1) * 50} Linh Thạch, thêm 1 công.` : ' Đã tối đa +10, không cường hóa thêm được.'}`
-      : `Chưa có ${GEAR_SLOTS[slot].toLowerCase()}.`;
-    const craftHint = canCraft ? ` Rèn ${forged.name}: 100 Linh Thạch, 3 Linh Thảo${item?.plus ? ' (đặt lại +0)' : ''}.` : '';
-    return { name: item?.name ?? `Chưa có ${GEAR_SLOTS[slot].toLowerCase()}`, icon: slot === 'weapon' ? weaponIcons(weapon)[item && item.plus >= 8 ? 2 : item && item.plus >= 4 ? 1 : 0] : gearIcon(slot, item?.plus), empty: !item, badge: item && `+${item.plus}`, text: (desc + craftHint).trim(), actions };
+  const pieceIcon = (slot: GearSlot, piece: Piece | undefined, weapon: string) =>
+    slot === 'weapon' ? weaponIcons(weapon)[piece && piece.plus >= 8 ? 2 : piece && piece.plus >= 4 ? 1 : 0] : gearIcon(slot, piece?.plus);
+  /** The chosen piece: what it is, what one more level costs and gives, and whether the forge can replace it. */
+  const renderPiece = (slot: GearSlot, piece: Piece | undefined, weapon: string): Node[] => {
+    const forged = GEAR[`${slot}-linh`], canCraft = gradeRank(piece) < gradeRank(forged); // the forge knows one grade only
+    const name = piece?.name ?? `Chưa có ${GEAR_SLOTS[slot].toLowerCase()}`, head = el('div', '', 'mon-dau'), words = el('div'), actions: Action[] = [], nodes: Node[] = [head];
+    words.append(el('p', name, 'ten'), el('p', [GEAR_SLOTS[slot], piece?.grade].filter(Boolean).join(' · '), 'phu-de'));
+    const stats = [piece?.atk && `+${piece.atk} công`, piece?.hp && `+${piece.hp} HP`].filter(Boolean).join(', ');
+    if (stats) words.append(el('b', stats));
+    head.append(picture(pieceIcon(slot, piece, weapon)), words);
+    if (piece) {
+      const step = el('p', '', 'mon-cap'), maxed = piece.plus >= GEAR_MAX_PLUS;
+      step.append(el('b', `+${piece.plus}`));
+      if (maxed) step.append(el('span', 'Đã tối đa'));
+      else { step.append(' → ', el('b', `+${piece.plus + 1}`, 'sau'), el('span', 'thêm 1 công')); actions.push({ label: 'Cường hóa', price: `${viNumber(enhanceCost(piece.plus))} Linh Thạch`, path: '/extras/equipment/enhance', body: { slot } }); }
+      nodes.push(step);
+    }
+    if (canCraft) {
+      nodes.push(el('p', `Rèn được ${forged.name}: 100 Linh Thạch và 3 Linh Thảo${piece?.plus ? ', cấp cường hóa về +0' : ''}.`));
+      actions.push({ label: 'Rèn', price: '100 Linh Thạch', quiet: !!actions.length, path: '/extras/equipment/craft', body: { slot } });
+    }
+    const set = el('div', '', 'ta-nut'); set.append(...actions.map(a => actionButton(a, name)));
+    return [...nodes, set];
   };
   const paintCurrencies = (box: HTMLElement) => {
     const me = live();
-    const stonesLine = box.querySelector<HTMLElement>('[data-live=stones]'); if (stonesLine) putText(stonesLine, stones().toLocaleString('vi'));
     const honor = box.querySelector<HTMLElement>('[data-live=honor]'); if (honor && me) putText(honor, Number(me.honor ?? 0).toLocaleString('vi'));
   };
   const renderSheet = (sheet: Sheet): Node => {
-    const box = el('div', '', 'hoso-than');
+    const box = el('div', '', 'tui-than hoso-than');
     const draw = () => {
-      const restore = keepFocus(box), me = live() ?? {}, item = gearOf(worn, sheet.equipment[worn], sheet.weapon);
-      const board = el('div', '', 'hoso-trang'), figure = el('div', '', 'hoso-hinh'), canvas = el('canvas');
+      const restore = keepFocus(box), me = live() ?? {}, scrolled = box.querySelector('.ta')?.scrollTop ?? 0;
+      const stage = el('div', '', 'tui-trai hoso-trai'), board = el('div', '', 'hoso-trang'), figure = el('div', '', 'hoso-hinh'), canvas = el('canvas');
       canvas.width = 240; canvas.height = 264; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Nhân vật ${sheet.name}`);
       drawHero(canvas, sheet.gender, 'down');
-      figure.append(canvas, el('b', sheet.name), el('span', `${sheet.realm}, tầng ${sheet.layer}`));
-      if (sheet.title) figure.append(el('em', sheet.title));
+      figure.append(canvas);
       const slotButton = (slot: GearSlot) => {
         const piece = sheet.equipment[slot], b = el('button', '', `o mon ${slot}${piece ? '' : ' trong'}`); b.type = 'button';
-        b.setAttribute('aria-pressed', String(slot === worn)); b.setAttribute('aria-label', piece ? `${GEAR_SLOTS[slot]}: ${piece.name}` : GEAR_SLOTS[slot]);
-        b.append(picture(slot === 'weapon' ? weaponIcons(sheet.weapon)[piece && piece.plus >= 8 ? 2 : piece && piece.plus >= 4 ? 1 : 0] : gearIcon(slot, piece?.plus)));
+        b.setAttribute('aria-pressed', String(slot === worn)); b.setAttribute('aria-label', piece ? `${GEAR_SLOTS[slot]}: ${piece.name} +${piece.plus}` : `${GEAR_SLOTS[slot]}: chưa có`);
+        b.append(picture(pieceIcon(slot, piece, sheet.weapon)));
         if (piece) b.append(el('b', `+${piece.plus}`));
-        b.title = piece?.name ?? GEAR_SLOTS[slot];
-        b.append(el('span', GEAR_SLOTS[slot]));
+        b.title = `${GEAR_SLOTS[slot]}: ${piece?.name ?? 'chưa có'}`;
         b.onclick = () => { worn = slot; draw(); };
         return b;
       };
       board.append(slotButton('weapon'), slotButton('armor'), figure, slotButton('boots'), slotButton('ring'));
+      const plate = el('div', '', 'hoso-ten'), who = el('div'), rank = el('div'), layers = el('span', '', 'tang');
+      who.append(el('p', sheet.name, 'ten'), el('p', sheet.title || 'Chưa đeo danh hiệu', 'phu-de'));
+      layers.setAttribute('aria-hidden', 'true'); // the words beside it say the same
+      layers.append(...Array.from({ length: TOP_LAYER }, (_, i) => el('i', '', i < sheet.layer ? 'co' : '')));
+      rank.append(el('b', `${sheet.realm}, tầng ${sheet.layer}`), layers);
+      plate.append(who, rank); stage.append(board, plate);
       const facts = el('dl', '', 'hoso-so-luoi');
       const fact = (label: string, value: string, key = '') => {
         const row = el('div'); row.append(el('dt', label), el('dd', value)); if (key) row.querySelector('dd')!.dataset.live = key;
         facts.append(row);
       };
-      fact('Binh khí', sheet.weapon); fact('Linh Thạch', stones().toLocaleString('vi'), 'stones');
-      fact('Chiến công', Number(me?.honor ?? 0).toLocaleString('vi'), 'honor');
-      fact('Tu vi', Number(me.cultivation ?? 0).toLocaleString('vi')); fact('Săn hôm nay', huntText(sheet.realm, me.huntUsed ?? 0)); fact('Tốc độ', String(Math.round(me.speed ?? 0)));
+      fact('Tu vi', viNumber(Number(me.cultivation ?? 0))); fact('Tốc độ', String(Math.round(me.speed ?? 0))); fact('Binh khí', sheet.weapon);
       if (me.artifact) fact('Pháp bảo', me.artifact);
-      const detail = el('div', '', 'ta'), words = el('div');
-      words.append(el('p', item.name, 'ten'), el('p', item.text));
-      const buttons = item.actions.map(a => actionButton(a, item.name));
-      words.append(...reasons(item.actions, buttons));
-      detail.append(picture(item.icon), words, ...buttons);
-      const titles = el('div', '', 'hoso-hieu');
-      titles.append(el('h4', 'Danh hiệu', 'nhom'));
-      const chips = el('div', '', 'chips');
+      fact('Chiến công', viNumber(Number(me.honor ?? 0)), 'honor'); fact('Săn hôm nay', huntText(sheet.realm, me.huntUsed ?? 0));
+      const titles = el('div', '', 'hoso-hieu'), chips = el('div', '', 'chips');
       const wear = (titleName: string): Action => ({ label: titleName, path: '/extras/achievements/wear', body: { title: titleName }, on: titleName === sheet.title });
       chips.append(...(sheet.titles.length ? sheet.titles.map(name => chip(wear(name), 'Danh hiệu')) : [el('p', 'Chưa có danh hiệu')]));
-      const claim = actionButton({ label: 'Nhận thành tựu', path: '/extras/achievements/claim' }, 'Danh hiệu');
-      titles.append(chips, claim);
-      const gear = el('div', '', 'hoso-gear'), stats = el('div', '', 'hoso-stats');
-      gear.append(board, detail);
-      stats.append(facts, titles);
-      box.replaceChildren(gear, stats);
+      titles.append(el('h4', 'Danh hiệu', 'nhom'), chips, actionButton({ label: 'Nhận thành tựu', quiet: true, path: '/extras/achievements/claim' }, 'Danh hiệu'));
+      const detail = el('aside', '', 'ta');
+      detail.append(...renderPiece(worn, sheet.equipment[worn], sheet.weapon), facts, titles);
+      box.replaceChildren(stage, detail);
+      detail.scrollTop = scrolled;
       restore();
     };
     draw();
@@ -1163,11 +1172,17 @@ export function mountPanel(stones: () => number, press: (action: string, ask: As
   const renderCard = (card: Card) => {
     const box = el('article', '', `tam${card.half ? ' nua' : ''}${card.show ? ' hinh' : ''}${card.on ? ' sang' : ''}`), words = el('div', '', 'chu'), name = el('h3', card.title);
     if (card.icon) box.append(picture(card.icon));
+    if (card.skill) { const icon = el('span', '', 'bieu'); paintIcon(icon, ...card.skill); box.append(icon); }
     if (card.tag) name.append(compactPrice(el('em', card.tag)));
     words.append(name);
     if (card.text) words.append(el('p', card.text));
     for (const m of card.meters ?? []) words.append(renderMeter(m));
     box.append(words);
+    for (const step of card.steps ?? []) {
+      const line = el('div', '', 'buoc'), about = el('div'), button = actionButton(step.action, `${card.title} · ${step.title}`);
+      about.append(el('b', step.title), el('p', step.text), ...reasons([step.action], [button]));
+      line.append(about, button); box.append(line);
+    }
     if (card.chips?.length) { const set = el('div', '', 'chips'); set.append(...card.chips.map(a => chip(a, card.title))); box.append(set); }
     if (card.liveActions) {
       const actionsFor = card.liveActions, set = el('div', '', 'nut');

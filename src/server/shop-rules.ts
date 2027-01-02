@@ -9,6 +9,10 @@ export const GRADES = ['Phàm Khí', 'Linh Khí', 'Huyền phẩm', 'Địa ph�
 export const GEAR_SLOTS = { weapon: 'Vũ khí', armor: 'Giáp', boots: 'Giày', ring: 'Nhẫn' } as const;
 export type GearSlot = keyof typeof GEAR_SLOTS;
 export type Piece = { name: string; grade: string; plus: number; atk?: number; hp?: number };
+/** Enhancing adds one level, and one attack, at a time up to this level. */
+export const GEAR_MAX_PLUS = 10;
+/** Spirit stones for the next level of a piece that is at `plus`. */
+export const enhanceCost = (plus: number) => (plus + 1) * 50;
 export type DropGear = { slot: GearSlot; name: string; grade: string; realm: string; atk?: number; hp?: number };
 export type Gear = DropGear & { price: number };
 

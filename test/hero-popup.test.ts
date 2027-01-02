@@ -65,7 +65,7 @@ test('overview keeps titles and live currencies without duplicating the HUD bars
   const panel = source('panel.ts');
   assert.doesNotMatch(panel + source('hud.css'), /\.hoso-do|class="hoso-so"|el\('div', '', 'hoso-so'\)/);
   assert.match(panel, /'Danh hiệu'/);
-  assert.match(panel, /data-live=stones/);
+  assert.match(panel, /paintPurse/); // spirit stones stand in the header of every popup
   assert.match(panel, /data-live=honor/);
 });
 
@@ -100,4 +100,16 @@ test('closing the popup keeps its layout classes until reopened so it fades out 
   const toggleFn = panel.slice(panel.indexOf('toggle(tab: PanelName)'), panel.indexOf('pulse()'));
   assert.match(toggleFn, /close\(\)/);
   assert.doesNotMatch(toggleFn, /classList\.remove/);
+});
+
+test('each skill is one card that holds its own next steps', () => {
+  assert.match(source('skill-panel.ts'), /return \{ title, text, tag: [^\n]*skill: \[slot, weapon\][^\n]*, steps \};/);
+  assert.match(source('panel.ts'), /for \(const step of card\.steps \?\? \[\]\)[\s\S]{0,400}reasons\(\[step\.action\]/); // a step that cannot be paid says what is missing
+});
+
+test('the price on the enhance button is the one the server takes', () => {
+  const server = (name: string) => fs.readFileSync(new URL(`../src/server/${name}`, import.meta.url), 'utf8');
+  assert.match(server('shop-rules.ts'), /enhanceCost = \(plus: number\) => \(plus \+ 1\) \* 50;/);
+  assert.match(server('extras.ts'), /spendStones\(c, enhanceCost\(item\.plus\)\)/);
+  assert.match(source('panel.ts'), /enhanceCost\(piece\.plus\)/);
 });
