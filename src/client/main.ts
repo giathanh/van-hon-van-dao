@@ -131,7 +131,12 @@ const ZOOM_KEY = 'cuutieu-zoom';
 let level = zoomLevel(localStorage.getItem(ZOOM_KEY)), ZOOM: number = ZOOM_LEVELS[level].zoom, mapWidth = 1600;
 const screenView = () => viewWidth(window.innerWidth, window.innerHeight, ZOOM, mapWidth);
 /** The size of the canvas in pixels. */
-const canvasSize = () => ({ width: Math.round(screenView() * sharp()), height: Math.round(VIEW_H * sharp()) });
+const canvasSize = () => {
+  const width = Math.round(screenView() * sharp());
+  // Crop vertically once a short landscape phone reaches the map or server width limit.
+  const height = Math.round(Math.min(VIEW_H * sharp(), width * window.innerHeight / window.innerWidth));
+  return { width, height };
+};
 const FLAT = new Set(['tree4-7', 'tree3-11']); // lotus leaves lie on the water and cast nothing
 const WING_TINT: Record<string, number> = { 'Hỏa Diễm Chi Dực': 0xffa060, 'Thất Thải Tiên Dực': 0xffb0f0 }; // the flying sword of the others keeps its own blue
 const CHORES: [RegExp, Chore][] = [[/\/gather\/fish/, 'fish'], [/\/(cave|farm)\/plant|\/farm\/(water|fertilize)/, 'plant'], [/\/gather\/herb|\/(cave|farm)\/harvest|\/animal\/collect/, 'pick'], [/\/alchemy\/craft/, 'brew']];
