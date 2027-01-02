@@ -4,7 +4,7 @@ import { mountChat } from './chat';
 // Every value goes through textContent, because names and talk come from other players and the server.
 import { COOLDOWN_MS, SKILLS, SKILL_STATS, STAFF_HEAL, TOP_LAYER, artifactHealPct, artifactMpPct, healAmount, healSkill, healSkillText, strikeText, realmProgress, tribulationText } from '../server/rules';
 import { castStats } from '../server/cast-rules';
-import { viNumber } from '../server/vi-format';
+import { viNumber, viSeconds } from '../server/vi-format';
 import { REALMS, realmOfLevel } from '../server/stats';
 import { resolveDamage } from '../server/damage-rules';
 import { FIELD, arenaHealPct, fieldReach } from '../server/battlefield';
@@ -267,7 +267,7 @@ export function mountHud(run: (action: string) => void) {
   const facts = (action: string): [string, string][] => {
     const s = castOf(action), wait = action === 'domain' ? DOMAIN.cooldownMs : s?.cooldown ?? COOLDOWN_MS[action];
     const soul = soulOf(action);
-    if (soul) return [['Vòng', String(soul.slot)], ['Tác dụng', inDuel(now) ? 'Chỉ tính đòn chính, bỏ phẩm hoàn' : soul.text], ['Hồi chiêu', String(soul.cooldown / 1000).replace('.', ',') + ' giây']];
+    if (soul) return [['Vòng', String(soul.slot)], ['Tác dụng', inDuel(now) ? 'Chỉ tính đòn chính, bỏ phẩm hoàn' : soul.text], ['Hồi chiêu', viSeconds(soul.cooldown) + ' giây']];
     if (action === 'pill') return [['Tác dụng', 'hồi khí huyết'], ['Luyện ở', 'Túi đồ']];
     if (action === 'domain') {
       const stage = domainStage(realmOf(now ?? {}));
@@ -289,7 +289,7 @@ export function mountHud(run: (action: string) => void) {
     if (s && arenaHeal) {
       const pct = arenaHeal(weapon, action, s.multiplier), damage = now?.map === FIELD ? resolveDamage({ weapon, skill: action, power: now.power, bonus: now.bonus }).finalDamage : duelDamage(weapon, action, s.multiplier);
       return [pct === undefined ? ['Sát thương', String(damage)] : ['Hồi khí huyết', `${healAmount(now!.maxHp, pct)} (riêng mình)`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn'],
-        ['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : []), ...(s.notes ?? [])];
+        ['Hồi chiêu', `${viSeconds(wait)} giây`], ...(pct === undefined ? [['Tầm', String(fieldReach(action))] as [string, string]] : []), ...(s.notes ?? [])];
     }
     const heal = staff || !!e;
     const rows: [string, string][] = s ? [heal ? heals(s.healPct) : ['Sát thương', `${resolveDamage({ weapon, skill: action, power: now?.power ?? 0, bonus: now?.bonus ?? 0, multiplier: s.multiplier }).finalDamage} (gốc ${s.damage} + ${s.scalePct}% sức mạnh${s.multiplier === 1 ? '' : `, × ${viNumber(s.multiplier)}`})`], ['Linh lực', s.mp ? String(s.mp) : 'không tốn']]
@@ -299,13 +299,13 @@ export function mountHud(run: (action: string) => void) {
     if (truePct(weapon, action)) rows.push(['Chân thương', truePct(weapon, action) + '% bỏ qua phòng thủ']);
     if (piercePct(weapon, action)) rows.push(['Xuyên giáp', piercePct(weapon, action) + '%']);
     if (staff) rows.push(['Mục tiêu', `Bản thân và tối đa ${STAFF_HEAL.allies} đồng đội gần nhất`],
-      ['⏳ Chờ nhận lại', `${wait / 1000} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
+      ['⏳ Chờ nhận lại', `${viSeconds(wait)} giây nếu hồi từ ${STAFF_HEAL.lockPct}% máu tối đa`]);
     if (s && woundOf(weapon, action)) {
       const { first, ticks } = splitOverTime(resolveDamage({ weapon, skill: action, multiplier: s.multiplier, power: now?.power ?? 0, bonus: now?.bonus ?? 0 }).finalDamage);
       rows.splice(1, 0, ['Lên quái', `${first} ngay, rồi ${ticks.reduce((a, b) => a + b, 0)} trong ${ticks.length * OVER_TIME.everyMs / 1000} giây`]);
     }
     const extra = e ? healSkillText(e) : [strikeText(weapon, action, s?.drainPct), overTimeText(weapon, action), areaText(weapon, action, !!now?.inDomain)].filter(Boolean).join('. '); if (extra) rows.push(['Thêm', extra]);
-    if (wait) rows.push(['Hồi chiêu', `${(wait / 1000).toLocaleString('vi')} giây`]);
+    if (wait) rows.push(['Hồi chiêu', `${viSeconds(wait)} giây`]);
     if (s?.range) rows.push(['Tầm', String(now?.map === FIELD && !heal ? fieldReach(action) : s.range)]);
     rows.push(...(s?.notes ?? []));
     rows.push(['Cảnh giới yêu cầu', REALMS[0]]); // every skill is open from the first realm
