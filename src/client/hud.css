@@ -1031,3 +1031,22 @@ body:has(#onboarding:not([hidden])) #system.hoso{--tren:70px}
   .chieu:has(.hon-ky) .bai{width:calc((100vw - 60px)/10);min-width:0}
   .chieu:has(.hon-ky) .cach{display:none}
 }
+
+/* Only scale the desktop interface. Keep the map canvas and pointer coordinates in screen pixels. */
+@media(min-width:1001px) and (min-height:561px) and (not (pointer:coarse)){
+  html[data-ui-size] :is(.minh,.phai,.treo,.muc,.chieu,.goi,.chon,.thoai,#system,.to,#chattoggle,#chat>:not(#emo)){zoom:var(--ui-scale)}
+  html[data-ui-size] #system.hoso{
+    --space:calc(100dvh / var(--ui-scale) - var(--tren) - var(--duoi));
+    --cao:min(640px,var(--space));
+    top:calc(var(--tren) + (var(--space) - var(--cao))/2);
+    width:min(780px,calc(100vw / var(--ui-scale) - 16px))
+  }
+  html[data-ui-size] #system:not(.hoso){max-height:calc(100dvh / var(--ui-scale) - 118px)}
+  html[data-ui-size] .thoai{max-height:calc(100dvh / var(--ui-scale) - 118px)}
+  html[data-ui-size] .to{max-height:calc(100dvh / var(--ui-scale) - 102px)}
+  html[data-ui-size] #chat{left:calc(74px * var(--ui-scale));bottom:calc(18px * var(--ui-scale));width:clamp(206px,calc(50vw - 290px * var(--ui-scale)),calc(340px * var(--ui-scale)))}
+  html[data-ui-size] #chat-tabs button{padding-inline:1px}
+  html[data-ui-size] #chatlog{height:clamp(90px,calc(100vh / var(--ui-scale) - 560px),190px)}
+  html[data-ui-size] .huong-dan{left:calc(316px * var(--ui-scale));right:calc(180px * var(--ui-scale));width:auto;max-width:420px;margin-inline:auto;transform:none}
+  html[data-ui-size] body:has(#system:not([hidden])) #hud .huong-dan{left:calc(316px * var(--ui-scale));right:calc(180px * var(--ui-scale));width:auto;max-width:560px}
+}

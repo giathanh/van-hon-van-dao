@@ -237,6 +237,19 @@ function rewardText(x: QuestReward) {
 
 let mailPage = 0;
 let lastTribulation = ''; // told again on the tribulation card, as the scene takes the panel away
+const UI_SIZES = [100, 115, 130];
+const UI_SIZE_KEY = 'cuutieu-ui-size';
+function applyUiSize(size: number) {
+  const root = document.documentElement;
+  if (size === 100 || !UI_SIZES.includes(size)) {
+    delete root.dataset.uiSize;
+    root.style.removeProperty('--ui-scale');
+    return;
+  }
+  root.dataset.uiSize = String(size);
+  root.style.setProperty('--ui-scale', String(size / 100));
+}
+
 const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi', (stones: () => number) => Promise<Row[]>> = {
   'Chính tuyến': async () => {
     const story = await get('/progression/story');
@@ -610,6 +623,19 @@ const TABS: Record<PanelView | 'Đạo Ảnh' | 'Thời trang' | 'Thú cưỡi',
       { title: 'Khi đủ tu vi độ kiếp', text: 'Không bao giờ tự độ kiếp. Trọng thương thì luôn dừng.', chips: [pick('Cày tiếp', { stopWhenReady: false }, !s.stopWhenReady), pick('Tự dừng', { stopWhenReady: true }, s.stopWhenReady)] },
     ];
   },
+  'Giao diện': async () => [{
+    title: 'Cỡ giao diện',
+    text: 'Phóng to thanh trạng thái, bảng và chat trên máy tính. Điện thoại ngang giữ cỡ nhỏ.',
+    chips: UI_SIZES.map(size => ({
+      label: size + '%', on: size === Number(document.documentElement.dataset.uiSize ?? 100),
+      run: () => {
+        applyUiSize(size);
+        try { localStorage.setItem(UI_SIZE_KEY, String(size)); }
+        catch { return 'chỉ áp dụng trong phiên này'; }
+        return true;
+      },
+    })),
+  }],
   'Âm thanh': async () => [{ audio: true }],
   'Phím tắt': async () => [{ keys: isTouch() ? KEYS.filter(row => row.touch) : KEYS }],
   'Tài khoản': async () => {
@@ -758,6 +784,7 @@ const putText = (node: Element, text: string) => { if (node.textContent !== text
 
 /** Builds the panel; `toggle` opens it on a given tab. `stones` reads the live Linh Thạch, the API only knows the last save; `live` is the player in the room, for bars that move between saves; `press` runs a HUD action and `send` a room message; both report back through `ask`. */
 export function mountPanel(stones: () => number, press: (action: string, ask: Ask) => void, send: (type: string, payload: string | undefined, ask: Ask) => void, live: () => any = () => undefined) {
+  try { applyUiSize(Number(localStorage.getItem(UI_SIZE_KEY))); } catch { /* Storage may be disabled. */ }
   const root = document.getElementById('system')!, title = document.getElementById('sysname')!, list = document.getElementById('sysrows')!, status = document.getElementById('sysstatus')!;
   let current = panelRoute('Nhiệm vụ'), loadId = 0, shelf = 'Vật phẩm', picked = 0, worn: GearSlot = 'weapon', reasonId = 0, shown = ''; // shelf, picked and worn keep the bag and the gear slot where they were after an action
   let viewId = 0;
